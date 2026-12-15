@@ -503,8 +503,20 @@ if (matchMedia('(pointer:coarse)').matches) $('help').textContent = 'DRAG LEFT T
 // ---------- Sound: category-up sting (made on the fly, no files) ----------
 let actx = null;
 function initAudio() {
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch { actx = null; }
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state !== 'running') {
+      actx.resume();
+      // iOS only unlocks audio when something plays inside the gesture
+      const s = actx.createBufferSource();
+      s.buffer = actx.createBuffer(1, 1, 22050);
+      s.connect(actx.destination);
+      s.start(0);
+    }
+  } catch { actx = null; }
 }
+// Safari unlocks audio on the end of a tap, not its start, so keep trying until it runs
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => { if (started && (!actx || actx.state !== 'running')) initAudio(); });
 function sting(level) {
   if (!actx) return;
   const t0 = actx.currentTime;
