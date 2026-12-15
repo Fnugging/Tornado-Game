@@ -4,36 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Tornado</title>
-<meta name="claude:search" content="A small 3D game where you steer a tornado across flat farmland with WASD or touch, sucking up cows, trees, cars, houses and barns. It is drawn in a chunky 16-bit pixel style with dithered colours and low-poly shapes. Similar to a katamari-style grow-as-you-go game.">
+<meta name="claude:search" content="A small 3D game where you start as a tiny dust devil on the Great Plains and steer it with WASD or touch, tearing up tumbleweeds, bones, fence posts and old barns to grow through the EF tornado scale. Drawn in a chunky 16-bit pixel style with dithered colours and low-poly shapes. A katamari-style grow-as-you-go game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#1d1830;color:#fff;
+html,body{margin:0;height:100%;overflow:hidden;background:#2a2238;color:#fff;
   font-family:"Press Start 2P",ui-monospace,monospace;-webkit-user-select:none;user-select:none;touch-action:none}
 canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
-.hud{position:fixed;left:12px;top:12px;font-size:12px;line-height:1.8;text-shadow:2px 2px 0 #1d1830;pointer-events:none}
-.bar{width:160px;height:10px;border:2px solid #fff;box-shadow:2px 2px 0 #1d1830;margin-top:4px}
-.bar i{display:block;height:100%;width:0;background:#f7d64a}
-.help{position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:10px;text-shadow:2px 2px 0 #1d1830;pointer-events:none;opacity:.85}
-.toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:14px;color:#f7d64a;text-shadow:3px 3px 0 #1d1830;pointer-events:none;opacity:0;transition:opacity .3s;text-align:center;white-space:nowrap}
-.start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(29,24,48,.55);text-align:center;cursor:pointer}
-.start h1{font-size:clamp(28px,8vw,64px);margin:0 0 24px;color:#f7d64a;text-shadow:4px 4px 0 #6b2d5c,8px 8px 0 #1d1830;font-weight:400}
-.start p{font-size:12px;line-height:2;margin:0 16px;text-shadow:2px 2px 0 #1d1830}
+.hud{position:fixed;left:12px;top:12px;font-size:10px;line-height:1.9;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
+.cat{font-size:16px;line-height:1.4;color:#ffe27a}
+.cat span{font-size:11px;color:#fff;margin-left:10px}
+.bar{width:180px;height:10px;border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;margin:6px 0 2px}
+.bar i{display:block;height:100%;width:0;background:#ffe27a}
+.help{position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:10px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:.85}
+.toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:11px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
+.announce{position:fixed;left:0;right:0;top:34%;text-align:center;pointer-events:none;opacity:0}
+.announce b{display:block;font-weight:400;font-size:clamp(44px,12vw,96px);color:#ffe27a;text-shadow:5px 5px 0 #8a3a2a,10px 10px 0 #2a2238}
+.announce span{display:block;margin-top:18px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
+.announce.go{animation:ann 2.6s cubic-bezier(.45,0,.55,1) both}
+@keyframes ann{0%{opacity:0;transform:scale(2.4)}14%{opacity:1;transform:scale(1)}80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.96)}}
+.start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:pointer}
+.start h1{font-size:clamp(28px,8vw,64px);margin:0 0 22px;color:#ffe27a;text-shadow:4px 4px 0 #8a3a2a,8px 8px 0 #2a2238;font-weight:400}
+.start p{font-size:11px;line-height:2.1;margin:0 16px;text-shadow:2px 2px 0 #2a2238}
 .blink{animation:b 1s steps(2) infinite}@keyframes b{50%{opacity:0}}
 .stick{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border:3px solid rgba(255,255,255,.6);border-radius:50%;pointer-events:none;display:none}
 .stick i{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;background:rgba(255,255,255,.75);border-radius:50%}
-@media (prefers-reduced-motion:reduce){.blink{animation:none}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}.announce.go{animation-name:annr}@keyframes annr{0%,100%{opacity:0}10%,85%{opacity:1}}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
-<div class="hud"><div id="score">DEBRIS 0</div><div id="power">POWER 1.0</div><div class="bar"><i id="bar"></i></div><div id="next"></div></div>
+<div class="hud">
+  <div class="cat" id="cat">DUST DEVIL<span id="mph">25 MPH</span></div>
+  <div class="bar"><i id="bar"></i></div>
+  <div id="next">NEXT: EF0</div>
+  <div id="score">DESTROYED 0</div>
+</div>
 <div class="help" id="help">WASD / ARROWS MOVE &nbsp; Q E TURN CAMERA</div>
 <div class="toast" id="toast"></div>
+<div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span></div>
 <div class="stick" id="stick"><i></i></div>
-<div class="start" id="start"><div><h1>TORNADO</h1><p>Suck up the countryside.<br>Grow strong enough for houses and barns.</p><p class="blink" style="margin-top:28px">PRESS ANY KEY OR TAP</p></div></div>
+<div class="start" id="start"><div><h1>TORNADO</h1><p>Zone 1: The Great Plains<br>You are a dust devil. Tear up what you can and grow.</p><p class="blink" style="margin-top:28px">PRESS ANY KEY OR TAP</p></div></div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
