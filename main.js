@@ -2089,7 +2089,7 @@ function spill(c, from) {
     scene.add(m);
     tossed.push(m);
   }
-  toast(B.msg);
+  toast(B.msg, 'wrecked');
 }
 // the top of the land, or the sea's surface over the sea
 const _sea = new THREE.Vector3();
