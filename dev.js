@@ -63,6 +63,8 @@ export function initDev(G) {
     T('cap', 'Debris cap', 10, 500, 10, D.tune, G.D_TUNE.cap),
     T('gravity', 'Gravity', 2, 40, 0.5, D.tune, G.D_TUNE.gravity),
     T('collapse', 'Collapse delay ×', 0, 4, 0.05, D.tune, G.D_TUNE.collapse),
+    T('impactMult', 'Impact damage ×', 0, 5, 0.05, G.PHYS, G.PHYS_DEFAULTS.impactMult),
+    T('liftMult', 'Lift threshold ×', 0, 3, 0.05, G.PHYS, G.PHYS_DEFAULTS.liftMult),
     T('timeScale', 'Time scale ×', 0.1, 3, 0.05, TUNE, G.TUNE_DEFAULTS.timeScale),
     T('zoom', 'Zoom (0 = auto)', 0, 400, 1, TUNE, G.TUNE_DEFAULTS.zoom),
   ];
@@ -75,6 +77,7 @@ export function initDev(G) {
     support: { get: () => D.setDebug({}).support, set: (v) => D.setDebug({ support: v }), dflt: false },
     hitboxes: { get: () => D.setDebug({}).hitboxes, set: (v) => D.setDebug({ hitboxes: v }), dflt: false },
     arrows: { get: () => D.setDebug({}).arrows, set: (v) => D.setDebug({ arrows: v }), dflt: false },
+    impactNums: { get: () => G.impactNums.on, set: (v) => { G.impactNums.on = v; }, dflt: false },
   };
 
   const values = () => Object.fromEntries(SET.map((d) => [d.key, d.obj[d.key]]));
@@ -204,6 +207,12 @@ export function initDev(G) {
       btn('At tornado', () => { G.spawnAt(spawnSel.value, G.st.p.x, G.st.p.z); msg(worldMsg, 'Spawned at the tornado.'); }),
       btn('Click the map…', () => pickOnMap({ kind: 'spawn', type: spawnSel.value }, 'Click the ground to place it (Esc cancels).')),
     ),
+    h('div', { class: 'btns' }, [['tractor', 'Tractor'], ['silo', 'Silo'], ['watertower', 'Water tower']].map(([type, label]) => btn(label, () => {
+      // a little way in front of the tornado, where the camera is looking
+      const d = 14 + (type === 'tractor' ? 0 : 4), fx = -Math.sin(G.camYaw), fz = -Math.cos(G.camYaw);
+      G.spawnAt(type, G.st.p.x + fx * d, G.st.p.z + fz * d);
+      msg(worldMsg, `${G.SPAWNABLE[type]} spawned ahead of the tornado.`);
+    }, { title: 'Spawn one just ahead of the tornado' }))),
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
     h('div', { class: 'btns' },
@@ -217,11 +226,12 @@ export function initDev(G) {
 
   // DESTRUCTION & PHYSICS
   const destruction = section('destruction', 'Destruction & physics',
-    setting('strength'), setting('cap'), setting('gravity'), setting('collapse'),
+    setting('strength'), setting('cap'), setting('gravity'), setting('collapse'), setting('impactMult'), setting('liftMult'),
     check('Stress colours', 'stress'),
     check('Support connections', 'support'),
     check('Physics hitboxes', 'hitboxes'),
     check('Wind field arrows', 'arrows'),
+    check('Show impact damage numbers', 'impactNums'),
     h('div', { class: 'note' }, 'F3 toggles stress colours + support together.'),
   );
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
+import { PHYS } from './config.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -32,6 +33,7 @@ const mph = (l) => { l = Math.min(l, MAX_LVL); const c = CATS[Math.floor(l)]; re
 // Tuning knobs the game reads; the dev menu (dev.js) changes them. zoom 0 = automatic.
 const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true };
 const TUNE_DEFAULTS = { ...TUNE };
+const PHYS_DEFAULTS = { impactMult: PHYS.impactMult, liftMult: PHYS.liftMult };   // the two the dev menu changes
 
 // Zones raise the ceiling later on; the plains top out late in EF1.
 const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2.97 };
@@ -121,6 +123,8 @@ function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
     quat: new THREE.Quaternion().setFromEuler(_e.set(rx, ry, rz)), scale: new THREE.Vector3(sx, sy, sz) };
 }
 const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+// a part that shakes loose from a vehicle the storm can't lift yet (boxes and 8-sided cylinders only); kind: its piece kind
+const LOOSE = (p, kind = 'vpart') => { p.loose = kind; return p; };
 // a dead tree as it stands now: the trunk, a stub for each branch torn off, and the branches still on it
 function treeParts(tree) {
   const out = [...tree.trunk];
@@ -449,22 +453,22 @@ const TYPES = {
     const paint = pick([0x9a4a2a, 0x8a5a32, 0x7a6a3a, 0x8e3e2a]), rust = 0x6e3a22, rust2 = 0x5a2e1c, iron = 0x3e342e, tyre = 0x2a2622;
     const parts = [
       P('box', paint, 0.9, 1.15, 0, 2.2, 0.8, 0.9),        // hood
-      P('box', iron, 2.02, 1.1, 0, 0.06, 0.72, 0.8),       // grille
+      LOOSE(P('box', iron, 2.02, 1.1, 0, 0.06, 0.72, 0.8)),       // grille
       P('box', iron, 0.9, 0.62, 0, 2.6, 0.3, 0.5),         // frame rails
       P('box', paint, -0.6, 1.0, 0, 1.3, 0.75, 1.0),       // body under the seat
-      P('box', rust, 0.5, 1.56, 0.18, 0.7, 0.02, 0.45),    // rust patches
-      P('box', rust2, 1.4, 1.56, -0.2, 0.5, 0.02, 0.35),
-      P('box', rust, -0.4, 1.38, -0.3, 0.5, 0.02, 0.35),
+      LOOSE(P('box', rust, 0.5, 1.56, 0.18, 0.7, 0.02, 0.45)),    // rusted hood panels
+      LOOSE(P('box', rust2, 1.4, 1.56, -0.2, 0.5, 0.02, 0.35)),
+      LOOSE(P('box', rust, -0.4, 1.38, -0.3, 0.5, 0.02, 0.35)),
       P('box', iron, -0.9, 1.5, 0, 0.5, 0.14, 0.6),        // seat
-      P('box', iron, -1.15, 1.78, 0, 0.1, 0.5, 0.6),
+      LOOSE(P('box', iron, -1.15, 1.78, 0, 0.1, 0.5, 0.6)),
       P('cyl8', iron, -0.25, 1.75, 0, 0.05, 0.8, 0.05, 0, 0, 0.55),   // steering column and wheel
-      P('cyl8', iron, -0.45, 2.08, 0, 0.26, 0.04, 0.26, 0, 0, 0.55),
-      P('cyl8', rust2, 1.45, 1.95, 0.28, 0.07, 0.9, 0.07, 0.15, 0, 0.1),   // bent exhaust
+      LOOSE(P('cyl8', iron, -0.45, 2.08, 0, 0.26, 0.04, 0.26, 0, 0, 0.55)),
+      LOOSE(P('cyl8', rust2, 1.45, 1.95, 0.28, 0.07, 0.9, 0.07, 0.15, 0, 0.1)),   // bent exhaust
     ];
     for (const z of [0.88, -0.88]) {
       parts.push(P('cyl8', tyre, -0.8, 0.95, z, 0.95, 0.45, 0.95, Math.PI / 2));                 // big rear wheel
       parts.push(P('cyl8', rust, -0.8, 0.95, z * 1.27, 0.42, 0.04, 0.42, Math.PI / 2));          // rusty hub
-      parts.push(P('box', paint, -0.8, 1.98, z, 1.3, 0.1, 0.55));                                 // fender
+      parts.push(LOOSE(P('box', paint, -0.8, 1.98, z, 1.3, 0.1, 0.55)));                          // fender
       parts.push(P('cyl8', tyre, 1.5, 0.5, z * 0.7, 0.5, 0.28, 0.5, Math.PI / 2));               // small front wheel
       parts.push(P('cyl8', rust, 1.5, 0.5, z * 0.86, 0.22, 0.04, 0.22, Math.PI / 2));
     }
@@ -472,7 +476,8 @@ const TYPES = {
   } },
   // an old water tower on four splayed legs: some braces gone, a rusty streaked tank, a holed roof, a ladder
   // decay: 0 = old but whole ... 1 = barely standing. More decay = more braces, rungs and panels gone, more rust, greyer paint.
-  watertower: { req: 2.0, gain: 18, r: 2.6, large: true, build: ({ decay = rand() }) => {
+  // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
+  watertower: { req: 2.0, gain: 18, r: 2.6, structure: 'waterTower', planks: 8, build: ({ decay = rand() }) => {
     const wood = aged(pick([0x6e5c48, 0x766452, 0x5e4e3e]), decay), tank = aged(pick([0x8a8478, 0x7e7464, 0x8a7a62]), decay), iron = 0x3e342e;
     const parts = [];
     for (const sx of [1, -1]) for (const sz of [1, -1]) parts.push(P('box', wood, sx * 1.25, 3, sz * 1.25, 0.26, 6.1, 0.26, -sz * 0.07, 0, sx * 0.07));   // splayed legs
@@ -497,7 +502,8 @@ const TYPES = {
     return parts;
   } },
   // an old grain silo: tall ribbed bin, rusty bands and streaks, missing panels, a dented roof, a ladder up the side
-  silo: { req: 2.2, gain: 20, r: 2.4, large: true, build: ({ decay = rand() }) => {
+  // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
+  silo: { req: 2.2, gain: 20, r: 2.4, structure: 'silo', build: ({ decay = rand() }) => {
     const metal = aged(pick([0x9a9a94, 0x8e8c84, 0xa29c8c]), decay), band = aged(pick([0x7a7670, 0x84807a]), decay), rust = 0x6e3a22, iron = 0x3e342e;
     const h = rr(9, 11.5), top = 0.4 + h;
     const parts = [P('cyl8', 0x8e8678, 0, 0.2, 0, 2.3, 0.4, 2.3), P('cyl8', metal, 0, 0.4 + h / 2, 0, 2, h, 2)];
@@ -520,9 +526,9 @@ const TYPES = {
   mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
     const parts = [P('box', 0x5a4a3e, 0, 0.25, 0, 10.6, 0.5, 3.1), P('box', body, 0, 1.75, 0, 11, 2.5, 3.4), P('box', 0x8a8a8a, 0, 3.08, 0, 11.2, 0.16, 3.6),
-      P('box', band, 0, 2.15, 0, 11.02, 0.3, 3.42), P('box', 0x9a7a5a, 1.5, 1.5, 1.72, 0.9, 1.9, 0.04), P('box', 0x6e5a48, 1.5, 0.35, 2.1, 1.2, 0.12, 0.8)];
-    for (const x of [-4, -2.2, 3.4]) for (const z of [1.71, -1.71]) parts.push(P('box', glass, x, 1.65, z, 1.1, 0.8, 0.04));
-    parts.push(P('box', glass, 5.51, 1.65, 0, 0.04, 0.8, 1.4), P('box', 0x9a9a9a, 6.1, 0.4, 0, 1.4, 0.12, 0.2));   // end window and tow hitch
+      P('box', band, 0, 2.15, 0, 11.02, 0.3, 3.42), LOOSE(P('box', 0x9a7a5a, 1.5, 1.5, 1.72, 0.9, 1.9, 0.04)), LOOSE(P('box', 0x6e5a48, 1.5, 0.35, 2.1, 1.2, 0.12, 0.8))];   // door, steps
+    for (const x of [-4, -2.2, 3.4]) for (const z of [1.71, -1.71]) parts.push(LOOSE(P('box', glass, x, 1.65, z, 1.1, 0.8, 0.04), 'glass'));
+    parts.push(LOOSE(P('box', glass, 5.51, 1.65, 0, 0.04, 0.8, 1.4), 'glass'), LOOSE(P('box', 0x9a9a9a, 6.1, 0.4, 0, 1.4, 0.12, 0.2)));   // end window and tow hitch
     return parts;
   } },
 };
@@ -535,6 +541,7 @@ const D = createDestruction({
   grow, destroyed: (type) => collected(type),
   salvage: (type, at) => gather(type, at),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
+  impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('TOO BIG — GROW FIRST'); } },
 });
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -557,17 +564,30 @@ function free(x, z, r, gap = 2) {
 }
 function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   const T = TYPES[type];
+  if (T.structure) return buildTall(type, x, z, ry, opt);
   const parts = T.build(opt);
   const m = new THREE.Mesh(bake(parts), objMat);
   m.castShadow = !['bone', 'debris'].includes(type);   // too flat to need one
   m.receiveShadow = true;
   m.position.set(x, opt.y || 0, z);
   m.rotation.set(opt.rx || 0, ry, opt.rz || 0);
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, roll: opt.roll || 0, ph: rand() * 6 };
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: opt.y || 0, roll: opt.roll || 0, ph: rand() * 6 };
   scene.add(m);
   things.push(m);
   placed.push({ x, z, r: T.r });
   return m;
+}
+// Silos and water towers are destructible structures, standing (and leaning) where the one-piece ones stood.
+// The one-piece model is still built and thrown away, so the random numbers, and the rest of the map, come out
+// exactly as before. Each gets its own random numbers for its pieces, from where it stands.
+function buildTall(type, x, z, ry, opt) {
+  const T = TYPES[type];
+  T.build(opt);
+  rand();   // (and the wobble phase it drew)
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
+  const brng = seeded(1 + (Math.floor(Math.abs(x * 7919.3 + z * 104729.7)) % 2147483640));
+  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0 });
+  placed.push({ x, z, r: T.r });
 }
 function scatter(type, count, dMin, dMax, gap = 3, opt) {
   for (let i = 0, tries = 0; i < count && tries < count * 40; tries++) {
@@ -780,23 +800,89 @@ function axisAt(h, t, out) {
 // ---------- Breaking things apart ----------
 const pieces = [];
 const _o = { x: 0, z: 0 };
-// collected things stay whole and keep swirling inside the funnel as ammunition
-const held = [], HELD_SHOWN = 60;   // only the newest few are drawn; every one still counts as ammo
-// start a collected thing swirling up the funnel from where it was
-function hold(g) {
+// ---------- Pickups: dragged in, lifted, swirled, then counted ----------
+// Nothing vanishes when the storm touches it. It's dragged across the ground toward the funnel (tipping and hopping;
+// the heavier, the slower), lifts off, spirals up to its orbit, and only once it has gone round a moment does it
+// count as collected: growth, the pickup list, the DESTROYED count and Fling/Hurl ammo. Heavy things orbit low and
+// slow at full size. Weights, weight classes and lift thresholds: PHYS in config.js.
+const weightOf = (type) => PHYS.weight[type] ?? 1;
+const classOf = (type) => { const w = weightOf(type); return PHYS.classes.find((c) => w < c.max) || PHYS.classes.at(-1); };
+const liftLevel = (type) => (PHYS.lift[type] ?? 0) * PHYS.liftMult;
+const pulled = [];                    // being dragged along the ground toward the funnel
+const held = [], HELD_SHOWN = 60;     // swirling; past this many light ones, the oldest fade out (they stay in the inventory)
+// large storage spoken for: stored, swirling, or on the way in
+const bigAboard = () => big.length + pulled.filter((g) => g.userData.large).length + held.filter((g) => g.userData.large && !g.userData.caught).length;
+const _qt = new THREE.Quaternion();
+
+// the storm has hold of a thing standing on the map
+function pullIn(g) {
   const u = g.userData;
-  const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
-  u.held = { a: Math.atan2(dz, dx), r: Math.hypot(dx, dz), t: 0, rise: rr(1, 1.8), top: rr(0.2, 0.9), y0: g.position.y, s: rr(0.8, 1.3),
-    spin: new THREE.Vector3(rr(-4, 4), rr(-4, 4), rr(-4, 4)).multiplyScalar(1 / (1 + u.r)) };
-  const entry = { type: u.type, mesh: g };
-  u.entry = entry;
-  held.push(g);
-  if (held.length > HELD_SHOWN) {   // oldest one stops being drawn but stays in the inventory
-    const old = held.shift();
-    old.userData.entry.mesh = null;
-    scene.remove(old); old.geometry.dispose();
+  u.cls = classOf(u.type);
+  u.pull = { t: 0, v: new THREE.Vector3(), axis: new THREE.Vector3() };
+  u.rot0 = g.quaternion.clone();
+  u.y0 = u.y0 ?? g.position.y;
+  u.roll = 0;
+  u.shaking = false;
+  pulled.push(g);
+}
+function updatePulled(dt, t) {
+  for (let i = pulled.length - 1; i >= 0; i--) {
+    const g = pulled[i], u = g.userData, p = u.pull, c = u.cls;
+    p.t += dt;
+    const dx = st.p.x - g.position.x, dz = st.p.z - g.position.z, d = Math.hypot(dx, dz) + 1e-6;
+    const reach = W * 1.3 + 0.35 + CELL + u.r * 0.6;
+    if (d > reach * 1.8) {   // the storm moved off: it settles where it is
+      pulled.splice(i, 1);
+      g.quaternion.copy(u.rot0);
+      g.position.y = u.y0;
+      things.push(g);
+      continue;
+    }
+    // dragged toward the funnel and a little way round it
+    const inx = dx / d, inz = dz / d, acc = (8 + st.vis * 4) * c.drag;
+    p.v.x += (inx + inz * 0.5) * acc * dt;
+    p.v.z += (inz - inx * 0.5) * acc * dt;
+    p.v.multiplyScalar(Math.exp(-1.5 * dt));
+    g.position.x += p.v.x * dt; g.position.z += p.v.z * dt;
+    // tipping toward the funnel as it goes, and hopping over the ground
+    const ramp = Math.min(1, p.t * 1.5);
+    p.axis.set(inz, 0, -inx);
+    _qt.setFromAxisAngle(p.axis, c.tip * ramp + Math.sin(t * 13 + u.ph) * 0.06 * c.drag);
+    g.quaternion.copy(u.rot0).premultiply(_qt);
+    g.position.y = u.y0 + Math.abs(Math.sin(t * (6 + 6 * c.drag) + u.ph)) * 0.25 * c.drag * ramp;
+    // at the core (or after being dragged long enough) it lifts off and starts to swirl
+    if (d < funnelR(0) * 0.9 + 0.3 + u.r * 0.5 || p.t > 1.6 / c.drag) {
+      pulled.splice(i, 1);
+      hold(g, true);
+    }
   }
-  return entry;
+}
+// start a thing swirling up the funnel from where it is; `count`: it counts toward DESTROYED once caught
+function hold(g, count) {
+  const u = g.userData, c = u.cls || (u.cls = classOf(u.type));
+  const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
+  u.held = { a: Math.atan2(dz, dx), r: Math.hypot(dx, dz), t: 0, rise: rr(...c.rise), top: rr(...c.top), y0: g.position.y, s: rr(0.8, 1.3),
+    spin: new THREE.Vector3(rr(-4, 4), rr(-4, 4), rr(-4, 4)).multiplyScalar(c.spin / (1 + u.r)) };
+  u.count = count;
+  u.caught = false;
+  u.fading = 0;
+  held.push(g);
+  let shown = 0;
+  for (const h of held) if (!h.userData.large && !h.userData.fading) shown++;
+  if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
+}
+// it has gone round long enough: now it counts, grows the storm, and can be thrown
+function caught(g) {
+  const u = g.userData;
+  u.caught = true;
+  grow(u.gain || 0);
+  const entry = { type: u.type, mesh: g, large: !!u.large };
+  u.entry = entry;
+  if (u.large) big.push(entry);
+  if (u.count) { collected(u.type, entry); return; }
+  pickup(u.type);
+  if (!u.large) ammo.push(entry);
+  updateBar();
 }
 // While the storm is over a pond it has a chance, every half second, of sucking up one thing still in it.
 const POND_TRY = 0.5, POND_CHANCE = 0.45;
@@ -814,34 +900,15 @@ function fishPonds(dt) {
   }
 }
 // something the storm picks up that isn't standing on the map (a plank off a barn, a fish from a pond):
-// it joins the swirl, the pickup list and the Fling ammo, but not the DESTROYED count
+// it joins the swirl where it is, and once caught the pickup list and the Fling ammo, but not the DESTROYED count
 function gather(type, at) {
   const T = TYPES[type], parts = T.build({});
-  grow(T.gain);
   const g = new THREE.Mesh(bake(parts), objMat);
   g.castShadow = true;
-  g.userData = { type, parts, r: T.r };
+  g.userData = { type, parts, r: T.r, gain: T.gain };
   g.position.copy(at).setY(Math.min(at.y, H * 0.5));
   scene.add(g);
-  const entry = hold(g);
-  pickup(type);
-  ammo.push(entry);
-  updateBar();
-}
-function destroy(g, idx) {
-  things.splice(idx, 1);
-  const u = g.userData;
-  if (u.large) {   // large things are stored out of sight, not drawn in the vortex
-    scene.remove(g);
-    const entry = { type: u.type, mesh: g, large: true };
-    big.push(entry);
-    grow(u.gain);
-    collected(u.type, entry);
-    return;
-  }
-  const entry = hold(g);
-  grow(u.gain);
-  collected(u.type, entry);
+  hold(g, false);
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 function collected(type, entry) {
@@ -852,18 +919,29 @@ function collected(type, entry) {
   updateBar();
 }
 function updateHeld(dt, t) {
-  for (const g of held) {
-    const q = g.userData.held, u = g.userData;
+  for (let i = held.length - 1; i >= 0; i--) {
+    const g = held[i], q = g.userData.held, u = g.userData, c = u.cls;
     q.t += dt;
     const f = clamp(q.t / q.rise, 0, 1), e = 1 - (1 - f) ** 2;
-    const hf = clamp(q.y0 / H + (q.top - q.y0 / H) * e, 0, 1);
+    const top = Math.max(q.top, u.large ? (u.r * 0.6 + 0.6) / H : 0);   // heavy things clear the ground by their own size
+    const hf = clamp(q.y0 / H + (top - q.y0 / H) * e, 0, 1);
     const fr = funnelR(hf);
-    q.r += (fr * 0.85 + 0.2 - q.r) * Math.min(1, dt * 3);
-    q.a += dt * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
+    // light things ride in the funnel; bigger ones go round its outside at full size instead of squeezing in
+    const want = fr * 0.85 + 0.2 + (c.name === 'light' ? 0 : u.r * 0.7);
+    q.r += (want - q.r) * Math.min(1, dt * 3);
+    q.a += dt * c.spin * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
     axisAt(hf, t, _o);
     g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H, _o.z + Math.sin(q.a) * q.r);
     g.rotation.x += q.spin.x * dt; g.rotation.y += q.spin.y * dt; g.rotation.z += q.spin.z * dt;
-    g.scale.setScalar(clamp((fr * 0.7) / Math.max(u.r, 0.3), 0.3, 1));   // big things squeeze to fit the funnel
+    if (!u.caught && q.t >= q.rise + PHYS.catchTime) caught(g);
+    if (u.fading) {   // one too many to draw: it fades out, still in the inventory
+      u.fading -= dt;
+      if (u.fading > 0) { g.scale.setScalar(u.fading / PHYS.fadeTime); continue; }
+      if (!u.caught) caught(g);
+      held.splice(i, 1);
+      if (u.entry) u.entry.mesh = null;
+      scene.remove(g); g.geometry.dispose();
+    }
   }
 }
 // break a whole object into pieces that burst away from `center`
@@ -1101,7 +1179,7 @@ function updateBar() {
   bigEl.textContent = `${big.length}/${BIG_MAX}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
-  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (tractor, mobile home, silo, water tower)';
+  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor or mobile home, from EF1)';
   document.body.classList.toggle('aiming', !!armed);
   updateInventory();
 }
@@ -1198,12 +1276,10 @@ function fireAt(cx, cy, mode = 'fling') {
   // the newest thing in the storm goes first, straight out of the funnel where it was swirling
   const entry = pool.pop(), type = entry.type, T = TYPES[type];
   let m = entry.mesh;
-  if (m && hurl) {   // stored out of sight: it comes out of the funnel's side
-    m.rotation.set(0, Math.atan2(-dir.z, dir.x), 0);
-    m.position.copy(st.p).addScaledVector(dir, funnelR(0.4) + T.r * 0.5).setY(H * 0.4);
-    scene.add(m);
-  } else if (m) {
-    held.splice(held.indexOf(m), 1);
+  if (m) {   // straight out of the swirl, from where it is
+    const k = held.indexOf(m);
+    if (k >= 0) held.splice(k, 1);
+    m.userData.fading = 0;
   } else {
     const parts = T.build({});   // not drawn any more: rebuild it at the funnel's edge
     m = new THREE.Mesh(bake(parts), objMat);
@@ -1214,13 +1290,19 @@ function fireAt(cx, cy, mode = 'fling') {
   }
   m.scale.setScalar(1);
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
-  const path = land.sub(m.position);
   const u = m.userData;
-  u.len = path.length();
-  u.vel = path.normalize().multiplyScalar(SHOT_SPEED);   // constant speed, straight line
-  u.gone = 0;
   u.hurl = hurl;
-  u.spin = hurl ? new THREE.Vector3(rr(-2, 2), rr(-1.5, 1.5), rr(-2, 2)) : new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));   // heavy things tumble slowly
+  u.arc = weightOf(type) >= PHYS.heavyShot.min;
+  if (u.arc) {   // heavy: a slower launch on a big arc that comes down where you aimed
+    const g = PHYS.heavyShot.gravity, T2 = Math.max(0.8, Math.hypot(land.x - m.position.x, land.z - m.position.z) / PHYS.heavyShot.speed);
+    u.vel = new THREE.Vector3((land.x - m.position.x) / T2, (0.5 * g * T2 * T2 - m.position.y) / T2, (land.z - m.position.z) / T2);
+  } else {       // light: constant speed, straight line
+    const path = land.sub(m.position);
+    u.len = path.length();
+    u.vel = path.normalize().multiplyScalar(SHOT_SPEED);
+    u.gone = 0;
+  }
+  u.spin = u.arc ? new THREE.Vector3(rr(-2, 2), rr(-1.5, 1.5), rr(-2, 2)) : new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));   // heavy things tumble slowly
   shots.push(m);
   flingCd = hurl ? 0.4 : 0.18;
   const btn = hurl ? hurlBtn : flingBtn;
@@ -1249,6 +1331,35 @@ function stripBranch(g, t) {
   const at = b.stub.pos.clone().applyQuaternion(g.quaternion).add(g.position);
   gather('branch', at);
   return true;
+}
+// Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
+// and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
+function strain(g, t, dt, need, dx, dz) {
+  const u = g.userData, d = Math.hypot(dx, dz) + 1e-6, k = clamp(1 - (need - st.lvl) / 2, 0.15, 1);
+  const amp = 0.02 + 0.04 * k;
+  g.rotation.x = u.rx + Math.sin(t * 9 + u.ph) * amp;
+  g.rotation.z = u.rz + Math.cos(t * 7.3 + u.ph) * amp;
+  g.position.y = u.y0 + Math.abs(Math.sin(t * 11 + u.ph)) * 0.07 * k;
+  u.shaking = true;
+  if (!started) return;
+  if (d > funnelR(0) + u.r) { const s = 0.5 * k * dt; g.position.x -= (dx / d) * s; g.position.z -= (dz / d) * s; }
+  u.shedT = (u.shedT ?? rr(0.3, 1)) - dt * k;
+  if (u.shedT <= 0) { u.shedT = rr(0.7, 1.5); shedPart(g); }
+  if (t - tooBigAt > 6) { tooBigAt = t; toast('TOO BIG — GROW FIRST'); }
+}
+// one of a vehicle's loose parts tears off: it becomes a free piece for the wind (destruct.js) and is gone from the vehicle
+function shedPart(g) {
+  const u = g.userData, loose = u.parts.filter((p) => p.loose);
+  if (!loose.length) return;
+  const p = pick(loose);
+  g.updateMatrixWorld();
+  const pos = p.pos.clone().applyMatrix4(g.matrixWorld), quat = g.quaternion.clone().multiply(p.quat);
+  const v = new THREE.Vector3(st.p.x - pos.x, 0, st.p.z - pos.z).setLength(3);
+  if (!D.debris([{ geo: p.geo === 'box' ? 'box' : 'cyl8', hex: p.color.getHex(), pos, quat, scale: p.scale.clone(), kind: p.loose, v, gain: 0.3 }])) return;
+  u.parts.splice(u.parts.indexOf(p), 1);
+  g.geometry.dispose();
+  g.geometry = bake(u.parts);
+  u.gain = Math.max(1, u.gain - 0.3);
 }
 function shakeThing(g, t) {
   const u = g.userData, amp = 0.035 + 0.02 * Math.sin(t * 3);
@@ -1308,49 +1419,92 @@ function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
   for (let i = shots.length - 1; i >= 0; i--) {
     const m = shots[i], u = m.userData;
-    const stepLen = Math.min(SHOT_SPEED * dt, u.len - u.gone);
-    m.position.addScaledVector(u.vel, stepLen / SHOT_SPEED);
-    u.gone += stepLen;
     m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
-    // stops at the aim point, or early if it slams into something standing in the way
-    let blocked = false;
-    if (m.position.y < 3) for (const o of things) {
-      if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
-      if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { blocked = true; break; }
+    // this frame's flight, in steps no longer than half a metre so it can't skip through a thin wall
+    let move;
+    if (u.arc) { u.vel.y -= PHYS.heavyShot.gravity * dt; move = u.vel.length() * dt; }
+    else move = Math.min(SHOT_SPEED * dt, u.len - u.gone);
+    const n = Math.max(1, Math.ceil(move / 0.5)), rad = Math.max(0.3, u.r * 0.6);
+    let hit = false;
+    for (let k = 0; k < n && !hit; k++) {
+      if (u.arc) m.position.addScaledVector(u.vel, dt / n);
+      else { m.position.addScaledVector(u.vel, move / n / SHOT_SPEED); u.gone += move / n; }
+      // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
+      if (m.position.y < 3) for (const o of things) {
+        if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
+        if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { hit = true; break; }
+      }
+      if (!hit && D.blocks(m.position, rad)) hit = true;
+      if (!hit) hit = u.arc ? m.position.y <= rad * 0.5 && u.vel.y < 0 : u.gone >= u.len - 1e-3;
     }
-    if (!blocked && u.gone < u.len - 1e-3) continue;
-    // impact: smash what's close, then burst apart
-    m.position.y = Math.max(m.position.y, 0.2);
-    const R = 2 + u.r * 1.2, smash = st.lvl + (u.hurl ? 1.2 : 0.6);   // large things wreck bigger stuff
-    let hits = 0;
-    for (let k = things.length - 1; k >= 0; k--) {
-      const o = things[k], ou = o.userData;
-      const B = BREAKS[ou.type];
-      if (B) {   // mobile homes and tractors take a few Fling hits (one Hurl), then break open and spill their contents
-        if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
-        ou.hp = (ou.hp ?? B.hp) - (u.hurl ? B.hp : 1);
-        if (ou.hp > 0) {   // dented and knocked askew
-          ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04);
-          o.rotation.x = ou.rx; o.rotation.z = ou.rz;
-          continue;
-        }
-        things.splice(k, 1);
-        breakOpen(o);
-        hits++;
+    if (!hit) continue;
+    smash(m, u);
+    shots.splice(i, 1);
+  }
+}
+// A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
+// (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
+function smash(m, u) {
+  m.position.y = Math.max(m.position.y, 0.2);
+  const speed = u.vel.length(), dir = u.vel.clone().divideScalar(speed || 1);
+  const load = PHYS.impactK * PHYS.impactMult * weightOf(u.type) * speed;
+  const R = 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
+  const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood');
+  let hits = 0;
+  for (let k = things.length - 1; k >= 0; k--) {
+    const o = things[k], ou = o.userData;
+    const d = Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) - ou.r;
+    if (d > far) continue;
+    const L = load * (d <= R ? 1 : PHYS.nearShare);
+    const B = BREAKS[ou.type];
+    if (B) {   // mobile homes and tractors: dented and knocked askew, until enough hits break them open
+      ou.hp = (ou.hp ?? B.hp) - L / 3.5;
+      if (ou.hp > 0) {
+        if (L > 0.5) { ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04); o.rotation.x = ou.rx; o.rotation.z = ou.rz; D.fx('clang', o.position, Math.min(1, L / 4)); }
         continue;
       }
-      if (ou.req > smash) continue;
-      if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
       things.splice(k, 1);
-      shatter(o, m.position, 7);
+      breakOpen(o);
       hits++;
+      continue;
     }
-    if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
-    D.blast(m.position, R, (mph(smash) / 25) ** 2);   // and knocks pieces off barns and fences
-    st.shake = Math.max(st.shake, 0.15 + Math.min(0.5, u.r * 0.1));
-    if (BREAKS[u.type]) spill(m.position.clone().setY(0), u.type);   // a hurled trailer or tractor bursts open where it lands
-    shatter(m, m.position.clone().setY(-1), 6);
-    shots.splice(i, 1);
+    if (ou.large || L < 2 * weightOf(ou.type) + 0.3) continue;   // too light a hit to smash it
+    things.splice(k, 1);
+    shatter(o, m.position, 7);
+    hits++;
+  }
+  if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
+  st.shake = Math.max(st.shake, Math.min(0.9, 0.12 + load * 0.04));
+  if (load > 1) D.fx('dust', m.position, Math.min(8, 2 + load * 0.4));
+  showImpact(m.position, load, res.n + hits);
+  if (BREAKS[u.type]) spill(m.position.clone().setY(0), u.type);   // a hurled trailer or tractor bursts open where it lands
+  shatter(m, m.position.clone().setY(-1), 6);
+}
+
+// ---------- Impact numbers (dev menu): how hard each hit was, and how many pieces and things it broke ----------
+const impactNums = { on: false, list: [] };
+const numLayer = document.createElement('div');
+numLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden';
+document.body.append(numLayer);
+function showImpact(pos, load, n) {
+  if (!impactNums.on || !(load > 0.05)) return;
+  const el = document.createElement('div');
+  el.textContent = load.toFixed(1) + (n ? ` · ${n} BROKEN` : '');
+  el.style.cssText = `position:absolute;left:0;top:0;font:bold 11px/1 ui-monospace,Menlo,monospace;white-space:nowrap;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000;color:${load > 8 ? '#ff6a4a' : load > 3 ? '#ffd23a' : '#fff'}`;
+  numLayer.append(el);
+  impactNums.list.push({ el, p: pos.clone(), t: 0 });
+  if (impactNums.list.length > 40) impactNums.list.shift().el.remove();
+}
+function placeImpacts(dt) {
+  const L = impactNums.list;
+  for (let i = L.length - 1; i >= 0; i--) {
+    const n = L[i];
+    n.t += dt;
+    if (n.t > 1.6 || !impactNums.on) { n.el.remove(); L.splice(i, 1); continue; }
+    _pv.copy(n.p).setY(n.p.y + 1 + n.t * 1.5).project(camera);
+    n.el.style.visibility = _pv.z > 1 ? 'hidden' : '';
+    n.el.style.opacity = 1 - smooth(n.t, 1.1, 1.6);
+    n.el.style.transform = `translate(${((_pv.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-_pv.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-50%)`;
   }
 }
 
@@ -1486,17 +1640,22 @@ function step(dt, t) {
     const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
     const reach = reach0 + u.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) {
-      if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; u.shaking = false; }
+      if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; if (u.large) g.position.y = u.y0; u.shaking = false; }
       continue;
     }
-    if (u.large && u.req <= st.lvl && big.length >= BIG_MAX) {   // storage full: leave it where it is
-      if (t - fullAt > 4 && started) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+    if (u.large) {   // tractors and mobile homes: lifted whole once the storm is big enough, until then they strain
+      const need = liftLevel(u.type);
+      if (st.lvl >= need && started) {
+        if (bigAboard() < BIG_MAX) { things.splice(i, 1); pullIn(g); continue; }
+        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+      }
+      strain(g, t, dt, need, dx, dz);
       continue;
     }
-    if (u.req <= st.lvl && started) { destroy(g, i); continue; }
+    if (u.req <= st.lvl && started) { things.splice(i, 1); pullIn(g); continue; }
     if (u.parts.tree && started) {   // too small for the whole tree: tear its branches off, then (from EF0) take the stump
       if (stripBranch(g, t)) continue;
-      if (st.lvl >= STUMP_LVL) { destroy(g, i); continue; }
+      if (st.lvl >= STUMP_LVL) { things.splice(i, 1); pullIn(g); continue; }
     }
     if (u.req > st.lvl) {
       const amp = 0.035 + 0.02 * Math.sin(t * 3);
@@ -1507,6 +1666,7 @@ function step(dt, t) {
     }
   }
   D.update(dt, t);
+  updatePulled(dt, t);
   updatePieces(dt, t);
   fishPonds(dt);
   updateHeld(dt, t);
@@ -1567,6 +1727,7 @@ renderer.setAnimationLoop(() => {
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   updateCamera(real);
   placePickups();
+  if (impactNums.list.length) placeImpacts(real);
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
@@ -1585,6 +1746,8 @@ function clearDebris() {
 // rebuild every object in the zone as it was at the start
 function resetEnvironment() {
   for (const g of things) dropMesh(g);
+  for (const g of pulled) dropMesh(g);
+  pulled.length = 0;
   for (const m of shots) dropMesh(m);
   shots.length = 0;
   for (const m of tossed) dropMesh(m);
@@ -1602,9 +1765,8 @@ function resetAll() {
   st.destroyed = 0;
   $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
-  for (const g of held) dropMesh(g);
+  for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
-  for (const e of big) e.mesh.geometry.dispose();   // stored out of the scene
   big.length = 0;
   for (const k of [...picks.keys()]) dropPick(k);
   setArmed(false);
@@ -1648,13 +1810,13 @@ const DEV_MENU = true;
 const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
-    TUNE, TUNE_DEFAULTS, D, D_TUNE, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
+    TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
     setLevel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE,
     step: () => { stepOnce = true; },
-    counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length }),
+    counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
     get camYaw() { return camYaw; },
   })).catch((e) => console.warn('dev menu failed to load', e));
 }
 
 // test hook
-window.__tor = { renderer, camera, st, things, pieces, keys, ammo, big, shots, ponds, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, st, things, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
