@@ -541,6 +541,41 @@ const TYPES = {
     for (let y = 0.6; y < h; y += 0.6) if (rand() > 0.05 + decay * 0.5) parts.push(P('box', iron, 0, y, 2.12, 0.5, 0.05, 0.05));
     return parts;
   } },
+  // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
+  cow: { req: 1, gain: 6, r: 1.3, build: () => {
+    const BROWN = [0x7a4a2a, 0x5e3820, 0x8a5230, 0x6a4026], BLACK = 0x2a2624, WHITE = 0xe8e2d4, TAN = 0xb08452;
+    const k = rand(), coat = k < 0.32 ? pick(BROWN) : k < 0.54 ? BLACK : k < 0.74 ? BLACK : k < 0.92 ? pick(BROWN) : TAN;
+    const splash = k >= 0.54 && k < 0.92;   // black-and-white or brown-and-white
+    const horn = 0xe2d4b2, tip = 0x3a3028, nose = 0x3a2e2a, hoof = 0x2a2420;
+    const parts = [
+      P('box', coat, 0, 1.08, 0, 2.0, 0.86, 0.82),                        // body
+      P('box', coat, 0.95, 1.22, 0, 0.5, 0.55, 0.62),                     // shoulders and neck
+      P('box', coat, 1.32, 1.22, 0, 0.5, 0.46, 0.42),                     // head
+      P('box', splash ? WHITE : coat, 1.6, 1.1, 0, 0.26, 0.3, 0.34),      // muzzle
+      P('box', nose, 1.74, 1.08, 0, 0.04, 0.16, 0.24),
+      P('box', coat, 1.2, 1.36, 0.27, 0.12, 0.08, 0.16, 0.3), P('box', coat, 1.2, 1.36, -0.27, 0.12, 0.08, 0.16, -0.3),   // ears
+      P('box', coat, -1.04, 0.86, 0, 0.06, 0.62, 0.06),                   // tail
+      P('box', BLACK, -1.04, 0.52, 0, 0.1, 0.14, 0.1),                    // tail tuft
+    ];
+    for (const [x, z] of [[0.72, 0.27], [0.72, -0.27], [-0.72, 0.27], [-0.72, -0.27]]) {
+      parts.push(P('box', coat, x, 0.42, z, 0.18, 0.72, 0.18), P('box', hoof, x, 0.04, z, 0.2, 0.08, 0.2));
+    }
+    // the long horns: out sideways from the poll, sweeping forward and up at the tips
+    const span = rr(0.75, 1.0);
+    for (const s of [1, -1]) {
+      parts.push(P('box', horn, 1.26, 1.5, s * (0.2 + span / 2), 0.1, 0.1, span, s * 0.15, 0, 0));
+      parts.push(P('box', horn, 1.32, 1.62, s * (0.22 + span), 0.08, 0.08, 0.36, s * -0.9, 0.35 * s, 0));
+      parts.push(P('box', tip, 1.36, 1.76, s * (0.18 + span), 0.06, 0.06, 0.1, s * -0.9, 0.35 * s, 0));
+    }
+    if (splash) {   // white patches, a fraction proud of the coat so they don't flicker
+      for (let n = 0; n < 2 + Math.floor(rand() * 2); n++) {
+        parts.push(P('box', WHITE, rr(-0.7, 0.5), rr(1.0, 1.12), 0, rr(0.35, 0.6), rr(0.5, 0.88), 0.84));
+      }
+      parts.push(P('box', WHITE, 1.58, 1.3, 0, 0.18, 0.2, 0.2));   // blaze on the face
+      if (rand() < 0.5) parts.push(P('box', WHITE, 0.1, 0.66, 0, 1.2, 0.12, 0.7));   // white belly
+    }
+    return parts;
+  } },
   mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
     const parts = [P('box', 0x5a4a3e, 0, 0.25, 0, 10.6, 0.5, 3.1), P('box', body, 0, 1.75, 0, 11, 2.5, 3.4), P('box', 0x8a8a8a, 0, 3.08, 0, 11.2, 0.16, 3.6),
@@ -715,7 +750,85 @@ function buildWorld() {
   }
   scatter('tractor', 4, 40, 250, 6, tilt);
   scatter('mobilehome', 6, 50, 270, 8);
+  buildPaddocks();
   D.finalize();
+}
+
+// ---------- Paddocks: three big fenced rectangles a third of the way round the map from each other, 10 longhorns in each ----------
+// Built last, from their own random numbers, so everything else stays where it was. Small loose things lying
+// where a paddock goes are cleared away; anything bigger keeps the paddock off.
+const PADDOCKS = 3, HERD = 10, PEN_HW = 20.8, PEN_HD = 12.8;   // half width and half depth, metres
+const CLEARABLE = new Set(['tumbleweed', 'debris', 'bone', 'skull', 'crate', 'wheel', 'hay']);
+const pens = [];
+function buildPaddocks() {
+  pens.length = 0;
+  const prng = seeded(90121), prr = (a, b) => a + prng() * (b - a);
+  const reach = Math.hypot(PEN_HW, PEN_HD), a0 = prng() * Math.PI * 2;
+  for (let k = 0; k < PADDOCKS; k++) {
+    for (let tries = 0; tries < 400; tries++) {
+      const a = a0 + k * Math.PI * 2 / PADDOCKS + prr(-0.35, 0.35), d = prr(120, 230);
+      const x = Math.cos(a) * d, z = Math.sin(a) * d, ang = prng() * Math.PI;
+      if (Math.abs(x) > LIMIT - reach - 6 || Math.abs(z) > LIMIT - reach - 6) continue;
+      if (D.structures.some((S) => Math.hypot(S.center.x - x, S.center.z - z) < reach + S.radius + 4)) continue;
+      if (things.some((g) => !CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < reach + g.userData.r + 3)) continue;
+      if (pens.some((p) => Math.hypot(p.x - x, p.z - z) < reach * 2 + 20)) continue;
+      buildPen({ x, z, c: Math.cos(ang), s: Math.sin(ang), hw: PEN_HW, hd: PEN_HD });
+      break;
+    }
+  }
+}
+const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
+function buildPen(P) {
+  pens.push(P);
+  // clear the small stuff off the ground inside (and just outside) the fence
+  for (let i = things.length - 1; i >= 0; i--) {
+    const g = things[i], dx = g.position.x - P.x, dz = g.position.z - P.z;
+    if (!CLEARABLE.has(g.userData.type)) continue;
+    if (Math.abs(dx * P.c + dz * P.s) < P.hw + 2 && Math.abs(-dx * P.s + dz * P.c) < P.hd + 2) { scene.remove(g); g.geometry.dispose(); things.splice(i, 1); }
+  }
+  // the fence: barbed wire all the way round on posts about 3.2 m apart, every post standing
+  const corners = [[-P.hw, -P.hd], [P.hw, -P.hd], [P.hw, P.hd], [-P.hw, P.hd]];
+  const defs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3();
+  let i = 0;
+  for (let side = 0; side < 4; side++) {
+    const [ax, az] = corners[side], [bx, bz] = corners[(side + 1) % 4];
+    const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / 3.2), span = len / n;
+    const [wax, waz] = penToWorld(P, ax, az), [wbx, wbz] = penToWorld(P, bx, bz), ang = Math.atan2(wbz - waz, wbx - wax);
+    for (let j = 0; j < n; j++, i++) {
+      const x = wax + Math.cos(ang) * span * j, z = waz + Math.sin(ang) * span * j;
+      m.compose(v.set(x, 0, z), q.setFromEuler(_e.set(0, -ang, rr(-0.05, 0.05))), ONE);
+      defs.push(...placeDefs(STRUCT.fencePost(i, pick(WOOD), [0.45, 0.8, 1.12].map((y) => y - rr(0, 0.05)), span), m));
+    }
+  }
+  for (const d of defs) if (d.sup) d.sup = d.sup.map((s) => (s === `p${i}` ? 'p0' : s));   // the last span closes the loop
+  D.add(defs, null, { units: true, name: 'fence', unitType: 'post' });
+  placed.push({ x: P.x, z: P.z, r: Math.hypot(P.hw, P.hd) });
+  // the herd, each standing somewhere inside, facing any way
+  for (let n = 0; n < HERD; n++) {
+    const [x, z] = penToWorld(P, rr(-P.hw + 3, P.hw - 3), rr(-P.hd + 3, P.hd - 3));
+    const g = spawn('cow', x, z, rand() * Math.PI * 2);
+    g.userData.cow = { pen: P, tx: x, tz: z, wait: rr(0, 5), spd: rr(0.7, 1.2) };
+  }
+}
+// cattle amble about their paddock: pick a spot, turn, walk there, stand a while, repeat
+function wander(g, u, dt, t) {
+  const c = u.cow;
+  if (c.wait > 0) { c.wait -= dt; return; }
+  const dx = c.tx - g.position.x, dz = c.tz - g.position.z;
+  if (dx * dx + dz * dz < 0.25) {
+    c.wait = 1.5 + Math.random() * 6;
+    [c.tx, c.tz] = penToWorld(c.pen, (Math.random() * 2 - 1) * (c.pen.hw - 2.5), (Math.random() * 2 - 1) * (c.pen.hd - 2.5));
+    g.position.y = u.y0;
+    return;
+  }
+  let da = Math.atan2(-dz, dx) - g.rotation.y;
+  da = Math.atan2(Math.sin(da), Math.cos(da));
+  g.rotation.y += clamp(da, -1.5 * dt, 1.5 * dt);
+  if (Math.abs(da) > 0.6) return;   // turn first, then walk
+  const step = c.spd * dt;
+  g.position.x += Math.cos(g.rotation.y) * step;
+  g.position.z -= Math.sin(g.rotation.y) * step;
+  g.position.y = u.y0 + Math.abs(Math.sin(t * 5 + u.ph)) * 0.03;   // a slight rolling gait
 }
 buildWorld();
 
@@ -1237,7 +1350,7 @@ const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debr
   tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
-  tire: 'Tire', engine: 'Engine', branch: 'Dead Branch' };
+  tire: 'Tire', engine: 'Engine', branch: 'Dead Branch', cow: 'Longhorn' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -1350,7 +1463,7 @@ const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debri
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862',
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
-  tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60' };
+  tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60', cow: '#7a4a2a' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -1768,6 +1881,7 @@ function step(dt, t) {
   liftWhole(t, reach0);
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
+    if (u.cow && !u.shaking) wander(g, u, dt, t);
     if (u.roll) {
       g.position.addScaledVector(WIND, u.roll * dt);
       g.rotateOnWorldAxis(ROLL_AXIS, (u.roll / 0.45) * dt);
@@ -1871,7 +1985,7 @@ function updateCamera(dt) {
 const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = {
   barn: '#8a3a2a', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
-  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2',
+  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2', cow: '#3a2418',
 };
 let mmT = 0;
 function drawMinimap(dt) {
