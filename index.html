@@ -56,6 +56,12 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:default}
+#special,#special:hover{background:#b8322a}
+#special svg{width:100%;height:100%}
+#special .key{text-shadow:1px 1px 0 #2a2238}
+#special.empty{cursor:default}
+#special.empty svg{opacity:1;filter:grayscale(.25) brightness(.85)}
+#special:not(.empty):hover svg{filter:brightness(1.12)}
 .slot.locked{opacity:.4;cursor:default}
 .slot.locked:hover{background:rgba(42,34,56,.72)}
 .slot .q{font-size:16px}
@@ -157,7 +163,17 @@ body.aiming canvas{cursor:crosshair}
     <span class="count" id="bigCount">0/3</span>
     <span class="label">HURL</span>
   </button>
-  <button class="slot locked" type="button" disabled aria-label="Empty slot 3"><span class="key">3</span><span class="q">?</span></button>
+  <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key 3). None yet." title="Special (3): rare, temporary abilities. You don't have one yet.">
+    <span class="key">3</span>
+    <!-- an exploding star on red: a yellow burst, orange inside, white-hot core, a few sparks (16x16 pixel grid) -->
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" fill="#b8322a"/>
+      <g fill="#ffe27a"><rect x="8" y="3" width="1" height="2"/><rect x="5" y="5" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="6" y="6" width="5" height="2"/><rect x="4" y="8" width="9" height="1"/><rect x="3" y="9" width="11" height="1"/><rect x="4" y="10" width="9" height="1"/><rect x="6" y="11" width="5" height="2"/><rect x="5" y="13" width="1" height="1"/><rect x="8" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="8" y="14" width="1" height="2"/></g>
+      <g fill="#ff8a2a"><rect x="7" y="7" width="3" height="1"/><rect x="6" y="8" width="5" height="1"/><rect x="5" y="9" width="7" height="1"/><rect x="6" y="10" width="5" height="1"/><rect x="7" y="11" width="3" height="1"/></g>
+      <g fill="#fff"><rect x="8" y="8" width="1" height="1"/><rect x="7" y="9" width="3" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="2" y="13" width="1" height="1"/></g>
+    </svg>
+    <span class="label">SPECIAL</span>
+  </button>
 </div>
 <button class="slot invbtn" id="invBtn" type="button" aria-label="Inventory (I)" aria-expanded="false" aria-controls="inv" title="Inventory (I)">
   <span class="key">I</span>
