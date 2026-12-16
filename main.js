@@ -1616,7 +1616,6 @@ const endPointer = (e) => {
 };
 addEventListener('pointerup', endPointer);
 addEventListener('pointercancel', endPointer);
-if (matchMedia('(pointer:coarse)').matches) $('help').textContent = 'DRAG LEFT TO MOVE · DRAG RIGHT TO TURN';
 
 // ---------- Sound: category-up sting (made on the fly, no files) ----------
 let actx = null;
