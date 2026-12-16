@@ -55,9 +55,14 @@ export function hillDepth(x, z) {
   const a = HILL_X - x, b = HILL_Z - z, m = Math.max(a, b), k = 0.06;
   return m + Math.log(Math.exp(k * (a - m)) + Math.exp(k * (b - m))) / k - Math.log(2) / k * smooth(-m, 0, 40);
 }
-// Mountains: rolling foothills, rocky slopes, peaks, then ridge after ridge further out.
+// Mountains: rolling foothills, rocky slopes, peaks, then ridge after ridge further out. MTN scales them all (and
+// where the rock and the snow begin follows it).
+export const MTN = 0.25;
 function mountain(s, x, z) {
   if (s <= 0) return 0;
+  return MTN * mountainFull(s, x, z);
+}
+function mountainFull(s, x, z) {
   const base = 170 * (1 - Math.exp(-((s / 230) ** 2)));
   const roll = (noise(x / 38, z / 38) - 0.5) * 3 * smooth(s, 0, 30);
   const peaks = (ridged(x / 150, z / 150) * 0.7 + ridged(x / 60 + 7, z / 60 + 3) * 0.3) * 110 * smooth(s, 50, 260);
@@ -115,6 +120,7 @@ function landColour(x, z, h, steep, tile) {
   const s = hillDepth(x, z), n = hash2(Math.floor(x / 4), Math.floor(z / 4));
   if (h < WATER_Y - 0.05) return _c.setHex(n < 0.5 ? 0x9a8a62 : 0x8e7e58);               // sea floor
   if (s > 0) {
+    h /= MTN; steep /= MTN;   // (judged as if full size)
     const snow = 112 + (noise(x / 40, z / 40) - 0.5) * 40;
     if (h > snow && steep < 1.4) return _c.setHex(n < 0.5 ? 0xf2f0ea : 0xe4e6e8);
     if (h > snow - 14 && n < 0.35 && steep < 1.2) return _c.setHex(0xd8dadc);          // patchy snow line
