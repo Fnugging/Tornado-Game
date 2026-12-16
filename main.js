@@ -421,6 +421,7 @@ function destroy(g, idx) {
   st.lvl = massToLvl(st.mass);
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
+  pickup(u.type);
 }
 function updatePieces(dt, t) {
   for (let i = pieces.length - 1; i >= 0; i--) {
@@ -555,6 +556,46 @@ function sting(level) {
 // ---------- HUD ----------
 let toastTimer, tooBigAt = -99, shownCat = 0, lastMph = -1;
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 2200); }
+
+// ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
+const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
+  post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn' };
+const pickEl = $('pickups'), picks = new Map();
+function dropPick(type) {
+  const e = picks.get(type);
+  if (!e) return;
+  clearTimeout(e.fade); clearTimeout(e.gone);
+  e.el.remove();
+  picks.delete(type);
+}
+function pickup(type) {
+  let e = picks.get(type);
+  if (e) {
+    e.n++;
+    e.el.classList.remove('out', 'pulse');
+    void e.el.offsetWidth;   // restart the pulse animation
+    e.el.classList.add('pulse');
+  } else {
+    if (picks.size >= 3) dropPick(picks.keys().next().value);   // oldest kind makes room
+    e = { n: 1, el: document.createElement('div') };
+    picks.set(type, e);
+    pickEl.appendChild(e.el);
+  }
+  e.el.textContent = `${NAMES[type] || type} x${e.n}`;
+  clearTimeout(e.fade); clearTimeout(e.gone);
+  e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 500); }, 3000);
+}
+const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
+function placePickups() {
+  if (!picks.size) return;
+  camera.updateMatrixWorld();
+  _pr.setFromMatrixColumn(camera.matrixWorld, 0);   // camera's right
+  _pv.set(st.p.x, H * 0.5, st.p.z).addScaledVector(_pr, funnelR(0.5) + 0.5).project(camera);
+  const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 14, innerWidth - pickEl.offsetWidth - 8);
+  const y = (-_pv.y * 0.5 + 0.5) * innerHeight;
+  pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
+}
+
 function announce(i) {
   const c = CATS[i], el = $('announce');
   $('annName').textContent = c.name;
@@ -736,6 +777,7 @@ renderer.setAnimationLoop(() => {
   last = now;
   t += dt;
   step(dt, t);
+  placePickups();
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);

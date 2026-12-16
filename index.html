@@ -20,6 +20,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .bar i{display:block;height:100%;width:0;background:#ffe27a}
 .help{position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:10px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:.85}
 .toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:11px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
+.pickups{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none}
+.pickups div{width:max-content;transform-origin:left center;transition:opacity .5s}
+.pickups div.out{opacity:0}
+.pickups div.pulse{animation:pp .35s ease-out}
+@keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
 .announce{position:fixed;left:0;right:0;top:34%;text-align:center;pointer-events:none;opacity:0}
 .announce b{display:block;font-weight:400;font-size:clamp(44px,12vw,96px);color:#ffe27a;text-shadow:5px 5px 0 #8a3a2a,10px 10px 0 #2a2238}
 .announce span{display:block;margin-top:18px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
@@ -44,6 +49,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 </div>
 <div class="help" id="help">WASD / ARROWS MOVE &nbsp; HOLD RIGHT-CLICK TO TURN CAMERA</div>
 <div class="toast" id="toast"></div>
+<div class="pickups" id="pickups"></div>
 <div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span></div>
 <div class="stick" id="stick"><i></i></div>
 <div class="start" id="start"><div><h1>TORNADO</h1><p>Zone 1: The Great Plains<br>You are a dust devil. Tear up what you can and grow.</p><p class="blink" style="margin-top:28px">PRESS ANY KEY OR TAP</p></div></div>
