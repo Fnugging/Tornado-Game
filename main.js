@@ -1191,12 +1191,42 @@ const TRAILER_HP = 3, TRAILER_CONTENTS = ['tv', 'sofa', 'bed', 'fridge', 'microw
 function breakTrailer(o) {
   const c = o.position.clone();
   shatter(o, c.clone().setY(-1), 6);
+  spill(c);
+}
+// Everything in a trailer bursts out, tumbles through the air and lands strewn about at odd angles.
+// Once down it's an ordinary thing on the ground for the storm to collect.
+const tossed = [];
+function spill(c) {
   st.shake = Math.max(st.shake, 0.4);
-  for (const type of TRAILER_CONTENTS) {   // spilled on the ground where the trailer stood, ready for the storm
-    const a = rand() * Math.PI * 2, d = rr(1, 4.5);
-    spawn(type, c.x + Math.cos(a) * d, c.z + Math.sin(a) * d);
+  for (const type of TRAILER_CONTENTS) {
+    const T = TYPES[type], parts = T.build({});
+    const m = new THREE.Mesh(bake(parts), objMat);
+    m.castShadow = m.receiveShadow = true;
+    const a = rand() * Math.PI * 2, out = rr(3, 7);
+    m.position.set(c.x + Math.cos(a) * 1.5, 1.2, c.z + Math.sin(a) * 1.5);
+    m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
+    m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
+      fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
+    scene.add(m);
+    tossed.push(m);
   }
   toast('MOBILE HOME BROKEN OPEN!');
+}
+function updateTossed(dt) {
+  for (let i = tossed.length - 1; i >= 0; i--) {
+    const m = tossed[i], u = m.userData;
+    u.fly.y -= 18 * dt;
+    m.position.addScaledVector(u.fly, dt);
+    m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
+    if (m.position.y > 0 || u.fly.y > 0) continue;
+    // landed: settle askew where it fell
+    m.position.y = 0.04;
+    u.rx = rr(-0.35, 0.35); u.rz = rr(-0.35, 0.35);
+    m.rotation.set(u.rx, m.rotation.y, u.rz);
+    delete u.fly; delete u.spin;
+    tossed.splice(i, 1);
+    things.push(m);
+  }
 }
 function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
@@ -1241,6 +1271,7 @@ function updateShots(dt) {
     if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
     D.blast(m.position, R, (mph(smash) / 25) ** 2);   // and knocks pieces off barns and fences
     st.shake = Math.max(st.shake, 0.15 + Math.min(0.5, u.r * 0.1));
+    if (u.type === 'mobilehome') spill(m.position.clone().setY(0));   // a hurled trailer bursts open where it lands
     shatter(m, m.position.clone().setY(-1), 6);
     shots.splice(i, 1);
   }
@@ -1399,6 +1430,7 @@ function step(dt, t) {
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
+  updateTossed(dt);
 }
 
 // camera: far back and high, easing out as the storm grows (runs every frame, even when paused)
@@ -1473,6 +1505,8 @@ function resetEnvironment() {
   for (const g of things) dropMesh(g);
   for (const m of shots) dropMesh(m);
   shots.length = 0;
+  for (const m of tossed) dropMesh(m);
+  tossed.length = 0;
   clearDebris();
   D.reset();
   buildWorld();
