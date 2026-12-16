@@ -737,7 +737,7 @@ const ponds = [];
 
 // ---------- Tornado ----------
 const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0 };
-const N = 900, DUST = 300, CLOUD = 220;
+const N = 900, DUST = 300, CLOUD = 220, DUST_IN = 1.0, DUST_OUT = 2.25;
 const dummy = new THREE.Object3D();
 const fMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, depthWrite: false });
 const dMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, depthWrite: false });
@@ -1443,7 +1443,8 @@ function step(dt, t) {
     q.y += dt * 0.45 * q.s;
     q.a += dt * 4.5 * q.s;
     if (q.y > 1) { q.y = 0; q.r = rr(1.2, 4.5); }
-    const r = q.r * W * (1 + q.y * 0.6);
+    // the debris skirt reaches out to 2.25x the funnel's width (it was 4.5x), still hugging the funnel inside
+    const r = (DUST_IN + (q.r - 1.2) * (DUST_OUT - DUST_IN) / 3.3) * W * (1 + q.y * 0.6);
     dummy.position.set(st.p.x + Math.cos(q.a) * r, q.y * H * 0.22, st.p.z + Math.sin(q.a) * r);
     dummy.rotation.set(q.a * 2, q.a, 0);
     dummy.scale.setScalar(q.z * W * 0.45 * (1 - q.y * 0.5));
