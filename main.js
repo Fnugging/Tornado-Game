@@ -47,6 +47,7 @@ const EDGE_DEFAULTS = { slopeWeaken: EDGES.slope.weaken, slopePush: EDGES.slope.
 
 // Zones raise the ceiling later on; the plains top out late in EF1.
 const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2.97 };
+document.getElementById('zonebar').textContent = 'ZONE 1 · ' + ZONE.name.replace(/^THE /, '');   // the bar under the compass
 const MASS_CAP = tbl(MASS, ZONE.maxLvl);
 
 // ---------- Renderer: low-res scene + 16-bit dither pass ----------
