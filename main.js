@@ -1314,17 +1314,24 @@ function updateSurgeUI() {
   surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';
   updateModes(on);
 }
-// SURGE! for as long as it runs, and FLING or HURL while armed, stacked in the middle of the screen;
-// other messages move down below them so nothing overlaps
+// SURGE! for as long as it runs, and FLING or HURL for 3 seconds after arming (then it fades out), stacked in
+// the middle of the screen; other messages move down below them so nothing overlaps
 const modeSurge = $('modeSurge'), modeArm = $('modeArm'), modesEl = $('modes');
-let modesKey = '';
+const ARM_SHOW = 3, ARM_FADE = 1;
+let modesKey = '', armedWas = '', armedAt = 0;
 function updateModes(surgeOn) {
-  const key = (surgeOn ? 'S' : '') + armed;
+  const now = clockNow();
+  if (armed !== armedWas) { armedWas = armed; armedAt = now; }
+  const age = now - armedAt;
+  const arm = !armed || age >= ARM_SHOW + ARM_FADE ? '' : age >= ARM_SHOW ? armed + '-fading' : armed;
+  const key = (surgeOn ? 'S' : '') + arm;
   if (key === modesKey) return;
   modesKey = key;
   modeSurge.hidden = !surgeOn;
-  modeArm.hidden = !armed;
-  if (armed) modeArm.textContent = armed.toUpperCase();
+  modeArm.hidden = !arm;
+  modeArm.classList.toggle('fading', arm.endsWith('-fading'));
+  if (arm) modeArm.textContent = armed.toUpperCase();
+  if (arm === armed && armed && age < 0.2) { modeArm.style.animation = 'none'; void modeArm.offsetWidth; modeArm.style.animation = ''; }   // pops in again on each arming
   $('toast').style.top = key ? `calc(24% + ${modesEl.offsetHeight + 10}px)` : '';
 }
 
