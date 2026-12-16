@@ -1237,7 +1237,7 @@ function caught(g) {
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type);
-  if (!u.large) ammo.push(entry);
+  if (!u.large && !NO_AMMO.has(u.type)) ammo.push(entry);
   updateBar();
 }
 // While the storm is over a pond it has a chance, every half second, of sucking up one thing still in it.
@@ -1269,12 +1269,14 @@ function gather(type, at) {
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
 const NOT_HELD = new Set(['barn', 'derrick', 'pumpjack']);
+// small stuff that only feeds the storm: it grows you, swirls and shows in the pickup list, but isn't kept to Fling
+const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris']);
 function collected(type, entry) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   if (NOT_HELD.has(type)) return;
   pickup(type);
-  if (!entry?.large) ammo.push(entry || { type, mesh: null });
+  if (!entry?.large && !NO_AMMO.has(type)) ammo.push(entry || { type, mesh: null });
   updateBar();
 }
 function updateHeld(dt, t) {
