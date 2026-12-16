@@ -1,0 +1,843 @@
+import * as THREE from 'three';
+
+// ---------- Destructible structures ----------
+// Things made of separate pieces (structures.js). Attached pieces sit frozen
+// and cost almost nothing; the tornado's wind builds up damage in them until
+// they snap off. A support graph decides what falls once its holders are gone.
+// Loose pieces are simple rigid boxes that tumble, land on the flat ground and
+// get pulled into the funnel, then are absorbed (growth) or flung back out.
+// No piece-on-piece collisions: everything is a box and the ground is flat,
+// which keeps it cheap enough for an iPad.
+
+const clamp = THREE.MathUtils.clamp;
+const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rr = (a, b) => a + Math.random() * (b - a);
+const G = 18;               // gravity, matching the rest of the game
+const CAP = 150;            // most loose pieces moving at once
+const UP = new THREE.Vector3(0, 1, 0);
+
+// str: wind load it takes to tear off (about (mph/25)^2 at the funnel's edge)
+// dens: mass per m^3; face: how it catches wind; snd: sound; role: when it drops in a collapse
+export const KINDS = {
+  base:    { str: Infinity, dens: 2.4 },
+  shingle: { str: 0.22, face: 'roof', snd: 'metal', role: 'roof' },
+  cap:     { str: 1.2, dens: 2, face: 'roof', snd: 'metal', role: 'roof' },
+  loose:   { str: 0.2 },
+  door:    { str: 2.4, face: 'wall' },
+  trim:    { str: 2.0, face: 'wall', role: 'small' },
+  glass:   { str: 2.6, dens: 1.5, face: 'wall', snd: 'glass', role: 'small' },
+  panel:   { str: 4.5, face: 'roof', role: 'roof' },
+  gable:   { str: 6, face: 'wall', role: 'wall' },
+  plank:   { str: 7, face: 'wall', role: 'wall' },
+  rafter:  { str: 7, role: 'roof' },
+  ridge:   { str: 8, role: 'roof' },
+  brace:   { str: 8, role: 'frame' },
+  beam:    { str: 9, role: 'frame' },
+  dpost:   { str: 9, role: 'frame' },
+  post:    { str: 11, role: 'frame' },
+  hay:     { str: 5, dens: 0.4, snd: 'hay' },
+  crate:   { str: 3.5, dens: 0.6 },
+  barrow:  { str: 3, dens: 1.2, snd: 'metal' },
+  fpost:   { str: 0.3 },
+  fcap:    { str: 0.3, role: 'small' },
+  wire:    { str: 0.35, dens: 3, snd: 'wire', role: 'small' },
+};
+for (const k in KINDS) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', role: 'other', ...KINDS[k] };
+
+const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
+const _e = new THREE.Euler();
+// Move piece definitions into world space with a matrix (position + rotation).
+export function placeDefs(defs, matrix) {
+  const mp = new THREE.Vector3(), mq = new THREE.Quaternion(), ms = new THREE.Vector3();
+  matrix.decompose(mp, mq, ms);
+  for (const d of defs) {
+    const q = d.quat || new THREE.Quaternion().setFromEuler(_e.set(...(d.rot || [0, 0, 0])));
+    d.quat = mq.clone().multiply(q);
+    d.pos = arr3(d.pos).clone().applyMatrix4(matrix);
+    if (d.n) d.n = arr3(d.n).clone().applyQuaternion(mq);
+    delete d.rot;
+  }
+  return defs;
+}
+
+export function createDestruction(ctx) {
+  const { scene } = ctx;
+  const structures = [], all = [], active = [], events = [];
+  const GEO = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed()];
+  const mat = new THREE.MeshLambertMaterial({ flatShading: true });
+  let meshes = [];
+  let now = 0, debug = false;
+  // wind, refreshed each frame
+  let Q = 1, Sv = 6, Rin = 3, Rmax = 7, wH = 3, F = 0, D = 0, PQ = 0;
+  const U = new THREE.Vector3(), IN = new THREE.Vector3(), _ax = { x: 0, z: 0 };
+
+  // scratch
+  const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+  const _m4 = new THREE.Matrix4(), _sc = new THREE.Vector3(), _c = new THREE.Color();
+  const _rn = new THREE.Vector3(), _ir = new THREE.Vector3(), _t = new THREE.Vector3(), _rt = new THREE.Vector3(), _it = new THREE.Vector3(), _x = new THREE.Vector3();
+  const CORN = Array.from({ length: 8 }, () => new THREE.Vector3());
+  const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  // ---------- building ----------
+  function body(pc) {
+    const d = pc.dims, K = pc.kind;
+    pc.he.copy(d).multiplyScalar(0.5);
+    if (!pc.mass) pc.mass = d.x * d.y * d.z * K.dens * (pc.g ? 0.785 : 1);
+    const m = pc.mass, a = Math.max(d.x, 0.15), b = Math.max(d.y, 0.15), c = Math.max(d.z, 0.15);
+    pc.im = 1 / m;
+    pc.iI.set(12 / (m * (b * b + c * c)), 12 / (m * (a * a + c * c)), 12 / (m * (a * a + b * b)));
+    const s = [d.x, d.y, d.z].sort((p, q) => q - p);
+    pc.c = clamp(0.35 * s[0] * s[1] / m, 0.15, 2.5);           // how strongly the air drags it
+    pc.lift = Math.max(Math.min(6, pc.str * 0.5), m * 0.5);     // wind load needed to pick it up off the ground
+    pc.bigDim = s[0];
+  }
+  function newPiece(o) {
+    const pc = {
+      S: null, i: 0, g: 0, kind: KINDS.loose, color: new THREE.Color(), size: new THREE.Vector3(), dims: new THREE.Vector3(), he: new THREE.Vector3(),
+      p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), iI: new THREE.Vector3(),
+      n: null, str: 1, mass: 0, gain: 0, unit: false, ground: false, sup: [], req: [], need: 1, covers: [], covTotal: 0, covLeft: 0,
+      state: 0, dmg: 0, ratio: 0, rat: 0, since: 0, sleep: false, slT: 0, restT: 0, life: rr(10, 16), fade: 0, cool: 0, gained: false, chunk: false, capped: false,
+      oa: 0, or: 0, ot: 0, ol: 1, otop: 1, os: 1, oy: 0, spin: new THREE.Vector3(), absorb: false,
+      dT: 0, dD: 1, axis: new THREE.Vector3(), tip: new THREE.Vector3(), slot: -1,
+      ...o,
+    };
+    return pc;
+  }
+
+  // Add one structure: piece definitions (structures.js) and where it stands.
+  function add(defs, matrix, opt = {}) {
+    placeDefs(defs, matrix || new THREE.Matrix4());
+    const S = { pieces: [], center: new THREE.Vector3(), radius: 0, total: 0, lost: 0, done: false, units: !!opt.units, attached: 0, lastBreak: -99, check: false, near: false, name: opt.name || '' };
+    const byName = new Map(), byGrp = new Map();
+    defs.forEach((d, i) => {
+      if (d.name) byName.set(d.name, i);
+      for (const g of [].concat(d.grp || [])) { if (!byGrp.has(g)) byGrp.set(g, []); byGrp.get(g).push(i); }
+    });
+    const refs = (list, self) => {
+      const out = new Set();
+      for (const r of list || []) {
+        if (byName.has(r)) out.add(byName.get(r));
+        else for (const i of byGrp.get(r) || []) out.add(i);
+      }
+      out.delete(self);
+      return [...out];
+    };
+    defs.forEach((d, i) => {
+      const K = KINDS[d.kind];
+      if (!K) throw new Error('unknown piece kind ' + d.kind);
+      const g = d.geo === 'cyl' ? 1 : 0, size = arr3(d.size).clone();
+      const pc = newPiece({
+        S, i, g, kind: K, color: new THREE.Color(d.hex), size,
+        dims: g ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
+        p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? K.str,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain,
+      });
+      pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
+      pc.need = Math.min(d.need || 1, pc.sup.length);
+      const cov = refs(d.cov, i);
+      pc.covTotal = pc.covLeft = cov.length;
+      pc._cov = cov;
+      body(pc);
+      S.pieces.push(pc);
+      all.push(pc);
+    });
+    let massSum = 0;
+    for (const pc of S.pieces) {
+      for (const c of pc._cov) S.pieces[c].covers.push(pc.i);
+      delete pc._cov;
+      if (pc.str !== Infinity) massSum += pc.mass;
+      S.center.add(pc.p);
+    }
+    S.total = massSum;
+    S.attached = S.pieces.length;
+    S.center.divideScalar(S.pieces.length);
+    for (const pc of S.pieces) {
+      if (pc.gain === undefined) pc.gain = pc.str === Infinity ? 0 : (opt.gain || 0) * pc.mass / massSum;
+      S.radius = Math.max(S.radius, Math.hypot(pc.p.x - S.center.x, pc.p.z - S.center.z) + pc.bigDim / 2);
+    }
+    structures.push(S);
+    return S;
+  }
+
+  // Once everything is added: two instanced meshes (boxes, cylinders) for every piece, with spares for chunks.
+  function finalize() {
+    const counts = [0, 0];
+    for (const pc of all) counts[pc.g]++;
+    meshes = GEO.map((geo, g) => {
+      const cap = counts[g] + (g ? 16 : 260);
+      const M = new THREE.InstancedMesh(geo, mat, cap);
+      M.castShadow = M.receiveShadow = true;
+      M.frustumCulled = false;
+      M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      M.userData = { spare: [], dirty: true, next: 0 };
+      for (let i = cap - 1; i >= counts[g]; i--) { M.setMatrixAt(i, ZERO_M); M.setColorAt(i, _c.set(0xffffff)); M.userData.spare.push(i); }
+      scene.add(M);
+      return M;
+    });
+    for (const pc of all) {
+      const M = meshes[pc.g];
+      pc.slot = M.userData.next++;
+      M.setColorAt(pc.slot, pc.color);
+      draw(pc);
+    }
+  }
+
+  // ---------- drawing ----------
+  function draw(pc, pos = pc.p, quat = pc.q, k = 1) {
+    _sc.copy(pc.size).multiplyScalar(k);
+    _m4.compose(pos, quat, _sc);
+    const M = meshes[pc.g];
+    M.setMatrixAt(pc.slot, _m4);
+    M.userData.dirty = true;
+  }
+  function jitter(pc, t) {
+    const a = (0.006 + 0.035 * pc.rat) / (1 + pc.mass * 0.25), i = pc.i * 1.7;
+    _q.setFromEuler(_e.set(Math.sin(t * 37 + i) * a, Math.sin(t * 29 + i) * a * 0.5, Math.cos(t * 33 + i) * a));
+    draw(pc, pc.p, _q2.copy(pc.q).multiply(_q));
+  }
+  function remove(pc) {
+    if (pc.state === 4) return;
+    pc.state = 4;
+    const M = meshes[pc.g];
+    M.setMatrixAt(pc.slot, ZERO_M);
+    M.userData.dirty = true;
+    M.userData.spare.push(pc.slot);
+  }
+
+  // ---------- wind ----------
+  // Pull toward the funnel, swirl around it, lift up; strongest inside Rin, gone by Rmax.
+  function windAt(p) {
+    ctx.axisAt(clamp(p.y / wH, 0, 1), now, _ax);
+    const dx = p.x - _ax.x, dz = p.z - _ax.z, d = Math.hypot(dx, dz) + 1e-4;
+    D = d;
+    IN.set(-dx / d, 0, -dz / d);
+    if (d >= Rmax) { F = 0; PQ = 0; U.set(0, 0, 0); return 0; }
+    const f = d < Rin ? 1 : 1 - smooth(d, Rin, Rmax);
+    const va = clamp(1 - Math.max(0, p.y - wH) / (2 * wH + 10), 0.4, 1);   // a short dust devil reaches a roof, just less
+    F = f * va;
+    const core = 1 - smooth(d, Rin * 0.6, Rin * 1.4), s = Sv * F;
+    U.set(-dz / d * s + IN.x * 0.55 * s, (0.15 + 0.7 * core) * s, dx / d * s + IN.z * 0.55 * s);
+    PQ = Q * F * F;
+    return F;
+  }
+
+  // ---------- attached pieces: stress ----------
+  function stress(S, dt, t) {
+    let hint = false;
+    const go = ctx.started();
+    for (const pc of S.pieces) {
+      if (pc.state !== 0 || pc.str === Infinity) continue;
+      if (windAt(pc.p) <= 0) {
+        pc.ratio = 0;
+        pc.dmg = Math.max(0, pc.dmg - dt * 0.15);
+        if (pc.rat) { pc.rat = 0; draw(pc); }
+        continue;
+      }
+      const expo = pc.covTotal ? 0.3 + 0.7 * (1 - pc.covLeft / pc.covTotal) : 1;
+      let face = 0.8;
+      if (pc.n && pc.kind.face === 'wall') face = 0.4 + 0.6 * Math.max(0, pc.n.x * IN.x + pc.n.z * IN.z);
+      else if (pc.n && pc.kind.face === 'roof') face = 0.6 + 0.4 * Math.max(0, (pc.n.x * IN.x + pc.n.z * IN.z) / Math.max(0.3, Math.hypot(pc.n.x, pc.n.z)));
+      if (D < Rin) face = Math.max(face, 0.9);   // inside the funnel the wind comes from every side
+      const ratio = PQ * expo * face / pc.str;
+      pc.ratio = ratio;
+      if (go && ratio > 1) {
+        pc.dmg += dt * (0.6 + 2 * (ratio - 1)) * 1.2 / (1 + 0.3 * pc.mass);
+        if (pc.dmg >= 1) { snap(pc, t); S.check = true; continue; }
+        if (pc.dmg > 0.3 && pc.mass > 0.4) creak(0.6);
+      } else pc.dmg = Math.max(0, pc.dmg - dt * 0.15);
+      const rat = Math.max(ratio > 0.3 ? Math.min(1, (ratio - 0.3) / 0.7) : 0, pc.dmg);
+      if (rat > 0.02) {
+        pc.rat = rat;
+        jitter(pc, t);
+        if (ratio < 1 && ratio > 0.4 && t - S.lastBreak > 4) hint = true;
+        if (ratio > 0.7 && ratio < 1 && pc.mass > 0.4) creak(0.35);
+        if (pc.kind.snd === 'metal' && rat > 0.5) rattle(0.25 * rat);
+      } else if (pc.rat) { pc.rat = 0; draw(pc); }
+    }
+    return hint;
+  }
+
+  // a piece's holders are gone or it tore off: bookkeeping for exposure, growth and the destroyed count
+  function detach(pc, t) {
+    const S = pc.S;
+    if (!S) return;
+    S.attached--;
+    S.lastBreak = t;
+    if (pc.str !== Infinity) S.lost += pc.mass;
+    for (const c of pc.covers) S.pieces[c].covLeft--;
+    if (pc.unit) ctx.destroyed();
+    if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(); }
+  }
+
+  function snap(pc, t) {
+    detach(pc, t);
+    pc.state = 2;
+    pc.since = t;
+    pc.v.copy(U).multiplyScalar(0.35).add(_v.set(rr(-1, 1), rr(1, 3), rr(-1, 1)));
+    pc.w.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(5 / (1 + pc.mass));
+    active.push(pc);
+    splinters(pc.p, clamp(Math.round(pc.mass * 8), 3, 14), pc.color);
+    puff(pc.p, 2, 0.5 + Math.min(1, pc.mass * 0.2), 0.6);
+    sound(pc.kind.snd, clamp(0.4 + pc.mass * 0.2, 0.3, 1));
+    if (pc.mass > 2.5) ctx.shake(Math.min(0.35, pc.mass * 0.05));
+  }
+
+  // ---------- support ----------
+  function recheck(S, t) {
+    const P = S.pieces, ok = new Uint8Array(P.length);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let i = 0; i < P.length; i++) {
+        const pc = P[i];
+        if (ok[i] || pc.state !== 0) continue;
+        let good = pc.ground;
+        if (!good) {
+          good = pc.req.every((r) => ok[r]);
+          if (good) { let n = 0; for (const s of pc.sup) n += ok[s]; good = n >= pc.need; }
+        }
+        if (good) { ok[i] = 1; changed = true; }
+      }
+    }
+    const fall = P.filter((pc, i) => pc.state === 0 && !ok[i]);
+    if (fall.length) doom(S, fall, t);
+  }
+
+  // Unsupported pieces creak, lean a little, then let go: roof first, walls tip after it.
+  const _lean = new THREE.Vector3();
+  function doom(S, list, t) {
+    const big = list.length >= 8, tp = ctx.pos();
+    _lean.set(S.center.x - tp.x, 0, S.center.z - tp.z);
+    if (_lean.lengthSq() < 0.01) _lean.set(1, 0, 0);
+    _lean.normalize().applyAxisAngle(UP, rr(-0.6, 0.6));
+    let first = Infinity;
+    for (const pc of list) {
+      detach(pc, t);
+      pc.state = 1;
+      pc.dT = 0;
+      const role = pc.kind.role;
+      let d = role === 'small' ? rr(0.05, 0.25) : role === 'roof' ? rr(0.35, 0.7) : role === 'frame' ? rr(0.5, 0.9) : role === 'wall' ? rr(0.75, 1.35) : rr(0.4, 0.9);
+      if (!big) d *= 0.6;
+      pc.dD = d;
+      first = Math.min(first, d);
+      if (pc.n && Math.abs(pc.n.y) < 0.5) pc.tip.set(pc.n.x, 0, pc.n.z).normalize().multiplyScalar(Math.random() < 0.55 ? 1 : -1);
+      else pc.tip.copy(_lean);
+      pc.axis.crossVectors(UP, pc.tip).normalize();
+      active.push(pc);
+    }
+    if (list.length >= 3) creak(big ? 1 : 0.6, true);
+    if (big) events.push({ at: t + first + 0.25, fn: () => collapse(S) });
+  }
+  function collapse(S) {
+    crash();
+    ctx.shake(0.7);
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * S.radius * 0.8;
+      _v.set(S.center.x + Math.cos(a) * r, rr(0.3, 2.5), S.center.z + Math.sin(a) * r);
+      puffOne(_v, rr(1.4, 3), rr(2, 3.5), Math.cos(a) * rr(1, 3.5), rr(0.3, 1.5), Math.sin(a) * rr(1, 3.5));
+    }
+  }
+
+  // ---------- loose pieces ----------
+  function capture(pc, t) {
+    pc.state = 3;
+    pc.oa = Math.atan2(-IN.z, -IN.x);
+    pc.or = D;
+    pc.ot = 0;
+    pc.ol = rr(1.2, 2.6) + Math.min(1.5, pc.bigDim * 0.15);
+    pc.otop = wH * rr(0.3, 0.85);
+    pc.os = rr(0.8, 1.3);
+    pc.oy = pc.p.y;
+    pc.spin.copy(pc.w).clampLength(0, 4).add(_v.set(rr(-6, 6), rr(-6, 6), rr(-6, 6)).multiplyScalar(1 / (1 + pc.bigDim * 0.4)));
+    pc.absorb = pc.absorb || Math.random() < 0.55;
+    pc.sleep = false;
+    if (!pc.gained) { pc.gained = true; if (pc.gain) ctx.grow(pc.gain); }
+  }
+  function spinBy(pc, w, h) {
+    const wl = w.length();
+    if (wl > 1e-5) { _q.setFromAxisAngle(_v2.copy(w).divideScalar(wl), wl * h); pc.q.premultiply(_q).normalize(); }
+  }
+  function orbit(pc, dt, t) {
+    pc.ot += dt;
+    const f = clamp(pc.ot / pc.ol, 0, 1);
+    const y = pc.oy + (pc.otop - pc.oy) * (1 - (1 - f) ** 2);
+    const hf = clamp(y / wH, 0, 1);
+    pc.or += (ctx.funnelR(hf) * 0.9 + 0.2 - pc.or) * Math.min(1, dt * 3);
+    const spd = (5 + 3 * pc.os) / (0.5 + pc.or * 0.3);
+    pc.oa += dt * spd;
+    ctx.axisAt(hf, t, _ax);
+    pc.p.set(_ax.x + Math.cos(pc.oa) * pc.or, y, _ax.z + Math.sin(pc.oa) * pc.or);
+    spinBy(pc, pc.spin, dt);
+    if (pc.ot >= pc.ol) {
+      if (pc.absorb) { remove(pc); return; }
+      // flung back out
+      pc.state = 2;
+      pc.cool = 2.5;
+      pc.since = t;
+      const tang = spd * pc.or * 0.7, out = 3 + wH * 0.25;
+      pc.v.set(-Math.sin(pc.oa) * tang + Math.cos(pc.oa) * out, rr(1, 4) + wH * 0.1, Math.cos(pc.oa) * tang + Math.sin(pc.oa) * out).add(ctx.vel());
+      pc.w.copy(pc.spin);
+    }
+    draw(pc, pc.p, pc.q, pc.absorb ? Math.max(0.001, 1 - smooth(f, 0.65, 1)) : 1);
+  }
+
+  function invI(pc, vec, out) {
+    out.copy(vec).applyQuaternion(_qi.copy(pc.q).invert());
+    out.x *= pc.iI.x; out.y *= pc.iI.y; out.z *= pc.iI.z;
+    return out.applyQuaternion(pc.q);
+  }
+  // box corners against the ground plane: push out, bounce a little, rub to a stop
+  function ground(pc, h) {
+    let min = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const c = CORN[k].set(k & 1 ? pc.he.x : -pc.he.x, k & 2 ? pc.he.y : -pc.he.y, k & 4 ? pc.he.z : -pc.he.z).applyQuaternion(pc.q);
+      min = Math.min(min, pc.p.y + c.y);
+    }
+    if (min >= 0) return false;
+    pc.p.y -= min;
+    let hit = 0;
+    for (let k = 0; k < 8; k++) {
+      const r = CORN[k];
+      if (pc.p.y + r.y > 0.03) continue;
+      _v.crossVectors(pc.w, r).add(pc.v);              // velocity of this corner
+      if (_v.y >= 0) continue;
+      hit = Math.max(hit, -_v.y);
+      _rn.set(-r.z, 0, r.x);                           // r x up
+      invI(pc, _rn, _ir);
+      const kN = pc.im + (_ir.z * r.x - _ir.x * r.z);
+      const j = -(_v.y < -3 ? 1.2 : 1) * _v.y / kN;
+      pc.v.y += j * pc.im;
+      pc.w.addScaledVector(_ir, j);
+      _v.crossVectors(pc.w, r).add(pc.v);
+      const tl = Math.hypot(_v.x, _v.z);
+      if (tl > 1e-4) {
+        _t.set(_v.x / tl, 0, _v.z / tl);
+        invI(pc, _rt.crossVectors(r, _t), _it);
+        const kT = pc.im + _t.dot(_x.crossVectors(_it, r));
+        const jt = Math.min(tl / kT, 0.6 * j);
+        pc.v.addScaledVector(_t, -jt * pc.im);
+        pc.w.addScaledVector(_it, -jt);
+      }
+    }
+    pc.w.multiplyScalar(Math.exp(-2 * h));
+    if (hit > 6) impact(pc, hit);
+    return true;
+  }
+  function integrate(pc, dt) {
+    const steps = dt > 0.021 ? 2 : 1, h = dt / steps;
+    const c = pc.cool > 0 ? pc.c * 0.2 : pc.c;      // just flung out: fly clear before the wind grabs it again
+    for (let s = 0; s < steps; s++) {
+      pc.v.x += c * (U.x - pc.v.x) * h;
+      pc.v.y += (c * (U.y - pc.v.y) - G) * h;
+      pc.v.z += c * (U.z - pc.v.z) * h;
+      if (F > 0) {
+        const k = Sv * F * c * 0.6 * h;
+        pc.w.x += (Math.random() - 0.5) * k; pc.w.y += (Math.random() - 0.5) * k; pc.w.z += (Math.random() - 0.5) * k;
+      }
+      pc.w.multiplyScalar(Math.exp(-0.3 * h)).clampLength(0, 25);
+      pc.p.addScaledVector(pc.v, h);
+      spinBy(pc, pc.w, h);
+      const onGround = ground(pc, h);
+      if (onGround && F < 0.02 && pc.v.lengthSq() < 0.2 && pc.w.lengthSq() < 0.3) {
+        pc.slT += h;
+        if (pc.slT > 0.4) { pc.sleep = true; pc.v.set(0, 0, 0); pc.w.set(0, 0, 0); pc.restT = 0; }
+      } else pc.slT = 0;
+    }
+  }
+
+  function impact(pc, speed) {
+    if (gate('thud', 0.07)) thud(Math.min(1, speed / 14 * (0.4 + pc.mass * 0.2)));
+    _v.set(pc.p.x, 0.2, pc.p.z);
+    puff(_v, pc.mass > 1 ? 3 : 1, 0.6 + Math.min(1.2, pc.mass * 0.2), 0.8);
+    if (speed > 9) split(pc);
+  }
+  // a long heavy piece that lands hard breaks in two
+  function split(pc) {
+    const M = meshes[0];
+    if (pc.chunk || pc.g || pc.bigDim < 2.4 || pc.mass < 0.3 || M.userData.spare.length < 2) return;
+    const d = pc.dims, ax = d.x >= d.y && d.x >= d.z ? 'x' : d.y >= d.z ? 'y' : 'z';
+    const off = _v.set(0, 0, 0);
+    off[ax] = d[ax] / 4;
+    off.applyQuaternion(pc.q);
+    for (const sg of [-1, 1]) {
+      const c = newPiece({
+        kind: pc.kind, g: 0, color: pc.color.clone(), size: pc.size.clone(), dims: pc.dims.clone(), str: pc.str, n: null,
+        p: pc.p.clone().addScaledVector(off, sg), q: pc.q.clone(), v: pc.v.clone().addScaledVector(off, sg * 2),
+        w: pc.w.clone().add(new THREE.Vector3(rr(-3, 3), rr(-3, 3), rr(-3, 3))), mass: pc.mass / 2,
+        gain: pc.gained ? 0 : pc.gain / 2, gained: pc.gained, chunk: true, state: 2, since: pc.since, i: pc.i + sg,
+      });
+      c.size[ax] /= 2; c.dims[ax] /= 2;
+      body(c);
+      c.slot = M.userData.spare.pop();
+      M.setColorAt(c.slot, c.color);
+      M.instanceColor.needsUpdate = true;
+      active.push(c);
+      draw(c);
+    }
+    splinters(pc.p, 10, pc.color);
+    sound('wood', 0.8);
+    remove(pc);
+  }
+
+  function simulate(dt, t) {
+    const go = ctx.started();
+    for (let i = 0; i < active.length; i++) {   // (split may push new pieces while looping)
+      const pc = active[i];
+      if (pc.state === 1) {                       // doomed: creak, lean, then let go
+        pc.dT += dt;
+        const k = Math.min(1, pc.dT / pc.dD), ang = 0.1 * k * k;
+        _q.setFromAxisAngle(pc.axis, ang + Math.sin(t * 41 + pc.i) * 0.012 * k).multiply(pc.q);
+        _v.copy(pc.p); _v.y -= 0.06 * k;
+        draw(pc, _v, _q);
+        if (pc.dT >= pc.dD) {
+          pc.q.premultiply(_q2.setFromAxisAngle(pc.axis, ang));
+          pc.p.y -= 0.06;
+          pc.state = 2;
+          pc.since = t;
+          pc.v.set(pc.tip.x * 0.8, -0.5, pc.tip.z * 0.8);
+          pc.w.copy(pc.axis).multiplyScalar(rr(0.7, 1.6));
+          if (pc.mass > 0.3 || pc.kind.snd === 'wire') sound(pc.kind.snd, 0.5);
+        }
+      } else if (pc.state === 3) orbit(pc, dt, t);
+      else if (pc.state === 2) {
+        if (pc.fade > 0) {
+          pc.fade -= dt;
+          if (pc.fade <= 0) remove(pc); else draw(pc, pc.p, pc.q, pc.fade / 0.6);
+          continue;
+        }
+        windAt(pc.p);
+        if (pc.sleep) {
+          if (F > 0.02) { pc.sleep = false; pc.restT = 0; }
+          else { pc.restT += dt; if (pc.restT > pc.life) pc.fade = 0.6; continue; }
+        }
+        pc.cool -= dt;
+        if (go && pc.cool <= 0 && D < Rin && PQ >= pc.lift) { capture(pc, t); continue; }
+        integrate(pc, dt);
+        draw(pc);
+      }
+    }
+    let n = 0;
+    for (const pc of active) if (pc.state !== 4) active[n++] = pc;
+    active.length = n;
+  }
+
+  // too many loose pieces: the oldest get absorbed (near the funnel) or fade away
+  function enforceCap() {
+    let moving = 0, resting = 0;
+    for (const pc of active) {
+      if (pc.capped) continue;
+      if (pc.state === 3 || (pc.state === 2 && !pc.sleep && !pc.fade)) moving++;
+      else if (pc.state === 2 && pc.sleep) resting++;
+    }
+    for (let guard = 0; (moving > CAP || resting > 300) && guard < 10; guard++) {
+      const wantMoving = moving > CAP;
+      let old = null;
+      for (const pc of active) {
+        if (pc.capped || !(pc.state === 3 || (pc.state === 2 && !pc.fade))) continue;
+        if (wantMoving === (pc.state === 2 && pc.sleep)) continue;
+        if (!old || pc.since < old.since) old = pc;
+      }
+      if (!old) break;
+      old.capped = true;
+      if (old.state === 3) { old.absorb = true; old.ol = Math.min(old.ol, old.ot + 0.35); }
+      else {
+        windAt(old.p);
+        if (F > 0 && !old.gained) { old.gained = true; if (old.gain) ctx.grow(old.gain); }
+        old.fade = 0.6;
+      }
+      if (wantMoving) moving--; else resting--;
+    }
+  }
+
+  // ---------- particles: splinters and dust ----------
+  const SPL = 320, PUF = 260;
+  const splMesh = new THREE.InstancedMesh(GEO[0], new THREE.MeshLambertMaterial({ flatShading: true }), SPL);
+  const pufMesh = new THREE.InstancedMesh(GEO[0], new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, opacity: 0.55, depthWrite: false }), PUF);
+  const mkPool = (n) => ({ p: new Float32Array(n * 3), v: new Float32Array(n * 3), r: new Float32Array(n * 3), s: new Float32Array(n * 3), t: new Float32Array(n).fill(9), life: new Float32Array(n).fill(1), next: 0, alive: 0 });
+  const sp = mkPool(SPL), pp = mkPool(PUF);
+  for (const [M, n] of [[splMesh, SPL], [pufMesh, PUF]]) {
+    M.frustumCulled = false;
+    for (let i = 0; i < n; i++) { M.setMatrixAt(i, ZERO_M); M.setColorAt(i, _c.set(0xffffff)); }
+    scene.add(M);
+  }
+  splMesh.castShadow = true;
+  function splinters(pos, n, color) {
+    for (let k = 0; k < n; k++) {
+      const i = sp.next++ % SPL, o = i * 3;
+      sp.p[o] = pos.x + rr(-0.4, 0.4); sp.p[o + 1] = pos.y + rr(-0.3, 0.3); sp.p[o + 2] = pos.z + rr(-0.4, 0.4);
+      sp.v[o] = rr(-5, 5) + U.x * 0.3; sp.v[o + 1] = rr(1, 7); sp.v[o + 2] = rr(-5, 5) + U.z * 0.3;
+      sp.r[o] = Math.random() * 6; sp.r[o + 1] = Math.random() * 6; sp.r[o + 2] = rr(-12, 12);
+      sp.s[o] = rr(0.04, 0.1); sp.s[o + 1] = rr(0.04, 0.08); sp.s[o + 2] = rr(0.25, 0.6);
+      sp.t[i] = 0; sp.life[i] = rr(0.8, 1.6);
+      splMesh.setColorAt(i, _c.copy(color).multiplyScalar(rr(0.9, 1.25)));
+    }
+    splMesh.instanceColor.needsUpdate = true;
+    sp.alive = SPL;
+  }
+  function puffOne(pos, size, life, vx, vy, vz) {
+    const i = pp.next++ % PUF, o = i * 3;
+    pp.p[o] = pos.x; pp.p[o + 1] = pos.y; pp.p[o + 2] = pos.z;
+    pp.v[o] = vx; pp.v[o + 1] = vy; pp.v[o + 2] = vz;
+    pp.r[o] = Math.random() * 6; pp.r[o + 1] = Math.random() * 6; pp.r[o + 2] = rr(-1.5, 1.5);
+    pp.s[o] = size;
+    pp.t[i] = 0; pp.life[i] = life;
+    pufMesh.setColorAt(i, _c.setHex(0xc8ae84).multiplyScalar(rr(0.85, 1.1)));
+    pufMesh.instanceColor.needsUpdate = true;
+    pp.alive = PUF;
+  }
+  function puff(pos, n, size, spread) {
+    for (let k = 0; k < n; k++) puffOne(_v2.set(pos.x + rr(-spread, spread), pos.y + rr(-0.2, 0.4), pos.z + rr(-spread, spread)), size * rr(0.7, 1.3), rr(0.7, 1.4), rr(-1, 1), rr(0.3, 1.2), rr(-1, 1));
+  }
+  const _pd = new THREE.Object3D();
+  function particles(dt) {
+    if (sp.alive) {
+      let live = 0;
+      for (let i = 0; i < SPL; i++) {
+        if (sp.t[i] > sp.life[i]) continue;
+        const o = i * 3;
+        sp.t[i] += dt;
+        if (sp.t[i] > sp.life[i]) { splMesh.setMatrixAt(i, ZERO_M); continue; }
+        live++;
+        sp.v[o + 1] -= G * dt;
+        for (let a = 0; a < 3; a++) { sp.v[o + a] *= Math.exp(-1.2 * dt); sp.p[o + a] += sp.v[o + a] * dt; }
+        sp.r[o] += sp.r[o + 2] * dt; sp.r[o + 1] += sp.r[o + 2] * 0.7 * dt;   // r[2] is the spin speed
+        if (sp.p[o + 1] < 0.03) { sp.p[o + 1] = 0.03; sp.v[o + 1] *= -0.3; sp.v[o] *= 0.5; sp.v[o + 2] *= 0.5; }
+        const k = 1 - smooth(sp.t[i], sp.life[i] * 0.7, sp.life[i]);
+        _pd.position.set(sp.p[o], sp.p[o + 1], sp.p[o + 2]);
+        _pd.rotation.set(sp.r[o], sp.r[o + 1], 0);
+        _pd.scale.set(sp.s[o] * k, sp.s[o + 1] * k, sp.s[o + 2] * k);
+        _pd.updateMatrix();
+        splMesh.setMatrixAt(i, _pd.matrix);
+      }
+      splMesh.instanceMatrix.needsUpdate = true;
+      sp.alive = live;
+    }
+    if (pp.alive) {
+      let live = 0;
+      for (let i = 0; i < PUF; i++) {
+        if (pp.t[i] > pp.life[i]) continue;
+        const o = i * 3;
+        pp.t[i] += dt;
+        if (pp.t[i] > pp.life[i]) { pufMesh.setMatrixAt(i, ZERO_M); continue; }
+        live++;
+        for (let a = 0; a < 3; a++) { pp.v[o + a] *= Math.exp(-1.5 * dt); pp.p[o + a] += pp.v[o + a] * dt; }
+        const f = pp.t[i] / pp.life[i], s = pp.s[o] * (0.5 + 0.8 * Math.sqrt(f)) * (1 - f * f * f);
+        _pd.position.set(pp.p[o], pp.p[o + 1], pp.p[o + 2]);
+        _pd.rotation.set(pp.r[o], pp.r[o + 1] + f * pp.r[o + 2], 0);
+        _pd.scale.setScalar(Math.max(0.001, s));
+        _pd.updateMatrix();
+        pufMesh.setMatrixAt(i, _pd.matrix);
+      }
+      pufMesh.instanceMatrix.needsUpdate = true;
+      pp.alive = live;
+    }
+  }
+
+  // ---------- sound: made on the fly, no files ----------
+  let master = null, noiseBuf = null;
+  const last = {};
+  function audio() {
+    const a = ctx.audio();
+    if (!a || a.state !== 'running') return null;
+    if (!master) {
+      const comp = a.createDynamicsCompressor();
+      master = a.createGain();
+      master.gain.value = 0.8;
+      master.connect(comp).connect(a.destination);
+      noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return a;
+  }
+  function gate(key, gap) {
+    if (now - (last[key] ?? -99) < gap) return false;
+    last[key] = now;
+    return true;
+  }
+  function env(a, t0, attack, dur, peak) {
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    return g;
+  }
+  function noise(a, t0, dur, type, freq, q, peak, attack = 0.004) {
+    const s = a.createBufferSource();
+    s.buffer = noiseBuf;
+    const f = a.createBiquadFilter();
+    f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = env(a, t0, attack, dur, peak);
+    s.connect(f).connect(g).connect(master);
+    s.start(t0, Math.random() * 1.5, dur + 0.05);
+    return g;
+  }
+  function tone(a, t0, dur, type, f0, f1, peak, attack = 0.005) {
+    const o = a.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    const g = env(a, t0, attack, dur, peak);
+    o.connect(g).connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+    return o;
+  }
+  function sound(snd, v) {
+    const a = audio();
+    if (!a) return;
+    const t0 = a.currentTime;
+    if (snd === 'metal') {
+      if (!gate('metal', 0.09)) return;
+      const g = noise(a, t0, 0.35, 'bandpass', rr(2200, 3200), 7, 0.5 * v);
+      const lfo = a.createOscillator(), lg = a.createGain();   // rattle
+      lfo.type = 'square'; lfo.frequency.value = rr(22, 34); lg.gain.value = 0.5 * v;
+      lfo.connect(lg).connect(g.gain); lfo.start(t0); lfo.stop(t0 + 0.4);
+      tone(a, t0, 0.2, 'square', rr(300, 420), 200, 0.03 * v);
+    } else if (snd === 'glass') {
+      if (!gate('glass', 0.08)) return;
+      noise(a, t0, 0.18, 'highpass', 5000, 0.7, 0.35 * v);
+      tone(a, t0, 0.25, 'triangle', rr(2600, 3400), 2400, 0.05 * v);
+    } else if (snd === 'hay') {
+      if (!gate('hay', 0.1)) return;
+      noise(a, t0, 0.3, 'lowpass', 900, 0.7, 0.3 * v, 0.03);
+    } else if (snd === 'wire') {
+      if (!gate('wire', 0.08)) return;
+      tone(a, t0, 0.3, 'sawtooth', rr(800, 1100), 260, 0.05 * v);
+      noise(a, t0, 0.05, 'highpass', 3000, 0.7, 0.2 * v);
+    } else {
+      if (!gate('wood', 0.045)) return;
+      noise(a, t0, 0.1, 'bandpass', rr(1300, 2200), 1.2, 0.5 * v);
+      noise(a, t0, 0.035, 'highpass', 3200, 0.7, 0.3 * v);
+      tone(a, t0, 0.13, 'sine', rr(150, 190), 70, 0.3 * v);
+    }
+  }
+  function rattle(v) {
+    const a = audio();
+    if (!a || !gate('rattle', 0.22)) return;
+    const g = noise(a, a.currentTime, 0.18, 'bandpass', rr(2400, 3000), 9, 0.25 * v);
+    const lfo = a.createOscillator(), lg = a.createGain();
+    lfo.type = 'square'; lfo.frequency.value = rr(18, 26); lg.gain.value = 0.25 * v;
+    lfo.connect(lg).connect(g.gain); lfo.start(); lfo.stop(a.currentTime + 0.2);
+  }
+  function creak(v, force) {
+    const a = audio();
+    if (!a || !gate('creak', force ? 0.3 : 1.1)) return;
+    const t0 = a.currentTime, dur = rr(0.7, 1.2);
+    const o = a.createOscillator();
+    o.type = 'sawtooth';
+    const f0 = rr(70, 95);
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.linearRampToValueAtTime(f0 * rr(1.4, 1.8), t0 + dur * 0.45);
+    o.frequency.linearRampToValueAtTime(f0 * 1.1, t0 + dur);
+    const vib = a.createOscillator(), vg = a.createGain();
+    vib.frequency.value = rr(6, 10); vg.gain.value = 5;
+    vib.connect(vg).connect(o.frequency);
+    const f = a.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = rr(380, 600); f.Q.value = 3;
+    const g = env(a, t0, dur * 0.35, dur, 0.16 * v);
+    o.connect(f).connect(g).connect(master);
+    o.start(t0); vib.start(t0); o.stop(t0 + dur + 0.05); vib.stop(t0 + dur + 0.05);
+  }
+  function thud(v) {
+    const a = audio();
+    if (!a) return;
+    const t0 = a.currentTime;
+    tone(a, t0, 0.28, 'sine', 95, 38, 0.5 * v);
+    noise(a, t0, 0.22, 'lowpass', 260, 0.7, 0.4 * v);
+  }
+  function crash() {
+    const a = audio();
+    if (!a) return;
+    const t0 = a.currentTime;
+    noise(a, t0, 2, 'lowpass', 420, 0.7, 0.8, 0.03);
+    tone(a, t0, 0.8, 'sine', 70, 30, 0.6, 0.01);
+    for (let i = 0; i < 7; i++) {
+      const s = t0 + rr(0, 0.8);
+      noise(a, s, 0.12, 'bandpass', rr(900, 2000), 1, rr(0.25, 0.5));
+    }
+  }
+
+  // ---------- debug view (F3): stress as colour, support as lines ----------
+  const LMAX = 8000, lpos = new Float32Array(LMAX * 6), lgeo = new THREE.BufferGeometry();
+  lgeo.setAttribute('position', new THREE.BufferAttribute(lpos, 3).setUsage(THREE.DynamicDrawUsage));
+  const lines = new THREE.LineSegments(lgeo, new THREE.LineBasicMaterial({ color: 0xfff27a, depthTest: false, fog: false, transparent: true }));
+  lines.frustumCulled = false;
+  lines.renderOrder = 10;
+  lines.visible = false;
+  scene.add(lines);
+  function toggleDebug(on = !debug) {
+    debug = on;
+    lines.visible = on;
+    if (!on) {
+      for (const pc of all) if (pc.state !== 4) meshes[pc.g].setColorAt(pc.slot, pc.color);
+      for (const M of meshes) M.instanceColor.needsUpdate = true;
+    }
+    return debug;
+  }
+  function debugDraw() {
+    const tp = ctx.pos();
+    let n = 0;
+    for (const S of structures) {
+      const dx = S.center.x - tp.x, dz = S.center.z - tp.z;
+      if (dx * dx + dz * dz > 160 * 160) continue;
+      for (const pc of S.pieces) {
+        if (pc.state === 4) continue;
+        if (pc.state === 0) {
+          if (pc.str === Infinity) _c.setHex(0x3a7aff);
+          else _c.setHSL((1 - clamp(Math.max(pc.dmg, S.near ? pc.ratio : 0), 0, 1)) * 0.33, 1, 0.5);
+          for (const s of pc.sup) {
+            const o = S.pieces[s];
+            if (o.state !== 0 || n >= LMAX) continue;
+            lpos.set([pc.p.x, pc.p.y, pc.p.z, o.p.x, o.p.y, o.p.z], n * 6);
+            n++;
+          }
+        } else _c.setHex(pc.state === 1 ? 0xff40ff : 0xffffff);
+        meshes[pc.g].setColorAt(pc.slot, _c);
+      }
+    }
+    for (const pc of active) if (!pc.S && pc.state !== 4) meshes[pc.g].setColorAt(pc.slot, _c.setHex(0xffffff));
+    for (const M of meshes) M.instanceColor.needsUpdate = true;
+    lgeo.setDrawRange(0, n * 2);
+    lgeo.attributes.position.needsUpdate = true;
+  }
+
+  // ---------- each frame ----------
+  function update(dt, t) {
+    now = t;
+    const L = ctx.level(), W = ctx.W(), mph = ctx.mph(L);
+    wH = ctx.H();
+    Q = (mph / 25) ** 2;
+    Sv = mph * 0.22;
+    Rin = W * 1.3 + 0.35 + ctx.CELL * 0.5;
+    Rmax = Rin + 3 + 2.5 * W;
+    const tp = ctx.pos();
+    let hint = false;
+    for (const S of structures) {
+      if (!S.attached) continue;
+      if (S.check) { S.check = false; recheck(S, t); }
+      const dx = S.center.x - tp.x, dz = S.center.z - tp.z, reach = Rmax + S.radius + 2;
+      if (dx * dx + dz * dz > reach * reach) {
+        if (S.near) for (const pc of S.pieces) if (pc.state === 0 && pc.rat) { pc.rat = 0; pc.ratio = 0; draw(pc); }
+        S.near = false;
+        continue;
+      }
+      S.near = true;
+      if (stress(S, dt, t)) hint = true;
+      if (S.check) { S.check = false; recheck(S, t); }
+    }
+    if (hint) ctx.tooBig();
+    for (let i = events.length - 1; i >= 0; i--) if (t >= events[i].at) { const e = events[i]; events.splice(i, 1); e.fn(); }
+    simulate(dt, t);
+    enforceCap();
+    particles(dt);
+    if (debug) debugDraw();
+    for (const M of meshes) if (M.userData.dirty) { M.instanceMatrix.needsUpdate = true; M.userData.dirty = false; }
+  }
+
+  const stats = () => ({
+    structures: structures.length, pieces: all.length, active: active.length,
+    moving: active.filter((p) => p.state === 3 || (p.state === 2 && !p.sleep)).length,
+  });
+  // tear a piece off by hand (tests, debugging)
+  const breakPiece = (pc) => { if (pc.state === 0 && pc.str !== Infinity) { snap(pc, now); pc.S.check = true; } };
+  return { add, finalize, update, toggleDebug, breakPiece, structures, active, stats, KINDS };
+}
