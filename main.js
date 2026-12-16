@@ -149,6 +149,7 @@ function bake(parts) {
 
 // ---------- Ground: golden prairie, dirt patches, a dirt track ----------
 const LIMIT = 285, GROUND = 680, CELLS = 170, CELL = GROUND / CELLS;
+let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 {
   const geo = new THREE.PlaneGeometry(GROUND, GROUND, CELLS, CELLS).toNonIndexed();
   geo.rotateX(-Math.PI / 2);
@@ -193,6 +194,7 @@ const LIMIT = 285, GROUND = 680, CELLS = 170, CELL = GROUND / CELLS;
     tufts.setColorAt(i, c.setHex(pick([0xb89a4a, 0xa88a40, 0xd4b468, 0x9c9a48])));
   }
   scene.add(tufts);
+  tuftMesh = tufts;
 
   // a few flat clouds far away in the big sky
   const parts = [];
@@ -508,6 +510,56 @@ function buildWorld() {
   D.finalize();
 }
 buildWorld();
+
+// ---------- Ponds: murky stock ponds with muddy banks and reeds (scenery only) ----------
+// Placed once, after the first build, into open ground; their own random numbers keep the rest of the map unchanged.
+const ponds = [];
+{
+  const pr = seeded(48271), prr = (a, b) => a + pr() * (b - a), ppick = (a) => a[Math.floor(pr() * a.length)];
+  const waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x2a2a1e });
+  for (let i = 0, tries = 0; i < 10 && tries < 600; tries++) {
+    const x = prr(-LIMIT + 20, LIMIT - 20), z = prr(-LIMIT + 20, LIMIT - 20), R = prr(5, 10);
+    if (Math.hypot(x, z) < 30 || !free(x, z, R * 1.35, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + R + 30)) continue;
+    // a blobby outline from a few overlapping ovals
+    const blobs = [[0, 0, R, R * prr(0.7, 0.9)]];
+    for (let k = 0; k < 3; k++) { const a = pr() * Math.PI * 2, d = R * prr(0.35, 0.6); blobs.push([Math.cos(a) * d, Math.sin(a) * d, R * prr(0.5, 0.75), R * prr(0.45, 0.7)]); }
+    const water = ppick([0x585c3a, 0x51563a, 0x5e5a3c, 0x4e5434]);   // murky olive-brown, not blue
+    const land = [], wet = [];
+    for (const [bx, bz, sx, sz] of blobs) {
+      land.push(P('cyl8', 0x6e5a3c, bx, 0.02, bz, sx + 1.4, 0.04, sz + 1.4));   // dry mud bank
+      land.push(P('cyl8', 0x5a4a32, bx, 0.035, bz, sx + 0.6, 0.04, sz + 0.6));  // wet mud at the edge
+      wet.push(P('cyl8', water, bx, 0.05, bz, sx, 0.04, sz));
+    }
+    // floating scum and algae patches
+    for (let k = 0; k < 5; k++) { const a = pr() * Math.PI * 2, d = R * prr(0.1, 0.7); wet.push(P('cyl8', ppick([0x6a7240, 0x737a44, 0x5e6a3a]), Math.cos(a) * d, 0.075, Math.sin(a) * d, prr(0.4, 1.2), 0.01, prr(0.3, 0.9), 0, pr() * 3, 0)); }
+    // reeds and cattails in clumps around the edge
+    for (let c = 0; c < 4; c++) {
+      const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2;
+      const cx = bx + Math.cos(a) * (sx + 0.3), cz = bz + Math.sin(a) * (sz + 0.3);
+      for (let k = 0; k < 6; k++) {
+        const h = prr(0.8, 1.8), rx = cx + prr(-0.7, 0.7), rz = cz + prr(-0.7, 0.7), lx = prr(-0.15, 0.15), lz = prr(-0.15, 0.15);
+        land.push(P('box', ppick([0x5a6a34, 0x4e5e2e, 0x6a7238]), rx, h / 2, rz, 0.07, h, 0.07, lx, 0, lz));
+        if (pr() < 0.4) land.push(P('box', 0x5a3a24, rx + lz * -h * 0.5, h + 0.12, rz + lx * h * 0.5, 0.14, 0.3, 0.14, lx, 0, lz));   // cattail head
+      }
+    }
+    const ry = pr() * Math.PI * 2;
+    const g = new THREE.Group();
+    const lm = new THREE.Mesh(bake(land), objMat), wm = new THREE.Mesh(bake(wet), waterMat);
+    lm.receiveShadow = wm.receiveShadow = true; lm.castShadow = true;
+    g.add(lm, wm);
+    g.position.set(x, 0, z); g.rotation.y = ry;
+    scene.add(g);
+    ponds.push({ x, z, R: R * 1.35 });
+    i++;
+  }
+  // clear the grass tufts that would poke up through the water
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  for (let i = 0; i < tuftMesh.count; i++) {
+    tuftMesh.getMatrixAt(i, m); m.decompose(p, q, s);
+    if (ponds.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.R)) { s.setScalar(0); tuftMesh.setMatrixAt(i, m.compose(p, q, s)); }
+  }
+  tuftMesh.instanceMatrix.needsUpdate = true;
+}
 
 // ---------- Tornado ----------
 const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0 };
@@ -1287,4 +1339,4 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
 }
 
 // test hook
-window.__tor = { renderer, camera, st, things, pieces, keys, ammo, big, shots, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, st, things, pieces, keys, ammo, big, shots, ponds, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
