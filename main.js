@@ -867,10 +867,14 @@ function hold(g, count) {
   u.caught = false;
   u.fading = 0;
   held.push(g);
+  // only so many of each kind swirl in view (dust devil 1, EF0 2, EF1 and up 3): the oldest of its kind fades out
+  const same = held.filter((h) => h.userData.type === u.type && !h.userData.fading);
+  for (let k = 0; k < same.length - shownPerType(); k++) same[k].userData.fading = PHYS.fadeTime;
   let shown = 0;
   for (const h of held) if (!h.userData.large && !h.userData.fading) shown++;
   if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
 }
+const shownPerType = () => Math.min(3, Math.floor(st.lvl) + 1);
 // it has gone round long enough: now it counts, grows the storm, and can be thrown
 function caught(g) {
   const u = g.userData;
