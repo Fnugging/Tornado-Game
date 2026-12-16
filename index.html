@@ -56,11 +56,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:default}
-#special,#special:hover{background:#b8322a}
+#special,#special:hover{background:#e8352a}
 #special svg{width:100%;height:100%}
 #special .key{text-shadow:1px 1px 0 #2a2238}
 #special.empty{cursor:default}
-#special.empty svg{opacity:1;filter:grayscale(.25) brightness(.85)}
+#special.empty svg{opacity:1;filter:grayscale(.1) brightness(.95)}
 #special:not(.empty):hover svg{filter:brightness(1.12)}
 .slot.locked{opacity:.4;cursor:default}
 .slot.locked:hover{background:rgba(42,34,56,.72)}
@@ -109,7 +109,7 @@ body.aiming canvas{cursor:crosshair}
 <div class="toast" id="toast"></div>
 <div class="pickups" id="pickups"></div>
 <div class="actionbar" id="actionbar">
-  <button class="slot" id="surge" type="button" aria-label="Surge: 30% faster for 5 seconds, every 10 seconds (Shift)" title="Surge (Shift): 30% faster for 5 seconds. Once every 10 seconds.">
+  <button class="slot" id="surge" type="button" aria-label="Surge: 40% faster for 5 seconds, every 10 seconds (Shift)" title="Surge (Shift): 40% faster for 5 seconds. Once every 10 seconds.">
     <span class="key">SHIFT</span>
     <!-- a lightning bolt with thin, long speed lines (16x16 pixel grid) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -168,7 +168,7 @@ body.aiming canvas{cursor:crosshair}
     <!-- an exploding star on red, centred on the button: long thin pointed arms up/down/left/right, short pointed
          diagonals, an orange glow and a white-hot core, a few sparks (16x16 grid, drawn on half-cells to sit dead centre) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect width="16" height="16" fill="#b8322a"/>
+      <rect width="16" height="16" fill="#e8352a"/>
       <g fill="#ffe27a"><rect x="7.5" y="1.5" width="1" height="13"/><rect x="1.5" y="7.5" width="13" height="1"/><rect x="6.5" y="5.5" width="3" height="5"/><rect x="5.5" y="6.5" width="5" height="3"/>
         <rect x="4.5" y="4.5" width="1" height="1"/><rect x="5.5" y="5.5" width="1" height="1"/><rect x="10.5" y="4.5" width="1" height="1"/><rect x="9.5" y="5.5" width="1" height="1"/>
         <rect x="4.5" y="10.5" width="1" height="1"/><rect x="5.5" y="9.5" width="1" height="1"/><rect x="10.5" y="10.5" width="1" height="1"/><rect x="9.5" y="9.5" width="1" height="1"/></g>
