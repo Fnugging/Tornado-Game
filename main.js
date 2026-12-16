@@ -278,7 +278,7 @@ const TYPES = {
   } },
   // Fence posts and barns in the world are destructible structures (structures.js);
   // these one-piece shapes are what you throw when you Fling one.
-  post: { req: 0, gain: 2.5, r: 0.4, noSpawn: true, build: ({ wire, span }) => {
+  post: { req: 0, gain: 1.8, r: 0.4, noSpawn: true, build: ({ wire, span }) => {
     const parts = [P('box', pick(WOOD), 0, 0.65, 0, 0.16, 1.3, 0.16), P('box', 0x5a4a3a, 0, 1.31, 0, 0.18, 0.04, 0.18)];
     if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
     return parts;
@@ -542,7 +542,7 @@ const TYPES = {
     return parts;
   } },
   // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
-  cow: { req: 1, gain: 2, r: 1.3, build: () => {
+  cow: { req: 1, gain: 3, r: 1.3, build: () => {
     const BROWN = [0x7a4a2a, 0x5e3820, 0x8a5230, 0x6a4026], BLACK = 0x2a2624, WHITE = 0xe8e2d4, TAN = 0xb08452;
     const k = rand(), coat = k < 0.32 ? pick(BROWN) : k < 0.54 ? BLACK : k < 0.74 ? BLACK : k < 0.92 ? pick(BROWN) : TAN;
     const splash = k >= 0.54 && k < 0.92;   // black-and-white or brown-and-white

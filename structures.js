@@ -135,7 +135,8 @@ function decayBarn(out, rng, decay) {
 // One fence post with its cap and the barbed wire running to the next post.
 export function fencePost(i, wood, wireYs, span) {
   const out = [
-    { name: `p${i}`, kind: 'fpost', hex: wood, pos: [0, 0.65, 0], size: [0.16, 1.3, 0.16], ground: true, unit: true, gain: 2.2 },
+    // a post with its cap and its wires comes to 1.8 growth in all
+    { name: `p${i}`, kind: 'fpost', hex: wood, pos: [0, 0.65, 0], size: [0.16, 1.3, 0.16], ground: true, unit: true, gain: 1.8 - 0.06 - 0.08 * wireYs.length },
     { kind: 'fcap', hex: 0x5a4a3a, pos: [0, 1.31, 0], size: [0.18, 0.04, 0.18], sup: [`p${i}`], gain: 0.06 },
   ];
   for (const y of wireYs) out.push({ kind: 'wire', hex: 0x4c4848, pos: [span / 2, y, 0], size: [span, 0.025, 0.025], sup: [`p${i}`, `p${i + 1}`], need: 2, gain: 0.08 });
