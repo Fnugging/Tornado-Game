@@ -1263,8 +1263,8 @@ function updateBar() {
 }
 const nameOf = (type) => NAMES[type] || type;
 
-// ---------- Surge (Shift): 30% faster for 5 seconds, usable once every 10 seconds ----------
-const SURGE_BOOST = 1.3, SURGE_TIME = 5, SURGE_COOLDOWN = 10;
+// ---------- Surge (Shift): 40% faster for 5 seconds, usable once every 10 seconds ----------
+const SURGE_BOOST = 1.4, SURGE_TIME = 5, SURGE_COOLDOWN = 10;
 const surgeBtn = $('surge'), surgeCd = $('surgeCd'), surgeCdTxt = $('surgeCdTxt'), surgeDur = $('surgeDur');
 const clockNow = () => performance.now() / 1000;
 let surgeEnd = -1, surgeReady = 0;
