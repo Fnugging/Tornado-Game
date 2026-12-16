@@ -97,7 +97,7 @@ export function barn(rng, decay = 0) {
   add('barrow', 0x3a3430, [2.2, 0.42, 3.25], [0.26, 0.1, 0.26], { geo: 'cyl', rot: [0, 0, Math.PI / 2], sup: ['tray'] });
   for (const x of [1.9, 2.5]) add('barrow', 0x6e5a44, [x, 0.66, 1.8], [0.06, 0.06, 0.9], { rot: [-0.25, 0, 0], sup: ['tray'] });
   add('loose', W(), [-5.2, 1.6, 1], [0.2, 3.4, 0.3], { rot: [0, 0, 0.35], sup: ['base'] });
-  // wood the storm can salvage as planks (see SALVAGE_PER in destruct.js)
+  // wood the storm can salvage as planks (see PLANKS_MAX in destruct.js)
   for (const d of out) if (BOARDS.has(d.kind)) d.salvage = 1;
   return decayBarn(out, rng, decay);
 }

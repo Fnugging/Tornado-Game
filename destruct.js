@@ -51,9 +51,9 @@ for (const k in KINDS) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', role: 'o
 const CRUMBLE = { panel: 2.1, ridge: 3, beam: 3, rafter: 2.8 };
 const CRUMBLE_MAX = 4;   // bits along any one side
 
-// A whole barn has 60 boards (walls, gables, doors, a loose board) and 27 timbers (posts, beams, braces, rafters, ridge):
-// one plank for each = 87 planks.
-export const SALVAGE_PER = 1;
+// Planks: a barn hands the storm at most PLANKS_MAX, spread evenly over its wreck. Every board or timber torn
+// loose, and every bit a big piece breaks into, moves it along; when the last of them is gone it has given them all.
+export const PLANKS_MAX = 20;
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).
@@ -168,6 +168,8 @@ export function createDestruction(ctx) {
       if (pc.gain === undefined) pc.gain = pc.str === Infinity ? 0 : (opt.gain || 0) * pc.mass / massSum;
       S.radius = Math.max(S.radius, Math.hypot(pc.p.x - S.center.x, pc.p.z - S.center.z) + pc.bigDim / 2);
     }
+    S.salvSrc = 0; S.salvN = 0; S.planks = 0;
+    for (const pc of S.pieces) S.salvSrc += (pc.salvage ? 1 : 0) + crumbleBits(pc);
     structures.push(S);
     if (built) finalize();
     return S;
@@ -316,11 +318,8 @@ export function createDestruction(ctx) {
     if (pc.str !== Infinity) S.lost += pc.mass;
     for (const c of pc.covers) S.pieces[c].covLeft--;
     if (pc.unit) ctx.destroyed(S.unitType);
-    // salvage: every SALVAGE_PER boards torn loose hand the storm one wood plank
-    if (pc.salvage && ctx.salvage) {
-      S.salv = (S.salv || 0) + pc.salvage;
-      while (S.salv >= SALVAGE_PER) { S.salv -= SALVAGE_PER; ctx.salvage('plank', pc.p); }
-    }
+    // salvage: boards and timbers torn loose move the barn along toward its planks
+    if (pc.salvage) giveSalvage(S, pc.p);
     if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(S.name); }
   }
 
@@ -508,13 +507,28 @@ export function createDestruction(ctx) {
     if (crumble(pc)) return;
     if (speed > 9) split(pc);
   }
-  // a big wooden piece breaks into a grid of smaller bits, each one a plank for the storm
-  function crumble(pc) {
-    const len = CRUMBLE[pc.kind.name], M = meshes[0];
-    if (!len || pc.chunk || pc.g || !pc.S) return false;
+  // how many bits a big wooden piece breaks into (0 if it doesn't)
+  function crumbleGrid(pc) {
+    const len = CRUMBLE[pc.kind.name];
+    if (!len || pc.chunk || pc.g) return null;
     const d = pc.dims, n = (v) => clamp(Math.round(v / len), 1, CRUMBLE_MAX);
-    const nx = n(d.x), ny = n(d.y), nz = n(d.z), N = nx * ny * nz;
-    if (N < 2 || M.userData.spare.length < N) return false;
+    const nx = n(d.x), ny = n(d.y), nz = n(d.z);
+    return nx * ny * nz < 2 ? null : { nx, ny, nz };
+  }
+  function crumbleBits(pc) { const g = crumbleGrid(pc); return g ? g.nx * g.ny * g.nz : 0; }
+  // one more board, timber or bit gone: hand over whatever planks are now due (never more than PLANKS_MAX)
+  function giveSalvage(S, at) {
+    if (!ctx.salvage || !S || !S.salvSrc) return;
+    S.salvN++;
+    const due = Math.min(PLANKS_MAX, Math.floor(PLANKS_MAX * S.salvN / S.salvSrc + 1e-9));
+    while (S.planks < due) { S.planks++; ctx.salvage('plank', at); }
+  }
+  // a big wooden piece breaks into a grid of smaller bits, each one bringing the barn's planks along
+  function crumble(pc) {
+    const G = crumbleGrid(pc), M = meshes[0];
+    if (!G || !pc.S) return false;
+    const d = pc.dims, { nx, ny, nz } = G, N = nx * ny * nz;
+    if (M.userData.spare.length < N) return false;
     const off = new THREE.Vector3();
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
       off.set(((i + 0.5) / nx - 0.5) * d.x, ((j + 0.5) / ny - 0.5) * d.y, ((k + 0.5) / nz - 0.5) * d.z).applyQuaternion(pc.q);
@@ -532,7 +546,7 @@ export function createDestruction(ctx) {
       M.setColorAt(c.slot, c.color);
       active.push(c);
       draw(c);
-      if (ctx.salvage) ctx.salvage('plank', c.p);
+      giveSalvage(pc.S, c.p);
     }
     M.instanceColor.needsUpdate = true;
     splinters(pc.p, 14, pc.color);
