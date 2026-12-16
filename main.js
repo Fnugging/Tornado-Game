@@ -682,7 +682,7 @@ const D = createDestruction({
   mph: (l) => mph(l) * (1 - 0.5 * st.weak),   // a weakened storm's wind is softer
   base: () => st.base, groundY: heightAt, slope: slopeAt, seaDepth, waterY: WATER_Y,
   started: () => started, audio: () => actx,
-  grow, destroyed: (type) => { if (type === 'barn' && started) wrecked('BARN WRECKED!'); collected(type); },
+  grow, destroyed: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); collected(type); },
   salvage: (type, at) => gather(type, at),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
@@ -1700,6 +1700,8 @@ function pickup(type, large = false) {
 // Destruction announcements: hot pink, on the left of the funnel, mirroring the pickup list
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
+// structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
+const WRECK_MSG = { barn: 'BARN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -2248,6 +2250,7 @@ function smash(m, u) {
   else if (load > 1) D.fx('dust', m.position, Math.min(8, 2 + load * 0.4));
   showImpact(m.position, load, res.n + hits);
   if (BREAKS[u.type]) spill(m.position.clone().setY(0), u.type);   // a hurled trailer or tractor bursts open where it lands
+  else if (WRECK_MSG[u.type]) wrecked(WRECK_MSG[u.type]);   // a hurled silo or water tower smashes
   shatter(m, m.position.clone().setY(-1), 6);
 }
 
