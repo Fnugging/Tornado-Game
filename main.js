@@ -1795,7 +1795,7 @@ function updateModes(surgeOn) {
   modeReady.classList.toggle('fading', ready === 'R-fading');
   modeArm.hidden = !arm;
   modeArm.classList.toggle('fading', arm.endsWith('-fading'));
-  if (arm) { modeArm.textContent = armed.toUpperCase() + '!'; modeArm.className = 'arm-' + armed + (arm.endsWith('-fading') ? ' fading' : ''); }
+  if (arm) { modeArm.textContent = armed.toUpperCase(); modeArm.className = 'arm-' + armed + (arm.endsWith('-fading') ? ' fading' : ''); }
   if (arm === armed && armed && age < 0.2) { modeArm.style.animation = 'none'; void modeArm.offsetWidth; modeArm.style.animation = ''; }   // pops in again on each arming
   $('toast').style.top = key ? `calc(24% + ${modesEl.offsetHeight + 10}px)` : '';
 }
