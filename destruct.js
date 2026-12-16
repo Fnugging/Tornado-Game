@@ -45,8 +45,9 @@ export const KINDS = {
 };
 for (const k in KINDS) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', role: 'other', ...KINDS[k] };
 
-// A whole barn has 60 boards (walls, gables, doors, a loose board): one plank per two boards = 30 planks.
-export const SALVAGE_PER = 2;
+// A whole barn has 60 boards (walls, gables, doors, a loose board) and 27 timbers (posts, beams, braces, rafters, ridge):
+// one plank for each = 87 planks.
+export const SALVAGE_PER = 1;
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).

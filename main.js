@@ -294,7 +294,32 @@ const TYPES = {
     return parts;
   } },
   // salvaged from barns as their boards tear loose (never placed on the map)
-  plank: { req: 0, gain: 0, r: 0.6, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 2.2, 0.1, 0.32), P('box', 0x3e342e, 0.8, 0.055, 0, 0.06, 0.02, 0.06)] },
+  plank: { req: 0, gain: 0, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
+  // furniture spilled out of a mobile home broken open by thrown things (never placed on the map). Front faces +x.
+  tv: { req: 0, gain: 1, r: 0.5, noSpawn: true, build: () => [
+    P('box', 0x3a3a3e, 0, 0.3, 0, 0.55, 0.55, 0.7), P('box', 0x2e3a3a, 0.28, 0.32, -0.06, 0.02, 0.4, 0.5),   // cabinet, screen
+    P('box', 0x8a8a8a, 0.28, 0.4, 0.27, 0.02, 0.05, 0.05), P('box', 0x8a8a8a, 0.28, 0.28, 0.27, 0.02, 0.05, 0.05),   // knobs
+    P('box', 0x9a9a9a, 0, 0.72, 0.1, 0.02, 0.4, 0.02, 0.5, 0, 0), P('box', 0x9a9a9a, 0, 0.72, -0.1, 0.02, 0.4, 0.02, -0.5, 0, 0)] },   // rabbit ears
+  sofa: { req: 0, gain: 2, r: 1.1, noSpawn: true, build: () => {
+    const f = pick([0x8a6a4a, 0x6a7a5a, 0x8a5a5a, 0x7a6a7a]);
+    return [P('box', f, 0, 0.3, 0, 0.9, 0.4, 2.0), P('box', f, -0.35, 0.65, 0, 0.25, 0.6, 2.0),   // seat base, back
+      P('box', shade(f, 0.9), 0, 0.45, 0.9, 0.9, 0.55, 0.22), P('box', shade(f, 0.9), 0, 0.45, -0.9, 0.9, 0.55, 0.22),   // arms
+      P('box', shade(f, 1.1), 0.05, 0.53, 0.4, 0.75, 0.1, 0.75), P('box', shade(f, 1.1), 0.05, 0.53, -0.4, 0.75, 0.1, 0.75),   // cushions
+      P('box', 0x5e4e3a, 0.1, 0.59, 0.2, 0.3, 0.01, 0.25)];   // a stain
+  } },
+  bed: { req: 0, gain: 2.5, r: 1.2, noSpawn: true, build: () => [
+    P('box', 0x6e5a48, 0, 0.18, 0, 2.0, 0.25, 1.4), P('box', 0xd8d0c0, 0, 0.42, 0, 1.95, 0.25, 1.35),   // frame, mattress
+    P('box', 0x6e5a48, -1.02, 0.6, 0, 0.08, 0.9, 1.45), P('box', 0xece6d8, -0.75, 0.6, 0, 0.35, 0.12, 0.9),   // headboard, pillow
+    P('box', 0x8a9ab0, 0.35, 0.56, 0, 1.15, 0.04, 1.38), P('box', 0xb0a478, 0.6, 0.585, 0.3, 0.4, 0.01, 0.3)] },   // blanket, stain
+  fridge: { req: 0, gain: 2.5, r: 0.6, noSpawn: true, build: () => {
+    const c = pick([0xe8e2d0, 0xd8d2a8, 0x9aa890]);   // white, almond, avocado
+    return [P('box', c, 0, 0.9, 0, 0.75, 1.8, 0.8), P('box', 0x5a5a5a, 0.38, 1.25, 0, 0.01, 0.03, 0.78),   // body, door seam
+      P('box', 0x8a8a8a, 0.4, 1.45, 0.3, 0.04, 0.3, 0.05), P('box', 0x8a8a8a, 0.4, 0.95, 0.3, 0.04, 0.3, 0.05),   // handles
+      P('box', 0x7a4a2a, 0.38, 0.15, -0.2, 0.01, 0.25, 0.3), P('box', 0x7a4a2a, 0.2, 1.81, 0.1, 0.3, 0.01, 0.25)];   // rust
+  } },
+  microwave: { req: 0, gain: 0.6, r: 0.35, noSpawn: true, build: () => [
+    P('box', 0xd8d2c4, 0, 0.16, 0, 0.4, 0.32, 0.55), P('box', 0x2a2e30, 0.2, 0.17, -0.06, 0.01, 0.22, 0.32),   // body, window
+    P('box', 0x4a4a4a, 0.2, 0.17, 0.19, 0.01, 0.24, 0.12), P('box', 0x8ad0a0, 0.205, 0.25, 0.19, 0.01, 0.04, 0.08)] },   // panel, clock
   barn: { req: 2.4, gain: 30, r: 7.5, noSpawn: true, build: () => {
     const w = [0x8a7866, 0x7a6858, 0x968574, 0x84705c], roof = pick([0x6e5a4a, 0x7a5a44, 0x5e544e]);
     const W = () => pick(w);
@@ -984,7 +1009,8 @@ function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
   tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
-  fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart' };
+  fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
+  tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -1071,7 +1097,8 @@ function updateSurgeUI() {
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862',
-  fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478' };
+  fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
+  tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -1159,6 +1186,18 @@ function fireAt(cx, cy, mode = 'fling') {
   btn.classList.remove('kick'); void btn.offsetWidth; btn.classList.add('kick');
   updateBar();
 }
+// Mobile homes: hits from thrown things before one breaks open, and what's inside (more to come)
+const TRAILER_HP = 3, TRAILER_CONTENTS = ['tv', 'sofa', 'bed', 'fridge', 'microwave'];
+function breakTrailer(o) {
+  const c = o.position.clone();
+  shatter(o, c.clone().setY(-1), 6);
+  st.shake = Math.max(st.shake, 0.4);
+  for (const type of TRAILER_CONTENTS) {   // spilled on the ground where the trailer stood, ready for the storm
+    const a = rand() * Math.PI * 2, d = rr(1, 4.5);
+    spawn(type, c.x + Math.cos(a) * d, c.z + Math.sin(a) * d);
+  }
+  toast('MOBILE HOME BROKEN OPEN!');
+}
 function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -1180,6 +1219,19 @@ function updateShots(dt) {
     let hits = 0;
     for (let k = things.length - 1; k >= 0; k--) {
       const o = things[k], ou = o.userData;
+      if (ou.type === 'mobilehome') {   // a mobile home takes a few Fling hits (one Hurl), then breaks open and spills its contents
+        if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
+        ou.hp = (ou.hp ?? TRAILER_HP) - (u.hurl ? TRAILER_HP : 1);
+        if (ou.hp > 0) {   // dented and knocked askew
+          ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04);
+          o.rotation.x = ou.rx; o.rotation.z = ou.rz;
+          continue;
+        }
+        things.splice(k, 1);
+        breakTrailer(o);
+        hits++;
+        continue;
+      }
       if (ou.req > smash) continue;
       if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
       things.splice(k, 1);
