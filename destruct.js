@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PIECES, PHYS } from './config.js';
 
 // ---------- Destructible structures ----------
 // Things made of separate pieces (structures.js). Attached pieces sit frozen
@@ -17,33 +18,9 @@ const rr = (a, b) => a + Math.random() * (b - a);
 export const TUNE_DEFAULTS = { strength: 1, cap: 150, gravity: 18, collapse: 1, wind: 1, pull: 1, swirl: 1, lift: 1 };
 const UP = new THREE.Vector3(0, 1, 0);
 
-// str: wind load it takes to tear off (about (mph/25)^2 at the funnel's edge)
-// dens: mass per m^3; face: how it catches wind; snd: sound; role: when it drops in a collapse
-export const KINDS = {
-  base:    { str: Infinity, dens: 2.4 },
-  shingle: { str: 0.22, face: 'roof', snd: 'metal', role: 'roof' },
-  cap:     { str: 1.2, dens: 2, face: 'roof', snd: 'metal', role: 'roof' },
-  loose:   { str: 0.2 },
-  door:    { str: 2.4, face: 'wall' },
-  trim:    { str: 2.0, face: 'wall', role: 'small' },
-  glass:   { str: 2.6, dens: 1.5, face: 'wall', snd: 'glass', role: 'small' },
-  panel:   { str: 4.5, face: 'roof', role: 'roof' },
-  gable:   { str: 6, face: 'wall', role: 'wall' },
-  plank:   { str: 7, face: 'wall', role: 'wall' },
-  rafter:  { str: 7, role: 'roof' },
-  ridge:   { str: 8, role: 'roof' },
-  brace:   { str: 8, role: 'frame' },
-  beam:    { str: 9, role: 'frame' },
-  dpost:   { str: 9, role: 'frame' },
-  post:    { str: 11, role: 'frame' },
-  hay:     { str: 5, dens: 0.4, snd: 'hay' },
-  crate:   { str: 3.5, dens: 0.6 },
-  barrow:  { str: 3, dens: 1.2, snd: 'metal' },
-  fpost:   { str: 0.3 },
-  fcap:    { str: 0.3, role: 'small' },
-  wire:    { str: 0.35, dens: 3, snd: 'wire', role: 'small' },
-};
-for (const k in KINDS) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', role: 'other', ...KINDS[k], name: k };
+// What structure pieces are made of (strength, density, sound, material): see PIECES in config.js.
+export const KINDS = {};
+for (const k in PIECES) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', mat: 'wood', role: 'other', ...PIECES[k], name: k };
 
 // Big wooden pieces that break up into smaller bits once they're loose (pulled into the funnel or hitting the
 // ground hard): about how long each bit is, in metres. Every bit is one wood plank for the storm.
@@ -85,7 +62,7 @@ export function createDestruction(ctx) {
 
   // scratch
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qi = new THREE.Quaternion();
-  const _m4 = new THREE.Matrix4(), _sc = new THREE.Vector3(), _c = new THREE.Color();
+  const _m4 = new THREE.Matrix4(), _sc = new THREE.Vector3(), _c = new THREE.Color(), _c2 = new THREE.Color();
   const _rn = new THREE.Vector3(), _ir = new THREE.Vector3(), _t = new THREE.Vector3(), _rt = new THREE.Vector3(), _it = new THREE.Vector3(), _x = new THREE.Vector3();
   const CORN = Array.from({ length: 8 }, () => new THREE.Vector3());
   const BOX_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
@@ -168,7 +145,10 @@ export function createDestruction(ctx) {
       if (pc.gain === undefined) pc.gain = pc.str === Infinity ? 0 : (opt.gain || 0) * pc.mass / massSum;
       S.radius = Math.max(S.radius, Math.hypot(pc.p.x - S.center.x, pc.p.z - S.center.z) + pc.bigDim / 2);
     }
-    S.salvSrc = 0; S.salvN = 0; S.planks = 0;
+    S.salvSrc = 0; S.salvN = 0; S.planks = 0; S.plankMax = opt.planks ?? PLANKS_MAX;
+    S.top = 0;
+    for (const pc of S.pieces) S.top = Math.max(S.top, pc.p.y + pc.bigDim / 2);
+    S.tall = !!opt.tall;   // silos and water towers topple as one, away from the storm
     for (const pc of S.pieces) S.salvSrc += (pc.salvage ? 1 : 0) + crumbleBits(pc);
     structures.push(S);
     if (built) finalize();
@@ -180,13 +160,13 @@ export function createDestruction(ctx) {
     for (const M of meshes) { scene.remove(M); M.dispose(); }
     meshes = []; built = false;
     structures.length = all.length = active.length = events.length = 0;
-    for (const P of [sp, pp]) { P.t.fill(9); P.alive = 1; }
+    for (const P of [sp, pp, kp]) { P.t.fill(9); P.alive = 1; }
   }
   // Remove all loose debris (and pieces about to fall).
   function clearDebris() {
     for (const pc of active) remove(pc);
     active.length = 0;
-    for (const P of [sp, pp]) { P.t.fill(9); P.alive = 1; }
+    for (const P of [sp, pp, kp]) { P.t.fill(9); P.alive = 1; }
   }
   // Something heavy landed at `pos`: tear off attached pieces within `radius` weaker than `load` (as wind load).
   function blast(pos, radius, load) {
@@ -206,6 +186,107 @@ export function createDestruction(ctx) {
     return n;
   }
 
+  // ---------- impacts ----------
+  // Is `pos` (a ball of radius r) touching a piece that's still standing? Returns that piece, or null.
+  const _lp = new THREE.Vector3();
+  function blocks(pos, r, skip = null) {
+    for (const S of structures) {
+      if (!S.attached || S === skip || pos.y - r > S.top) continue;
+      const dx = S.center.x - pos.x, dz = S.center.z - pos.z, R = S.radius + r;
+      if (dx * dx + dz * dz > R * R) continue;
+      for (const pc of S.pieces) {
+        if (pc.state !== 0) continue;
+        const e = pc.bigDim * 0.9 + r;   // (covers the box however it's turned)
+        if (Math.abs(pc.p.x - pos.x) > e || Math.abs(pc.p.z - pos.z) > e || Math.abs(pc.p.y - pos.y) > e) continue;
+        // into the piece's own frame, then the nearest point of its box
+        _lp.copy(pos).sub(pc.p).applyQuaternion(_qi.copy(pc.q).invert());
+        const ex = Math.max(Math.abs(_lp.x) - pc.he.x, 0), ey = Math.max(Math.abs(_lp.y) - pc.he.y, 0), ez = Math.max(Math.abs(_lp.z) - pc.he.z, 0);
+        if (ex * ex + ey * ey + ez * ez < r * r) return pc;
+      }
+    }
+    return null;
+  }
+  // Something hit at `pos` going along `dir` with `load` (impactK x weight x speed): pieces within radius R take it all,
+  // pieces a bit further a share. A piece breaks if the load beats its strength; a near miss loosens it.
+  // Lost supports bring the rest down through the usual support check. Returns { n broken, load they took, hit load }.
+  function hit(pos, dir, load, R, mat = 'wood', skip = null) {
+    let n = 0, sum = 0;
+    const far = R * PHYS.near;
+    for (const S of structures) {
+      if (!S.attached || S === skip) continue;
+      const dx = S.center.x - pos.x, dz = S.center.z - pos.z, RR = S.radius + far;
+      if (dx * dx + dz * dz > RR * RR) continue;
+      for (const pc of S.pieces) {
+        if (pc.state !== 0 || pc.str === Infinity) continue;
+        const d = Math.max(0, pc.p.distanceTo(pos) - pc.bigDim * 0.35);
+        if (d > far) continue;
+        const L = load * (d <= R ? 1 : PHYS.nearShare * (1 - (d - R) / (far - R)));
+        const s = pc.str * tune.strength;
+        if (L > s) {
+          snap(pc, now);
+          const push = Math.min(14, 2 + L / (0.6 + pc.mass));
+          pc.v.addScaledVector(dir, push).add(_v.set(0, Math.min(6, push * 0.4), 0));
+          pc.w.add(_v.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(push * 0.5));
+          S.check = true;
+          n++; sum += L;
+        } else if (L > 0.2 * s) {   // not enough on its own, but hits add up: shaken loose, then knocked off
+          pc.dmg += 0.5 * L / s;
+          pc.rat = Math.max(pc.rat, Math.min(1, pc.dmg));
+          if (pc.dmg >= 1) { snap(pc, now); S.check = true; n++; sum += L; }
+        }
+      }
+    }
+    if (load > 0.3) {
+      burst(mat, pos, Math.min(4, load * 0.3), _c2.setHex(mat === 'metal' ? 0x6e6a64 : 0x8a7866));
+      if (mat === 'metal') { if (load > 6) crunch(Math.min(1, load / 16)); else clang(Math.min(1, 0.3 + load / 8)); }
+      else sound('wood', Math.min(1, 0.4 + load / 10));
+    }
+    return { n, load: sum, hit: load };
+  }
+  // A loose piece flying fast enough slams into whatever stands in its way (a few checks a frame at most).
+  let chainLeft = 0;
+  function chainHit(pc) {
+    chainLeft--;
+    const r = Math.min(0.8, pc.bigDim * 0.3);
+    if (!blocks(pc.p, r, pc.S)) return;
+    const speed = pc.v.length();
+    const res = hit(pc.p, _v2.copy(pc.v).divideScalar(speed), PHYS.impactK * PHYS.impactMult * PHYS.chain.mult * pc.mass * speed, 0.4 + r, pc.kind.mat, pc.S);
+    if (ctx.impact) ctx.impact(pc.p, res);
+    pc.v.multiplyScalar(0.35);   // it spent itself on the hit
+  }
+  // Loose bits shaken off something that isn't a structure (a tractor's exhaust, a trailer's door): free pieces
+  // that blow about, get caught and absorbed like the rest. defs: { geo: 'box' | 'cyl8', hex, pos, quat, scale, kind, v, gain }.
+  function debris(list) {
+    let n = 0;
+    for (const d of list) {
+      const g = d.geo === 'box' ? 0 : 1, M = meshes[g];
+      if (!M || !M.userData.spare.length) continue;
+      const size = d.scale.clone(), K = KINDS[d.kind] || KINDS.vpart;
+      const pc = newPiece({ kind: K, g, color: new THREE.Color(d.hex), size, dims: g ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
+        p: d.pos.clone(), q: d.quat.clone(), str: K.str, gain: d.gain || 0, chunk: true, state: 2, since: now, cool: 0.2,
+        v: (d.v || new THREE.Vector3()).clone().add(_v.set(rr(-1, 1), rr(1.5, 3), rr(-1, 1))), w: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) });
+      body(pc);
+      pc.slot = M.userData.spare.pop();
+      M.setColorAt(pc.slot, pc.color);
+      M.instanceColor.needsUpdate = true;
+      active.push(pc);
+      draw(pc);
+      burst(K.mat, pc.p, pc.mass, pc.color);
+      sound(K.snd, 0.6);
+      n++;
+    }
+    return n;
+  }
+  // effects for things outside the structures (main.js): 'sparks', 'splinters', 'dust', 'clang', 'crunch', 'crash'
+  function fx(kind, pos, v = 1, color) {
+    if (kind === 'sparks') sparks(pos, Math.round(v));
+    else if (kind === 'splinters') splinters(pos, Math.round(v), color || _c2.setHex(0x8a7866));
+    else if (kind === 'dust') puff(pos, Math.round(v), 1, 1);
+    else if (kind === 'clang') clang(v);
+    else if (kind === 'crunch') crunch(v);
+    else if (kind === 'crash') crash();
+  }
+
   // Once everything is added: two instanced meshes (boxes, cylinders) for every piece, with spares for chunks.
   // Running it again (after spawning more) rebuilds the meshes, keeping loose pieces where they are.
   function finalize() {
@@ -215,7 +296,7 @@ export function createDestruction(ctx) {
     const counts = [0, 0];
     for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
-      const cap = counts[g] + (g ? 16 : 260);
+      const cap = counts[g] + (g ? 48 : 320);
       const M = new THREE.InstancedMesh(geo, mat, cap);
       M.castShadow = M.receiveShadow = true;
       M.frustumCulled = false;
@@ -330,10 +411,17 @@ export function createDestruction(ctx) {
     pc.v.copy(U).multiplyScalar(0.35).add(_v.set(rr(-1, 1), rr(1, 3), rr(-1, 1)));
     pc.w.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(5 / (1 + pc.mass));
     active.push(pc);
-    splinters(pc.p, clamp(Math.round(pc.mass * 8), 3, 14), pc.color);
-    puff(pc.p, 2, 0.5 + Math.min(1, pc.mass * 0.2), 0.6);
+    burst(pc.kind.mat, pc.p, pc.mass, pc.color);
     sound(pc.kind.snd, clamp(0.4 + pc.mass * 0.2, 0.3, 1));
     if (pc.mass > 2.5) ctx.shake(Math.min(0.35, pc.mass * 0.05));
+  }
+  // what flies off where something breaks: splinters from wood, sparks from metal, grey chunks and dust from concrete
+  function burst(mat, pos, mass, color) {
+    const n = clamp(Math.round(mass * 8), 3, 14);
+    if (mat === 'metal') { sparks(pos, n + 4); splinters(pos, Math.ceil(n / 3), color); }
+    else if (mat === 'concrete') { splinters(pos, n, _c2.setHex(0x8a8478)); puff(pos, 4, 0.9, 0.8); return; }
+    else splinters(pos, n, color);
+    puff(pos, 2, 0.5 + Math.min(1, mass * 0.2), 0.6);
   }
 
   // ---------- support ----------
@@ -363,7 +451,9 @@ export function createDestruction(ctx) {
     _lean.set(S.center.x - tp.x, 0, S.center.z - tp.z);
     if (_lean.lengthSq() < 0.01) _lean.set(1, 0, 0);
     _lean.normalize().applyAxisAngle(UP, rr(-0.6, 0.6));
-    let first = Infinity;
+    let first = Infinity, low = Infinity;
+    for (const pc of list) low = Math.min(low, pc.p.y - pc.bigDim / 2);
+    const topple = S.tall && big, tDelay = rr(0.7, 1.1) * tune.collapse;
     for (const pc of list) {
       detach(pc, t);
       pc.state = 1;
@@ -372,11 +462,13 @@ export function createDestruction(ctx) {
       let d = role === 'small' ? rr(0.05, 0.25) : role === 'roof' ? rr(0.35, 0.7) : role === 'frame' ? rr(0.5, 0.9) : role === 'wall' ? rr(0.75, 1.35) : rr(0.4, 0.9);
       if (!big) d *= 0.6;
       d *= tune.collapse;
+      if (topple) d = tDelay + rr(0, 0.08);   // a silo or tower goes over in one piece, after one long creak
       pc.dD = d;
       first = Math.min(first, d);
-      if (pc.n && Math.abs(pc.n.y) < 0.5) pc.tip.set(pc.n.x, 0, pc.n.z).normalize().multiplyScalar(Math.random() < 0.55 ? 1 : -1);
+      if (!topple && pc.n && Math.abs(pc.n.y) < 0.5) pc.tip.set(pc.n.x, 0, pc.n.z).normalize().multiplyScalar(Math.random() < 0.55 ? 1 : -1);
       else pc.tip.copy(_lean);
       pc.axis.crossVectors(UP, pc.tip).normalize();
+      pc.arm = topple ? Math.max(0, pc.p.y - low) : 0;   // how far above the pivot: higher pieces swing out faster
       active.push(pc);
     }
     if (list.length >= 3) creak(big ? 1 : 0.6, true);
@@ -520,7 +612,7 @@ export function createDestruction(ctx) {
   function giveSalvage(S, at) {
     if (!ctx.salvage || !S || !S.salvSrc) return;
     S.salvN++;
-    const due = Math.min(PLANKS_MAX, Math.floor(PLANKS_MAX * S.salvN / S.salvSrc + 1e-9));
+    const due = Math.min(S.plankMax, Math.floor(S.plankMax * S.salvN / S.salvSrc + 1e-9));
     while (S.planks < due) { S.planks++; ctx.salvage('plank', at); }
   }
   // a big wooden piece breaks into a grid of smaller bits, each one bringing the barn's planks along
@@ -584,11 +676,12 @@ export function createDestruction(ctx) {
 
   function simulate(dt, t) {
     const go = ctx.started();
+    chainLeft = PHYS.chain.budget;
     for (let i = 0; i < active.length; i++) {   // (split may push new pieces while looping)
       const pc = active[i];
       if (pc.state === 1) {                       // doomed: creak, lean, then let go
         pc.dT += dt;
-        const k = Math.min(1, pc.dT / pc.dD), ang = 0.1 * k * k;
+        const k = Math.min(1, pc.dT / pc.dD), ang = (pc.arm ? 0.05 : 0.1) * k * k;
         _q.setFromAxisAngle(pc.axis, ang + Math.sin(t * 41 + pc.i) * 0.012 * k).multiply(pc.q);
         _v.copy(pc.p); _v.y -= 0.06 * k;
         draw(pc, _v, _q);
@@ -597,8 +690,15 @@ export function createDestruction(ctx) {
           pc.p.y -= 0.06;
           pc.state = 2;
           pc.since = t;
-          pc.v.set(pc.tip.x * 0.8, -0.5, pc.tip.z * 0.8);
-          pc.w.copy(pc.axis).multiplyScalar(rr(0.7, 1.6));
+          if (pc.arm) {   // toppling: swinging over about the base
+            const sw = 0.9 + pc.arm * 0.08;
+            pc.v.set(pc.tip.x * sw * pc.arm * 0.5, -0.3 - pc.arm * 0.12, pc.tip.z * sw * pc.arm * 0.5);
+            pc.w.copy(pc.axis).multiplyScalar(sw);
+            pc.cool = 1.2;   // a falling column keeps its momentum: hardly any air drag on the way down
+          } else {
+            pc.v.set(pc.tip.x * 0.8, -0.5, pc.tip.z * 0.8);
+            pc.w.copy(pc.axis).multiplyScalar(rr(0.7, 1.6));
+          }
           if (pc.mass > 0.3 || pc.kind.snd === 'wire') sound(pc.kind.snd, 0.5);
         }
       } else if (pc.state === 3) orbit(pc, dt, t);
@@ -616,6 +716,7 @@ export function createDestruction(ctx) {
         pc.cool -= dt;
         if (go && pc.cool <= 0 && D < Rin && PQ >= pc.lift) { capture(pc, t); continue; }
         integrate(pc, dt);
+        if (chainLeft > 0 && pc.mass > 0.15 && t - pc.since > 0.1 && pc.v.lengthSq() > PHYS.chain.speed ** 2) chainHit(pc);
         if (pc.state !== 4) draw(pc);   // (it may have just broken up on landing: its slot is someone else's now)
       }
     }
@@ -658,6 +759,22 @@ export function createDestruction(ctx) {
   const pufMesh = new THREE.InstancedMesh(GEO[0], new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, opacity: 0.55, depthWrite: false }), PUF);
   const mkPool = (n) => ({ p: new Float32Array(n * 3), v: new Float32Array(n * 3), r: new Float32Array(n * 3), s: new Float32Array(n * 3), t: new Float32Array(n).fill(9), life: new Float32Array(n).fill(1), next: 0, alive: 0 });
   const sp = mkPool(SPL), pp = mkPool(PUF);
+  const SPK = 200, kp = mkPool(SPK);
+  const spkMesh = new THREE.InstancedMesh(GEO[0], new THREE.MeshBasicMaterial({ fog: false }), SPK);
+  spkMesh.frustumCulled = false;
+  for (let i = 0; i < SPK; i++) { spkMesh.setMatrixAt(i, ZERO_M); spkMesh.setColorAt(i, _c.set(0xffd27a)); }
+  scene.add(spkMesh);
+  function sparks(pos, n) {
+    for (let k = 0; k < n; k++) {
+      const i = kp.next++ % SPK, o = i * 3;
+      kp.p[o] = pos.x + rr(-0.3, 0.3); kp.p[o + 1] = pos.y + rr(-0.2, 0.3); kp.p[o + 2] = pos.z + rr(-0.3, 0.3);
+      kp.v[o] = rr(-8, 8); kp.v[o + 1] = rr(2, 9); kp.v[o + 2] = rr(-8, 8);
+      kp.t[i] = 0; kp.life[i] = rr(0.25, 0.6);
+      spkMesh.setColorAt(i, _c.setHex(Math.random() < 0.5 ? 0xffe08a : 0xff9a3a));
+    }
+    spkMesh.instanceColor.needsUpdate = true;
+    kp.alive = SPK;
+  }
   for (const [M, n] of [[splMesh, SPL], [pufMesh, PUF]]) {
     M.frustumCulled = false;
     for (let i = 0; i < n; i++) { M.setMatrixAt(i, ZERO_M); M.setColorAt(i, _c.set(0xffffff)); }
@@ -714,6 +831,29 @@ export function createDestruction(ctx) {
       }
       splMesh.instanceMatrix.needsUpdate = true;
       sp.alive = live;
+    }
+    if (kp.alive) {   // sparks: streak along their motion, shrink out
+      let live = 0;
+      for (let i = 0; i < SPK; i++) {
+        if (kp.t[i] > kp.life[i]) continue;
+        const o = i * 3;
+        kp.t[i] += dt;
+        if (kp.t[i] > kp.life[i]) { spkMesh.setMatrixAt(i, ZERO_M); continue; }
+        live++;
+        kp.v[o + 1] -= tune.gravity * dt;
+        for (let a = 0; a < 3; a++) kp.p[o + a] += kp.v[o + a] * dt;
+        if (kp.p[o + 1] < 0.03) { kp.p[o + 1] = 0.03; kp.v[o + 1] *= -0.4; }
+        const k = 1 - kp.t[i] / kp.life[i];
+        _pd.position.set(kp.p[o], kp.p[o + 1], kp.p[o + 2]);
+        _v.set(kp.v[o], kp.v[o + 1], kp.v[o + 2]);
+        _pd.quaternion.setFromUnitVectors(UP, _v.normalize());
+        _pd.scale.set(0.05 * k, 0.12 + 0.25 * k, 0.05 * k);
+        _pd.updateMatrix();
+        spkMesh.setMatrixAt(i, _pd.matrix);
+      }
+      spkMesh.instanceMatrix.needsUpdate = true;
+      kp.alive = live;
+      _pd.rotation.set(0, 0, 0);
     }
     if (pp.alive) {
       let live = 0;
@@ -803,6 +943,10 @@ export function createDestruction(ctx) {
     } else if (snd === 'hay') {
       if (!gate('hay', 0.1)) return;
       noise(a, t0, 0.3, 'lowpass', 900, 0.7, 0.3 * v, 0.03);
+    } else if (snd === 'concrete') {
+      if (!gate('concrete', 0.1)) return;
+      noise(a, t0, 0.3, 'lowpass', 600, 0.8, 0.5 * v);
+      for (let i = 0; i < 3; i++) noise(a, t0 + rr(0, 0.12), 0.05, 'bandpass', rr(700, 1400), 2, 0.25 * v);
     } else if (snd === 'wire') {
       if (!gate('wire', 0.08)) return;
       tone(a, t0, 0.3, 'sawtooth', rr(800, 1100), 260, 0.05 * v);
@@ -812,6 +956,26 @@ export function createDestruction(ctx) {
       noise(a, t0, 0.1, 'bandpass', rr(1300, 2200), 1.2, 0.5 * v);
       noise(a, t0, 0.035, 'highpass', 3200, 0.7, 0.3 * v);
       tone(a, t0, 0.13, 'sine', rr(150, 190), 70, 0.3 * v);
+    }
+  }
+  // a metal hit: a few inharmonic rings over a knock
+  function clang(v) {
+    const a = audio();
+    if (!a || !gate('clang', 0.08)) return;
+    const t0 = a.currentTime, f = rr(260, 420);
+    for (const m of [1, 2.76, 5.4]) tone(a, t0, 0.5 / Math.sqrt(m), 'sine', f * m, f * m * 0.98, 0.12 * v / m, 0.002);
+    noise(a, t0, 0.06, 'bandpass', 1800, 1, 0.3 * v);
+  }
+  // something heavy and metal folding up: a deep crumple, grinding and rattling bits
+  function crunch(v) {
+    const a = audio();
+    if (!a || !gate('crunch', 0.25)) return;
+    const t0 = a.currentTime;
+    noise(a, t0, 0.6, 'lowpass', 500, 0.8, 0.7 * v, 0.01);
+    tone(a, t0, 0.45, 'sawtooth', 120, 45, 0.18 * v, 0.01);
+    tone(a, t0, 0.3, 'sine', 70, 35, 0.5 * v, 0.005);
+    for (let i = 0; i < 5; i++) {
+      noise(a, t0 + rr(0.02, 0.35), 0.12, 'bandpass', rr(1200, 2600), 6, rr(0.15, 0.35) * v);
     }
   }
   function rattle(v) {
@@ -985,5 +1149,5 @@ export function createDestruction(ctx) {
   };
   // tear a piece off by hand (tests, debugging)
   const breakPiece = (pc) => { if (pc.state === 0 && pc.str !== Infinity) { snap(pc, now); pc.S.check = true; } };
-  return { add, finalize, reset, clearDebris, blast, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
+  return { add, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }

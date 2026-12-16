@@ -1,0 +1,92 @@
+// ---------- Tuning: pickups, heavy things, impacts and piece strengths in one place ----------
+// main.js reads PHYS (what the storm picks up and how things hit); destruct.js reads PIECES (what structures are made of).
+// The dev menu (P) changes PHYS.impactMult and PHYS.liftMult while you play.
+
+export const PHYS = {
+  // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
+  // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
+  lift: { tractor: 2.0, mobilehome: 2.5 },
+  liftMult: 1,   // scales every lift threshold above
+
+  // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
+  weight: {
+    tumbleweed: 0.05, bone: 0.05, fish: 0.1, boot: 0.1, skull: 0.15, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
+    crate: 0.8, wheel: 0.8, bike: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
+    engine: 4, deadtree: 4, tractor: 12, mobilehome: 18, watertower: 20, silo: 25, barn: 30,
+  },
+  // What things are made of, for sparks, splinters and sounds when they hit (anything not listed is wood).
+  metal: ['tractor', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire'],
+
+  // Weight classes, lightest first (a thing belongs to the first class whose max it is under):
+  //   drag   how fast it's dragged along the ground toward the funnel (1 = light and quick)
+  //   tip    how far it tips over while dragged (radians)
+  //   rise   seconds to climb from the ground to its orbit
+  //   top    where it orbits, as a fraction of the funnel's height
+  //   spin   how fast it goes round, relative to light things
+  classes: [
+    { name: 'light', max: 1, drag: 1, tip: 0.9, rise: [1, 1.8], top: [0.25, 0.9], spin: 1 },
+    { name: 'medium', max: 5, drag: 0.55, tip: 0.6, rise: [1.6, 2.6], top: [0.15, 0.5], spin: 0.7 },
+    { name: 'heavy', max: Infinity, drag: 0.22, tip: 0.35, rise: [2.6, 3.6], top: [0.06, 0.2], spin: 0.4 },
+  ],
+  catchTime: 0.8,   // seconds a thing orbits before it counts as collected (growth, pickup list, ammo)
+  fadeTime: 0.4,    // when too many are swirling to draw, the oldest fade out over this long (they stay in the inventory)
+
+  // Impacts: load = impactK x weight x speed x impactMult, against each piece's strength (str below).
+  // A thrown tractor (12 x ~40 m/s) lands about 14: it knocks out barn posts. A fence post (1.5 x 80) about 3.6:
+  // shingles, doors and trim. A tumbleweed about 0.1: nothing.
+  impactK: 0.03,
+  impactMult: 1,
+  near: 2.2,        // pieces up to this many contact radii away still take...
+  nearShare: 0.3,   // ...this share of the load
+  // Chain reactions: knocked-off or falling pieces faster than `speed` hit other structures (at most `budget` checks a
+  // frame). Their load is multiplied by `mult`: a piece of a falling silo comes down with the rest of it behind it.
+  chain: { speed: 9, budget: 30, mult: 10 },
+  heavyShot: { speed: 34, gravity: 18, min: 5 },   // things at least `min` heavy are hurled on an arc, not shot straight
+};
+
+// Structure pieces: str = wind load (about (mph/25)^2 at the funnel's edge) or impact load it takes to tear off.
+// dens: mass per m^3; face: how it catches wind; snd: sound; mat: wood / metal / concrete / glass / hay (effects);
+// role: when it drops in a collapse.
+export const PIECES = {
+  // foundations: stay put
+  base:      { str: Infinity, dens: 2.4, mat: 'concrete', snd: 'concrete' },
+  footing:   { str: Infinity, dens: 2.4, mat: 'concrete', snd: 'concrete' },
+  // barns
+  shingle:   { str: 0.22, face: 'roof', snd: 'metal', mat: 'metal', role: 'roof' },
+  cap:       { str: 1.2, dens: 2, face: 'roof', snd: 'metal', mat: 'metal', role: 'roof' },
+  loose:     { str: 0.2 },
+  door:      { str: 2.4, face: 'wall' },
+  trim:      { str: 2.0, face: 'wall', role: 'small' },
+  glass:     { str: 2.6, dens: 1.5, face: 'wall', snd: 'glass', mat: 'glass', role: 'small' },
+  panel:     { str: 4.5, face: 'roof', role: 'roof' },
+  gable:     { str: 6, face: 'wall', role: 'wall' },
+  plank:     { str: 7, face: 'wall', role: 'wall' },
+  rafter:    { str: 7, role: 'roof' },
+  ridge:     { str: 8, role: 'roof' },
+  brace:     { str: 8, role: 'frame' },
+  beam:      { str: 9, role: 'frame' },
+  dpost:     { str: 9, role: 'frame' },
+  post:      { str: 11, role: 'frame' },
+  hay:       { str: 5, dens: 0.4, snd: 'hay', mat: 'hay' },
+  crate:     { str: 3.5, dens: 0.6 },
+  barrow:    { str: 3, dens: 1.2, snd: 'metal', mat: 'metal' },
+  // fences
+  fpost:     { str: 0.3 },
+  fcap:      { str: 0.3, role: 'small' },
+  wire:      { str: 0.35, dens: 3, snd: 'wire', mat: 'metal', role: 'small' },
+  // grain silos: sheet-metal rings on a concrete pad
+  sheet:     { str: 6, dens: 0.8, face: 'wall', snd: 'metal', mat: 'metal', role: 'wall' },
+  rib:       { str: 4, dens: 3, snd: 'metal', mat: 'metal', role: 'small' },
+  roofsheet: { str: 1.4, face: 'roof', snd: 'metal', mat: 'metal', role: 'roof' },
+  vent:      { str: 1, snd: 'metal', mat: 'metal', role: 'small' },
+  rail:      { str: 2.5, dens: 3, snd: 'metal', mat: 'metal', role: 'small' },
+  rung:      { str: 1.2, dens: 3, snd: 'metal', mat: 'metal', role: 'small' },
+  // water towers: wooden legs and braces, a deck, a riveted tank
+  leg:       { str: 12, role: 'frame' },
+  tbrace:    { str: 10, role: 'frame' },
+  deck:      { str: 9, role: 'frame' },
+  tank:      { str: 7, dens: 1.2, face: 'wall', snd: 'metal', mat: 'metal', role: 'frame' },
+  band:      { str: 3, dens: 3, snd: 'metal', mat: 'metal', role: 'small' },
+  // bits shaken off vehicles (exhausts, fenders, steering wheels, doors)
+  vpart:     { str: 1, dens: 2, snd: 'metal', mat: 'metal' },
+};
