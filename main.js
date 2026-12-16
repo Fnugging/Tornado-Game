@@ -334,24 +334,30 @@ const TYPES = {
   } },
 
   // ---- large things: collected like the rest, but stored apart (max 3) and thrown with Hurl. Length runs along x. ----
-  car: { req: 0.6, gain: 6, r: 1.6, large: true, build: () => {
-    const c = pick([0xb03a3a, 0x3a6ab0, 0x2f7a4a, 0xd8d2c4, 0x5a5a62, 0xc08a2a]), glass = 0x3a4a5e, tyre = 0x26222a;
-    const parts = [P('box', c, 0, 0.6, 0, 4, 0.7, 1.8), P('box', glass, -0.2, 1.2, 0, 2.1, 0.55, 1.62), P('box', c, -0.2, 1.52, 0, 2.2, 0.1, 1.66),
-      P('box', 0x9a9a9a, 2.02, 0.45, 0, 0.06, 0.25, 1.7), P('box', 0x9a9a9a, -2.02, 0.45, 0, 0.06, 0.25, 1.7),
-      P('box', 0xfff2b0, 2.03, 0.72, 0.6, 0.04, 0.16, 0.3), P('box', 0xfff2b0, 2.03, 0.72, -0.6, 0.04, 0.16, 0.3),
-      P('box', 0xc03030, -2.03, 0.72, 0.65, 0.04, 0.14, 0.25), P('box', 0xc03030, -2.03, 0.72, -0.65, 0.04, 0.14, 0.25)];
-    for (const x of [1.3, -1.3]) for (const z of [0.9, -0.9]) parts.push(P('cyl8', tyre, x, 0.36, z, 0.36, 0.26, 0.36, Math.PI / 2));
-    return parts;
-  } },
-  bus: { req: 1.0, gain: 12, r: 3, large: true, build: () => {
-    const y = 0xf2b600, dark = 0x2a2238, glass = 0x34465e, tyre = 0x26222a;
-    const parts = [P('box', y, -0.5, 1.6, 0, 8.2, 2.1, 2.4), P('box', y, 4.05, 1.0, 0, 1.1, 0.9, 2.3),
-      P('box', glass, -0.8, 2.15, 0, 6.6, 0.6, 2.42), P('box', glass, 3.52, 2.0, 0, 0.06, 0.8, 2.1),
-      P('box', dark, -0.5, 1.35, 0, 8.22, 0.1, 2.42), P('box', dark, -0.5, 0.95, 0, 8.22, 0.08, 2.42),
-      P('box', 0x9a9a9a, 4.62, 0.62, 0, 0.1, 0.3, 2.3), P('box', 0xfff2b0, 4.62, 1.05, 0.8, 0.04, 0.2, 0.3), P('box', 0xfff2b0, 4.62, 1.05, -0.8, 0.04, 0.2, 0.3),
-      P('box', 0xc03030, 2.4, 1.7, 1.24, 0.4, 0.4, 0.04), P('box', y, -0.5, 2.68, 0, 8.0, 0.08, 2.2)];
-    for (let k = 0; k < 6; k++) parts.push(P('box', y, -3.6 + k * 1.15, 2.15, 0, 0.12, 0.6, 2.44));   // window pillars
-    for (const x of [3.0, -3.0]) for (const z of [1.1, -1.1]) parts.push(P('cyl8', tyre, x, 0.5, z, 0.5, 0.3, 0.5, Math.PI / 2));
+  // an old, rusted-out farm tractor: long hood, open seat, big rear wheels, small front ones, bent exhaust
+  tractor: { req: 0.8, gain: 9, r: 1.9, large: true, build: () => {
+    const paint = pick([0x9a4a2a, 0x8a5a32, 0x7a6a3a, 0x8e3e2a]), rust = 0x6e3a22, rust2 = 0x5a2e1c, iron = 0x3e342e, tyre = 0x2a2622;
+    const parts = [
+      P('box', paint, 0.9, 1.15, 0, 2.2, 0.8, 0.9),        // hood
+      P('box', iron, 2.02, 1.1, 0, 0.06, 0.72, 0.8),       // grille
+      P('box', iron, 0.9, 0.62, 0, 2.6, 0.3, 0.5),         // frame rails
+      P('box', paint, -0.6, 1.0, 0, 1.3, 0.75, 1.0),       // body under the seat
+      P('box', rust, 0.5, 1.56, 0.18, 0.7, 0.02, 0.45),    // rust patches
+      P('box', rust2, 1.4, 1.56, -0.2, 0.5, 0.02, 0.35),
+      P('box', rust, -0.4, 1.38, -0.3, 0.5, 0.02, 0.35),
+      P('box', iron, -0.9, 1.5, 0, 0.5, 0.14, 0.6),        // seat
+      P('box', iron, -1.15, 1.78, 0, 0.1, 0.5, 0.6),
+      P('cyl8', iron, -0.25, 1.75, 0, 0.05, 0.8, 0.05, 0, 0, 0.55),   // steering column and wheel
+      P('cyl8', iron, -0.45, 2.08, 0, 0.26, 0.04, 0.26, 0, 0, 0.55),
+      P('cyl8', rust2, 1.45, 1.95, 0.28, 0.07, 0.9, 0.07, 0.15, 0, 0.1),   // bent exhaust
+    ];
+    for (const z of [0.88, -0.88]) {
+      parts.push(P('cyl8', tyre, -0.8, 0.95, z, 0.95, 0.45, 0.95, Math.PI / 2));                 // big rear wheel
+      parts.push(P('cyl8', rust, -0.8, 0.95, z * 1.27, 0.42, 0.04, 0.42, Math.PI / 2));          // rusty hub
+      parts.push(P('box', paint, -0.8, 1.98, z, 1.3, 0.1, 0.55));                                 // fender
+      parts.push(P('cyl8', tyre, 1.5, 0.5, z * 0.7, 0.5, 0.28, 0.5, Math.PI / 2));               // small front wheel
+      parts.push(P('cyl8', rust, 1.5, 0.5, z * 0.86, 0.22, 0.04, 0.22, Math.PI / 2));
+    }
     return parts;
   } },
   mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
@@ -440,12 +446,14 @@ const ROLL_AXIS = new THREE.Vector3(WIND.z, 0, -WIND.x).normalize();
 function buildWorld() {
   seed = WORLD_SEED;
   things.length = placed.length = 0;
+  const barnsAt = [];
   // big, rare things far out
   for (let i = 0, tries = 0; i < 8 && tries < 400; tries++) {
     const a = rand() * Math.PI * 2, d = rr(130, 265), x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (!free(x, z, 9, 25)) continue;
     const ry = rand() * Math.PI * 2;
     buildBarn(x, z, ry);
+    barnsAt.push([x, z]);
     const tx = x + Math.cos(ry) * 11, tz = z - Math.sin(ry) * 11;
     if (free(tx, tz, 1.4)) spawn('trough', tx, tz);
     i++;
@@ -484,8 +492,18 @@ function buildWorld() {
   scatter('debris', 90, 6, 275, 3);
   scatter('tumbleweed', 150, 6, 275, 3, () => ({ y: 0.45, roll: rand() < 0.4 ? rr(0.8, 2.2) : 0 }));
   // large things for Hurl, placed last so the rest of the map keeps its layout
-  scatter('car', 12, 25, 270, 6);
-  scatter('bus', 6, 40, 270, 8);
+  // rusty tractors: one or two parked by each barn, plus a few abandoned out in the fields
+  const tilt = () => ({ rz: rr(-0.05, 0.05), rx: rr(-0.04, 0.04) });   // settled unevenly into the dirt
+  for (const [bx, bz] of barnsAt) {
+    const n = rand() < 0.5 ? 1 : 2;
+    for (let k = 0, tries = 0; k < n && tries < 40; tries++) {
+      const a = rand() * Math.PI * 2, d = rr(12, 20), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d;
+      if (!free(x, z, TYPES.tractor.r, 1.5)) continue;
+      spawn('tractor', x, z, undefined, tilt());
+      k++;
+    }
+  }
+  scatter('tractor', 4, 40, 250, 6, tilt);
   scatter('mobilehome', 6, 50, 270, 8);
   D.finalize();
 }
@@ -767,7 +785,7 @@ function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
-  car: 'Car', bus: 'School Bus', mobilehome: 'Mobile Home' };
+  tractor: 'Rusty Tractor', mobilehome: 'Mobile Home' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -806,7 +824,7 @@ function placePickups() {
 
 // ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
 const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collected, newest last
-// Hurl: cars, buses and mobile homes, stored out of sight, at most three at a time
+// Hurl: tractors and mobile homes, stored out of sight, at most three at a time
 const big = [], BIG_MAX = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
 let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
@@ -818,7 +836,7 @@ function updateBar() {
   bigEl.textContent = `${big.length}/${BIG_MAX}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
-  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a car, bus or mobile home first';
+  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a tractor or mobile home first';
   document.body.classList.toggle('aiming', !!armed);
   updateInventory();
 }
@@ -853,7 +871,7 @@ function updateSurgeUI() {
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
-  car: '#b03a3a', bus: '#f2b600', mobilehome: '#e8e2d0' };
+  tractor: '#8a4a2a', mobilehome: '#e8e2d0' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -900,7 +918,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
-  if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A CAR, BUS OR MOBILE HOME' : 'NOTHING TO FLING — COLLECT SOMETHING'); return; }
+  if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A TRACTOR OR MOBILE HOME' : 'NOTHING TO FLING — COLLECT SOMETHING'); return; }
   const tgt = new THREE.Vector3();
   if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
@@ -1241,7 +1259,7 @@ function nearestBarn() {
 const SPAWNABLE = {
   barn: 'Barn', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
-  car: 'Car', bus: 'School bus', mobilehome: 'Mobile home',
+  tractor: 'Rusty tractor', mobilehome: 'Mobile home',
 };
 function spawnAt(type, x, z) {
   if (type === 'barn') return buildBarn(x, z, rand() * Math.PI * 2);
