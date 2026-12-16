@@ -473,8 +473,21 @@ startEl.addEventListener('pointerdown', start);
 // touch / mouse drag: left side moves, right side turns the camera
 const stickEl = $('stick'), knob = stickEl.firstElementChild;
 const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, look = { id: null, x: 0 };
+// mouse: hold right button and drag to turn the camera
+let rmb = false, rmbX = 0;
+function rightDrag(e) {
+  if (e.pointerType !== 'mouse') return;
+  const held = started && (e.buttons & 2) !== 0;
+  if (held && rmb) camYaw -= (e.clientX - rmbX) * 0.008;
+  rmb = held; rmbX = e.clientX;
+}
+addEventListener('pointermove', rightDrag);
+addEventListener('pointerup', rightDrag);
+addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
-  if (!started) return;
+  rightDrag(e);
+  if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
   if (e.clientX < innerWidth * 0.6 && stick.id === null) {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
     stickEl.style.display = 'block';
@@ -578,8 +591,6 @@ function step(dt, t) {
   hud();
 
   // movement relative to the camera
-  if (keys.has('KeyQ')) camYaw += 1.6 * dt;
-  if (keys.has('KeyE')) camYaw -= 1.6 * dt;
   fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
   right.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
   let ix = 0, iz = 0;
