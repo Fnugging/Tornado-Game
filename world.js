@@ -63,11 +63,21 @@ function mountain(s, x, z) {
   return MTN * mountainFull(s, x, z);
 }
 function mountainFull(s, x, z) {
-  const base = 170 * (1 - Math.exp(-((s / 230) ** 2)));
+  const along = x - z;   // runs along the range, round the north-west corner
+  // the foothills rise into the range
+  const rise = smooth(s, 6, 170);
+  // along the range: big massifs with high saddles between them, each its own height
+  const massif = 0.3 + 0.7 * smooth(noise(along / 230, 4.1) * 0.75 + noise(along / 90, 9.7) * 0.25, 0.18, 0.82);
+  // valleys running down out of the range between the spurs, deepest where they open onto the plains
+  const sp = Math.abs(Math.sin(along / 75 + (noise(along / 260, s / 170) - 0.5) * 5));
+  const spur = 1 - (1 - sp ** 0.8) * 0.6 * (1 - smooth(s, 160, 320));
+  // sharp summits and the ridgelines between them
+  const peak = ridged(x / 130 + 3, z / 130 - 2) ** 3 * 0.8 + ridged(x / 45, z / 45) ** 2 * 0.2;
   const roll = (noise(x / 38, z / 38) - 0.5) * 3 * smooth(s, 0, 30);
-  const peaks = (ridged(x / 150, z / 150) * 0.7 + ridged(x / 60 + 7, z / 60 + 3) * 0.3) * 110 * smooth(s, 50, 260);
-  const ridges = 45 * Math.sin(s / 85 + noise(x / 300, z / 300) * 3) ** 2 * smooth(s, 220, 420);
-  return base + roll + peaks + ridges;
+  const body = 140 * rise * massif * spur;
+  const summits = 300 * peak * massif * spur * smooth(s, 50, 210);
+  const far = 70 * Math.sin(s / 95 + noise(x / 300, z / 300) * 3) ** 2 * smooth(s, 300, 480);   // ranges beyond
+  return body + summits + roll + far;
 }
 // The sea floor: sand down to the waterline, a shallow shelf, then deep water.
 function sea(z) {
@@ -121,10 +131,12 @@ function landColour(x, z, h, steep, tile) {
   if (h < WATER_Y - 0.05) return _c.setHex(n < 0.5 ? 0x9a8a62 : 0x8e7e58);               // sea floor
   if (s > 0) {
     h /= MTN; steep /= MTN;   // (judged as if full size)
-    const snow = 112 + (noise(x / 40, z / 40) - 0.5) * 40;
-    if (h > snow && steep < 1.4) return _c.setHex(n < 0.5 ? 0xf2f0ea : 0xe4e6e8);
-    if (h > snow - 14 && n < 0.35 && steep < 1.2) return _c.setHex(0xd8dadc);          // patchy snow line
-    if (steep > 0.75 || h > 34) return _c.setHex([0x8a7e6e, 0x7a6e60, 0x6e6458, 0x847664][Math.floor(n * 4)]);   // rock
+    // snow: a gently wandering snowline; just above it snow only lies on the flatter faces, the steep rock shows
+    // through, and higher up it covers everything but the sheerest cliffs
+    const line = 135 + (noise(x / 170, z / 170) - 0.5) * 40, above = h - line;
+    if (above > 0 && steep < 0.45 + above / 30 && steep < 2.4) return _c.setHex(steep < 0.5 ? 0xf2f2ee : 0xe2e6ea);
+    const tone = noise(x / 60, z / 60);
+    if (steep > 0.75 || h > 55) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
     if (h > 14) return _c.setHex(n < 0.5 ? 0x8e8452 : 0x84784a);                        // scrubby high grass
     // foothills: the prairie greens and darkens as it rises
     const t = smooth(s, 0, 50);
@@ -169,7 +181,7 @@ const range = (a, b, step) => { const out = []; for (let v = a; v <= b + 1e-6; v
 // rows reaching out from an edge: 4 m apart at the edge, wider and wider further out (to about 1 km)
 function outward(edge, dir) {
   const out = [edge];
-  for (let d = 0, step = CELL; d < 1060; step *= 1.06) { d += step; out.push(edge + dir * d); }
+  for (let d = 0, step = CELL; d < 1060; step *= 1.035) { d += step; out.push(edge + dir * d); }
   return out;
 }
 
