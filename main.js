@@ -1558,8 +1558,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
   if (e.code === 'KeyI' && !e.repeat) setInventory(!invOpen);
   if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
+  if (e.code === 'KeyO' && !e.repeat) setInfo(!infoOpen);
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
-  if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); }
+  if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); setInfo(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -1814,12 +1815,28 @@ function stat(type) {
   if (statsOpen) updateStats();
 }
 const statsEl = $('stats'), statsBtn = $('statsBtn');
+// ---------- Info window (O): the controls and what each ability does ----------
+const infoEl = $('info'), infoBtn = $('infoBtn');
+let infoOpen = false;
+function setInfo(open) {
+  infoOpen = open;
+  infoEl.hidden = !open;
+  infoBtn.setAttribute('aria-expanded', open);
+  infoBtn.classList.toggle('armed', open);
+  if (open) { if (invOpen) setInventory(false); if (statsOpen) setStats(false); }   // one window at a time, they share a spot
+}
+infoBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setInfo(!infoOpen); });
+infoBtn.addEventListener('click', (e) => { if (e.detail === 0) setInfo(!infoOpen); });   // keyboard
+$('infoClose').addEventListener('click', () => { setInfo(false); infoBtn.focus(); });
+infoEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+
 function setStats(open) {
   statsOpen = open;
   statsEl.hidden = !open;
   statsBtn.setAttribute('aria-expanded', open);
   statsBtn.classList.toggle('armed', open);
   if (open && invOpen) setInventory(false);   // they open in the same spot
+  if (open && infoOpen) setInfo(false);
   updateStats();
 }
 function updateStats() {
@@ -1844,6 +1861,7 @@ let invOpen = false;
 function setInventory(open) {
   invOpen = open;
   if (open && statsOpen) setStats(false);
+  if (open && infoOpen) setInfo(false);
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);

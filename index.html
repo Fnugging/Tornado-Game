@@ -86,7 +86,7 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .minimap .e{left:100%;top:50%}
 .minimap .w{left:0;top:50%}
 .invbtn{position:fixed;right:16px;bottom:16px;z-index:2}
-.inv{position:fixed;right:16px;bottom:174px;z-index:3;width:min(320px,calc(100vw - 32px));max-height:min(60vh,440px);display:flex;flex-direction:column;background:rgba(42,34,56,.92);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px;line-height:1.6}
+.inv{position:fixed;right:96px;bottom:140px;z-index:3;width:min(320px,calc(100vw - 112px));max-height:min(60vh,440px);display:flex;flex-direction:column;background:rgba(42,34,56,.92);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px;line-height:1.6}
 .inv[hidden]{display:none}
 .invhead{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 6px 12px;border-bottom:3px solid rgba(255,255,255,.25)}
 .invhead b{font-weight:400;font-size:12px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
@@ -105,7 +105,15 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 /* statistics: a % button above the inventory, and a window in the same place listing lifetime totals */
 .statsbtn{position:fixed;right:16px;bottom:94px;z-index:2}
 /* the buttons only appear once the game is on, not over the start screen */
-body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .statsbtn, body:not(.playing) .hud{display:none}
+body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .statsbtn, body:not(.playing) .infobtn, body:not(.playing) .hud{display:none}
+/* info: a magnifying glass above the statistics button; its window lists the controls */
+.infobtn{position:fixed;right:16px;bottom:172px;z-index:2}
+.info{width:min(400px,calc(100vw - 128px));max-height:min(72vh,560px)}
+.infogrid .invitem{align-items:flex-start;gap:10px}
+.infogrid .invitem span{white-space:normal;overflow:visible;line-height:1.7}
+.infogrid kbd{flex:none;min-width:58px;padding:2px 4px;border:2px solid #fff;font:inherit;font-size:8px;text-align:center;color:#ffe27a}
+.infogrid em{font-style:normal;color:#ffe27a}
+.infogrid .g{color:#3ee05a}.infogrid .b{color:#1e5bff}.infogrid .r{color:#ff1414}
 .stats{max-height:min(70vh,520px)}
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
@@ -229,6 +237,45 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
   </svg>
   <span class="count" id="invCount">0</span>
 </button>
+<button class="slot infobtn" id="infoBtn" type="button" aria-label="Info (O)" aria-expanded="false" aria-controls="info" title="Info (O)">
+  <span class="key">O</span>
+  <!-- a magnifying glass: silver rim round a pale blue lens, wooden handle down to the right (16x16 pixel grid) -->
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <g fill="#2a2238" transform="translate(1 1)">
+      <path d="M4 2h5v1h1v1h1v5h-1v1h-1v1h-5v-1h-1v-1h-1v-5h1v-1h1z"/>
+      <path d="M9 9h2v1h1v1h1v1h1v1h1v2h-2v-1h-1v-1h-1v-1h-1v-1h-1z"/>
+    </g>
+    <path fill="#d8d8e2" d="M4 2h5v1h1v1h1v5h-1v1h-1v1h-5v-1h-1v-1h-1v-5h1v-1h1z"/>
+    <path fill="#8fcfee" d="M4 3h5v1h1v5h-1v1h-5v-1h-1v-5h1z"/>
+    <path fill="#e8f7ff" d="M4 4h2v1h-1v2h-1z"/>
+    <path fill="#8a5a2a" d="M10 10h1v1h1v1h1v1h1v1h1v1h-1v-1h-1v-1h-1v-1h-1v-1h-1zM9 10h1v1h1v1h1v1h1v1h1v1h-2v-1h-1v-1h-1v-1h-1z"/>
+  </svg>
+</button>
+<div class="inv info" id="info" role="dialog" aria-label="Info" hidden>
+  <div class="invhead"><b>INFO</b><button class="invclose" id="infoClose" type="button" aria-label="Close info">X</button></div>
+  <div class="invgrid infogrid">
+    <div class="statsec">MOVING</div>
+    <div class="invitem"><kbd>W A S D</kbd><span>Move the tornado (arrow keys work too)</span></div>
+    <div class="invitem"><kbd>SHIFT</kbd><span>Surge (see below)</span></div>
+    <div class="statsec">MOUSE</div>
+    <div class="invitem"><kbd>RIGHT-DRAG</kbd><span>Turn the camera</span></div>
+    <div class="invitem"><kbd>WHEEL</kbd><span>Zoom in and out</span></div>
+    <div class="invitem"><kbd>LEFT-DRAG</kbd><span>On the left of the screen: steer like a joystick. On the right: turn the camera</span></div>
+    <div class="invitem"><kbd>LEFT-CLICK</kbd><span>With Fling or Hurl armed: throw toward the red crosshair</span></div>
+    <div class="statsec">ABILITIES</div>
+    <div class="invitem"><kbd>SHIFT</kbd><span><em>Surge</em>: 40% faster for 5 seconds. Ready again 10 seconds after you use it</span></div>
+    <div class="invitem"><kbd>1</kbd><span><em>Fling</em>: arm, then click to throw the newest small thing you've collected. It smashes what it hits</span></div>
+    <div class="invitem"><kbd>2</kbd><span><em>Hurl</em>: arm, then click to throw a large object (tractor, trailer, water tower, silo). Holds 3, up to 12 at EF5. 3-second cooldown</span></div>
+    <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
+    <div class="statsec">WINDOWS</div>
+    <div class="invitem"><kbd>I</kbd><span>Inventory: everything you're holding</span></div>
+    <div class="invitem"><kbd>K</kbd><span>Statistics: totals for the game</span></div>
+    <div class="invitem"><kbd>O</kbd><span>Info: this window</span></div>
+    <div class="invitem"><kbd>ESC</kbd><span>Disarm Fling or Hurl and close windows</span></div>
+    <div class="statsec">PICKUP COLOURS</div>
+    <div class="invitem"><span><b class="g">GREEN</b> can be flung · <b class="b">BLUE</b> can be hurled · <b class="r">RED</b> only feeds the storm</span></div>
+  </div>
+</div>
 <button class="slot statsbtn" id="statsBtn" type="button" aria-label="Statistics (K)" aria-expanded="false" aria-controls="stats" title="Statistics (K)">
   <span class="key">K</span>
   <!-- a percent sign: two rings and a slash (16x16 pixel grid) -->
