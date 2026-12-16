@@ -1393,7 +1393,7 @@ function caught(g) {
   if (NOT_HELD.has(u.type)) { g.userData.fading = PHYS.fadeTime; if (u.count) collected(u.type, entry); return; }   // never stored
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
-  pickup(u.type);
+  pickup(u.type, !!u.large);
   if (NO_AMMO.has(u.type)) kept.push(entry);
   else if (!u.large) ammo.push(entry);
   updateBar();
@@ -1435,7 +1435,7 @@ function collected(type, entry) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   if (NOT_HELD.has(type)) return;
-  pickup(type);
+  pickup(type, !!entry?.large);
   if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
   else if (!entry?.large) ammo.push(entry || { type, mesh: null });
   updateBar();
@@ -1677,8 +1677,10 @@ function dropPick(type) {
   e.el.remove();
   picks.delete(type);
 }
-function pickup(type) {
+// pickup list colours: green can be flung, blue can be hurled, red is scrap that only feeds the storm
+function pickup(type, large = false) {
   if (!STRUCTURES.has(type)) stat(type);
+  const use = large ? 'hurl' : NO_AMMO.has(type) ? 'feed' : 'fling';
   let e = picks.get(type);
   if (e) {
     e.n++;
@@ -1692,6 +1694,8 @@ function pickup(type) {
     pickEl.appendChild(e.el);
   }
   e.el.textContent = `${NAMES[type] || type} x${e.n}`;
+  e.el.className = e.el.className.replace(/\buse-\w+/g, '').trim();
+  e.el.classList.add('use-' + use);
   clearTimeout(e.fade); clearTimeout(e.gone);
   e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 1500); }, 4000);
 }
