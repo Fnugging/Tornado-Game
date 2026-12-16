@@ -1847,7 +1847,9 @@ let mmT = 0;
 function drawMinimap(dt) {
   if ((mmT -= dt) > 0) return;
   mmT = 1 / 15;
-  const R = 60 + baseD * 0.9;          // metres from the storm to the rim; sees further as the storm grows (not with wheel zoom)
+  // metres from the storm to the rim: about 93 as a dust devil, widening gently as the storm grows (about 190 at EF5);
+  // it follows the storm's size, not the wheel zoom
+  const R = 93 + Math.max(0, baseD - 37) * 0.36;
   const k = (MM / 2) / R, cx = st.p.x, cz = st.p.z;
   const sx = (x) => Math.round(MM / 2 + (x - cx) * k), sy = (z) => Math.round(MM / 2 + (z - cz) * k);
   const near = (x, z, pad = 0) => (x - cx) ** 2 + (z - cz) ** 2 < (R + pad) ** 2;
