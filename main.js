@@ -259,6 +259,17 @@ const TYPES = {
       parts.push(p);
       return base.clone().addScaledVector(dir, len * 0.95);
     };
+    // a main branch with `n` smaller side branches along it, each its own length and thickness
+    const branch = (base, a, tilt, len, rad, n) => {
+      const tip = limb(base, a, tilt, len, rad);
+      for (let k = 0; k < n; k++) {
+        const at = base.clone().lerp(tip, rr(0.25, 0.85));
+        const side = a + (rand() < 0.5 ? -1 : 1) * rr(0.5, 1.4);
+        const t2 = Math.min(Math.max(1.6, tilt), Math.max(0.35, tilt + rr(-0.3, 0.8)));
+        limb(at, side, t2, len * rr(0.25, 0.65), Math.max(0.045, rad * rr(0.4, 0.8)));
+      }
+      return tip;
+    };
     if (style === 0) {
       // forked: a short trunk that splits into two leaning leaders, twigs at the ends
       const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
@@ -266,8 +277,7 @@ const TYPES = {
       const top = limb(new THREE.Vector3(), 0, 0, h, 0.24);
       for (const side of [a, a + Math.PI + rr(-0.4, 0.4)]) {
         const len = rr(1.6, 2.3), tilt = rr(0.35, 0.55);
-        const tip = limb(top, side, tilt, len, 0.15);
-        limb(top.clone().lerp(tip, 0.5), side + rr(-1.2, 1.2), rr(0.9, 1.2), rr(0.5, 0.8), 0.06);
+        const tip = branch(top, side, tilt, len, 0.15, 2 + Math.floor(rand() * 2));
         limb(tip, side + rr(0.3, 0.8), rr(0.5, 0.9), rr(0.5, 0.8), 0.05);
         limb(tip, side - rr(0.3, 0.8), rr(0.5, 0.9), rr(0.4, 0.7), 0.05);
       }
@@ -279,10 +289,10 @@ const TYPES = {
       limb(top, a + rr(-0.5, 0.5), rr(0.5, 0.7), rr(0.4, 0.6), 0.14);   // jagged broken tip
       for (let i = 0; i < 3; i++) {
         const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
-        const tip = limb(base, a + rr(-0.9, 0.9), rr(1.05, 1.35), rr(0.9, 1.4), 0.11);
+        const tip = branch(base, a + rr(-0.9, 0.9), rr(1.05, 1.35), rr(0.9, 1.4), 0.11, 1 + Math.floor(rand() * 2));
         if (rand() < 0.6) limb(tip, a + rr(-1, 1), rr(0.4, 0.7), rr(0.35, 0.55), 0.05);
       }
-      limb(new THREE.Vector3().lerp(top, rr(0.5, 0.62)), a + Math.PI + rr(-0.6, 0.6), rr(2.2, 2.45), rr(1.3, 1.7), 0.1);   // hangs down
+      branch(new THREE.Vector3().lerp(top, rr(0.5, 0.62)), a + Math.PI + rr(-0.6, 0.6), rr(2.2, 2.45), rr(1.3, 1.7), 0.1, 1);   // hangs down
     } else {
       // spreading: short thick trunk, long near-flat limbs all round with upturned tips
       const h = rr(1.7, 2.1), n = 5 + Math.floor(rand() * 2), a0 = rand() * Math.PI * 2;
@@ -290,7 +300,7 @@ const TYPES = {
       const top = limb(new THREE.Vector3(), 0, 0, h, 0.3);
       for (let i = 0; i < n; i++) {
         const a = a0 + (i / n) * Math.PI * 2 + rr(-0.25, 0.25);
-        const tip = limb(top.clone().setY(top.y - rr(0, 0.35)), a, rr(1.0, 1.25), rr(1.6, 2.4), 0.1);
+        const tip = branch(top.clone().setY(top.y - rr(0, 0.35)), a, rr(1.0, 1.25), rr(1.6, 2.4), 0.1, 2 + Math.floor(rand() * 2));
         limb(tip, a + rr(-0.3, 0.3), rr(0.25, 0.45), rr(0.6, 0.9), 0.05);
       }
     }
