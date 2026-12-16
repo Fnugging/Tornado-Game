@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createDestruction, placeDefs } from './destruct.js';
+import { createDestruction, placeDefs, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
 
 // ---------- Seeded random ----------
@@ -28,6 +28,10 @@ const MAX_LVL = 6.999;
 const tbl = (arr, l) => { l = clamp(l, 0, arr.length - 1.0001); const i = Math.floor(l); return arr[i] + (arr[i + 1] - arr[i]) * (l - i); };
 const massToLvl = (m) => { for (let i = 0; i < MASS.length - 1; i++) if (m < MASS[i + 1]) return i + (m - MASS[i]) / (MASS[i + 1] - MASS[i]); return MAX_LVL; };
 const mph = (l) => { l = Math.min(l, MAX_LVL); const c = CATS[Math.floor(l)]; return c.lo + (c.hi - c.lo) * (l - Math.floor(l)); };
+
+// Tuning knobs the game reads; the dev menu (dev.js) changes them. zoom 0 = automatic.
+const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true };
+const TUNE_DEFAULTS = { ...TUNE };
 
 // Zones raise the ceiling later on; the plains top out late in EF1.
 const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2.97 };
@@ -116,7 +120,7 @@ function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
   return { geo, color: new THREE.Color(hex), pos: new THREE.Vector3(x, y, z),
     quat: new THREE.Quaternion().setFromEuler(_e.set(rx, ry, rz)), scale: new THREE.Vector3(sx, sy, sz) };
 }
-const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion();
+const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 function bake(parts) {
   let n = 0;
   for (const p of parts) n += BASE[p.geo].attributes.position.count;
@@ -238,20 +242,94 @@ const TYPES = {
     for (const p of parts) { p.pos.applyQuaternion(q).y += lift; p.quat.premultiply(q); }
     return parts;
   } },
-  hay: { req: 1.0, gain: 3, r: 0.9, build: () => [P('cyl8', 0xc9a64e, 0, 0.75, 0, 0.75, 1.3, 0.75, 0, 0, Math.PI / 2), P('cyl8', 0xb08e3e, 0.66, 0.75, 0, 0.62, 0.02, 0.62, 0, 0, Math.PI / 2)] },
-  trough: { req: 1.3, gain: 5, r: 1.4, build: () => {
+  // Fence posts and barns in the world are destructible structures (structures.js);
+  // these one-piece shapes are what you throw when you Fling one.
+  post: { req: 0, gain: 2.5, r: 0.4, noSpawn: true, build: ({ wire, span }) => {
+    const parts = [P('box', pick(WOOD), 0, 0.65, 0, 0.16, 1.3, 0.16), P('box', 0x5a4a3a, 0, 1.31, 0, 0.18, 0.04, 0.18)];
+    if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
+    return parts;
+  } },
+  barn: { req: 2.4, gain: 30, r: 7.5, noSpawn: true, build: () => {
+    const w = [0x8a7866, 0x7a6858, 0x968574, 0x84705c], roof = pick([0x6e5a4a, 0x7a5a44, 0x5e544e]);
+    const W = () => pick(w);
+    return [
+      P('box', W(), -2.6, 2.5, 6, 2.8, 5, 0.3), P('box', W(), 2.6, 2.5, 6, 2.8, 5, 0.3), P('box', W(), 0, 4.4, 6, 2.4, 1.2, 0.3),
+      P('box', W(), -2, 2.5, -6, 4, 5, 0.3), P('box', W(), 2, 2.5, -6, 4, 5, 0.3),
+      P('box', W(), 4, 2.5, -3, 0.3, 5, 6), P('box', W(), 4, 2.5, 3, 0.3, 5, 6),
+      P('box', W(), -4, 2.5, -3, 0.3, 5, 6), P('box', W(), -4, 2.4, 3, 0.3, 4.8, 6),
+      P('box', W(), 0, 5, 5.9, 5.66, 5.66, 0.25, 0, 0, Math.PI / 4), P('box', W(), 0, 5, -5.9, 5.66, 5.66, 0.25, 0, 0, Math.PI / 4),
+      P('box', roof, 2.1, 7.1, -3.2, 6.2, 0.25, 6.6, 0, 0, -Math.PI / 4), P('box', roof, 2.1, 7.1, 3.2, 6.2, 0.25, 6.6, 0, 0, -Math.PI / 4),
+      P('box', roof, -2.1, 7.1, -3.2, 6.2, 0.25, 6.6, 0, 0, Math.PI / 4), P('box', roof, -2.1, 7.05, 3.3, 6.2, 0.25, 6.4, 0, 0, Math.PI / 4.3),
+      P('box', 0x2e2620, 0, 1.8, 6.05, 2.4, 3.6, 0.1),
+      P('box', W(), 2, 1.8, 6.6, 1.2, 3.6, 0.12, 0, -0.7, 0),
+      P('box', 0x2e2620, 0, 6, 6.1, 1.1, 1, 0.1),
+      P('box', W(), -5.2, 1.6, 1, 0.2, 3.4, 0.3, 0, 0, 0.35),
+    ];
+  } },
+  hay: { req: 0, gain: 3, r: 0.9, build: () => [P('cyl8', 0xc9a64e, 0, 0.75, 0, 0.75, 1.3, 0.75, 0, 0, Math.PI / 2), P('cyl8', 0xb08e3e, 0.66, 0.75, 0, 0.62, 0.02, 0.62, 0, 0, Math.PI / 2)] },
+  trough: { req: 0, gain: 5, r: 1.4, build: () => {
     const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]);
     return [P('box', c, 0, 0.3, 0, 2.4, 0.08, 0.8), P('box', c, 0, 0.55, 0.4, 2.4, 0.5, 0.06), P('box', c, 0, 0.55, -0.4, 2.4, 0.5, 0.06),
       P('box', c, 1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', c, -1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', 0x4a5a58, 0, 0.62, 0, 2.3, 0.04, 0.72),
       P('box', 0x5a3a26, 0.9, 0.13, 0, 0.1, 0.26, 0.7), P('box', 0x5a3a26, -0.9, 0.13, 0, 0.1, 0.26, 0.7)];
   } },
-  deadtree: { req: 1.6, gain: 7, r: 1.4, build: () => {
-    const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), h = rr(3.2, 4.6);
-    const parts = [P('cyl6', c, 0, h / 2, 0, 0.22, h, 0.26), P('cyl6', c, 0, 0.15, 0, 0.42, 0.3, 0.42)];
-    for (let i = 0; i < 4; i++) {
-      const y = h * rr(0.45, 0.9), a = rand() * Math.PI * 2, l = rr(1, 1.8), tilt = rr(0.6, 1.0);
-      parts.push(P('cyl6', c, Math.cos(a) * l * 0.35, y + l * 0.3, Math.sin(a) * l * 0.35, 0.07, l, 0.07, Math.sin(a) * tilt, 0, -Math.cos(a) * tilt));
+  deadtree: { req: 1.6, gain: 7, r: 1.4, build: ({ style = Math.floor(rand() * 3) }) => {
+    const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), parts = [];
+    // a limb from `base`, heading `a` around and `tilt` down from straight up; returns its tip
+    const limb = (base, a, tilt, len, rad) => {
+      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      const p = P('cyl6', c, 0, 0, 0, rad, len, rad);
+      p.pos.copy(base).addScaledVector(dir, len / 2);
+      p.quat.setFromUnitVectors(UP, dir);
+      parts.push(p);
+      return base.clone().addScaledVector(dir, len * 0.95);
+    };
+    // a main branch with `n` smaller side branches along it, each its own length and thickness
+    const branch = (base, a, tilt, len, rad, n) => {
+      const tip = limb(base, a, tilt, len, rad);
+      for (let k = 0; k < n; k++) {
+        const at = base.clone().lerp(tip, rr(0.25, 0.85));
+        const side = a + (rand() < 0.5 ? -1 : 1) * rr(0.5, 1.4);
+        const t2 = Math.min(Math.max(1.6, tilt), Math.max(0.35, tilt + rr(-0.3, 0.8)));
+        limb(at, side, t2, len * rr(0.25, 0.65), Math.max(0.045, rad * rr(0.4, 0.8)));
+      }
+      return tip;
+    };
+    if (style === 0) {
+      // forked: a short trunk that splits into two leaning leaders, twigs at the ends
+      const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
+      parts.push(P('cyl6', c, 0, 0.15, 0, 0.44, 0.3, 0.44));
+      const top = limb(new THREE.Vector3(), 0, 0, h, 0.24);
+      for (const side of [a, a + Math.PI + rr(-0.4, 0.4)]) {
+        const len = rr(1.6, 2.3), tilt = rr(0.35, 0.55);
+        const tip = branch(top, side, tilt, len, 0.15, 2 + Math.floor(rand() * 2));
+        limb(tip, side + rr(0.3, 0.8), rr(0.5, 0.9), rr(0.5, 0.8), 0.05);
+        limb(tip, side - rr(0.3, 0.8), rr(0.5, 0.9), rr(0.4, 0.7), 0.05);
+      }
+    } else if (style === 1) {
+      // leaning snag: tall, tilted, snapped-off top, stubby branches and one hanging limb
+      const a = rand() * Math.PI * 2, h = rr(3.2, 4.2);
+      parts.push(P('cyl6', c, 0, 0.15, 0, 0.42, 0.3, 0.42));
+      const top = limb(new THREE.Vector3(), a, rr(0.18, 0.3), h, 0.24);
+      limb(top, a + rr(-0.5, 0.5), rr(0.5, 0.7), rr(0.4, 0.6), 0.14);   // jagged broken tip
+      for (let i = 0; i < 3; i++) {
+        const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
+        const tip = branch(base, a + rr(-0.9, 0.9), rr(1.05, 1.35), rr(0.9, 1.4), 0.11, 1 + Math.floor(rand() * 2));
+        if (rand() < 0.6) limb(tip, a + rr(-1, 1), rr(0.4, 0.7), rr(0.35, 0.55), 0.05);
+      }
+      branch(new THREE.Vector3().lerp(top, rr(0.5, 0.62)), a + Math.PI + rr(-0.6, 0.6), rr(2.2, 2.45), rr(1.3, 1.7), 0.1, 1);   // hangs down
+    } else {
+      // spreading: short thick trunk, long near-flat limbs all round with upturned tips
+      const h = rr(1.7, 2.1), n = 5 + Math.floor(rand() * 2), a0 = rand() * Math.PI * 2;
+      parts.push(P('cyl6', c, 0, 0.18, 0, 0.55, 0.36, 0.55));
+      const top = limb(new THREE.Vector3(), 0, 0, h, 0.3);
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * Math.PI * 2 + rr(-0.25, 0.25);
+        const tip = branch(top.clone().setY(top.y - rr(0, 0.35)), a, rr(1.0, 1.25), rr(1.6, 2.4), 0.1, 2 + Math.floor(rand() * 2));
+        limb(tip, a + rr(-0.3, 0.3), rr(0.25, 0.45), rr(0.6, 0.9), 0.05);
+      }
     }
+    parts.style = ['forked', 'snag', 'spreading'][style];
     return parts;
   } },
 };
@@ -261,7 +339,7 @@ const D = createDestruction({
   scene, CELL,
   pos: () => st.p, vel: () => st.v, level: () => st.vis, H: () => H, W: () => W, mph, funnelR: (h) => funnelR(h), axisAt,
   started: () => started, audio: () => actx,
-  grow, destroyed: () => { st.destroyed++; $('score').textContent = 'DESTROYED ' + st.destroyed; },
+  grow, destroyed: (type) => collected(type),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('TOO BIG — GROW FIRST'); } },
 });
@@ -276,6 +354,7 @@ function buildBarn(x, z, ry) {
 }
 
 const things = [], placed = [];
+const WORLD_SEED = seed;   // the world is built from here, so a rebuild comes out the same
 function free(x, z, r, gap = 2) {
   if (Math.abs(x) > LIMIT || Math.abs(z) > LIMIT || Math.hypot(x, z) < 5 + r) return false;
   for (const o of placed) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + gap) ** 2) return false;
@@ -304,25 +383,15 @@ function scatter(type, count, dMin, dMax, gap = 3, opt) {
     i++;
   }
 }
-// big, rare things far out
-for (let i = 0, tries = 0; i < 8 && tries < 400; tries++) {
-  const a = rand() * Math.PI * 2, d = rr(130, 265), x = Math.cos(a) * d, z = Math.sin(a) * d;
-  if (!free(x, z, 9, 25)) continue;
-  const ry = rand() * Math.PI * 2;
-  buildBarn(x, z, ry);
-  const tx = x + Math.cos(ry) * 11, tz = z - Math.sin(ry) * 11;
-  if (free(tx, tz, 1.4)) spawn('trough', tx, tz);
-  i++;
-}
-// barbed-wire fence lines with old posts, some missing
-function fenceLine(x0, z0, ang, n) {
+// barbed-wire fence lines with old posts, some missing (check: keep clear of other things)
+function fenceLine(x0, z0, ang, n, check = true) {
   const span = 3.2, dx = Math.cos(ang), dz = Math.sin(ang);
   const there = Array.from({ length: n }, () => rand() > 0.12);
   const defs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
     if (!there[i]) continue;
     const x = x0 + dx * span * i, z = z0 + dz * span * i;
-    if (!free(x, z, 0.4, 0.3)) { there[i] = false; continue; }
+    if (check && !free(x, z, 0.4, 0.3)) { there[i] = false; continue; }
     // same random draws, in the same order, as the old one-piece posts
     const wire = i < n - 1 && there[i + 1], rz = rr(-0.08, 0.08), wood = pick(WOOD);
     const ys = wire ? [0.45, 0.8, 1.12].map((y) => y - rr(0, 0.06)) : [];
@@ -331,33 +400,62 @@ function fenceLine(x0, z0, ang, n) {
     m.compose(p.set(x, 0, z), q.setFromEuler(_e.set(0, -ang, rz)), ONE);
     defs.push(...placeDefs(STRUCT.fencePost(i, wood, ys, span), m));
   }
-  if (defs.length) D.add(defs, null, { units: true, name: 'fence' });
+  if (defs.length) D.add(defs, null, { units: true, name: 'fence', unitType: 'post' });
 }
-for (let i = 0, tries = 0; i < 16 && tries < 300; tries++) {
-  const a = rand() * Math.PI * 2, d = rr(45, 250), x = Math.cos(a) * d, z = Math.sin(a) * d;
-  if (!free(x, z, 1, 6)) continue;
-  fenceLine(x, z, rand() * Math.PI, Math.floor(rr(7, 18)));
-  i++;
-}
-scatter('deadtree', 26, 55, 280, 10);
-scatter('trough', 8, 60, 270, 10);
-for (let i = 0; i < 16; i++) {               // hay bales sit in little groups
-  const a = rand() * Math.PI * 2, d = rr(45, 270), x = Math.cos(a) * d, z = Math.sin(a) * d;
-  for (let k = 0; k < 3; k++) { const hx = x + rr(-4, 4), hz = z + rr(-4, 4); if (free(hx, hz, 0.9, 0.5)) spawn('hay', hx, hz); }
-}
-scatter('crate', 34, 14, 270, 6);
-scatter('wheel', 18, 18, 270, 6);
-for (let i = 0; i < 46; i++) {               // skulls with a few scattered bones
-  const a = rand() * Math.PI * 2, d = Math.sqrt(rr(8 * 8, 270 * 270)), x = Math.cos(a) * d, z = Math.sin(a) * d;
-  if (!free(x, z, 0.5, 3)) continue;
-  spawn('skull', x, z);
-  for (let k = 0; k < 2 + Math.floor(rand() * 3); k++) { const bx = x + rr(-2.5, 2.5), bz = z + rr(-2.5, 2.5); if (free(bx, bz, 0.4, 0.2)) spawn('bone', bx, bz); }
-}
-scatter('debris', 90, 6, 275, 3);
+
 const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
 const ROLL_AXIS = new THREE.Vector3(WIND.z, 0, -WIND.x).normalize();
-scatter('tumbleweed', 150, 6, 275, 3, () => ({ y: 0.45, roll: rand() < 0.4 ? rr(0.8, 2.2) : 0 }));
-D.finalize();
+
+// Build every object in the zone. Runs again (same seed) to reset the world.
+function buildWorld() {
+  seed = WORLD_SEED;
+  things.length = placed.length = 0;
+  // big, rare things far out
+  for (let i = 0, tries = 0; i < 8 && tries < 400; tries++) {
+    const a = rand() * Math.PI * 2, d = rr(130, 265), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (!free(x, z, 9, 25)) continue;
+    const ry = rand() * Math.PI * 2;
+    buildBarn(x, z, ry);
+    const tx = x + Math.cos(ry) * 11, tz = z - Math.sin(ry) * 11;
+    if (free(tx, tz, 1.4)) spawn('trough', tx, tz);
+    i++;
+  }
+  for (let i = 0, tries = 0; i < 16 && tries < 300; tries++) {
+    const a = rand() * Math.PI * 2, d = rr(45, 250), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (!free(x, z, 1, 6)) continue;
+    fenceLine(x, z, rand() * Math.PI, Math.floor(rr(7, 18)));
+    i++;
+  }
+  // dead trees anywhere on the map; a tree never stands near another of the same style
+  const TREE_SAME_GAP = 45, treesAt = [[], [], []];
+  for (let i = 0, tries = 0; i < 30 && tries < 3000; tries++) {
+    const x = rr(-LIMIT + 8, LIMIT - 8), z = rr(-LIMIT + 8, LIMIT - 8);
+    if (Math.hypot(x, z) < 20 || !free(x, z, TYPES.deadtree.r, 10)) continue;
+    const ok = [0, 1, 2].filter((s) => treesAt[s].every(([tx, tz]) => Math.hypot(tx - x, tz - z) >= TREE_SAME_GAP));
+    if (!ok.length) continue;
+    const style = pick(ok);
+    spawn('deadtree', x, z, undefined, { style });
+    treesAt[style].push([x, z]);
+    i++;
+  }
+  scatter('trough', 8, 60, 270, 10);
+  for (let i = 0; i < 16; i++) {               // hay bales sit in little groups
+    const a = rand() * Math.PI * 2, d = rr(45, 270), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    for (let k = 0; k < 3; k++) { const hx = x + rr(-4, 4), hz = z + rr(-4, 4); if (free(hx, hz, 0.9, 0.5)) spawn('hay', hx, hz); }
+  }
+  scatter('crate', 34, 14, 270, 6);
+  scatter('wheel', 18, 18, 270, 6);
+  for (let i = 0; i < 46; i++) {               // skulls with a few scattered bones
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rr(8 * 8, 270 * 270)), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (!free(x, z, 0.5, 3)) continue;
+    spawn('skull', x, z);
+    for (let k = 0; k < 2 + Math.floor(rand() * 3); k++) { const bx = x + rr(-2.5, 2.5), bz = z + rr(-2.5, 2.5); if (free(bx, bz, 0.4, 0.2)) spawn('bone', bx, bz); }
+  }
+  scatter('debris', 90, 6, 275, 3);
+  scatter('tumbleweed', 150, 6, 275, 3, () => ({ y: 0.45, roll: rand() < 0.4 ? rr(0.8, 2.2) : 0 }));
+  D.finalize();
+}
+buildWorld();
 
 // ---------- Tornado ----------
 const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0 };
@@ -426,12 +524,48 @@ function destroy(g, idx) {
     pieces.push(m);
   }
   grow(u.gain);
+  collected(u.type);
+}
+// counts toward DESTROYED, shows in the pickup list and becomes something to Fling
+function collected(type) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
+  pickup(type);
+  ammo.push(type);
+  if (ammo.length > AMMO_MAX) ammo.shift();
+  updateBar();
+}
+// break a whole object into pieces that burst away from `center`
+function shatter(g, center, power) {
+  g.updateMatrixWorld();
+  for (const p of g.userData.parts) {
+    const m = new THREE.Mesh(bake([{ ...p, pos: ZERO, quat: IDQ }]), objMat);
+    m.castShadow = true;
+    m.position.copy(p.pos).applyMatrix4(g.matrixWorld);
+    m.quaternion.copy(g.quaternion).multiply(p.quat);
+    const out = m.position.clone().sub(center).setY(0);
+    if (out.lengthSq() < 0.01) out.set(rr(-1, 1), 0, rr(-1, 1));
+    out.normalize().multiplyScalar(power * rr(0.6, 1.2));
+    const big = Math.max(p.scale.x, p.scale.y, p.scale.z);
+    m.userData = { t: 0, fly: true, v: out.setY(power * rr(0.5, 1)),
+      spin: new THREE.Vector3(rr(-8, 8), rr(-8, 8), rr(-8, 8)).multiplyScalar(1 / (1 + big * 0.4)) };
+    scene.add(m);
+    pieces.push(m);
+  }
+  scene.remove(g);
+  g.geometry.dispose();
 }
 function grow(g) {
-  st.mass = Math.min(MASS_CAP, st.mass + g);
+  if (TUNE.lockSize) return;
+  st.mass = Math.max(st.mass, Math.min(MASS_CAP, st.mass + g * TUNE.growth));   // (never shrinks a storm set above the zone cap)
   st.lvl = massToLvl(st.mass);
+}
+// jump straight to a size (0 = fresh dust devil ... 6.999 = top of EF5)
+function setLevel(l) {
+  l = clamp(l, 0, MAX_LVL);
+  st.mass = tbl(MASS, l); st.lvl = st.vis = l;
+  shownCat = Math.floor(l);
+  lastMph = -1;
 }
 function updatePieces(dt, t) {
   for (let i = pieces.length - 1; i >= 0; i--) {
@@ -476,9 +610,15 @@ function start() {
   initAudio();
   toast('ZONE 1 · ' + ZONE.name);
 }
+const typing = (e) => e.target instanceof Element && e.target.closest('input:not([type=range]):not([type=checkbox]), select, textarea');   // dev-menu fields
 addEventListener('keydown', (e) => {
+  if (typing(e)) return;
   if (e.code === 'F3') { e.preventDefault(); D.toggleDebug(); return; }
-  start(); keys.add(e.code); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+  start(); keys.add(e.code);
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.code === 'Digit1' && !e.repeat) setArmed(!flingArmed);
+  if (e.code === 'Escape') setArmed(false);
+});
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 startEl.addEventListener('pointerdown', start);
@@ -501,6 +641,7 @@ addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (flingArmed) { fireAt(e.clientX, e.clientY); return; }
   if (e.clientX < innerWidth * 0.6 && stick.id === null) {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
     stickEl.style.display = 'block';
@@ -568,6 +709,126 @@ function sting(level) {
 // ---------- HUD ----------
 let toastTimer, tooBigAt = -99, shownCat = 0, lastMph = -1;
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 2200); }
+
+// ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
+const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
+  post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn' };
+const pickEl = $('pickups'), picks = new Map();
+function dropPick(type) {
+  const e = picks.get(type);
+  if (!e) return;
+  clearTimeout(e.fade); clearTimeout(e.gone);
+  e.el.remove();
+  picks.delete(type);
+}
+function pickup(type) {
+  let e = picks.get(type);
+  if (e) {
+    e.n++;
+    e.el.classList.remove('out', 'pulse');
+    void e.el.offsetWidth;   // restart the pulse animation
+    e.el.classList.add('pulse');
+  } else {
+    if (picks.size >= 3) dropPick(picks.keys().next().value);   // oldest kind makes room
+    e = { n: 1, el: document.createElement('div') };
+    picks.set(type, e);
+    pickEl.appendChild(e.el);
+  }
+  e.el.textContent = `${NAMES[type] || type} x${e.n}`;
+  clearTimeout(e.fade); clearTimeout(e.gone);
+  e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 1500); }, 4000);
+}
+const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
+function placePickups() {
+  if (!picks.size) return;
+  camera.updateMatrixWorld();
+  _pr.setFromMatrixColumn(camera.matrixWorld, 0);   // camera's right
+  _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, funnelR(0.75) + 0.5).project(camera);
+  const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 40, innerWidth - pickEl.offsetWidth - 8);
+  const y = Math.max((-_pv.y * 0.5 + 0.5) * innerHeight - 24, pickEl.offsetHeight / 2 + 8);
+  pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
+}
+
+// ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
+const AMMO_MAX = 99, ammo = [], shots = [];
+const flingBtn = $('fling'), ammoEl = $('ammo');
+let flingArmed = false, flingCd = 0;
+function updateBar() {
+  ammoEl.textContent = ammo.length;
+  flingBtn.classList.toggle('empty', !ammo.length);
+  flingBtn.classList.toggle('armed', flingArmed);
+  document.body.classList.toggle('aiming', flingArmed);
+  flingBtn.title = ammo.length ? `Fling (1): next up is ${NAMES[ammo.at(-1)] || ammo.at(-1)}` : 'Fling (1): collect something first';
+}
+function setArmed(v) { flingArmed = v; updateBar(); }
+flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); setArmed(!flingArmed); } });
+$('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
+flingBtn.addEventListener('click', (e) => { if (e.detail === 0) setArmed(!flingArmed); });   // keyboard Enter/Space on the button
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+// the point on the ground under screen point (cx, cy); null if that's sky
+function groundAt(cx, cy, out = new THREE.Vector3()) {
+  camera.updateMatrixWorld();
+  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.ray.intersectPlane(groundPlane, out);
+}
+function fireAt(cx, cy) {
+  if (flingCd > 0) return;
+  if (!ammo.length) { toast('NOTHING TO FLING — COLLECT SOMETHING'); return; }
+  const tgt = new THREE.Vector3();
+  if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
+  const dir = tgt.sub(st.p).setY(0);
+  let d = dir.length();
+  if (d < 0.01) { dir.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); d = 0; }
+  dir.normalize();
+  d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
+
+  const type = ammo.pop();
+  const T = TYPES[type], parts = T.build({});
+  const m = new THREE.Mesh(bake(parts), objMat);
+  m.castShadow = true;
+  const y0 = H * 0.55;
+  m.position.copy(st.p).addScaledVector(dir, funnelR(0.55) + 0.6).setY(y0);
+  const land = st.p.clone().addScaledVector(dir, d).setY(0);
+  const time = clamp(d / 45, 0.35, 1.1), g = 30;
+  const v = land.sub(m.position).divideScalar(time);
+  v.y = (0.5 * g * time * time - y0) / time;
+  m.userData = { type, parts, v, g, r: T.r, spin: new THREE.Vector3(rr(-8, 8), rr(-8, 8), rr(-8, 8)) };
+  scene.add(m);
+  shots.push(m);
+  flingCd = 0.18;
+  flingBtn.classList.remove('kick'); void flingBtn.offsetWidth; flingBtn.classList.add('kick');
+  updateBar();
+}
+function updateShots(dt) {
+  flingCd = Math.max(0, flingCd - dt);
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const m = shots[i], u = m.userData;
+    u.v.y -= u.g * dt;
+    m.position.addScaledVector(u.v, dt);
+    m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
+    if (m.position.y > 0.2 || u.v.y > 0) continue;
+    // landed: smash what's close, then burst apart
+    m.position.y = 0.2;
+    const R = 2 + u.r * 1.2;
+    let hits = 0;
+    for (let k = things.length - 1; k >= 0; k--) {
+      const o = things[k], ou = o.userData;
+      if (ou.req > st.lvl + 0.6) continue;
+      if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
+      things.splice(k, 1);
+      shatter(o, m.position, 7);
+      hits++;
+    }
+    if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
+    D.blast(m.position, R, (mph(st.lvl + 0.6) / 25) ** 2);   // and knocks pieces off barns and fences
+    st.shake = Math.max(st.shake, 0.15 + Math.min(0.5, u.r * 0.1));
+    shatter(m, m.position.clone().setY(-1), 6);
+    shots.splice(i, 1);
+  }
+}
+
 function announce(i) {
   const c = CATS[i], el = $('announce');
   $('annName').textContent = c.name;
@@ -592,7 +853,7 @@ function hud() {
 // ---------- Update ----------
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3();
 const camPos = new THREE.Vector3(0, 30, 40), look3 = new THREE.Vector3();
-let camD = 40, shadowExt = 0;
+let camD = 40, shadowExt = 0, snapCam = false;
 
 function step(dt, t) {
   // smooth growth: the visible level eases toward the real one
@@ -612,9 +873,10 @@ function step(dt, t) {
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
   ix += stick.dx; iz -= stick.dy;
+  if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
-  const top = 9 + H * 0.42;
+  const top = (9 + H * 0.42) * TUNE.speed;
   st.v.addScaledVector(want, top * 3 * dt);
   st.v.multiplyScalar(Math.exp(-2.4 * dt));
   if (st.v.length() > top) st.v.setLength(top);
@@ -711,22 +973,32 @@ function step(dt, t) {
   }
   D.update(dt, t);
   updatePieces(dt, t);
-
-  // camera: far back and high, easing out as the storm grows
-  const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
-  const targetD = (30 + H * 2.6) * portrait;
-  camD += (targetD - camD) * (1 - Math.exp(-1.1 * dt));
-  const pitch = 0.42;
-  want.set(st.p.x + Math.sin(camYaw) * camD * Math.cos(pitch), camD * Math.sin(pitch), st.p.z + Math.cos(camYaw) * camD * Math.cos(pitch));
-  camPos.lerp(want, 1 - Math.exp(-3 * dt));
-  camera.position.copy(camPos);
   st.shake *= Math.exp(-3 * dt);
-  if (st.shake > 0.01) {
-    const a = st.shake * (0.25 + H * 0.02);
-    camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a;
+  updateShots(dt);
+}
+
+// camera: far back and high, easing out as the storm grows (runs every frame, even when paused)
+const focus = new THREE.Vector3();
+function updateCamera(dt) {
+  const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
+  const targetD = TUNE.zoom > 0 ? TUNE.zoom : (30 + H * 2.6) * portrait;
+  camD += (targetD - camD) * (1 - Math.exp(-1.1 * dt));
+  if (TUNE.freeCam && hooks.freeCam) {
+    hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
+  } else {
+    const pitch = 0.42;
+    want.set(st.p.x + Math.sin(camYaw) * camD * Math.cos(pitch), camD * Math.sin(pitch), st.p.z + Math.cos(camYaw) * camD * Math.cos(pitch));
+    if (snapCam) { camPos.copy(want); snapCam = false; }
+    camPos.lerp(want, 1 - Math.exp(-3 * dt));
+    camera.position.copy(camPos);
+    if (TUNE.shake && st.shake > 0.01) {
+      const a = st.shake * (0.25 + H * 0.02);
+      camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a;
+    }
+    look3.set(st.p.x, H * 0.38, st.p.z);
+    camera.lookAt(look3);
+    focus.set(st.p.x, 0, st.p.z);
   }
-  look3.set(st.p.x, H * 0.38, st.p.z);
-  camera.lookAt(look3);
   sky.position.copy(camera.position);
   scene.fog.near = camD * 1.2;
   scene.fog.far = camD * 1.2 + 420;
@@ -738,23 +1010,105 @@ function step(dt, t) {
     Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: ext * 4 });
     sun.shadow.camera.updateProjectionMatrix();
   }
-  sun.target.position.set(st.p.x, 0, st.p.z);
-  sun.position.set(st.p.x + ext * 0.6, ext * 1.6, st.p.z + ext * 0.4);
+  sun.target.position.set(focus.x, 0, focus.z);
+  sun.position.set(focus.x + ext * 0.6, ext * 1.6, focus.z + ext * 0.4);
 }
 
 // ---------- Loop ----------
-let last = performance.now(), t = 0;
+const hooks = { freeCam: null, frame: null };   // set by the dev menu
+let last = performance.now(), t = 0, stepOnce = false;
+renderer.info.autoReset = false;   // count both render passes of a frame
 renderer.setAnimationLoop(() => {
   const now = performance.now();
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const real = Math.min(0.05, (now - last) / 1000);
   last = now;
-  t += dt;
-  step(dt, t);
+  renderer.info.reset();
+  // game time: paused, one step at a time, slowed down or sped up (in steps of at most 0.05 s)
+  const dt = TUNE.paused ? (stepOnce ? 1 / 60 : 0) : real * TUNE.timeScale;
+  stepOnce = false;
+  for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
+  updateCamera(real);
+  placePickups();
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   renderer.render(postScene, postCam);
+  if (hooks.frame) hooks.frame(real, performance.now() - now);
 });
 
+// ---------- Dev menu hooks ----------
+function dropMesh(m) { scene.remove(m); m.geometry.dispose(); }
+// every loose fragment and anything in flight
+function clearDebris() {
+  for (const m of pieces) dropMesh(m);
+  pieces.length = 0;
+  D.clearDebris();
+}
+// rebuild every object in the zone as it was at the start
+function resetEnvironment() {
+  for (const g of things) dropMesh(g);
+  for (const m of shots) dropMesh(m);
+  shots.length = 0;
+  clearDebris();
+  D.reset();
+  buildWorld();
+}
+// world, tornado, counters and collected things back to the start
+function resetAll() {
+  resetEnvironment();
+  st.p.set(0, 0, 0); st.v.set(0, 0, 0); st.shake = 0;
+  setLevel(0);
+  st.destroyed = 0;
+  $('score').textContent = 'DESTROYED 0';
+  ammo.length = 0;
+  for (const k of [...picks.keys()]) dropPick(k);
+  setArmed(false);
+  camYaw = 0;
+  snapCam = true;
+}
+function teleport(x, z) {
+  st.p.set(clamp(x, -LIMIT, LIMIT), 0, clamp(z, -LIMIT, LIMIT));
+  st.v.set(0, 0, 0);
+  snapCam = true;
+}
+function nearestBarn() {
+  let best = null, bd = Infinity;
+  for (const S of D.structures) {
+    if (S.name !== 'barn' || S.done) continue;
+    const d = S.center.distanceToSquared(st.p);
+    if (d < bd) { bd = d; best = S; }
+  }
+  return best && best.center;
+}
+// things the dev menu can drop into the world
+const SPAWNABLE = {
+  barn: 'Barn', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
+  crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
+};
+function spawnAt(type, x, z) {
+  if (type === 'barn') return buildBarn(x, z, rand() * Math.PI * 2);
+  if (type === 'fence') return fenceLine(x, z, rand() * Math.PI, 6, false);
+  if (type === 'bones') {
+    spawn('skull', x, z);
+    for (let k = 0; k < 3; k++) spawn('bone', x + rr(-2, 2), z + rr(-2, 2));
+    return;
+  }
+  spawn(type, x, z, undefined, type === 'tumbleweed' ? { y: 0.45 } : {});
+}
+
+// The dev menu lives in dev.js and only loads when enabled. For a release build set DEV_MENU = false;
+// ?dev=0 hides it, ?dev=1 forces it on.
+const DEV_MENU = true;
+const devParam = new URLSearchParams(location.search).get('dev');
+if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
+  import('./dev.js').then((m) => m.initDev({
+    TUNE, TUNE_DEFAULTS, D, D_TUNE, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
+    setLevel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE,
+    step: () => { stepOnce = true; },
+    counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length }),
+    get camYaw() { return camYaw; },
+  })).catch((e) => console.warn('dev menu failed to load', e));
+}
+
 // test hook
-window.__tor = { renderer, st, things, pieces, keys, D, grow, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, st, things, pieces, keys, ammo, shots, fireAt, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

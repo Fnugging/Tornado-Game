@@ -12,8 +12,9 @@ import * as THREE from 'three';
 const clamp = THREE.MathUtils.clamp;
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const rr = (a, b) => a + Math.random() * (b - a);
-const G = 18;               // gravity, matching the rest of the game
-const CAP = 150;            // most loose pieces moving at once
+// Tunable at runtime (the dev menu writes these): gravity matches the rest of the game,
+// cap is the most loose pieces moving at once.
+export const TUNE_DEFAULTS = { strength: 1, cap: 150, gravity: 18, collapse: 1, wind: 1, pull: 1, swirl: 1, lift: 1 };
 const UP = new THREE.Vector3(0, 1, 0);
 
 // str: wind load it takes to tear off (about (mph/25)^2 at the funnel's edge)
@@ -65,8 +66,10 @@ export function createDestruction(ctx) {
   const structures = [], all = [], active = [], events = [];
   const GEO = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed()];
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
-  let meshes = [];
-  let now = 0, debug = false;
+  let meshes = [], built = false;
+  let now = 0;
+  const tune = { ...TUNE_DEFAULTS };
+  const show = { stress: false, support: false, hitboxes: false, arrows: false };   // debug views
   // wind, refreshed each frame
   let Q = 1, Sv = 6, Rin = 3, Rmax = 7, wH = 3, F = 0, D = 0, PQ = 0;
   const U = new THREE.Vector3(), IN = new THREE.Vector3(), _ax = { x: 0, z: 0 };
@@ -76,6 +79,7 @@ export function createDestruction(ctx) {
   const _m4 = new THREE.Matrix4(), _sc = new THREE.Vector3(), _c = new THREE.Color();
   const _rn = new THREE.Vector3(), _ir = new THREE.Vector3(), _t = new THREE.Vector3(), _rt = new THREE.Vector3(), _it = new THREE.Vector3(), _x = new THREE.Vector3();
   const CORN = Array.from({ length: 8 }, () => new THREE.Vector3());
+  const BOX_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
 
   // ---------- building ----------
@@ -107,7 +111,7 @@ export function createDestruction(ctx) {
   // Add one structure: piece definitions (structures.js) and where it stands.
   function add(defs, matrix, opt = {}) {
     placeDefs(defs, matrix || new THREE.Matrix4());
-    const S = { pieces: [], center: new THREE.Vector3(), radius: 0, total: 0, lost: 0, done: false, units: !!opt.units, attached: 0, lastBreak: -99, check: false, near: false, name: opt.name || '' };
+    const S = { pieces: [], center: new THREE.Vector3(), radius: 0, total: 0, lost: 0, done: false, units: !!opt.units, unitType: opt.unitType || opt.name, attached: 0, lastBreak: -99, check: false, near: false, name: opt.name || '' };
     const byName = new Map(), byGrp = new Map();
     defs.forEach((d, i) => {
       if (d.name) byName.set(d.name, i);
@@ -156,13 +160,49 @@ export function createDestruction(ctx) {
       S.radius = Math.max(S.radius, Math.hypot(pc.p.x - S.center.x, pc.p.z - S.center.z) + pc.bigDim / 2);
     }
     structures.push(S);
+    if (built) finalize();
     return S;
   }
 
+  // Remove every structure and piece (the world is about to be rebuilt).
+  function reset() {
+    for (const M of meshes) { scene.remove(M); M.dispose(); }
+    meshes = []; built = false;
+    structures.length = all.length = active.length = events.length = 0;
+    for (const P of [sp, pp]) { P.t.fill(9); P.alive = 1; }
+  }
+  // Remove all loose debris (and pieces about to fall).
+  function clearDebris() {
+    for (const pc of active) remove(pc);
+    active.length = 0;
+    for (const P of [sp, pp]) { P.t.fill(9); P.alive = 1; }
+  }
+  // Something heavy landed at `pos`: tear off attached pieces within `radius` weaker than `load` (as wind load).
+  function blast(pos, radius, load) {
+    let n = 0;
+    for (const S of structures) {
+      if (!S.attached || S.center.distanceTo(pos) > radius + S.radius) continue;
+      for (const pc of S.pieces) {
+        if (pc.state !== 0 || pc.str === Infinity) continue;
+        const d = pc.p.distanceTo(pos);
+        if (d > radius || pc.str * tune.strength > load * (1 - 0.5 * d / radius)) continue;
+        snap(pc, now);
+        pc.v.add(_v.copy(pc.p).sub(pos).setY(0).normalize().multiplyScalar(6).setY(4));
+        S.check = true;
+        n++;
+      }
+    }
+    return n;
+  }
+
   // Once everything is added: two instanced meshes (boxes, cylinders) for every piece, with spares for chunks.
+  // Running it again (after spawning more) rebuilds the meshes, keeping loose pieces where they are.
   function finalize() {
+    for (const M of meshes) { scene.remove(M); M.dispose(); }
+    const live = all.filter((pc) => pc.state !== 4);
+    for (const pc of active) if (pc.chunk && pc.state !== 4) live.push(pc);
     const counts = [0, 0];
-    for (const pc of all) counts[pc.g]++;
+    for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
       const cap = counts[g] + (g ? 16 : 260);
       const M = new THREE.InstancedMesh(geo, mat, cap);
@@ -174,12 +214,13 @@ export function createDestruction(ctx) {
       scene.add(M);
       return M;
     });
-    for (const pc of all) {
+    for (const pc of live) {
       const M = meshes[pc.g];
       pc.slot = M.userData.next++;
       M.setColorAt(pc.slot, pc.color);
-      draw(pc);
+      draw(pc, pc.p, pc.q, pc.state === 3 && pc.absorb ? 0.001 : 1);
     }
+    built = true;
   }
 
   // ---------- drawing ----------
@@ -215,9 +256,9 @@ export function createDestruction(ctx) {
     const f = d < Rin ? 1 : 1 - smooth(d, Rin, Rmax);
     const va = clamp(1 - Math.max(0, p.y - wH) / (2 * wH + 10), 0.4, 1);   // a short dust devil reaches a roof, just less
     F = f * va;
-    const core = 1 - smooth(d, Rin * 0.6, Rin * 1.4), s = Sv * F;
-    U.set(-dz / d * s + IN.x * 0.55 * s, (0.15 + 0.7 * core) * s, dx / d * s + IN.z * 0.55 * s);
-    PQ = Q * F * F;
+    const core = 1 - smooth(d, Rin * 0.6, Rin * 1.4), s = Sv * F * tune.wind, sw = s * tune.swirl, pl = 0.55 * s * tune.pull;
+    U.set(-dz / d * sw + IN.x * pl, (0.15 + 0.7 * core) * s * tune.lift, dx / d * sw + IN.z * pl);
+    PQ = Q * F * F * tune.wind * tune.wind;
     return F;
   }
 
@@ -238,7 +279,7 @@ export function createDestruction(ctx) {
       if (pc.n && pc.kind.face === 'wall') face = 0.4 + 0.6 * Math.max(0, pc.n.x * IN.x + pc.n.z * IN.z);
       else if (pc.n && pc.kind.face === 'roof') face = 0.6 + 0.4 * Math.max(0, (pc.n.x * IN.x + pc.n.z * IN.z) / Math.max(0.3, Math.hypot(pc.n.x, pc.n.z)));
       if (D < Rin) face = Math.max(face, 0.9);   // inside the funnel the wind comes from every side
-      const ratio = PQ * expo * face / pc.str;
+      const ratio = PQ * expo * face / (pc.str * tune.strength);
       pc.ratio = ratio;
       if (go && ratio > 1) {
         pc.dmg += dt * (0.6 + 2 * (ratio - 1)) * 1.2 / (1 + 0.3 * pc.mass);
@@ -265,8 +306,8 @@ export function createDestruction(ctx) {
     S.lastBreak = t;
     if (pc.str !== Infinity) S.lost += pc.mass;
     for (const c of pc.covers) S.pieces[c].covLeft--;
-    if (pc.unit) ctx.destroyed();
-    if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(); }
+    if (pc.unit) ctx.destroyed(S.unitType);
+    if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(S.name); }
   }
 
   function snap(pc, t) {
@@ -317,6 +358,7 @@ export function createDestruction(ctx) {
       const role = pc.kind.role;
       let d = role === 'small' ? rr(0.05, 0.25) : role === 'roof' ? rr(0.35, 0.7) : role === 'frame' ? rr(0.5, 0.9) : role === 'wall' ? rr(0.75, 1.35) : rr(0.4, 0.9);
       if (!big) d *= 0.6;
+      d *= tune.collapse;
       pc.dD = d;
       first = Math.min(first, d);
       if (pc.n && Math.abs(pc.n.y) < 0.5) pc.tip.set(pc.n.x, 0, pc.n.z).normalize().multiplyScalar(Math.random() < 0.55 ? 1 : -1);
@@ -427,7 +469,7 @@ export function createDestruction(ctx) {
     const c = pc.cool > 0 ? pc.c * 0.2 : pc.c;      // just flung out: fly clear before the wind grabs it again
     for (let s = 0; s < steps; s++) {
       pc.v.x += c * (U.x - pc.v.x) * h;
-      pc.v.y += (c * (U.y - pc.v.y) - G) * h;
+      pc.v.y += (c * (U.y - pc.v.y) - tune.gravity) * h;
       pc.v.z += c * (U.z - pc.v.z) * h;
       if (F > 0) {
         const k = Sv * F * c * 0.6 * h;
@@ -528,8 +570,8 @@ export function createDestruction(ctx) {
       if (pc.state === 3 || (pc.state === 2 && !pc.sleep && !pc.fade)) moving++;
       else if (pc.state === 2 && pc.sleep) resting++;
     }
-    for (let guard = 0; (moving > CAP || resting > 300) && guard < 10; guard++) {
-      const wantMoving = moving > CAP;
+    for (let guard = 0; (moving > tune.cap || resting > 300) && guard < 10; guard++) {
+      const wantMoving = moving > tune.cap;
       let old = null;
       for (const pc of active) {
         if (pc.capped || !(pc.state === 3 || (pc.state === 2 && !pc.fade))) continue;
@@ -597,7 +639,7 @@ export function createDestruction(ctx) {
         sp.t[i] += dt;
         if (sp.t[i] > sp.life[i]) { splMesh.setMatrixAt(i, ZERO_M); continue; }
         live++;
-        sp.v[o + 1] -= G * dt;
+        sp.v[o + 1] -= tune.gravity * dt;
         for (let a = 0; a < 3; a++) { sp.v[o + a] *= Math.exp(-1.2 * dt); sp.p[o + a] += sp.v[o + a] * dt; }
         sp.r[o] += sp.r[o + 2] * dt; sp.r[o + 1] += sp.r[o + 2] * 0.7 * dt;   // r[2] is the spin speed
         if (sp.p[o + 1] < 0.03) { sp.p[o + 1] = 0.03; sp.v[o + 1] *= -0.3; sp.v[o] *= 0.5; sp.v[o + 2] *= 0.5; }
@@ -756,48 +798,85 @@ export function createDestruction(ctx) {
     }
   }
 
-  // ---------- debug view (F3): stress as colour, support as lines ----------
-  const LMAX = 8000, lpos = new Float32Array(LMAX * 6), lgeo = new THREE.BufferGeometry();
+  // ---------- debug views: stress colours, support lines, hitboxes, wind arrows (F3 = the first two) ----------
+  const LMAX = 9000, lpos = new Float32Array(LMAX * 6), lcol = new Float32Array(LMAX * 6), lgeo = new THREE.BufferGeometry();
   lgeo.setAttribute('position', new THREE.BufferAttribute(lpos, 3).setUsage(THREE.DynamicDrawUsage));
-  const lines = new THREE.LineSegments(lgeo, new THREE.LineBasicMaterial({ color: 0xfff27a, depthTest: false, fog: false, transparent: true }));
+  lgeo.setAttribute('color', new THREE.BufferAttribute(lcol, 3).setUsage(THREE.DynamicDrawUsage));
+  const lines = new THREE.LineSegments(lgeo, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, fog: false, transparent: true }));
   lines.frustumCulled = false;
   lines.renderOrder = 10;
   lines.visible = false;
   scene.add(lines);
-  function toggleDebug(on = !debug) {
-    debug = on;
-    lines.visible = on;
-    if (!on) {
+  let ln = 0;
+  const seg = (a, b, col) => {
+    if (ln >= LMAX) return;
+    lpos.set([a.x, a.y, a.z, b.x, b.y, b.z], ln * 6);
+    lcol.set([col.r, col.g, col.b, col.r, col.g, col.b], ln * 6);
+    ln++;
+  };
+  const C_SUP = new THREE.Color(0xfff27a), C_BOX = new THREE.Color(0x60f0ff), C_WIND = new THREE.Color(0xffffff);
+  // set any of { stress, support, hitboxes, arrows }; returns the current set
+  function setDebug(o) {
+    const wasStress = show.stress;
+    Object.assign(show, o);
+    if (wasStress && !show.stress) {
       for (const pc of all) if (pc.state !== 4) meshes[pc.g].setColorAt(pc.slot, pc.color);
+      for (const pc of active) if (pc.chunk && pc.state !== 4) meshes[pc.g].setColorAt(pc.slot, pc.color);
       for (const M of meshes) M.instanceColor.needsUpdate = true;
     }
-    return debug;
+    lines.visible = show.support || show.hitboxes || show.arrows;
+    return { ...show };
   }
+  const toggleDebug = () => { const on = !(show.stress && show.support); return setDebug({ stress: on, support: on }); };
+  const near160 = (S, tp) => (S.center.x - tp.x) ** 2 + (S.center.z - tp.z) ** 2 < 160 * 160;
   function debugDraw() {
     const tp = ctx.pos();
-    let n = 0;
-    for (const S of structures) {
-      const dx = S.center.x - tp.x, dz = S.center.z - tp.z;
-      if (dx * dx + dz * dz > 160 * 160) continue;
-      for (const pc of S.pieces) {
-        if (pc.state === 4) continue;
-        if (pc.state === 0) {
-          if (pc.str === Infinity) _c.setHex(0x3a7aff);
-          else _c.setHSL((1 - clamp(Math.max(pc.dmg, S.near ? pc.ratio : 0), 0, 1)) * 0.33, 1, 0.5);
-          for (const s of pc.sup) {
-            const o = S.pieces[s];
-            if (o.state !== 0 || n >= LMAX) continue;
-            lpos.set([pc.p.x, pc.p.y, pc.p.z, o.p.x, o.p.y, o.p.z], n * 6);
-            n++;
-          }
-        } else _c.setHex(pc.state === 1 ? 0xff40ff : 0xffffff);
-        meshes[pc.g].setColorAt(pc.slot, _c);
+    ln = 0;
+    if (show.stress) {
+      for (const S of structures) {
+        if (!near160(S, tp)) continue;
+        for (const pc of S.pieces) {
+          if (pc.state === 4) continue;
+          if (pc.state === 0) {
+            if (pc.str === Infinity) _c.setHex(0x3a7aff);
+            else _c.setHSL((1 - clamp(Math.max(pc.dmg, S.near ? pc.ratio : 0), 0, 1)) * 0.33, 1, 0.5);
+          } else _c.setHex(pc.state === 1 ? 0xff40ff : 0xffffff);
+          meshes[pc.g].setColorAt(pc.slot, _c);
+        }
+      }
+      for (const pc of active) if (!pc.S && pc.state !== 4) meshes[pc.g].setColorAt(pc.slot, _c.setHex(0xffffff));
+      for (const M of meshes) M.instanceColor.needsUpdate = true;
+    }
+    if (show.support) {
+      for (const S of structures) {
+        if (!S.attached || !near160(S, tp)) continue;
+        for (const pc of S.pieces) if (pc.state === 0) for (const s of pc.sup) if (S.pieces[s].state === 0) seg(pc.p, S.pieces[s].p, C_SUP);
       }
     }
-    for (const pc of active) if (!pc.S && pc.state !== 4) meshes[pc.g].setColorAt(pc.slot, _c.setHex(0xffffff));
-    for (const M of meshes) M.instanceColor.needsUpdate = true;
-    lgeo.setDrawRange(0, n * 2);
-    lgeo.attributes.position.needsUpdate = true;
+    if (show.hitboxes) {   // the boxes the physics uses, for moving pieces
+      let k = 0;
+      for (const pc of active) {
+        if (pc.state === 4 || pc.fade > 0 || k++ > 400) continue;
+        for (let c = 0; c < 8; c++) CORN[c].set(c & 1 ? pc.he.x : -pc.he.x, c & 2 ? pc.he.y : -pc.he.y, c & 4 ? pc.he.z : -pc.he.z).applyQuaternion(pc.q).add(pc.p);
+        for (const [a, b] of BOX_EDGES) seg(CORN[a], CORN[b], C_BOX);
+      }
+    }
+    if (show.arrows) {     // the wind on a grid around the funnel, 1.5 m up
+      const R = Rmax * 1.25, n = 9, sF = F, sD = D, sPQ = PQ;
+      for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+        _v.set(tp.x + (i / n) * R, 1.5, tp.z + (j / n) * R);
+        if (windAt(_v) <= 0) continue;
+        _v2.copy(U).multiplyScalar(0.12).add(_v);
+        _c.setHSL(0.6 - 0.6 * clamp(F, 0, 1), 1, 0.6);
+        seg(_v, _v2, _c);
+        _rn.copy(U).setY(0).normalize().multiplyScalar(-0.35);   // arrowhead
+        _t.copy(_rn).applyAxisAngle(UP, 0.5).add(_v2); seg(_v2, _t, _c);
+        _t.copy(_rn).applyAxisAngle(UP, -0.5).add(_v2); seg(_v2, _t, _c);
+      }
+      F = sF; D = sD; PQ = sPQ;
+    }
+    lgeo.setDrawRange(0, ln * 2);
+    lgeo.attributes.position.needsUpdate = lgeo.attributes.color.needsUpdate = true;
   }
 
   // ---------- each frame ----------
@@ -829,15 +908,20 @@ export function createDestruction(ctx) {
     simulate(dt, t);
     enforceCap();
     particles(dt);
-    if (debug) debugDraw();
+    if (show.stress || lines.visible) debugDraw();
     for (const M of meshes) if (M.userData.dirty) { M.instanceMatrix.needsUpdate = true; M.userData.dirty = false; }
   }
 
-  const stats = () => ({
-    structures: structures.length, pieces: all.length, active: active.length,
-    moving: active.filter((p) => p.state === 3 || (p.state === 2 && !p.sleep)).length,
-  });
+  const stats = () => {
+    let moving = 0, resting = 0, falling = 0;
+    for (const p of active) {
+      if (p.state === 1) falling++;
+      else if (p.state === 3 || (p.state === 2 && !p.sleep)) moving++;
+      else if (p.state === 2) resting++;
+    }
+    return { structures: structures.length, pieces: all.length, attached: structures.reduce((n, S) => n + S.attached, 0), moving, resting, falling, debris: moving + resting };
+  };
   // tear a piece off by hand (tests, debugging)
   const breakPiece = (pc) => { if (pc.state === 0 && pc.str !== Infinity) { snap(pc, now); pc.S.check = true; } };
-  return { add, finalize, update, toggleDebug, breakPiece, structures, active, stats, KINDS };
+  return { add, finalize, reset, clearDebris, blast, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }
