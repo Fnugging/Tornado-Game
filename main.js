@@ -69,9 +69,17 @@ postScene.add(new THREE.Mesh(
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 3000);
+// The pixel grid: ~250 px on the short side up close. As the camera pulls back for a bigger storm it gets finer
+// (less than the zoom, so it stays chunky), or barns and towers far below would be a few pixels across.
+const PIX = { base: 250, ref: 40, curve: 0.6, max: 2, step: 25 };
+let pixShort = PIX.base;
+function pixFor(d) {
+  const f = Math.min(PIX.max, Math.max(1, (d / PIX.ref) ** PIX.curve));
+  return Math.round(PIX.base * f / PIX.step) * PIX.step;   // in steps, so the target isn't reallocated every frame
+}
 function resize() {
   const w = innerWidth, h = innerHeight;
-  const s = Math.max(1, Math.min(w, h) / 250);         // ~250 px on the short side
+  const s = Math.max(1, Math.min(w, h) / pixShort);
   renderer.setSize(Math.round(w / s), Math.round(h / s), false);
   rt.setSize(Math.round(w / s), Math.round(h / s));
   camera.aspect = w / h;
@@ -1713,6 +1721,8 @@ function updateCamera(dt) {
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
   const targetD = TUNE.zoom > 0 ? TUNE.zoom : (30 + H * 2.6) * portrait;
   camD += (targetD - camD) * (1 - Math.exp(-1.1 * dt));
+  const px = pixFor(camD);
+  if (px !== pixShort) { pixShort = px; resize(); }
   if (TUNE.freeCam && hooks.freeCam) {
     hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
   } else {
