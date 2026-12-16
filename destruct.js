@@ -45,6 +45,8 @@ export const KINDS = {
 };
 for (const k in KINDS) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', role: 'other', ...KINDS[k] };
 
+// A whole barn has 60 boards (walls, gables, doors, a loose board): one plank per two boards = 30 planks.
+export const SALVAGE_PER = 2;
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).
@@ -134,7 +136,7 @@ export function createDestruction(ctx) {
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: g ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? K.str,
-        unit: !!d.unit, ground: !!d.ground, gain: d.gain,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
       pc.need = Math.min(d.need || 1, pc.sup.length);
@@ -307,6 +309,11 @@ export function createDestruction(ctx) {
     if (pc.str !== Infinity) S.lost += pc.mass;
     for (const c of pc.covers) S.pieces[c].covLeft--;
     if (pc.unit) ctx.destroyed(S.unitType);
+    // salvage: every SALVAGE_PER boards torn loose hand the storm one wood plank
+    if (pc.salvage && ctx.salvage) {
+      S.salv = (S.salv || 0) + pc.salvage;
+      while (S.salv >= SALVAGE_PER) { S.salv -= SALVAGE_PER; ctx.salvage('plank', pc.p); }
+    }
     if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(S.name); }
   }
 

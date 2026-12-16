@@ -254,6 +254,8 @@ const TYPES = {
     if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
     return parts;
   } },
+  // salvaged from barns as their boards tear loose (never placed on the map)
+  plank: { req: 0, gain: 0, r: 0.6, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 2.2, 0.1, 0.32), P('box', 0x3e342e, 0.8, 0.055, 0, 0.06, 0.02, 0.06)] },
   barn: { req: 2.4, gain: 30, r: 7.5, noSpawn: true, build: () => {
     const w = [0x8a7866, 0x7a6858, 0x968574, 0x84705c], roof = pick([0x6e5a4a, 0x7a5a44, 0x5e544e]);
     const W = () => pick(w);
@@ -428,6 +430,7 @@ const D = createDestruction({
   pos: () => st.p, vel: () => st.v, level: () => st.vis, H: () => H, W: () => W, mph, funnelR: (h) => funnelR(h), axisAt,
   started: () => started, audio: () => actx,
   grow, destroyed: (type) => collected(type),
+  salvage: (type, at) => salvaged(type, at),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('TOO BIG — GROW FIRST'); } },
 });
@@ -672,17 +675,9 @@ const pieces = [];
 const _o = { x: 0, z: 0 };
 // collected things stay whole and keep swirling inside the funnel as ammunition
 const held = [], HELD_SHOWN = 60;   // only the newest few are drawn; every one still counts as ammo
-function destroy(g, idx) {
-  things.splice(idx, 1);
+// start a collected thing swirling up the funnel from where it was
+function hold(g) {
   const u = g.userData;
-  if (u.large) {   // large things are stored out of sight, not drawn in the vortex
-    scene.remove(g);
-    const entry = { type: u.type, mesh: g, large: true };
-    big.push(entry);
-    grow(u.gain);
-    collected(u.type, entry);
-    return;
-  }
   const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
   u.held = { a: Math.atan2(dz, dx), r: Math.hypot(dx, dz), t: 0, rise: rr(1, 1.8), top: rr(0.2, 0.9), y0: g.position.y, s: rr(0.8, 1.3),
     spin: new THREE.Vector3(rr(-4, 4), rr(-4, 4), rr(-4, 4)).multiplyScalar(1 / (1 + u.r)) };
@@ -694,6 +689,33 @@ function destroy(g, idx) {
     old.userData.entry.mesh = null;
     scene.remove(old); old.geometry.dispose();
   }
+  return entry;
+}
+// a wood plank salvaged from a barn's boards: joins the swirl, the pickup list and the Fling ammo (not the DESTROYED count)
+function salvaged(type, at) {
+  const T = TYPES[type], parts = T.build({});
+  const g = new THREE.Mesh(bake(parts), objMat);
+  g.castShadow = true;
+  g.userData = { type, parts, r: T.r };
+  g.position.copy(at).setY(Math.min(at.y, H * 0.5));
+  scene.add(g);
+  const entry = hold(g);
+  pickup(type);
+  ammo.push(entry);
+  updateBar();
+}
+function destroy(g, idx) {
+  things.splice(idx, 1);
+  const u = g.userData;
+  if (u.large) {   // large things are stored out of sight, not drawn in the vortex
+    scene.remove(g);
+    const entry = { type: u.type, mesh: g, large: true };
+    big.push(entry);
+    grow(u.gain);
+    collected(u.type, entry);
+    return;
+  }
+  const entry = hold(g);
   grow(u.gain);
   collected(u.type, entry);
 }
@@ -901,7 +923,7 @@ function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
-  tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo' };
+  tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -987,7 +1009,7 @@ function updateSurgeUI() {
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
-  tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94' };
+  tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
