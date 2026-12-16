@@ -1795,7 +1795,7 @@ function updateModes(surgeOn) {
   modeReady.classList.toggle('fading', ready === 'R-fading');
   modeArm.hidden = !arm;
   modeArm.classList.toggle('fading', arm.endsWith('-fading'));
-  if (arm) modeArm.textContent = armed.toUpperCase();
+  if (arm) { modeArm.textContent = armed.toUpperCase() + '!'; modeArm.className = 'arm-' + armed + (arm.endsWith('-fading') ? ' fading' : ''); }
   if (arm === armed && armed && age < 0.2) { modeArm.style.animation = 'none'; void modeArm.offsetWidth; modeArm.style.animation = ''; }   // pops in again on each arming
   $('toast').style.top = key ? `calc(24% + ${modesEl.offsetHeight + 10}px)` : '';
 }
@@ -1916,7 +1916,7 @@ function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
-  if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A LARGE OBJECT' : 'NOTHING TO FLING — COLLECT SOMETHING'); return; }
+  if (!pool.length) { if (hurl) toast('NOTHING TO HURL — COLLECT A LARGE OBJECT'); else toast('NOTHING TO FLING — COLLECT SOMETHING', 'cooldown'); return; }
   const tgt = new THREE.Vector3();
   if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
