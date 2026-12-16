@@ -682,7 +682,7 @@ const D = createDestruction({
   mph: (l) => mph(l) * (1 - 0.5 * st.weak),   // a weakened storm's wind is softer
   base: () => st.base, groundY: heightAt, slope: slopeAt, seaDepth, waterY: WATER_Y,
   started: () => started, audio: () => actx,
-  grow, destroyed: (type) => collected(type),
+  grow, destroyed: (type) => { if (type === 'barn' && started) wrecked('BARN WRECKED!'); collected(type); },
   salvage: (type, at) => gather(type, at),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
@@ -1697,15 +1697,51 @@ function pickup(type, large = false) {
   clearTimeout(e.fade); clearTimeout(e.gone);
   e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 1500); }, 4000);
 }
+// Destruction announcements: hot pink, on the left of the funnel, mirroring the pickup list
+// (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
+const wreckEl = $('wrecks'), wrecks = new Map();
+function dropWreck(msg) {
+  const e = wrecks.get(msg);
+  if (!e) return;
+  clearTimeout(e.fade); clearTimeout(e.gone);
+  e.el.remove();
+  wrecks.delete(msg);
+}
+function wrecked(msg) {
+  let e = wrecks.get(msg);
+  if (e) {
+    e.n++;
+    e.el.classList.remove('out', 'pulse');
+    void e.el.offsetWidth;   // restart the pulse animation
+    e.el.classList.add('pulse');
+  } else {
+    if (wrecks.size >= 3) dropWreck(wrecks.keys().next().value);
+    e = { n: 1, el: document.createElement('div') };
+    wrecks.set(msg, e);
+    wreckEl.appendChild(e.el);
+  }
+  e.el.textContent = e.n > 1 ? `${msg} x${e.n}` : msg;
+  clearTimeout(e.fade); clearTimeout(e.gone);
+  e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropWreck(msg), 1500); }, 4000);
+}
 const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
 function placePickups() {
-  if (!picks.size) return;
+  if (!picks.size && !wrecks.size) return;
   camera.updateMatrixWorld();
   _pr.setFromMatrixColumn(camera.matrixWorld, 0);   // camera's right
-  _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, funnelR(0.75) + 0.5).project(camera);
-  const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 40, innerWidth - pickEl.offsetWidth - 8);
-  const y = Math.max((-_pv.y * 0.5 + 0.5) * innerHeight - 24, pickEl.offsetHeight / 2 + 8);
-  pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
+  const sy = (v) => (-v.y * 0.5 + 0.5) * innerHeight - 24;
+  if (picks.size) {
+    _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, funnelR(0.75) + 0.5).project(camera);
+    const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 40, innerWidth - pickEl.offsetWidth - 8);
+    const y = Math.max(sy(_pv), pickEl.offsetHeight / 2 + 8);
+    pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
+  }
+  if (wrecks.size) {   // the same distance out on the other side, right-aligned against the funnel
+    _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, -(funnelR(0.75) + 0.5)).project(camera);
+    const x = Math.max((_pv.x * 0.5 + 0.5) * innerWidth - 40, wreckEl.offsetWidth + 8);
+    const y = Math.max(sy(_pv), wreckEl.offsetHeight / 2 + 8);
+    wreckEl.style.transform = `translate(${x}px,${y}px) translate(-100%,-50%)`;
+  }
 }
 
 // ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
@@ -2062,7 +2098,7 @@ function shakeThing(g, t) {
 // Tractors the same way: wrecked by thrown things, they come apart into tires and an engine.
 // (Sucked up whole instead, they stay in one piece for Hurl.)
 const BREAKS = {
-  mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'MOBILE HOME BROKEN OPEN!' },
+  mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
 };
 function breakOpen(o) {
@@ -2089,7 +2125,7 @@ function spill(c, from) {
     scene.add(m);
     tossed.push(m);
   }
-  toast(B.msg, 'wrecked');
+  wrecked(B.msg);
 }
 // the top of the land, or the sea's surface over the sea
 const _sea = new THREE.Vector3();

@@ -20,7 +20,12 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .bar i{display:block;height:100%;width:0;background:#ffe27a}
 .toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:11px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
 .toast.cooldown{color:#ffe600}
-.toast.wrecked{color:#ff1414}
+/* destruction announcements: hot pink, left of the funnel, 25% bigger than the old messages, pulsing like the pickup list */
+.wrecks{position:fixed;left:0;top:0;font-size:13.75px;line-height:2;color:#ff2a9d;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none;text-align:right}
+.wrecks div{width:max-content;margin-left:auto;transform-origin:right center;transition:opacity 1.5s}
+.wrecks div.out{opacity:0}
+.wrecks div.pulse{animation:pp .35s ease-out}
+body:not(.playing) .wrecks{display:none}
 .pickups{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff1414;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none}
 .pickups div{width:max-content;transform-origin:left center;transition:opacity 1.5s}
 .pickups div.out{opacity:0}
@@ -152,6 +157,7 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 <div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!</div><div id="modeReady" hidden>FLING IS NOW ARMED.<br>FLING SOMETHING!</div><div id="modeArm" hidden></div></div>
 <div class="toast" id="toast"></div>
 <div class="pickups" id="pickups"></div>
+<div class="wrecks" id="wrecks" aria-live="polite"></div>
 <div class="actionbar" id="actionbar">
   <button class="slot" id="surge" type="button" aria-label="Surge: 40% faster for 5 seconds, every 10 seconds (Shift)" title="Surge (Shift): 40% faster for 5 seconds. Once every 10 seconds.">
     <span class="key">SHIFT</span>
