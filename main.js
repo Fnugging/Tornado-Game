@@ -1112,6 +1112,7 @@ function start() {
   if (started) return;
   started = true;
   startEl.remove();
+  $('minimap').hidden = false;   // the minimap only appears once the game is on
   initAudio();
   toast('ZONE 1 · ' + ZONE.name);
 }
