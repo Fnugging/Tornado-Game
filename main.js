@@ -715,11 +715,11 @@ function inPond(p, x, z, margin = 0) {
   const pr = seeded(48271), prr = (a, b) => a + pr() * (b - a), ppick = (a) => a[Math.floor(pr() * a.length)];
   const cr = seeded(70913);   // pond contents, kept apart so the ponds themselves stay where they are
   const waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x2a2a1e });
-  // 4 shapes x 3 sizes, mixed: every pair once in a shuffled list, and the ponds take them in turn.
-  // Sizes are water areas, as multiples of the old average pond (about 170 m²): no pond may cover more than 2.5x it.
-  // Each pond's outline is scaled until its water covers its size's area (give or take 5%).
-  const OLD_POND_AREA = 170;
-  const SIZES = { small: 1, medium: 1.7, large: 2.35 };
+  // 7 shapes x 5 sizes, mixed: every pair at most once, in a shuffled list the ponds take in turn.
+  // Sizes are water areas, as multiples of the old average pond (about 170 m²), from a puddle-sized half
+  // up to 4x; each pond's outline is scaled until its water covers its size's area (give or take 8%).
+  const POND_COUNT = 18, OLD_POND_AREA = 170;
+  const SIZES = { tiny: 0.5, small: 1, medium: 1.7, large: 2.5, huge: 4 };
   const waterArea = (blobs) => {   // area of the union of the ovals, by sampling a grid over it
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))), step = ext / 60;
     let n = 0;
@@ -734,20 +734,28 @@ function inPond(p, x, z, margin = 0) {
     kidney: (R) => [[-0.5 * R, 0, 0.62 * R, 0.6 * R], [0.5 * R, 0, 0.62 * R, 0.58 * R], [0, 0.28 * R, 0.5 * R, 0.4 * R]],
     // long and narrow, with a slight bend
     long: (R) => [[-0.85 * R, -0.12 * R, 0.55 * R, 0.38 * R], [0, 0.08 * R, 0.65 * R, 0.42 * R], [0.82 * R, -0.02 * R, 0.55 * R, 0.36 * R]],
-    // a clover: a middle with four rounded lobes
-    lobed: (R) => { const b = [[0, 0, 0.68 * R, 0.64 * R]], a0 = pr() * Math.PI; for (let k = 0; k < 4; k++) { const a = a0 + k * Math.PI / 2 + prr(-0.3, 0.3); b.push([Math.cos(a) * 0.6 * R, Math.sin(a) * 0.6 * R, 0.44 * R, 0.4 * R]); } return b; },
+    // a stretched oval with one soft bulge
+    oval: (R) => [[0, 0, 1.35 * R, prr(0.65, 0.8) * R], [prr(-0.5, 0.5) * R, 0.25 * R, 0.6 * R, 0.5 * R]],
+    // a teardrop: round at one end, narrowing to a point
+    teardrop: (R) => [[0, 0, 0.8 * R, 0.75 * R], [0.75 * R, 0, 0.5 * R, 0.42 * R], [1.25 * R, 0, 0.32 * R, 0.24 * R], [1.6 * R, 0, 0.18 * R, 0.13 * R]],
+    // a crescent: a curved arc of water
+    crescent: (R) => { const b = []; for (let k = 0; k < 11; k++) { const a = -1.9 + k * 0.38, w = 0.2 + 0.2 * Math.sin((k / 10) * Math.PI); b.push([Math.cos(a) * R, Math.sin(a) * R, w * R, w * R]); } return b; },
+    // a dog-leg: a long arm that bends off at a corner
+    dogleg: (R) => [[-0.75 * R, 0, 0.7 * R, 0.4 * R], [0.1 * R, 0.05 * R, 0.5 * R, 0.42 * R], [0.5 * R, 0.55 * R, 0.42 * R, 0.6 * R], [0.55 * R, 1.1 * R, 0.36 * R, 0.5 * R]],
+    // irregular: a main pool with a few random overlapping lobes, no two alike
+    irregular: (R) => { const b = [[0, 0, R, prr(0.7, 0.9) * R]]; for (let k = 0; k < 2 + Math.floor(pr() * 3); k++) { const a = pr() * Math.PI * 2, d = prr(0.4, 0.8) * R; b.push([Math.cos(a) * d, Math.sin(a) * d, prr(0.4, 0.7) * R, prr(0.35, 0.6) * R]); } return b; },
   };
   const combos = [];
   for (const shape in SHAPES) for (const size in SIZES) combos.push([shape, size]);
   for (let k = combos.length - 1; k > 0; k--) { const j = Math.floor(pr() * (k + 1)); [combos[k], combos[j]] = [combos[j], combos[k]]; }
-  for (let i = 0, tries = 0; i < 10 && tries < 1500; tries++) {
+  for (let i = 0, tries = 0; i < POND_COUNT && tries < 4000; tries++) {
     const [shape, size] = combos[i % combos.length];
-    const unit = SHAPES[shape](1), want = OLD_POND_AREA * SIZES[size] * prr(0.95, 1.05);
-    const R = Math.sqrt(Math.min(want, OLD_POND_AREA * 2.5) / waterArea(unit));
+    const unit = SHAPES[shape](1), want = OLD_POND_AREA * SIZES[size] * prr(0.92, 1.08);
+    const R = Math.sqrt(want / waterArea(unit));
     const blobs = unit.map(([bx, bz, sx, sz]) => [bx * R, bz * R, sx * R, sz * R]);
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))) + 1.4;   // to the edge of the mud bank
     const x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext);
-    if (Math.hypot(x, z) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 30)) continue;
+    if (Math.hypot(x, z) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 20)) continue;
     const k = Math.sqrt(SIZES[size]);   // how much wider than a small pond: more scum and reeds to go round
     const water = ppick([0x585c3a, 0x51563a, 0x5e5a3c, 0x4e5434]);   // murky olive-brown, not blue
     const land = [], wet = [];
