@@ -212,6 +212,7 @@ const WOOD = [0x7d6a55, 0x6e5c48, 0x8a7862, 0x766452];
 // weathered colour: paint and wood go greyer and darker with decay (0..1)
 const AGED = new THREE.Color(0x5e5a56);
 const aged = (hex, decay) => new THREE.Color(hex).lerp(AGED, decay * 0.35).getHex();
+const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 const BONE = [0xece4d2, 0xe2d8c2, 0xf2ecdc];
 const TYPES = {
   tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
@@ -252,6 +253,44 @@ const TYPES = {
   post: { req: 0, gain: 2.5, r: 0.4, noSpawn: true, build: ({ wire, span }) => {
     const parts = [P('box', pick(WOOD), 0, 0.65, 0, 0.16, 1.3, 0.16), P('box', 0x5a4a3a, 0, 1.31, 0, 0.18, 0.04, 0.18)];
     if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
+    return parts;
+  } },
+  // pulled out of ponds when the storm passes over them (never placed on the map)
+  fish: { req: 0, gain: 0.5, r: 0.4, noSpawn: true, build: () => {
+    const c = pick([0x7a8a6a, 0x8a8a72, 0x6e7e62]);
+    return [P('ico', c, 0, 0.15, 0, 0.32, 0.12, 0.09), P('ico', 0xb4b49a, 0.02, 0.1, 0, 0.26, 0.06, 0.08),
+      P('cone6', shade(c, 0.85), -0.4, 0.15, 0, 0.13, 0.2, 0.03, 0, 0, -Math.PI / 2),   // tail
+      P('box', shade(c, 0.75), -0.02, 0.27, 0, 0.18, 0.08, 0.02),                       // dorsal fin
+      P('box', 0x1a1a1a, 0.22, 0.18, 0.07, 0.04, 0.04, 0.02), P('box', 0x1a1a1a, 0.22, 0.18, -0.07, 0.04, 0.04, 0.02)];
+  } },
+  boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => [
+    P('box', 0x4a3a2a, -0.08, 0.3, 0, 0.2, 0.5, 0.18), P('box', 0x4a3a2a, 0.08, 0.09, 0, 0.42, 0.18, 0.18),   // shaft and foot
+    P('box', 0x1e1a16, 0.08, 0.01, 0, 0.44, 0.03, 0.2), P('box', 0x5a5e3a, 0.12, 0.17, 0.08, 0.2, 0.06, 0.03),   // sole, pond slime
+    P('box', 0x4e5e2e, -0.05, 0.55, 0.05, 0.03, 0.25, 0.03, 0.3, 0, 0.3)] },                                  // a strand of weed
+  bike: { req: 0, gain: 2, r: 0.8, noSpawn: true, build: () => {
+    const f = pick([0x8a4a3a, 0x6a5a48, 0x4a5a6a]), rust = 0x7a4a2a, tyre = 0x3a3430;
+    const parts = [];
+    for (const x of [0.55, -0.55]) parts.push(P('torus', tyre, x, 0.36, 0, 0.36, 0.36, 0.6), P('box', rust, x, 0.36, 0, 0.06, 0.06, 0.08));   // wheels and hubs
+    parts.push(P('box', f, 0.1, 0.76, 0, 0.62, 0.05, 0.05), P('box', f, 0.12, 0.55, 0, 0.6, 0.05, 0.05, 0, 0, 0.7),   // top and down tube
+      P('box', f, -0.15, 0.57, 0, 0.05, 0.42, 0.05, 0, 0, -0.25), P('box', rust, -0.36, 0.37, 0, 0.42, 0.04, 0.04),   // seat tube, chain stay
+      P('box', rust, -0.35, 0.56, 0, 0.46, 0.04, 0.04, 0, 0, 0.75), P('box', f, 0.48, 0.58, 0, 0.04, 0.48, 0.04, 0, 0, 0.3),   // seat stay, fork
+      P('box', 0x5a5450, 0.42, 0.9, 0, 0.05, 0.05, 0.5), P('box', 0x2a2420, -0.2, 0.8, 0, 0.26, 0.06, 0.13),   // handlebar, seat
+      P('box', rust, 0.2, 0.77, 0.03, 0.14, 0.03, 0.02), P('box', rust, -0.05, 0.6, 0.03, 0.1, 0.12, 0.02));   // rust spots
+    return parts;
+  } },
+  cart: { req: 0, gain: 2.5, r: 0.8, noSpawn: true, build: () => {
+    const metal = () => pick([0x8a8478, 0x7a4a2a, 0x8a8478, 0x6e5a48]), parts = [];
+    parts.push(P('box', 0x7a4a2a, 0, 0.5, 0, 0.9, 0.04, 0.55));   // basket floor
+    for (const z of [0.27, -0.27]) {
+      for (let x = -0.4; x <= 0.41; x += 0.16) parts.push(P('box', metal(), x, 0.75, z, 0.03, 0.5, 0.03));
+      parts.push(P('box', metal(), 0, 1.0, z, 0.9, 0.04, 0.04));
+    }
+    for (const x of [0.45, -0.45]) {
+      for (let z = -0.2; z <= 0.21; z += 0.13) parts.push(P('box', metal(), x, 0.75, z, 0.03, 0.5, 0.03));
+      parts.push(P('box', metal(), x, 1.0, 0, 0.04, 0.04, 0.55));
+    }
+    parts.push(P('box', 0x8a3a2a, -0.58, 1.08, 0, 0.06, 0.06, 0.6), P('box', metal(), -0.52, 1.04, 0.27, 0.14, 0.03, 0.03), P('box', metal(), -0.52, 1.04, -0.27, 0.14, 0.03, 0.03));   // handle
+    for (const x of [0.35, -0.35]) for (const z of [0.22, -0.22]) parts.push(P('box', metal(), x, 0.27, z, 0.04, 0.45, 0.04), P('cyl8', 0x2a2622, x, 0.07, z, 0.07, 0.04, 0.07, Math.PI / 2));
     return parts;
   } },
   // salvaged from barns as their boards tear loose (never placed on the map)
@@ -430,7 +469,7 @@ const D = createDestruction({
   pos: () => st.p, vel: () => st.v, level: () => st.vis, H: () => H, W: () => W, mph, funnelR: (h) => funnelR(h), axisAt,
   started: () => started, audio: () => actx,
   grow, destroyed: (type) => collected(type),
-  salvage: (type, at) => salvaged(type, at),
+  salvage: (type, at) => gather(type, at),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('TOO BIG — GROW FIRST'); } },
 });
@@ -583,6 +622,7 @@ buildWorld();
 const ponds = [];
 {
   const pr = seeded(48271), prr = (a, b) => a + pr() * (b - a), ppick = (a) => a[Math.floor(pr() * a.length)];
+  const cr = seeded(70913);   // pond contents, kept apart so the ponds themselves stay where they are
   const waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x2a2a1e });
   for (let i = 0, tries = 0; i < 10 && tries < 600; tries++) {
     const x = prr(-LIMIT + 20, LIMIT - 20), z = prr(-LIMIT + 20, LIMIT - 20), R = prr(5, 10);
@@ -616,7 +656,10 @@ const ponds = [];
     g.add(lm, wm);
     g.position.set(x, 0, z); g.rotation.y = ry;
     scene.add(g);
-    ponds.push({ x, z, R: R * 1.35 });
+    // what's in it: 1-5 fish, and maybe one each of a soggy boot, a rusty bike, a rusty shopping cart
+    const stock = Array(1 + Math.floor(cr() * 5)).fill('fish');
+    for (const junk of ['boot', 'bike', 'cart']) if (cr() < 0.4) stock.push(junk);
+    ponds.push({ x, z, R: R * 1.35, water: R, stock, items: [...stock], timer: 0 });
     i++;
   }
   // clear the grass tufts that would poke up through the water
@@ -691,9 +734,26 @@ function hold(g) {
   }
   return entry;
 }
-// a wood plank salvaged from a barn's boards: joins the swirl, the pickup list and the Fling ammo (not the DESTROYED count)
-function salvaged(type, at) {
+// While the storm is over a pond it has a chance, every half second, of sucking up one thing still in it.
+const POND_TRY = 0.5, POND_CHANCE = 0.45;
+function fishPonds(dt) {
+  if (!started) return;
+  for (const p of ponds) {
+    if (!p.items.length) continue;
+    if (Math.hypot(st.p.x - p.x, st.p.z - p.z) > p.water + W * 1.3) { p.timer = 0; continue; }
+    p.timer += dt;
+    if (p.timer < POND_TRY) continue;
+    p.timer = 0;
+    if (Math.random() > POND_CHANCE) continue;
+    const type = p.items.splice(Math.floor(Math.random() * p.items.length), 1)[0];
+    gather(type, new THREE.Vector3(st.p.x + rr(-1, 1), 0.1, st.p.z + rr(-1, 1)));
+  }
+}
+// something the storm picks up that isn't standing on the map (a plank off a barn, a fish from a pond):
+// it joins the swirl, the pickup list and the Fling ammo, but not the DESTROYED count
+function gather(type, at) {
   const T = TYPES[type], parts = T.build({});
+  grow(T.gain);
   const g = new THREE.Mesh(bake(parts), objMat);
   g.castShadow = true;
   g.userData = { type, parts, r: T.r };
@@ -923,7 +983,8 @@ function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
-  tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank' };
+  tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
+  fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -1009,7 +1070,8 @@ function updateSurgeUI() {
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
-  tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862' };
+  tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862',
+  fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -1281,6 +1343,7 @@ function step(dt, t) {
   }
   D.update(dt, t);
   updatePieces(dt, t);
+  fishPonds(dt);
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
@@ -1361,6 +1424,7 @@ function resetEnvironment() {
   clearDebris();
   D.reset();
   buildWorld();
+  for (const p of ponds) { p.items = [...p.stock]; p.timer = 0; }   // ponds restocked
 }
 // world, tornado, counters and collected things back to the start
 function resetAll() {
