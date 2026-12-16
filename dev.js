@@ -8,6 +8,8 @@ const STORE = 'tornado-dev-v1';
 const TYPING = 'input:not([type=range]):not([type=checkbox]), select, textarea';   // fields where keys are text
 
 const CSS = `
+/* the game's inventory window and button sit bottom-right: move them clear of the open panel */
+@media (min-width:1100px){body.dev-open .inv,body.dev-open .invbtn{right:320px}}
 .dev{position:fixed;top:8px;right:8px;bottom:8px;width:296px;z-index:30;display:flex;flex-direction:column;
   background:rgba(22,18,30,.86);color:#ece6f4;border:1px solid rgba(255,255,255,.18);border-radius:6px;
   font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:none;user-select:none;touch-action:auto;box-shadow:0 6px 24px rgba(0,0,0,.35)}
@@ -342,6 +344,7 @@ export function initDev(G) {
 
   function setOpen(v) {
     panel.hidden = !v;
+    document.body.classList.toggle('dev-open', v);
     if (v) {
       if (document.pointerLockElement) document.exitPointerLock();   // free the mouse
       refreshAll();
