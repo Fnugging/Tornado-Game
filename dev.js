@@ -65,6 +65,10 @@ export function initDev(G) {
     T('collapse', 'Collapse delay ×', 0, 4, 0.05, D.tune, G.D_TUNE.collapse),
     T('impactMult', 'Impact damage ×', 0, 5, 0.05, G.PHYS, G.PHYS_DEFAULTS.impactMult),
     T('liftMult', 'Lift threshold ×', 0, 3, 0.05, G.PHYS, G.PHYS_DEFAULTS.liftMult),
+    T('slopeWeaken', 'Slope weakening ×', 0, 3, 0.05, G.EDGE_TUNE, G.EDGE_DEFAULTS.slopeWeaken),
+    T('slopePush', 'Slope pushback ×', 0, 3, 0.05, G.EDGE_TUNE, G.EDGE_DEFAULTS.slopePush),
+    T('waterWeaken', 'Water weakening ×', 0, 3, 0.05, G.EDGE_TUNE, G.EDGE_DEFAULTS.waterWeaken),
+    T('waterPush', 'Water pushback ×', 0, 3, 0.05, G.EDGE_TUNE, G.EDGE_DEFAULTS.waterPush),
     T('timeScale', 'Time scale ×', 0.1, 3, 0.05, TUNE, G.TUNE_DEFAULTS.timeScale),
     T('zoom', 'Zoom (0 = auto)', 0, 400, 1, TUNE, G.TUNE_DEFAULTS.zoom),
   ];
@@ -78,6 +82,7 @@ export function initDev(G) {
     hitboxes: { get: () => D.setDebug({}).hitboxes, set: (v) => D.setDebug({ hitboxes: v }), dflt: false },
     arrows: { get: () => D.setDebug({}).arrows, set: (v) => D.setDebug({ arrows: v }), dflt: false },
     impactNums: { get: () => G.impactNums.on, set: (v) => { G.impactNums.on = v; }, dflt: false },
+    bounds: { get: () => !!G.boundsOn, set: (v) => { G.boundsOn = v; G.showBounds(v); }, dflt: false },
   };
 
   const values = () => Object.fromEntries(SET.map((d) => [d.key, d.obj[d.key]]));
@@ -215,8 +220,11 @@ export function initDev(G) {
     }, { title: 'Spawn one just ahead of the tornado' }))),
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
+    h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['beach', 'Beach']]
+      .map(([k, label]) => btn(label, () => { G.teleport(...G.spots[k]); msg(worldMsg, `Teleported to the ${label.toLowerCase()}.`); }))),
+    check('Show tile borders & edges', 'bounds'),
+    setting('slopeWeaken'), setting('slopePush'), setting('waterWeaken'), setting('waterPush'),
     h('div', { class: 'btns' },
-      btn('Zone start', () => G.teleport(0, 0)),
       btn('Nearest barn', () => { const c = G.nearestBarn(); if (c) G.teleport(c.x + 12, c.z); else msg(worldMsg, 'No barns left standing.'); }),
       btn('Click to teleport…', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).')),
     ),

@@ -57,11 +57,11 @@ export function createDestruction(ctx) {
   const tune = { ...TUNE_DEFAULTS };
   const show = { stress: false, support: false, hitboxes: false, arrows: false };   // debug views
   // wind, refreshed each frame
-  let Q = 1, Sv = 6, Rin = 3, Rmax = 7, wH = 3, F = 0, D = 0, PQ = 0;
+  let Q = 1, Sv = 6, Rin = 3, Rmax = 7, wH = 3, wB = 0, F = 0, D = 0, PQ = 0;   // wB: ground height under the storm
   const U = new THREE.Vector3(), IN = new THREE.Vector3(), _ax = { x: 0, z: 0 };
 
   // scratch
-  const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+  const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qi = new THREE.Quaternion();
   const _m4 = new THREE.Matrix4(), _sc = new THREE.Vector3(), _c = new THREE.Color(), _c2 = new THREE.Color();
   const _rn = new THREE.Vector3(), _ir = new THREE.Vector3(), _t = new THREE.Vector3(), _rt = new THREE.Vector3(), _it = new THREE.Vector3(), _x = new THREE.Vector3();
   const CORN = Array.from({ length: 8 }, () => new THREE.Vector3());
@@ -308,6 +308,12 @@ export function createDestruction(ctx) {
     else if (kind === 'clang') clang(v);
     else if (kind === 'crunch') crunch(v);
     else if (kind === 'crash') crash();
+    else if (kind === 'splash') {   // white water thrown up, and a little spray hanging over it
+      _v3.copy(pos);
+      splinters(_v3, Math.round(4 + v * 5), _c2.setHex(0xe6eef0));
+      puff(_v3, Math.round(2 + v * 2), 0.6 + v * 0.3, 0.5 + v * 0.3, 0xe8eef0);
+      splash(Math.min(1, 0.25 + v * 0.25));
+    } else if (kind === 'mist') puff(pos, Math.round(v), 1.2, 1.5, color ?? 0xdfe8ec);
   }
 
   // Once everything is added: two instanced meshes (boxes, cylinders) for every piece, with spares for chunks.
@@ -363,13 +369,13 @@ export function createDestruction(ctx) {
   // ---------- wind ----------
   // Pull toward the funnel, swirl around it, lift up; strongest inside Rin, gone by Rmax.
   function windAt(p) {
-    ctx.axisAt(clamp(p.y / wH, 0, 1), now, _ax);
+    ctx.axisAt(clamp((p.y - wB) / wH, 0, 1), now, _ax);
     const dx = p.x - _ax.x, dz = p.z - _ax.z, d = Math.hypot(dx, dz) + 1e-4;
     D = d;
     IN.set(-dx / d, 0, -dz / d);
     if (d >= Rmax) { F = 0; PQ = 0; U.set(0, 0, 0); return 0; }
     const f = d < Rin ? 1 : 1 - smooth(d, Rin, Rmax);
-    const va = clamp(1 - Math.max(0, p.y - wH) / (2 * wH + 10), 0.4, 1);   // a short dust devil reaches a roof, just less
+    const va = clamp(1 - Math.max(0, p.y - wB - wH) / (2 * wH + 10), 0.4, 1);   // a short dust devil reaches a roof, just less
     F = f * va;
     const core = 1 - smooth(d, Rin * 0.6, Rin * 1.4), s = Sv * F * tune.wind, sw = s * tune.swirl, pl = 0.55 * s * tune.pull;
     U.set(-dz / d * sw + IN.x * pl, (0.15 + 0.7 * core) * s * tune.lift, dx / d * sw + IN.z * pl);
@@ -517,7 +523,7 @@ export function createDestruction(ctx) {
     pc.ol = rr(1.2, 2.6) + Math.min(1.5, pc.bigDim * 0.15);
     pc.otop = wH * rr(0.3, 0.85);
     pc.os = rr(0.8, 1.3);
-    pc.oy = pc.p.y;
+    pc.oy = pc.p.y - wB;
     pc.spin.copy(pc.w).clampLength(0, 4).add(_v.set(rr(-6, 6), rr(-6, 6), rr(-6, 6)).multiplyScalar(1 / (1 + pc.bigDim * 0.4)));
     pc.absorb = pc.absorb || Math.random() < 0.55;
     pc.sleep = false;
@@ -536,7 +542,7 @@ export function createDestruction(ctx) {
     const spd = (5 + 3 * pc.os) / (0.5 + pc.or * 0.3);
     pc.oa += dt * spd;
     ctx.axisAt(hf, t, _ax);
-    pc.p.set(_ax.x + Math.cos(pc.oa) * pc.or, y, _ax.z + Math.sin(pc.oa) * pc.or);
+    pc.p.set(_ax.x + Math.cos(pc.oa) * pc.or, y + wB, _ax.z + Math.sin(pc.oa) * pc.or);
     spinBy(pc, pc.spin, dt);
     if (pc.ot >= pc.ol) {
       if (pc.absorb) { remove(pc); return; }
@@ -557,18 +563,21 @@ export function createDestruction(ctx) {
     return out.applyQuaternion(pc.q);
   }
   // box corners against the ground plane: push out, bounce a little, rub to a stop
+  // the ground under a piece: the land's height there (flat 0 on the plains), sloping in the hills
+  const groundY = (x, z) => (ctx.groundY ? ctx.groundY(x, z) : 0);
   function ground(pc, h) {
+    const gy = groundY(pc.p.x, pc.p.z);
     let min = Infinity;
     for (let k = 0; k < 8; k++) {
       const c = CORN[k].set(k & 1 ? pc.he.x : -pc.he.x, k & 2 ? pc.he.y : -pc.he.y, k & 4 ? pc.he.z : -pc.he.z).applyQuaternion(pc.q);
       min = Math.min(min, pc.p.y + c.y);
     }
-    if (min >= 0) return false;
-    pc.p.y -= min;
+    if (min >= gy) return false;
+    pc.p.y -= min - gy;
     let hit = 0;
     for (let k = 0; k < 8; k++) {
       const r = CORN[k];
-      if (pc.p.y + r.y > 0.03) continue;
+      if (pc.p.y + r.y > gy + 0.03) continue;
       _v.crossVectors(pc.w, r).add(pc.v);              // velocity of this corner
       if (_v.y >= 0) continue;
       hit = Math.max(hit, -_v.y);
@@ -591,6 +600,12 @@ export function createDestruction(ctx) {
     }
     pc.w.multiplyScalar(Math.exp(-2 * h));
     if (hit > 6) impact(pc, hit);
+    // on a slope, gravity drags it downhill: it slides and tumbles down to the plains
+    if (ctx.slope && gy > 0.05) {
+      const g = ctx.slope(pc.p.x, pc.p.z), k = tune.gravity * h * 0.85;
+      pc.v.x -= g.x * k; pc.v.z -= g.z * k;
+      pc.steep = Math.hypot(g.x, g.z);
+    } else pc.steep = 0;
     return true;
   }
   function integrate(pc, dt) {
@@ -607,14 +622,38 @@ export function createDestruction(ctx) {
       pc.w.multiplyScalar(Math.exp(-0.3 * h)).clampLength(0, 25);
       pc.p.addScaledVector(pc.v, h);
       spinBy(pc, pc.w, h);
+      if (water(pc, h)) { pc.slT = 0; continue; }
       const onGround = ground(pc, h);
-      if (onGround && F < 0.02 && pc.v.lengthSq() < 0.2 && pc.w.lengthSq() < 0.3) {
+      if (onGround && pc.steep < 0.12 && F < 0.02 && pc.v.lengthSq() < 0.2 && pc.w.lengthSq() < 0.3) {
         pc.slT += h;
         if (pc.slT > 0.4) { pc.sleep = true; pc.v.set(0, 0, 0); pc.w.set(0, 0, 0); pc.restT = 0; }
       } else pc.slT = 0;
     }
   }
 
+  // In the sea: a splash going in, then wood and hay float and bob, everything else sinks out of sight.
+  function water(pc, h) {
+    if (!ctx.seaDepth) return false;
+    const wy = ctx.waterY, dep = ctx.seaDepth(pc.p.x, pc.p.z);
+    if (dep <= 0 || pc.p.y > wy + 0.15) { pc.wet = false; return false; }
+    if (!pc.wet) {
+      pc.wet = true;
+      const sp = Math.hypot(pc.v.x, pc.v.y, pc.v.z);
+      if (sp > 2 && gate('splash', 0.05)) { fx('splash', _v2.set(pc.p.x, wy, pc.p.z), Math.min(3, 0.4 + pc.mass * 0.3 + sp * 0.05)); }
+    }
+    const floats = (pc.kind.mat === 'wood' || pc.kind.mat === 'hay') && pc.mass < 4;
+    pc.v.x *= Math.exp(-1.6 * h); pc.v.z *= Math.exp(-1.6 * h);
+    pc.w.multiplyScalar(Math.exp(-2.5 * h));
+    if (floats) {
+      pc.v.y += ((wy + 0.02 - pc.p.y) * 40 - pc.v.y * 4) * h;
+    } else {
+      pc.v.y += (-tune.gravity * 0.15 - pc.v.y * 3) * h;
+      if (pc.p.y < wy - 1.2 && !pc.fade) pc.fade = 0.6;
+    }
+    // lying still on the water: settle like on the ground
+    if (floats && F < 0.02 && pc.v.lengthSq() < 0.3) { pc.slT += h; if (pc.slT > 1.2) { pc.sleep = true; pc.v.set(0, 0, 0); pc.w.set(0, 0, 0); pc.restT = 0; } }
+    return true;
+  }
   function impact(pc, speed) {
     if (gate('thud', 0.07)) thud(Math.min(1, speed / 14 * (0.4 + pc.mass * 0.2)));
     _v.set(pc.p.x, 0.2, pc.p.z);
@@ -817,19 +856,19 @@ export function createDestruction(ctx) {
     splMesh.instanceColor.needsUpdate = true;
     sp.alive = SPL;
   }
-  function puffOne(pos, size, life, vx, vy, vz) {
+  function puffOne(pos, size, life, vx, vy, vz, col = 0xc8ae84) {
     const i = pp.next++ % PUF, o = i * 3;
     pp.p[o] = pos.x; pp.p[o + 1] = pos.y; pp.p[o + 2] = pos.z;
     pp.v[o] = vx; pp.v[o + 1] = vy; pp.v[o + 2] = vz;
     pp.r[o] = Math.random() * 6; pp.r[o + 1] = Math.random() * 6; pp.r[o + 2] = rr(-1.5, 1.5);
     pp.s[o] = size;
     pp.t[i] = 0; pp.life[i] = life;
-    pufMesh.setColorAt(i, _c.setHex(0xc8ae84).multiplyScalar(rr(0.85, 1.1)));
+    pufMesh.setColorAt(i, _c.setHex(col).multiplyScalar(rr(0.85, 1.1)));
     pufMesh.instanceColor.needsUpdate = true;
     pp.alive = PUF;
   }
-  function puff(pos, n, size, spread) {
-    for (let k = 0; k < n; k++) puffOne(_v2.set(pos.x + rr(-spread, spread), pos.y + rr(-0.2, 0.4), pos.z + rr(-spread, spread)), size * rr(0.7, 1.3), rr(0.7, 1.4), rr(-1, 1), rr(0.3, 1.2), rr(-1, 1));
+  function puff(pos, n, size, spread, col) {
+    for (let k = 0; k < n; k++) puffOne(_v2.set(pos.x + rr(-spread, spread), pos.y + rr(-0.2, 0.4), pos.z + rr(-spread, spread)), size * rr(0.7, 1.3), rr(0.7, 1.4), rr(-1, 1), rr(0.3, 1.2), rr(-1, 1), col);
   }
   const _pd = new THREE.Object3D();
   function particles(dt) {
@@ -1035,6 +1074,15 @@ export function createDestruction(ctx) {
     tone(a, t0, 0.28, 'sine', 95, 38, 0.5 * v);
     noise(a, t0, 0.22, 'lowpass', 260, 0.7, 0.4 * v);
   }
+  // something hitting the sea: a slap, then a hiss of falling water
+  function splash(v) {
+    const a = audio();
+    if (!a) return;
+    const t0 = a.currentTime;
+    noise(a, t0, 0.08, 'bandpass', 900, 0.8, 0.5 * v);
+    noise(a, t0 + 0.03, 0.5 * (0.5 + v), 'highpass', 2200, 0.5, 0.3 * v, 0.02);
+    tone(a, t0, 0.15, 'sine', 160, 60, 0.25 * v);
+  }
   function crash() {
     const a = audio();
     if (!a) return;
@@ -1133,6 +1181,7 @@ export function createDestruction(ctx) {
     now = t;
     const L = ctx.level(), W = ctx.W(), mph = ctx.mph(L);
     wH = ctx.H();
+    wB = ctx.base ? ctx.base() : 0;
     Q = (mph / 25) ** 2;
     Sv = mph * 0.22;
     Rin = W * 1.3 + 0.35 + ctx.CELL * 0.5;

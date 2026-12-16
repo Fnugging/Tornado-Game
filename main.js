@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { PHYS } from './config.js';
+import { PHYS, EDGES } from './config.js';
+import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock } from './world.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
 const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 const rr = (a, b) => a + rand() * (b - a);
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const clamp = THREE.MathUtils.clamp;
@@ -34,6 +36,14 @@ const mph = (l) => { l = Math.min(l, MAX_LVL); const c = CATS[Math.floor(l)]; re
 const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true };
 const TUNE_DEFAULTS = { ...TUNE };
 const PHYS_DEFAULTS = { impactMult: PHYS.impactMult, liftMult: PHYS.liftMult };   // the two the dev menu changes
+// the edges' four dials as one flat set, for the dev menu
+const EDGE_TUNE = {
+  get slopeWeaken() { return EDGES.slope.weaken; }, set slopeWeaken(v) { EDGES.slope.weaken = v; },
+  get slopePush() { return EDGES.slope.push; }, set slopePush(v) { EDGES.slope.push = v; },
+  get waterWeaken() { return EDGES.water.weaken; }, set waterWeaken(v) { EDGES.water.weaken = v; },
+  get waterPush() { return EDGES.water.push; }, set waterPush(v) { EDGES.water.push = v; },
+};
+const EDGE_DEFAULTS = { slopeWeaken: EDGES.slope.weaken, slopePush: EDGES.slope.push, waterWeaken: EDGES.water.weaken, waterPush: EDGES.water.push };
 
 // Zones raise the ceiling later on; the plains top out late in EF1.
 const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2.97 };
@@ -100,6 +110,8 @@ const sky = (() => {
     const y = p.getY(i) / 1500;                         // -1..1
     const k = clamp(Math.floor((1 - Math.max(0, y) ** 0.55) * (bands.length - 1) + 0.5), 0, bands.length - 1);
     c.setHex(y < 0.01 ? HAZE : bands[k]);
+    // below the horizon to the east there's nothing yet: the map ends in empty black space (a zone goes there later)
+    if (y < 0.01) c.lerp(new THREE.Color(0x000000), smooth(p.getX(i) / 1500, 0.15, 0.55));
     col.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -165,62 +177,32 @@ function bake(parts) {
   return geo;
 }
 
-// ---------- Ground: golden prairie, dirt patches, a dirt track ----------
-const LIMIT = 285, GROUND = 680, CELLS = 170, CELL = GROUND / CELLS;
+// ---------- Ground: golden prairie on two tiles, mountains north and west, ocean south (world.js) ----------
+const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, where its objects are placed
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
+const land = buildLand(scene);
 {
-  const geo = new THREE.PlaneGeometry(GROUND, GROUND, CELLS, CELLS).toNonIndexed();
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position, col = [], c = new THREE.Color();
-  const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
-  const grass = [0xc9a85a, 0xc6a456, 0xcdac5e, 0xc3a253, 0xc9a85a];
-  for (let i = 0; i < pos.count; i += 3) {
-    const x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
-    const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-    const cx = Math.floor((x + GROUND / 2) / CELL), cz = Math.floor((z + GROUND / 2) / CELL);
-    const big = hash(Math.floor(cx / 3), Math.floor(cz / 3)), small = hash(cx, cz);
-    const track = Math.abs(z - (Math.sin(x / 70) * 50 + 90)) < CELL * 0.6;
-    let hex;
-    if (track) hex = (cx % 2) ? 0x9a7a52 : 0x927248;
-    else if ((big < 0.07 && small < 0.6) || small < 0.025) hex = small < 0.3 ? 0x9a7850 : 0xa58458;   // dirt patch
-    else if (big > 0.9 && small < 0.6) hex = 0xbaa556;                                            // greener draw
-    else hex = grass[Math.floor(small * grass.length)];
-    c.setHex(hex);
-    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
-  }
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  ground.receiveShadow = true;
-  scene.add(ground);
-  // the prairie keeps going to the horizon: a frame round the map, tucked a little under its edge and well below it,
-  // so the two never share a depth (lying flat against each other they flickered in and out once the camera pulled back)
-  {
-    const O = 3000, I = GROUND / 2 - 10, mid = (O + I) / 2, wide = O - I, parts = [];
-    for (const [x, z, sx, sz] of [[0, mid, 2 * O, wide], [0, -mid, 2 * O, wide], [mid, 0, wide, 2 * I], [-mid, 0, wide, 2 * I]])
-      parts.push(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2).translate(x, 0, z));
-    const frame = new THREE.BufferGeometry();
-    const flat = parts.map((g) => g.toNonIndexed());
-    frame.setAttribute('position', new THREE.Float32BufferAttribute(flat.flatMap((g) => [...g.attributes.position.array]), 3));
-    frame.setAttribute('normal', new THREE.Float32BufferAttribute(flat.flatMap((g) => [...g.attributes.normal.array]), 3));
-    const outer = new THREE.Mesh(frame, new THREE.MeshLambertMaterial({ color: 0xc6a55a }));
-    outer.position.y = -0.3;
-    outer.receiveShadow = true;
-    scene.add(outer);
-  }
-
+  const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
-  const TUFTS = 3200;
-  const tufts = new THREE.InstancedMesh(BASE.cone6, new THREE.MeshLambertMaterial({ flatShading: true }), TUFTS);
-  const d = new THREE.Object3D();
-  for (let i = 0; i < TUFTS; i++) {
-    const s = rr(0.25, 0.6);
-    d.position.set(rr(-GROUND / 2, GROUND / 2), s * 0.4, rr(-GROUND / 2, GROUND / 2));
-    d.scale.set(s * 0.5, s * 0.9, s * 0.5);
-    d.rotation.set(rr(-0.2, 0.2), rand() * 3, rr(-0.2, 0.2));
+  // (the north tile's are drawn from the world's random numbers as they always were; the south tile's from their own)
+  const TUFTS = 3200, TUFTS2 = 3200;
+  const tufts = new THREE.InstancedMesh(BASE.cone6, new THREE.MeshLambertMaterial({ flatShading: true }), TUFTS + TUFTS2);
+  const d = new THREE.Object3D(), trng = seeded(91237);
+  const tuft = (i, R, ox, oz) => {
+    const r = (a, b) => a + R() * (b - a), s = r(0.25, 0.6);
+    const x = ox + r(-GROUND / 2, GROUND / 2), z = oz + r(-GROUND / 2, GROUND / 2), h = heightAt(x, z);
+    d.position.set(x, h + s * 0.4, z);
+    // none on the sand or in the sea, and fewer up in the hills
+    const gone = z > SHORE_Z - EDGE.beach || h > 20 * MTN;
+    d.scale.set(s * 0.5, s * 0.9, s * 0.5).multiplyScalar(gone ? 0 : 1);
+    d.rotation.set(r(-0.2, 0.2), R() * 3, r(-0.2, 0.2));
     d.updateMatrix();
     tufts.setMatrixAt(i, d.matrix);
-    tufts.setColorAt(i, c.setHex(pick([0xb89a4a, 0xa88a40, 0xd4b468, 0x9c9a48])));
-  }
+    const cols = [0xb89a4a, 0xa88a40, 0xd4b468, 0x9c9a48];
+    tufts.setColorAt(i, c.setHex(cols[Math.floor(R() * cols.length)]));
+  };
+  for (let i = 0; i < TUFTS; i++) tuft(i, rand, 0, 0);
+  for (let i = 0; i < TUFTS2; i++) tuft(TUFTS + i, trng, 0, TILE);
   scene.add(tufts);
   tuftMesh = tufts;
 
@@ -548,6 +530,44 @@ const TYPES = {
     for (let y = 0.6; y < h; y += 0.6) if (rand() > 0.05 + decay * 0.5) parts.push(P('box', iron, 0, y, 2.12, 0.5, 0.05, 0.05));
     return parts;
   } },
+  // ----- the coast and the foothills -----
+  driftwood: { req: 0, gain: 1.5, r: 1.2, build: () => {
+    const c = pick([0xb8ab98, 0xa89a86, 0xc4b8a6]), L = rr(1.8, 3);
+    return [P('cyl6', c, 0, 0.14, 0, 0.14, L, 0.14, 0, 0, Math.PI / 2 + rr(-0.05, 0.05)),
+      P('cyl6', shade(c, 0.9), L * 0.3, 0.2, 0.2, 0.06, 0.8, 0.06, 0.3, 0.6, 1.1)];
+  } },
+  rowboat: { req: 0.5, gain: 4, r: 1.6, build: () => {
+    const hull = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862;
+    return [P('box', hull, 0, 0.28, 0, 1.1, 0.5, 2.8), P('box', hull, 0, 0.3, 1.55, 0.7, 0.42, 0.5, 0.25, 0, 0),
+      P('box', shade(hull, 0.7), 0, 0.12, 0, 0.9, 0.22, 2.7), P('box', 0x4a3e34, 0, 0.5, 0, 0.95, 0.04, 2.5),
+      P('box', wood, 0, 0.52, 0.3, 1.0, 0.06, 0.26), P('box', wood, 0, 0.52, -0.7, 1.0, 0.06, 0.26),
+      P('box', wood, 0.35, 0.58, -0.1, 0.06, 0.04, 2.0, 0, 0.2, 0)];
+  } },
+  buoy: { req: 0, gain: 1, r: 0.5, build: () => {
+    const c = pick([0xc0482d, 0xd8a030]);
+    return [P('cyl8', c, 0, 0.35, 0, 0.42, 0.7, 0.42), P('cyl8', 0xe8e2d0, 0, 0.55, 0, 0.44, 0.14, 0.44),
+      P('cone6', c, 0, 0.95, 0, 0.25, 0.5, 0.25), P('box', 0x3e342e, 0, 1.25, 0, 0.05, 0.2, 0.05)];
+  } },
+  pine: { req: 1.2, gain: 6, r: 1.4, build: () => {
+    const h = rr(5, 8), g = pick([0x3e5a3a, 0x4a6440, 0x36503a]);
+    const parts = [P('cyl6', 0x5a4636, 0, h * 0.2, 0, 0.22, h * 0.4, 0.22)];
+    for (let k = 0; k < 3; k++) parts.push(P('cone6', shade(g, 1 + k * 0.08), 0, h * (0.32 + k * 0.22), 0, (1.8 - k * 0.45) * rr(0.9, 1.1), h * 0.42, (1.8 - k * 0.45) * rr(0.9, 1.1), 0, rand(), 0));
+    return parts;
+  } },
+  boulder: { req: 1.4, gain: 5, r: 1.3, build: () => {
+    const s = rr(0.8, 1.5), c = pick([0x8a8278, 0x7a746c, 0x968c80]);
+    return [P('ico', c, 0, s * 0.6, 0, s * 1.2, s * 0.8, s), P('ico', shade(c, 0.85), s * 0.6, s * 0.35, s * 0.2, s * 0.6, s * 0.45, s * 0.55, 0.5, 0.3, 0)];
+  } },
+  orecart: { req: 0.6, gain: 3, r: 0.9, build: () => {
+    const c = pick([0x6e4a32, 0x5e544e]), ore = 0x5a5650;
+    return [P('box', c, 0, 0.6, 0, 1.0, 0.6, 1.5), P('box', shade(c, 0.7), 0, 0.88, 0, 1.08, 0.06, 1.58),
+      P('ico', ore, 0, 0.95, 0.2, 0.4, 0.25, 0.4), P('ico', 0x6a6258, 0.15, 0.95, -0.35, 0.32, 0.2, 0.3), P('ico', ore, -0.2, 0.93, -0.05, 0.3, 0.2, 0.3),
+      ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => P('cyl8', 0x2e2a28, sx * 0.48, 0.2, sz * 0.5, 0.18, 0.08, 0.18, 0, 0, Math.PI / 2))];
+  } },
+  shack: { req: 2.0, gain: 14, r: 3, structure: 'shack', noSpawn: true, build: () => [] },
+  cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', noSpawn: true, build: () => [] },
+  mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
+  dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
   // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces, some rusted away
   derrick: { req: 1, gain: 5, r: 3.2, scrap: 8, build: () => {
     const steel = () => pick(RUSTS), Ht = rr(14, 17), B = 2.3, Tp = 0.55, w = (h) => B - (B - Tp) * h / Ht;
@@ -658,7 +678,9 @@ const TYPES = {
 // Barns and fences are destructible structures (destruct.js, structures.js): built from pieces that tear off one by one.
 const D = createDestruction({
   scene, CELL,
-  pos: () => st.p, vel: () => st.v, level: () => st.vis, H: () => H, W: () => W, mph, funnelR: (h) => funnelR(h), axisAt,
+  pos: () => st.p, vel: () => st.v, level: () => st.vis, H: () => H, W: () => W, funnelR: (h) => funnelR(h), axisAt,
+  mph: (l) => mph(l) * (1 - 0.5 * st.weak),   // a weakened storm's wind is softer
+  base: () => st.base, groundY: heightAt, slope: slopeAt, seaDepth, waterY: WATER_Y,
   started: () => started, audio: () => actx,
   grow, destroyed: (type) => collected(type),
   salvage: (type, at) => gather(type, at),
@@ -666,7 +688,6 @@ const D = createDestruction({
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('TOO BIG — GROW FIRST'); } },
 });
-const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 const ONE = new THREE.Vector3(1, 1, 1);
 function buildBarn(x, z, ry) {
   let s = 0;
@@ -679,8 +700,10 @@ function buildBarn(x, z, ry) {
 
 const things = [], placed = [];
 const WORLD_SEED = seed;   // the world is built from here, so a rebuild comes out the same
+// where things may be placed: the open plains by default; beach and foothill props set their own strip
+let area = PLAINS;
 function free(x, z, r, gap = 2) {
-  if (Math.abs(x) > LIMIT || Math.abs(z) > LIMIT || Math.hypot(x, z) < 5 + r) return false;
+  if (x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 || Math.hypot(x, z) < 5 + r) return false;
   for (const o of placed) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + gap) ** 2) return false;
   return true;
 }
@@ -694,9 +717,10 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   if (hasLegs) m.userData.legs = hangLegs(m, parts);
   if (hasPivots) m.userData.pivots = hinge(m, parts, T.pivots);
   m.receiveShadow = true;
-  m.position.set(x, opt.y || 0, z);
+  const gy = Math.max(0, heightAt(x, z));   // (0 on the plains)
+  m.position.set(x, (opt.y || 0) + gy, z);
   m.rotation.set(opt.rx || 0, ry, opt.rz || 0);
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: opt.y || 0, roll: opt.roll || 0, ph: rand() * 6, legs: m.userData.legs, pivots: m.userData.pivots, scrap: T.scrap || 0 };
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: (opt.y || 0) + gy, roll: opt.roll || 0, ph: rand() * 6, legs: m.userData.legs, pivots: m.userData.pivots, scrap: T.scrap || 0 };
   scene.add(m);
   things.push(m);
   placed.push({ x, z, r: T.r });
@@ -756,15 +780,17 @@ function buildTall(type, x, z, ry, opt) {
   const T = TYPES[type];
   T.build(opt);
   rand();   // (and the wobble phase it drew)
-  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
+  const gy = opt.y ?? Math.max(0, heightAt(x, z));   // (0 on the plains)
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, gy, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
   const brng = seeded(1 + (Math.floor(Math.abs(x * 7919.3 + z * 104729.7)) % 2147483640));
-  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, whole: T.whole, origin: new THREE.Vector3(x, 0, z) });
+  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3, opt), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, whole: T.whole, origin: new THREE.Vector3(x, gy, z) });
   placed.push({ x, z, r: T.r });
 }
+let centre = { x: 0, z: 0 };   // the middle of the tile being filled
 function scatter(type, count, dMin, dMax, gap = 3, opt) {
   for (let i = 0, tries = 0; i < count && tries < count * 40; tries++) {
     const a = rand() * Math.PI * 2, d = Math.sqrt(rr(dMin * dMin, dMax * dMax));
-    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const x = centre.x + Math.cos(a) * d, z = centre.z + Math.sin(a) * d;
     if (!free(x, z, TYPES[type].r, gap)) continue;
     spawn(type, x, z, undefined, typeof opt === 'function' ? opt() : opt);
     i++;
@@ -784,7 +810,7 @@ function fenceLine(x0, z0, ang, n, check = true) {
     const ys = wire ? [0.45, 0.8, 1.12].map((y) => y - rr(0, 0.06)) : [];
     rand();
     placed.push({ x, z, r: 0.4 });
-    m.compose(p.set(x, 0, z), q.setFromEuler(_e.set(0, -ang, rz)), ONE);
+    m.compose(p.set(x, Math.max(0, heightAt(x, z)), z), q.setFromEuler(_e.set(0, -ang, rz)), ONE);
     defs.push(...placeDefs(STRUCT.fencePost(i, wood, ys, span), m));
   }
   if (defs.length) D.add(defs, null, { units: true, name: 'fence', unitType: 'post' });
@@ -793,14 +819,14 @@ function fenceLine(x0, z0, ang, n, check = true) {
 const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
 const ROLL_AXIS = new THREE.Vector3(WIND.z, 0, -WIND.x).normalize();
 
-// Build every object in the zone. Runs again (same seed) to reset the world.
-function buildWorld() {
-  seed = WORLD_SEED;
-  things.length = placed.length = 0;
+// Fill one tile of the Great Plains around `centre`, within `area`. The north tile is filled exactly as the map
+// always was (same random numbers, same places); the south tile from its own seed, so its layout is its own.
+function populatePlains() {
+  const cx = centre.x, cz = centre.z;
   const barnsAt = [];
   // big, rare things far out
   for (let i = 0, tries = 0; i < 8 && tries < 400; tries++) {
-    const a = rand() * Math.PI * 2, d = rr(130, 265), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const a = rand() * Math.PI * 2, d = rr(130, 265), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 9, 25)) continue;
     const ry = rand() * Math.PI * 2;
     buildBarn(x, z, ry);
@@ -810,7 +836,7 @@ function buildWorld() {
     i++;
   }
   for (let i = 0, tries = 0; i < 16 && tries < 300; tries++) {
-    const a = rand() * Math.PI * 2, d = rr(45, 250), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const a = rand() * Math.PI * 2, d = rr(45, 250), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 1, 6)) continue;
     fenceLine(x, z, rand() * Math.PI, Math.floor(rr(7, 18)));
     i++;
@@ -818,8 +844,8 @@ function buildWorld() {
   // dead trees anywhere on the map; a tree never stands near another of the same style
   const TREE_SAME_GAP = 45, treesAt = [[], [], []];
   for (let i = 0, tries = 0; i < 30 && tries < 3000; tries++) {
-    const x = rr(-LIMIT + 8, LIMIT - 8), z = rr(-LIMIT + 8, LIMIT - 8);
-    if (Math.hypot(x, z) < 20 || !free(x, z, TYPES.deadtree.r, 10)) continue;
+    const x = cx + rr(-LIMIT + 8, LIMIT - 8), z = cz + rr(-LIMIT + 8, LIMIT - 8);
+    if (Math.hypot(x - cx, z - cz) < 20 || !free(x, z, TYPES.deadtree.r, 10)) continue;
     const ok = [0, 1, 2].filter((s) => treesAt[s].every(([tx, tz]) => Math.hypot(tx - x, tz - z) >= TREE_SAME_GAP));
     if (!ok.length) continue;
     const style = pick(ok);
@@ -829,13 +855,13 @@ function buildWorld() {
   }
   scatter('trough', 8, 60, 270, 10);
   for (let i = 0; i < 16; i++) {               // hay bales sit in little groups
-    const a = rand() * Math.PI * 2, d = rr(45, 270), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const a = rand() * Math.PI * 2, d = rr(45, 270), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     for (let k = 0; k < 3; k++) { const hx = x + rr(-4, 4), hz = z + rr(-4, 4); if (free(hx, hz, 0.9, 0.5)) spawn('hay', hx, hz); }
   }
   scatter('crate', 34, 14, 270, 6);
   scatter('wheel', 18, 18, 270, 6);
   for (let i = 0; i < 46; i++) {               // skulls with a few scattered bones
-    const a = rand() * Math.PI * 2, d = Math.sqrt(rr(8 * 8, 270 * 270)), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rr(8 * 8, 270 * 270)), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 0.5, 3)) continue;
     spawn('skull', x, z);
     for (let k = 0; k < 2 + Math.floor(rand() * 3); k++) { const bx = x + rr(-2.5, 2.5), bz = z + rr(-2.5, 2.5); if (free(bx, bz, 0.4, 0.2)) spawn('bone', bx, bz); }
@@ -869,13 +895,111 @@ function buildWorld() {
   }
   scatter('tractor', 4, 40, 250, 6, tilt);
   scatter('mobilehome', 6, 50, 270, 8);
-  buildPaddocks();
-  // the old oil field: derricks and nodding pumpjacks dotted about (their own random numbers, so the rest of the map stays put)
+}
+// The edges of the plains: driftwood, rowboats, docks and fishing shacks on the south beach, buoys in the shallows;
+// pines, boulders, cabins, fence lines and mines in the foothills along the north and west.
+const mineSpots = [];   // where the mine mouths are (their rock faces are scenery, built once)
+function onHill(x, z, lo, hi, steep = 0.6) {
+  const s = hillDepth(x, z), g = slopeAt(x, z);
+  return s > lo && s < hi && Math.hypot(g.x, g.z) < steep;
+}
+// a spot in the foothill band: along the north edge or down the west one, `lo`..`hi` metres into the rise
+function hillSpot(lo, hi) {
+  const into = rr(lo, hi);
+  return rand() < 0.4 ? { x: rr(HILL - 20, PLAINS.x1 - 10), z: HILL - into } : { x: HILL - into, z: rr(HILL - 20, SHORE_Z - 30) };
+}
+const HILL = PLAINS.x0 - 15;   // where the rise begins (the same on the north and the west)
+function populateEdges() {
+  area = { x0: -2000, x1: PLAINS.x1, z0: -2000, z1: SHORE_Z + 120 };
+  centre = { x: 0, z: 0 };
+  const shoreX = () => rr(-220, PLAINS.x1 - 15);
+  // beach
+  for (let i = 0, tries = 0; i < 3 && tries < 200; tries++) {   // docks, each with a fishing shack behind it
+    const x = shoreX(), z0 = SHORE_Z - 5;
+    if (!free(x, z0 + 8, 4, 30) || !free(x + 5, z0 - 12, 3.5, 2)) continue;
+    const piles = [];
+    for (let k = 0; k < 7; k++) piles.push(1.0 - heightAt(x, z0 + k * 3) + 0.4);
+    spawn('dock', x, z0, 0, { y: 0, piles, decay: rr(0.2, 0.7) });
+    for (let k = 1; k < 8; k++) placed.push({ x, z: z0 + k * 2.6, r: 2 });
+    spawn('shack', x + 5, z0 - 12, rr(-0.3, 0.3), { decay: rr(0.3, 0.8) });
+    i++;
+  }
+  for (let i = 0, tries = 0; i < 26 && tries < 600; tries++) {
+    const x = shoreX(), z = rr(SHORE_Z - 40, SHORE_Z - 2);
+    if (!free(x, z, 1.2, 2)) continue;
+    spawn('driftwood', x, z); i++;
+  }
+  for (let i = 0, tries = 0; i < 9 && tries < 300; tries++) {
+    const x = shoreX(), z = rr(SHORE_Z - 30, SHORE_Z - 6);
+    if (!free(x, z, 1.6, 4)) continue;
+    spawn('rowboat', x, z, undefined, { rz: rr(-0.25, 0.25) }); i++;
+  }
+  for (let i = 0, tries = 0; i < 10 && tries < 300; tries++) {
+    const x = shoreX(), z = rr(SHORE_Z + 15, SHORE_Z + 55);
+    if (!free(x, z, 0.5, 10)) continue;
+    spawn('buoy', x, z, undefined, { y: WATER_Y - 0.25, float: true }); i++;
+  }
+  // foothills: buildings first, spread well apart, then the trees and boulders around them
+  const farAt = [];
+  for (let i = 0, tries = 0; i < 3 && tries < 500; tries++) {
+    const { x, z } = hillSpot(4, 14);
+    if (!onHill(x, z, 3, 16, 0.3) || !free(x, z, 4, 8) || farAt.some(([fx, fz]) => Math.hypot(fx - x, fz - z) < 120)) continue;
+    farAt.push([x, z]);
+    spawn('cabin', x, z, z < HILL - 2 ? rr(-0.3, 0.3) : Math.PI / 2 + rr(-0.3, 0.3), { decay: rr(0.1, 0.5) }); i++;
+  }
+  mineSpots.length = 0;
+  for (let i = 0, tries = 0; i < 2 && tries < 500; tries++) {
+    const { x, z } = hillSpot(8, 20);
+    if (!onHill(x, z, 6, 22, 0.8) || !free(x, z, 3, 8) || farAt.some(([fx, fz]) => Math.hypot(fx - x, fz - z) < 120)) continue;
+    farAt.push([x, z]);
+    const north = z < HILL - 2, ry = north ? 0 : Math.PI / 2, fx = Math.sin(ry), fz = Math.cos(ry);
+    const gy = heightAt(x, z);
+    spawn('mine', x, z, ry, { y: gy - 0.1, decay: rr(0.3, 0.6) });
+    mineSpots.push({ x, z, ry, y: gy });
+    if (free(x + fx * 4.5, z + fz * 4.5, 0.9, 0.2)) spawn('orecart', x + fx * 4.5, z + fz * 4.5, ry);
+    i++;
+  }
+  for (let i = 0, tries = 0; i < 6 && tries < 800; tries++) {   // old fence lines running along the slope
+    const { x, z } = hillSpot(1, 10);
+    if (!onHill(x, z, 0, 12, 0.6) || !free(x, z, 1, 8)) continue;
+    fenceLine(x, z, z < HILL - 2 ? rr(-0.2, 0.2) : Math.PI / 2 + rr(-0.2, 0.2), Math.floor(rr(6, 12)));
+    i++;
+  }
+  for (let i = 0, tries = 0; i < 150 && tries < 3000; tries++) {
+    const { x, z } = hillSpot(2, 44);
+    if (!onHill(x, z, 1, 46, 1.4) || !free(x, z, 1.4, 3)) continue;
+    spawn('pine', x, z); i++;
+  }
+  for (let i = 0, tries = 0; i < 60 && tries < 2000; tries++) {
+    const { x, z } = hillSpot(0, 40);
+    if (!onHill(x, z, -2, 42, 1.2) || !free(x, z, 1.3, 3)) continue;
+    spawn('boulder', x, z); i++;
+  }
+}
+
+// the old oil field: derricks and nodding pumpjacks dotted about a tile (their own random numbers, so the rest stays put)
+function oilField(n) {
   const keep = seed;
-  seed = 50331;
+  seed = n;
   scatter('derrick', 7, 45, 270, 10);
   scatter('pumpjack', 12, 35, 270, 7);
   seed = keep;
+}
+// Build every object in the world. Runs again (same seeds) to reset it.
+const SOUTH_SEED = 777001;
+function buildWorld() {
+  things.length = placed.length = 0;
+  seed = WORLD_SEED; area = PLAINS; centre = { x: 0, z: 0 };
+  populatePlains();
+  buildPaddocks();   // (in the north tile, from the numbers they always had)
+  oilField(50331);
+  // the south tile: the same kinds of things, laid out from its own seed; it starts where the north tile's things stop
+  seed = SOUTH_SEED; area = { ...PLAINS, z0: LIMIT + 5 }; centre = { x: 0, z: TILE * 0.9 };
+  populatePlains();
+  oilField(50332);
+  seed = SOUTH_SEED + 1;
+  populateEdges();
+  area = PLAINS; centre = { x: 0, z: 0 };
   D.finalize();
 }
 
@@ -978,6 +1102,33 @@ function wander(g, u, dt, t) {
 }
 buildWorld();
 
+// ---------- Rocks: outcrops in the foothills, and the faces the mines are cut into (scenery only) ----------
+{
+  const r0 = seeded(5150), r = (a, b) => a + r0() * (b - a), parts = [];
+  const ROCK = [0x8a8278, 0x7a746c, 0x968c80, 0x6e6860];
+  const rock = (x, z, s, sink = 0.35) => parts.push(P('ico', ROCK[Math.floor(r0() * 4)], x, heightAt(x, z) + s * sink, z, s * r(1, 1.5), s * r(0.7, 1.1), s * r(0.9, 1.3), r(0, 3), r(0, 3), r(0, 3)));
+  for (const m of mineSpots) {
+    const fx = Math.sin(m.ry), fz = Math.cos(m.ry), sx = fz, sz = -fx;   // forward (downhill) and sideways
+    const at = (f, sd) => [m.x + fx * f + sx * sd, m.z + fz * f + sz * sd];
+    for (const [f, sd, sc] of [[-4.6, 0, 4.2], [-2.6, -3.6, 2.6], [-2.6, 3.6, 2.6], [-5, -5, 3.4], [-5, 5, 3.4], [-1.2, -2.8, 1.4], [-1.2, 2.8, 1.4]]) {
+      const [x, z] = at(f, sd); rock(x, z, sc, 0.5);
+    }
+    const [ox, oz] = at(-0.35, 0);   // the dark mouth behind the frame
+    parts.push(P('box', 0x16120f, ox, m.y + 1.6, oz, 2.6, 3.2, 0.3, 0, m.ry, 0));
+  }
+  for (let i = 0, tries = 0; i < 12 && tries < 600; tries++) {   // outcrops: a few big rocks huddled together
+    const into = r(6, 36), north = r0() < 0.4;
+    const x = north ? r(HILL - 20, PLAINS.x1 - 10) : HILL - into, z = north ? HILL - into : r(HILL - 20, SHORE_Z - 40);
+    if (placed.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 6)) continue;
+    const n = 3 + Math.floor(r0() * 3);
+    for (let k = 0; k < n; k++) rock(x + r(-3, 3), z + r(-3, 3), r(1.6, 3.6), 0.3);
+    i++;
+  }
+  const rocks = new THREE.Mesh(bake(parts), objMat);
+  rocks.castShadow = rocks.receiveShadow = true;
+  scene.add(rocks);
+}
+
 // ---------- Ponds: murky stock ponds with muddy banks and reeds (scenery only) ----------
 // Placed once, after the first build, into open ground; their own random numbers keep the rest of the map unchanged.
 const ponds = [];
@@ -989,7 +1140,8 @@ function inPond(p, x, z, margin = 0) {
   return p.blobs.some(([bx, bz, sx, sz]) => ((_pondV.x - bx) / (sx + margin)) ** 2 + ((_pondV.z - bz) / (sz + margin)) ** 2 <= 1);
 }
 {
-  const pr = seeded(48271), prr = (a, b) => a + pr() * (b - a), ppick = (a) => a[Math.floor(pr() * a.length)];
+  let pr = seeded(48271);
+  const prr = (a, b) => a + pr() * (b - a), ppick = (a) => a[Math.floor(pr() * a.length)];
   const cr = seeded(70913);   // pond contents, kept apart so the ponds themselves stay where they are
   const waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x2a2a1e });
   // 7 shapes x 5 sizes, mixed: every pair at most once, in a shuffled list the ponds take in turn.
@@ -1025,14 +1177,17 @@ function inPond(p, x, z, margin = 0) {
   const combos = [];
   for (const shape in SHAPES) for (const size in SIZES) combos.push([shape, size]);
   for (let k = combos.length - 1; k > 0; k--) { const j = Math.floor(pr() * (k + 1)); [combos[k], combos[j]] = [combos[j], combos[k]]; }
-  for (let i = 0, tries = 0; i < POND_COUNT && tries < 4000; tries++) {
-    const [shape, size] = combos[i % combos.length];
+  // the north tile's ponds first (as they always were), then the south tile's from their own numbers
+  for (const [oz, south, count] of [[0, 20, POND_COUNT], [TILE, 75, 14]]) {
+  if (oz) pr = seeded(48271 + 7);
+  for (let i = 0, tries = 0; i < count && tries < 4000; tries++) {
+    const [shape, size] = combos[(i + (oz ? 11 : 0)) % combos.length];
     const unit = SHAPES[shape](1), want = OLD_POND_AREA * SIZES[size] * prr(0.92, 1.08);
     const R = Math.sqrt(want / waterArea(unit));
     const blobs = unit.map(([bx, bz, sx, sz]) => [bx * R, bz * R, sx * R, sz * R]);
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))) + 1.4;   // to the edge of the mud bank
-    const x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext);
-    if (Math.hypot(x, z) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 20)) continue;
+    const x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = oz + prr(-LIMIT + 20 + ext, LIMIT - south - ext);
+    if (Math.hypot(x, z - oz) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 20)) continue;
     const k = Math.sqrt(SIZES[size]);   // how much wider than a small pond: more scum and reeds to go round
     const water = ppick([0x585c3a, 0x51563a, 0x5e5a3c, 0x4e5434]);   // murky olive-brown, not blue
     const land = [], wet = [];
@@ -1070,6 +1225,7 @@ function inPond(p, x, z, margin = 0) {
     ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0 });
     i++;
   }
+  }
   // clear the grass tufts that would poke up through the water or the mud
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   for (let i = 0; i < tuftMesh.count; i++) {
@@ -1080,7 +1236,7 @@ function inPond(p, x, z, margin = 0) {
 }
 
 // ---------- Tornado ----------
-const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0 };
+const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0, weak: 0, wet: 0, base: 0 };
 const N = 900, DUST = 300, CLOUD = 220, DUST_IN = 1.0, DUST_OUT = 2.25;
 const dummy = new THREE.Object3D();
 const fMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, depthWrite: false });
@@ -1116,8 +1272,9 @@ const funnelR = (h) => W * (0.55 + 0.9 * h + kT * 4 * h * h * h);
 const lean = { x: 0, z: 0 };
 function axisAt(h, t, out) {
   const k = h * h;
-  out.x = st.p.x + lean.x * k + Math.sin(t * 1.3 + h * 4) * 0.06 * H * h;
-  out.z = st.p.z + lean.z * k + Math.cos(t * 1.1 + h * 3) * 0.06 * H * h;
+  const wob = 0.06 * (1 + 2.5 * st.weak);   // a weakened storm wobbles about
+  out.x = st.p.x + lean.x * k + Math.sin(t * 1.3 + h * 4) * wob * H * h;
+  out.z = st.p.z + lean.z * k + Math.cos(t * 1.1 + h * 3) * wob * H * h;
   return out;
 }
 
@@ -1292,7 +1449,7 @@ function updateHeld(dt, t) {
     q.r += (want - q.r) * Math.min(1, dt * 3);
     q.a += dt * c.spin * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
     axisAt(hf, t, _o);
-    g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H, _o.z + Math.sin(q.a) * q.r);
+    g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H + st.base, _o.z + Math.sin(q.a) * q.r);
     g.rotation.x += q.spin.x * dt; g.rotation.y += q.spin.y * dt; g.rotation.z += q.spin.z * dt;
     if (!u.caught && q.t >= q.rise + PHYS.catchTime) caught(g);
     if (u.fading) {   // one too many to draw: it fades out, still in the inventory
@@ -1349,7 +1506,7 @@ function updatePieces(dt, t) {
       q.r += (funnelR(hf) * 0.9 + 0.2 - q.r) * Math.min(1, dt * 3);
       q.a += dt * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
       axisAt(hf, t, _o);
-      m.position.set(_o.x + Math.cos(q.a) * q.r, y, _o.z + Math.sin(q.a) * q.r);
+      m.position.set(_o.x + Math.cos(q.a) * q.r, y + st.base, _o.z + Math.sin(q.a) * q.r);
       if (q.t >= q.life) {
         q.fly = true;
         const tang = ((5 + 3 * q.s) / (0.5 + q.r * 0.3)) * q.r * 0.7;
@@ -1360,7 +1517,12 @@ function updatePieces(dt, t) {
     } else {
       q.v.y -= 18 * dt;
       m.position.addScaledVector(q.v, dt);
-      if (m.position.y < 0.05) { m.position.y = 0.05; q.v.multiplyScalar(0.6); q.v.y = Math.abs(q.v.y) * 0.3; }
+      const floor = landTop(m.position.x, m.position.z);
+      if (q.sunk) { q.v.set(0, -0.8, 0); q.t += dt; }
+      else if (m.position.y < floor + 0.05) {
+        if (floor <= WATER_Y + 1e-3) { q.sunk = true; D.fx('splash', m.position.setY(WATER_Y), 0.4); }   // into the sea
+        else { m.position.y = floor + 0.05; q.v.multiplyScalar(0.6); q.v.y = Math.abs(q.v.y) * 0.3; }
+      }
       const k = 1 - smooth(q.t, 0.9, 1.6);
       m.scale.setScalar(Math.max(0.001, k));
       if (k <= 0) { scene.remove(m); m.geometry.dispose(); pieces.splice(i, 1); }
@@ -1499,7 +1661,8 @@ const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debr
   derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
-  tire: 'Tire', engine: 'Engine', branch: 'Dead Branch', cow: 'Longhorn' };
+  tire: 'Tire', engine: 'Engine', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
+  pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -1612,7 +1775,8 @@ const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debri
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
-  tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60', cow: '#7a4a2a' };
+  tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
+  pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -1832,19 +1996,58 @@ function spill(c, from) {
   }
   toast(B.msg);
 }
+// the top of the land, or the sea's surface over the sea
+const _sea = new THREE.Vector3();
+const landTop = (x, z) => Math.max(heightAt(x, z), seaDepth(x, z) > 0 ? WATER_Y : -Infinity);
+// something falls in the sea: a splash, then the light and wooden float off bobbing, the rest sinks out of sight
+const FLOATS = new Set(['tumbleweed', 'crate', 'hay', 'plank', 'branch', 'debris', 'driftwood', 'rowboat', 'buoy', 'wheel', 'deadtree', 'pine']);
+const afloat = [];
+function intoSea(m) {
+  const u = m.userData;
+  D.fx('splash', _sea.set(m.position.x, WATER_Y, m.position.z), Math.min(2.5, 0.4 + (u.r || 0.5) * 0.6));
+  u.sea = { t: 0, sink: !FLOATS.has(u.type), ph: Math.random() * 6 };
+  m.position.y = WATER_Y;
+  afloat.push(m);
+}
+function updateAfloat(dt, t) {
+  for (let i = afloat.length - 1; i >= 0; i--) {
+    const m = afloat[i], s = m.userData.sea;
+    s.t += dt;
+    if (s.sink) {
+      m.position.y -= dt * (0.4 + s.t * 0.6);
+      m.rotation.x += dt * 0.3;
+      if (s.t > 4) { afloat.splice(i, 1); dropMesh(m); }
+      continue;
+    }
+    // bobbing, drifting slowly toward the shore; after a while it washes up and can be picked up again
+    m.position.y = WATER_Y + 0.05 + Math.sin(t * 2 + s.ph) * 0.08;
+    m.rotation.z = Math.sin(t * 1.3 + s.ph) * 0.15;
+    m.position.z -= dt * 0.6;
+    if (seaDepth(m.position.x, m.position.z) < 0.02) {
+      afloat.splice(i, 1);
+      m.position.y = landTop(m.position.x, m.position.z) + 0.04;
+      m.userData.y0 = m.position.y;
+      delete m.userData.sea;
+      things.push(m);
+    }
+  }
+}
 function updateTossed(dt) {
   for (let i = tossed.length - 1; i >= 0; i--) {
     const m = tossed[i], u = m.userData;
     u.fly.y -= 18 * dt;
     m.position.addScaledVector(u.fly, dt);
     m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
-    if (m.position.y > 0 || u.fly.y > 0) continue;
+    const floor = landTop(m.position.x, m.position.z);
+    if (m.position.y > floor || u.fly.y > 0) continue;
+    tossed.splice(i, 1);
+    if (floor <= WATER_Y + 1e-3) { intoSea(m); continue; }
     // landed: settle askew where it fell
-    m.position.y = 0.04;
+    m.position.y = floor + 0.04;
     u.rx = rr(-0.35, 0.35); u.rz = rr(-0.35, 0.35);
     m.rotation.set(u.rx, m.rotation.y, u.rz);
     delete u.fly; delete u.spin;
-    tossed.splice(i, 1);
+    u.y0 = m.position.y;
     things.push(m);
   }
 }
@@ -1868,7 +2071,7 @@ function updateShots(dt) {
         if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { hit = true; break; }
       }
       if (!hit && D.blocks(m.position, rad)) hit = true;
-      if (!hit) hit = u.arc ? m.position.y <= rad * 0.5 && u.vel.y < 0 : u.gone >= u.len - 1e-3;
+      if (!hit) hit = u.arc ? m.position.y <= landTop(m.position.x, m.position.z) + rad * 0.5 && u.vel.y < 0 : u.gone >= u.len - 1e-3;
     }
     if (!hit) continue;
     smash(m, u);
@@ -1908,7 +2111,9 @@ function smash(m, u) {
   }
   if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
   st.shake = Math.max(st.shake, Math.min(0.9, 0.12 + load * 0.04));
-  if (load > 1) D.fx('dust', m.position, Math.min(8, 2 + load * 0.4));
+  const wet = seaDepth(m.position.x, m.position.z) > 0 && m.position.y < WATER_Y + 1.5;
+  if (wet) D.fx('splash', _sea.set(m.position.x, WATER_Y, m.position.z), Math.min(3, 0.6 + load * 0.15));
+  else if (load > 1) D.fx('dust', m.position, Math.min(8, 2 + load * 0.4));
   showImpact(m.position, load, res.n + hits);
   if (BREAKS[u.type]) spill(m.position.clone().setY(0), u.type);   // a hurled trailer or tractor bursts open where it lands
   shatter(m, m.position.clone().setY(-1), 6);
@@ -1970,11 +2175,59 @@ let camD = 40, shadowExt = 0, snapCam = false;
 let baseD = 40, zoomWant = 1, zoomCur = 1;
 const ZOOM_MIN = 0.45, ZOOM_MAX = 2;
 
+// ---------- The edges of the world: mountains north and west, the sea south, the open east edge ----------
+// The storm can climb a little way into the foothills and wade into the shallows, but both weaken it (EDGES in
+// config.js) and shove it back: the slope, and further out a headwind off the sea. It never crosses the range or
+// reaches deep water, and nothing ever kills or resets it. The east edge is a hard stop, as it always was.
+const HILL_MAX = 48, SEA_MAX = 85;   // metres into the foothills / past the waterline it can never pass
+let edgeWarnAt = -99, sprayT = 0;
+const _ed = new THREE.Vector3();
+function edges(dt, t) {
+  const p = st.p, v = st.v;
+  if (p.x > PLAINS.x1) { p.x = PLAINS.x1; v.x *= -0.5; }
+  let weak = 0, why = '';
+  const s = hillDepth(p.x, p.z);
+  if (s > 0) {
+    // uphill, toward the range
+    _ed.set(hillDepth(p.x + 1, p.z) - hillDepth(p.x - 1, p.z), 0, hillDepth(p.x, p.z + 1) - hillDepth(p.x, p.z - 1)).normalize();
+    const k = EDGES.slope.push;
+    v.addScaledVector(_ed, -k * 45 * (0.05 + smooth(s, 2, 40) ** 1.5) * dt);   // always a little, back down to the plains
+    v.multiplyScalar(Math.exp(-k * 1.2 * smooth(s, 0, 40) * dt));   // heavy going uphill
+    if (s > HILL_MAX) { p.addScaledVector(_ed, -(s - HILL_MAX)); const into = v.dot(_ed); if (into > 0) v.addScaledVector(_ed, -into * 1.3); }
+    weak = EDGES.slope.weaken * smooth(s, 4, 40);
+    why = 'ON THE SLOPES';
+  }
+  const dep = seaDepth(p.x, p.z), out = p.z - SHORE_Z;
+  if (dep > 0 || out > 0) {
+    const k = EDGES.water.push;
+    v.z -= k * 45 * (out > 0 ? 0.15 + smooth(out, 0, 70) ** 1.5 : 0) * dt;   // the headwind off the sea, always some, back to the beach
+    if (out > SEA_MAX) { p.z = SHORE_Z + SEA_MAX; if (v.z > 0) v.z *= -0.3; }
+    const w = EDGES.water.weaken * 0.9 * smooth(dep, 0, 1.2);
+    if (w > weak) { weak = w; why = 'OVER WATER'; }
+  }
+  // it weakens slowly, and gets its strength back a little faster on the plains
+  st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
+  if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why); }
+  // the funnel's foot rides up the hills, and on the water's surface at sea
+  const gy = Math.max(heightAt(p.x, p.z), WATER_Y);
+  st.base += (gy - st.base) * (1 - Math.exp(-6 * dt));
+  st.wet += ((dep > 0.05 ? 1 : 0) - st.wet) * (1 - Math.exp(-3 * dt));
+  // over the water: a ring of spray at its foot, mist hanging round it, sea water drawn up the funnel
+  if (st.wet > 0.3 && started && (sprayT -= dt) <= 0) {
+    sprayT = 0.12;
+    const a = Math.random() * Math.PI * 2, r = W * (1.2 + Math.random() * 1.2);
+    _ed.set(p.x + Math.cos(a) * r, WATER_Y + 0.1, p.z + Math.sin(a) * r);
+    if (Math.random() < 0.5) D.fx('splash', _ed, 0.3 + W * 0.08);
+    D.fx('mist', _ed.setY(WATER_Y + 0.3 + Math.random() * W), 1 + Math.round(W * 0.4));
+  }
+}
+let cullAt = 0;
+const SPRAY = new THREE.Color(0xe4ecee), SPOUT = new THREE.Color(0x92a4b0);
 function step(dt, t) {
   // smooth growth: the visible level eases toward the real one
   st.vis += (st.lvl - st.vis) * (1 - Math.exp(-1.6 * dt));
   const L = st.vis;
-  H = tbl(HEIGHT, L); W = tbl(WIDTH, L); kT = smooth(L, 0.6, 2.2);
+  H = tbl(HEIGHT, L); W = tbl(WIDTH, L) * (1 - 0.3 * st.weak); kT = smooth(L, 0.6, 2.2);
   const ci = Math.floor(Math.min(L + 0.002, MAX_LVL));
   if (ci > shownCat) { shownCat = ci; announce(ci); }
   hud();
@@ -1992,22 +2245,24 @@ function step(dt, t) {
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
-  const top = (9 + H * 0.42) * TUNE.speed * (surging() ? SURGE_BOOST : 1);
+  const top = (9 + H * 0.42) * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (1 - 0.45 * st.weak);
   updateSurgeUI();
   st.v.addScaledVector(want, top * 3 * dt);
   st.v.multiplyScalar(Math.exp(-2.4 * dt));
   if (st.v.length() > top) st.v.setLength(top);
   if (started) { st.v.x += Math.sin(t * 0.7) * 0.6 * dt; st.v.z += Math.cos(t * 0.53) * 0.6 * dt; }
   st.p.addScaledVector(st.v, dt);
-  for (const k of ['x', 'z']) if (Math.abs(st.p[k]) > LIMIT) { st.p[k] = Math.sign(st.p[k]) * LIMIT; st.v[k] *= -0.5; }
+  edges(dt, t);
+  waterClock.value = t;
 
   // funnel look
   const op = tbl(OPAC, L);
-  tintAt(L, fMat.color);
+  tintAt(L, fMat.color).lerp(SPOUT, st.wet * 0.45);
   fMat.opacity = op;
   fMat.depthWrite = op > 0.95;
   funnel.castShadow = op > 0.6;
-  dMat.color.setHex(0xb89a6e);
+  dMat.color.setHex(0xb89a6e).lerp(SPRAY, st.wet);   // dust, or spray over water
+  funnel.position.y = dust.position.y = cloud.position.y = st.base;
   dMat.opacity = 0.45 + 0.4 * kT;
   lean.x = -st.v.x * H * 0.012; lean.z = -st.v.z * H * 0.012;
 
@@ -2035,7 +2290,7 @@ function step(dt, t) {
     q.a += dt * 4.5 * q.s;
     if (q.y > 1) { q.y = 0; q.r = rr(1.2, 4.5); }
     // the debris skirt reaches out to 2.25x the funnel's width (it was 4.5x), still hugging the funnel inside
-    const r = (DUST_IN + (q.r - 1.2) * (DUST_OUT - DUST_IN) / 3.3) * W * (1 + q.y * 0.6);
+    const r = (DUST_IN + (q.r - 1.2) * (DUST_OUT - DUST_IN) / 3.3) * W * (1 + q.y * 0.6) * (1 + 0.4 * st.wet);
     dummy.position.set(st.p.x + Math.cos(q.a) * r, q.y * H * 0.22, st.p.z + Math.sin(q.a) * r);
     dummy.rotation.set(q.a * 2, q.a, 0);
     dummy.scale.setScalar(q.z * W * 0.45 * (1 - q.y * 0.5));
@@ -2074,8 +2329,8 @@ function step(dt, t) {
       g.position.addScaledVector(WIND, u.roll * dt);
       g.rotateOnWorldAxis(ROLL_AXIS, (u.roll / 0.45) * dt);
       g.position.y = 0.45 + Math.abs(Math.sin(t * 2.4 + u.ph)) * 0.25;
-      if (g.position.x > LIMIT) g.position.x -= 2 * LIMIT;
-      if (g.position.z > LIMIT) g.position.z -= 2 * LIMIT;
+      if (g.position.x > PLAINS.x1) g.position.x -= PLAINS.x1 - PLAINS.x0;   // off the open plains: back in on the far side
+      if (g.position.z > PLAINS.z1) g.position.z -= PLAINS.z1 - PLAINS.z0;
     }
     const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
     const reach = reach0 + u.r * 0.6;
@@ -2114,6 +2369,7 @@ function step(dt, t) {
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
   updateTossed(dt);
+  updateAfloat(dt, t);
 }
 
 // camera: far back and high, easing out as the storm grows (runs every frame, even when paused)
@@ -2134,7 +2390,8 @@ function updateCamera(dt) {
     hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
   } else {
     const pitch = 0.42;
-    want.set(st.p.x + Math.sin(camYaw) * camD * Math.cos(pitch), camD * Math.sin(pitch), st.p.z + Math.cos(camYaw) * camD * Math.cos(pitch));
+    want.set(st.p.x + Math.sin(camYaw) * camD * Math.cos(pitch), camD * Math.sin(pitch) + Math.max(0, st.base), st.p.z + Math.cos(camYaw) * camD * Math.cos(pitch));
+    want.y = Math.max(want.y, heightAt(want.x, want.z) + 8 + camD * 0.08);   // never inside the hills behind
     if (snapCam) { camPos.copy(want); snapCam = false; }
     camPos.lerp(want, 1 - Math.exp(-3 * dt));
     camera.position.copy(camPos);
@@ -2153,6 +2410,12 @@ function updateCamera(dt) {
   if (Math.abs(near - camera.near) > 0.05) { camera.near = near; camera.updateProjectionMatrix(); }
   scene.fog.near = camD * 1.2;
   scene.fog.far = camD * 1.2 + 420;
+  // with two tiles of things, skip drawing the ones lost in the haze anyway (a few each frame, round the list)
+  const fogR2 = (scene.fog.far + 20) ** 2, cp = camera.position;
+  for (let n = Math.min(things.length, 160); n > 0; n--) {
+    const g = things[cullAt = (cullAt + 1) % things.length];
+    g.visible = (g.position.x - cp.x) ** 2 + (g.position.z - cp.z) ** 2 < fogR2;
+  }
 
   // shadows cover what the camera sees
   const ext = Math.ceil(camD * 1.1 / 10) * 10;
@@ -2174,9 +2437,32 @@ function updateCamera(dt) {
 const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = {
   barn: '#8a3a2a', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
-  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2', cow: '#3a2418', derrick: '#2a2420', pumpjack: '#2a2420',
+  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2',
+  pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
+  cow: '#3a2418',
+  derrick: '#2a2420', pumpjack: '#2a2420',
 };
 let mmT = 0;
+// the land under the map, drawn once at 4 m a pixel: prairie, foothills, rock, snow, sand, sea, and the black void east
+const MMB = { x0: BOUNDS.x0 - 360, z0: BOUNDS.z0 - 360, m: 4 };
+const mmBg = (() => {
+  const w = Math.ceil((BOUNDS.x1 + 40 - MMB.x0) / MMB.m), h = Math.ceil((BOUNDS.z1 + 360 - MMB.z0) / MMB.m);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'), img = g.createImageData(w, h), c = new THREE.Color();
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = MMB.x0 + (i + 0.5) * MMB.m, z = MMB.z0 + (j + 0.5) * MMB.m, y = heightAt(x, z), o = (j * w + i) * 4;
+    if (x > BOUNDS.x1) c.setHex(0x0c0a08);
+    else if (y < WATER_Y) c.setHex(y < WATER_Y - 2 ? 0x2c5a72 : 0x4f8a92);
+    else if (y > 110 * MTN) c.setHex(0xe8eaec);
+    else if (y > 30 * MTN) c.setHex(0x8a8078);
+    else if (hillDepth(x, z) > 0) c.setHex(0xa89a5a).lerp(new THREE.Color(0x8a8070), Math.min(1, y / (30 * MTN)));
+    else if (z > SHORE_Z - EDGE.beach) c.setHex(0xe2cfa0);
+    else c.setHex(0xc9a35a);
+    img.data[o] = c.r * 255; img.data[o + 1] = c.g * 255; img.data[o + 2] = c.b * 255; img.data[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return cv;
+})();
 function drawMinimap(dt) {
   if ((mmT -= dt) > 0) return;
   mmT = 1 / 15;
@@ -2188,9 +2474,10 @@ function drawMinimap(dt) {
   const near = (x, z, pad = 0) => (x - cx) ** 2 + (z - cz) ** 2 < (R + pad) ** 2;
   const dot = (x, z, s, col) => { mm.fillStyle = col; mm.fillRect(sx(x) - (s >> 1), sy(z) - (s >> 1), s, s); };
   mm.setTransform(1, 0, 0, 1, 0, 0);
-  // outside the zone, then the ground inside it
-  mm.fillStyle = '#6e5432'; mm.fillRect(0, 0, MM, MM);
-  mm.fillStyle = '#c9a35a'; mm.fillRect(sx(-LIMIT), sy(-LIMIT), LIMIT * 2 * k, LIMIT * 2 * k);
+  // the land: plains, foothills, beach and sea, and the black void to the east
+  mm.fillStyle = '#5e5650'; mm.fillRect(0, 0, MM, MM);   // (only past the far mountains and the open sea)
+  mm.imageSmoothingEnabled = false;
+  mm.drawImage(mmBg, sx(MMB.x0), sy(MMB.z0), mmBg.width * MMB.m * k, mmBg.height * MMB.m * k);
   // ponds, drawn in their own shape and turn: a mud bank, then the murky water
   mm.save();
   mm.translate(MM / 2, MM / 2); mm.scale(k, k); mm.translate(-cx, -cz);
@@ -2232,6 +2519,37 @@ function drawMinimap(dt) {
 }
 
 // ---------- Loop ----------
+// Dev view of the layout: tile borders (white), where the plains end and the edges begin (yellow), how far into
+// the hills and the sea the storm can go (red), and the waterline (blue). Built the first time it's shown.
+let boundsLines = null;
+function showBounds(on) {
+  if (!boundsLines && on) {
+    boundsLines = new THREE.Group();
+    const line = (pts, col) => {
+      const g = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, Math.max(heightAt(x, z), WATER_Y) + 0.4, z)));
+      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.85 }));
+      l.renderOrder = 10; l.frustumCulled = false; boundsLines.add(l);
+    };
+    const path = (x0, z0, x1, z1, n = 120) => Array.from({ length: n + 1 }, (_, i) => [x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n]);
+    for (const T of TILES) {   // each tile's square
+      const c = tileCentre(T), h = TILE / 2;
+      line([...path(c.x - h, c.z - h, c.x + h, c.z - h), ...path(c.x + h, c.z - h, c.x + h, c.z + h), ...path(c.x + h, c.z + h, c.x - h, c.z + h), ...path(c.x - h, c.z + h, c.x - h, c.z - h)], 0xffffff);
+    }
+    // a line where the hills are `d` deep: along the north, round the corner, down the west
+    const hillLine = (d, col) => {
+      const pts = [];
+      for (let x = PLAINS.x1; x >= PLAINS.x0 - 15 - d; x -= 4) pts.push([x, PLAINS.z0 - 15 - d]);
+      for (let z = PLAINS.z0 - 15 - d; z <= SHORE_Z + 60; z += 4) pts.push([PLAINS.x0 - 15 - d, z]);
+      line(pts, col);
+    };
+    hillLine(0, 0xffd23a); hillLine(HILL_MAX, 0xff4a3a);
+    line(path(PLAINS.x0 - 15, SHORE_Z, PLAINS.x1, SHORE_Z), 0x5ab4ff);
+    line(path(PLAINS.x0 - 15, SHORE_Z + SEA_MAX, PLAINS.x1, SHORE_Z + SEA_MAX), 0xff4a3a);
+    line(path(PLAINS.x1, PLAINS.z0 - 80, PLAINS.x1, SHORE_Z + SEA_MAX), 0xff4a3a);   // the east stop
+    scene.add(boundsLines);
+  }
+  if (boundsLines) boundsLines.visible = on;
+}
 const hooks = { freeCam: null, frame: null };   // set by the dev menu
 let last = performance.now(), t = 0, stepOnce = false;
 renderer.info.autoReset = false;   // count both render passes of a frame
@@ -2294,7 +2612,7 @@ function resetAll() {
   snapCam = true;
 }
 function teleport(x, z) {
-  st.p.set(clamp(x, -LIMIT, LIMIT), 0, clamp(z, -LIMIT, LIMIT));
+  st.p.set(clamp(x, BOUNDS.x0, PLAINS.x1), 0, clamp(z, BOUNDS.z0, SHORE_Z + SEA_MAX));
   st.v.set(0, 0, 0);
   snapCam = true;
 }
@@ -2311,7 +2629,10 @@ function nearestBarn() {
 const SPAWNABLE = {
   barn: 'Barn', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
-  tractor: 'Rusty tractor', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
+  tractor: 'Rusty tractor', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
+  driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Pine tree', boulder: 'Boulder', orecart: 'Ore cart',
+  shack: 'Fishing shack', cabin: 'Log cabin',
+  derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
 function spawnAt(type, x, z) {
   if (type === 'barn') return buildBarn(x, z, rand() * Math.PI * 2);
@@ -2331,7 +2652,8 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    setLevel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE,
+    setLevel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
     get camYaw() { return camYaw; },
@@ -2339,4 +2661,4 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
 }
 
 // test hook
-window.__tor = { renderer, camera, st, things, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
