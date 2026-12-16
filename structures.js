@@ -15,7 +15,7 @@ import * as THREE from 'three';
 const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 const Q = Math.PI / 4, S2 = Math.SQRT1_2;
 
-export function barn(rng) {
+export function barn(rng, decay = 0) {
   const pick = (a) => a[Math.floor(rng() * a.length)];
   const WOOD = [0x8a7866, 0x7a6858, 0x968574, 0x84705c];
   const W = () => pick(WOOD);
@@ -95,7 +95,37 @@ export function barn(rng) {
   add('barrow', 0x3a3430, [2.2, 0.42, 3.25], [0.26, 0.1, 0.26], { geo: 'cyl', rot: [0, 0, Math.PI / 2], sup: ['tray'] });
   for (const x of [1.9, 2.5]) add('barrow', 0x6e5a44, [x, 0.66, 1.8], [0.06, 0.06, 0.9], { rot: [-0.25, 0, 0], sup: ['tray'] });
   add('loose', W(), [-5.2, 1.6, 1], [0.2, 3.4, 0.3], { rot: [0, 0, 0.35], sup: ['base'] });
-  return out;
+  return decayBarn(out, rng, decay);
+}
+
+// Weather a barn. decay: 0 = old but whole ... 1 = falling apart.
+// Only pieces nothing else stands on are taken away (missing shingles, boards, glass, trim, the ridge cap),
+// so the support graph stays sound; past 0.65 a whole roof panel can go with its shingles, showing the rafters.
+// Remaining wood greys and darkens, and some wall boards hang crooked.
+function decayBarn(out, rng, decay) {
+  if (decay <= 0) return out;
+  const held = new Set();   // names and groups that some other piece stands on
+  for (const d of out) for (const r of [...(d.sup || []), ...(d.req || [])]) held.add(r);
+  const grps = (d) => [].concat(d.grp || []);
+  const loose = (d) => !(d.name && held.has(d.name)) && !grps(d).some((g) => held.has(g));
+  const gone = new Set();
+  if (decay > 0.65 && rng() < decay) {   // a whole roof panel caved in
+    const panel = `roof${rng() < 0.5 ? 'E' : 'W'}${rng() < 0.5 ? 'N' : 'S'}`;
+    for (const d of out) if (d.name === panel || grps(d).includes('sh' + panel.slice(4))) gone.add(d);
+  }
+  const CHANCE = { shingle: 0.7, plank: 0.35, gable: 0.4, glass: 1, trim: 0.3, door: 0.4, loose: 0.5 };
+  for (const d of out) {
+    if (gone.has(d) || !loose(d)) continue;
+    const p = d.name === 'cap' ? 0.6 : CHANCE[d.kind];
+    if (p && rng() < p * decay) gone.add(d);
+  }
+  const grey = new THREE.Color(0x5e5a56);
+  return out.filter((d) => !gone.has(d)).map((d) => {
+    if (d.kind === 'base') return d;
+    const e = { ...d, hex: new THREE.Color(d.hex).lerp(grey, decay * 0.35).getHex() };
+    if ((d.kind === 'plank' || d.kind === 'gable') && rng() < decay * 0.3) e.rot = [0, 0, (rng() < 0.5 ? -1 : 1) * (0.06 + rng() * 0.18)];   // a board hanging crooked
+    return e;
+  });
 }
 
 // One fence post with its cap and the barbed wire running to the next post.

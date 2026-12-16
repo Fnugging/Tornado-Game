@@ -209,6 +209,9 @@ let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their wat
 // ---------- Zone 1 objects ----------
 // req: level needed to tear it up; gain: mass added. r: footprint radius.
 const WOOD = [0x7d6a55, 0x6e5c48, 0x8a7862, 0x766452];
+// weathered colour: paint and wood go greyer and darker with decay (0..1)
+const AGED = new THREE.Color(0x5e5a56);
+const aged = (hex, decay) => new THREE.Color(hex).lerp(AGED, decay * 0.35).getHex();
 const BONE = [0xece4d2, 0xe2d8c2, 0xf2ecdc];
 const TYPES = {
   tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
@@ -362,6 +365,53 @@ const TYPES = {
     }
     return parts;
   } },
+  // an old water tower on four splayed legs: some braces gone, a rusty streaked tank, a holed roof, a ladder
+  // decay: 0 = old but whole ... 1 = barely standing. More decay = more braces, rungs and panels gone, more rust, greyer paint.
+  watertower: { req: 2.0, gain: 18, r: 2.6, large: true, build: ({ decay = rand() }) => {
+    const wood = aged(pick([0x6e5c48, 0x766452, 0x5e4e3e]), decay), tank = aged(pick([0x8a8478, 0x7e7464, 0x8a7a62]), decay), iron = 0x3e342e;
+    const parts = [];
+    for (const sx of [1, -1]) for (const sz of [1, -1]) parts.push(P('box', wood, sx * 1.25, 3, sz * 1.25, 0.26, 6.1, 0.26, -sz * 0.07, 0, sx * 0.07));   // splayed legs
+    for (const y of [1.6, 3.6]) {                                    // cross braces: the more decayed, the more are gone or hanging loose
+      const w = 2.5 - (y - 1.6) * 0.07;
+      for (const [x, z, ry] of [[0, w / 2 + 0.05, 0], [0, -w / 2 - 0.05, 0], [w / 2 + 0.05, 0, Math.PI / 2], [-w / 2 - 0.05, 0, Math.PI / 2]])
+        if (rand() > 0.05 + decay * 0.55) parts.push(P('box', wood, x, y, z, w + 0.3, 0.14, 0.1, 0, ry, rand() < decay * 0.5 ? rr(-0.4, 0.4) : 0));
+    }
+    for (const [z, rz] of [[1.32, 0.7], [-1.32, -0.7]]) if (rand() > decay * 0.8) parts.push(P('box', wood, 0.1, 2.6, z, 2.7, 0.12, 0.08, 0, 0, rz));   // diagonal braces
+    parts.push(P('box', wood, 0, 6.05, 0, 3.3, 0.16, 3.3));                    // platform
+    if (decay > 0.6) parts.push(P('box', 0x2a2420, rr(-0.8, 0.8), 6.06, 1.4, 0.9, 0.17, 0.6));   // rotted gap in the platform
+    parts.push(P('cyl8', tank, 0, 7.4, 0, 1.7, 2.6, 1.7));                     // tank
+    for (const y of [6.5, 8.2]) if (rand() > decay * 0.6) parts.push(P('cyl8', iron, 0, y, 0, 1.73, 0.1, 1.73));   // iron hoops
+    parts.push(P('cone6', tank, 0, 9.15, 0, 1.95, 0.9, 1.95, rr(-1, 1) * decay * 0.15, 0, rr(-1, 1) * decay * 0.15));   // roof, slumped when old
+    const holes = Math.round(decay * 3);
+    for (let k = 0; k < holes; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', 0x2a2420, Math.cos(a) * 0.9, 9.2, Math.sin(a) * 0.9, 0.55, 0.25, 0.45, 0.3, -a, 0.35)); }   // holes in the roof
+    if (decay > 0.75) { const a = rand() * Math.PI * 2; parts.push(P('box', 0x1e1a18, Math.cos(a) * 1.66, 7.2, Math.sin(a) * 1.66, 0.8, 1.1, 0.14, 0, -a + Math.PI / 2, 0)); }   // a rusted-through panel
+    const streaks = 2 + Math.round(decay * 8);
+    for (let k = 0; k < streaks; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', pick([0x6e3a22, 0x5a2e1c, 0x7a4a2a]), Math.cos(a) * 1.68, rr(6.6, 7.6), Math.sin(a) * 1.68, 0.2, rr(0.8, 1.8), 0.2, 0, -a, 0)); }   // rust streaks
+    for (const s of [0.25, -0.25]) parts.push(P('box', iron, s, 3, 1.45, 0.06, 6, 0.06));   // ladder
+    for (let y = 0.5; y < 6; y += 0.6) if (rand() > 0.05 + decay * 0.5) parts.push(P('box', iron, 0, y, 1.45, 0.5, 0.05, 0.05));
+    return parts;
+  } },
+  // an old grain silo: tall ribbed bin, rusty bands and streaks, missing panels, a dented roof, a ladder up the side
+  silo: { req: 2.2, gain: 20, r: 2.4, large: true, build: ({ decay = rand() }) => {
+    const metal = aged(pick([0x9a9a94, 0x8e8c84, 0xa29c8c]), decay), band = aged(pick([0x7a7670, 0x84807a]), decay), rust = 0x6e3a22, iron = 0x3e342e;
+    const h = rr(9, 11.5), top = 0.4 + h;
+    const parts = [P('cyl8', 0x8e8678, 0, 0.2, 0, 2.3, 0.4, 2.3), P('cyl8', metal, 0, 0.4 + h / 2, 0, 2, h, 2)];
+    for (let y = 1.2; y < h; y += 1.1) parts.push(P('cyl8', rand() < 0.1 + decay * 0.6 ? rust : band, 0, y, 0, 2.03, 0.12, 2.03));   // ribs, more rusted when old
+    const streaks = 2 + Math.round(decay * 9);
+    for (let k = 0; k < streaks; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', pick([rust, 0x5a2e1c, 0x7a4a2a]), Math.cos(a) * 2.02, rr(1.5, h - 1), Math.sin(a) * 2.02, 0.3, rr(1, 3), 0.12, 0, -a + Math.PI / 2, 0)); }   // rust streaks
+    const gaps = Math.round(decay * 4);
+    for (let k = 0; k < gaps; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', 0x1e1a18, Math.cos(a) * 1.98, rr(3, h - 1.5), Math.sin(a) * 1.98, rr(0.7, 1.2), rr(0.8, 1.8), 0.14, 0, -a + Math.PI / 2, 0)); }   // missing panels
+    if (decay < 0.8) {
+      parts.push(P('cone6', metal, 0, top + 0.55, 0, 2.15, 1.1, 2.15, rr(-1, 1) * (0.03 + decay * 0.2), 0, rr(-1, 1) * (0.03 + decay * 0.2)));   // roof, dented more with age
+      if (decay < 0.5) parts.push(P('box', iron, 0, top + 1.15, 0, 0.5, 0.3, 0.5));   // roof vent
+    } else {   // roof mostly torn away: an open rim with a couple of bent sheets left
+      parts.push(P('cyl8', 0x1e1a18, 0, top + 0.02, 0, 1.9, 0.04, 1.9));
+      for (let k = 0; k < 2; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', metal, Math.cos(a) * 1.3, top + 0.35, Math.sin(a) * 1.3, 1.2, 0.08, 1.4, rr(-0.6, 0.6), -a, rr(0.3, 0.8))); }
+    }
+    for (const s of [0.25, -0.25]) parts.push(P('box', iron, s, (h + 0.4) / 2, 2.12, 0.06, h, 0.06));   // ladder
+    for (let y = 0.6; y < h; y += 0.6) if (rand() > 0.05 + decay * 0.5) parts.push(P('box', iron, 0, y, 2.12, 0.5, 0.05, 0.05));
+    return parts;
+  } },
   mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
     const parts = [P('box', 0x5a4a3e, 0, 0.25, 0, 10.6, 0.5, 3.1), P('box', body, 0, 1.75, 0, 11, 2.5, 3.4), P('box', 0x8a8a8a, 0, 3.08, 0, 11.2, 0.16, 3.6),
@@ -387,7 +437,8 @@ function buildBarn(x, z, ry) {
   let s = 0;
   for (let k = 0; k < 15; k++) s = rand();   // the same draws the old one-piece barn made, so the rest of the world stays where it was
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT.barn(seeded(Math.floor(s * 2147483645) + 1)), m, { gain: 30, name: 'barn' });
+  const brng = seeded(Math.floor(s * 2147483645) + 1), decay = brng();   // each barn gets its own level of decay
+  D.add(STRUCT.barn(brng, decay), m, { gain: 30, name: 'barn', decay });
   placed.push({ x, z, r: 7.5 });
 }
 
@@ -494,6 +545,19 @@ function buildWorld() {
   scatter('debris', 90, 6, 275, 3);
   scatter('tumbleweed', 150, 6, 275, 3, () => ({ y: 0.45, roll: rand() < 0.4 ? rr(0.8, 2.2) : 0 }));
   // large things for Hurl, placed last so the rest of the map keeps its layout
+  // grain silos stand right beside half of the barns, picked at random; each one weathered to its own degree
+  const aging = (lean) => { const decay = rand(); return { decay, rz: rr(-1, 1) * decay * lean, rx: rr(-1, 1) * decay * lean }; };
+  const siloBarns = barnsAt.map((b) => [rand(), b]).sort((a, b) => a[0] - b[0]).slice(0, Math.ceil(barnsAt.length / 2)).map(([, b]) => b);
+  for (const [bx, bz] of siloBarns) {
+    for (let tries = 0; tries < 40; tries++) {
+      const a = rand() * Math.PI * 2, d = rr(10.5, 12.5), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d;
+      if (!free(x, z, TYPES.silo.r, 0.5)) continue;
+      spawn('silo', x, z, undefined, aging(0.04));
+      break;
+    }
+  }
+  // water towers out on their own, leaning more the older they are
+  scatter('watertower', 6, 40, 260, 12, () => aging(0.07));
   // rusty tractors: one or two parked by each barn, plus a few abandoned out in the fields
   const tilt = () => ({ rz: rr(-0.05, 0.05), rx: rr(-0.04, 0.04) });   // settled unevenly into the dirt
   for (const [bx, bz] of barnsAt) {
@@ -837,7 +901,7 @@ function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
-  tractor: 'Rusty Tractor', mobilehome: 'Mobile Home' };
+  tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -888,7 +952,7 @@ function updateBar() {
   bigEl.textContent = `${big.length}/${BIG_MAX}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
-  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a tractor or mobile home first';
+  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (tractor, mobile home, silo, water tower)';
   document.body.classList.toggle('aiming', !!armed);
   updateInventory();
 }
@@ -923,7 +987,7 @@ function updateSurgeUI() {
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
-  tractor: '#8a4a2a', mobilehome: '#e8e2d0' };
+  tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -970,7 +1034,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
-  if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A TRACTOR OR MOBILE HOME' : 'NOTHING TO FLING — COLLECT SOMETHING'); return; }
+  if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A LARGE OBJECT' : 'NOTHING TO FLING — COLLECT SOMETHING'); return; }
   const tgt = new THREE.Vector3();
   if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
@@ -1311,7 +1375,7 @@ function nearestBarn() {
 const SPAWNABLE = {
   barn: 'Barn', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
-  tractor: 'Rusty tractor', mobilehome: 'Mobile home',
+  tractor: 'Rusty tractor', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
 };
 function spawnAt(type, x, z) {
   if (type === 'barn') return buildBarn(x, z, rand() * Math.PI * 2);
