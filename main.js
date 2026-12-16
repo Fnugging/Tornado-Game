@@ -542,7 +542,7 @@ const TYPES = {
     return parts;
   } },
   // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
-  cow: { req: 1, gain: 6, r: 1.3, build: () => {
+  cow: { req: 1, gain: 2, r: 1.3, build: () => {
     const BROWN = [0x7a4a2a, 0x5e3820, 0x8a5230, 0x6a4026], BLACK = 0x2a2624, WHITE = 0xe8e2d4, TAN = 0xb08452;
     const k = rand(), coat = k < 0.32 ? pick(BROWN) : k < 0.54 ? BLACK : k < 0.74 ? BLACK : k < 0.92 ? pick(BROWN) : TAN;
     const splash = k >= 0.54 && k < 0.92;   // black-and-white or brown-and-white
@@ -557,9 +557,12 @@ const TYPES = {
       P('box', coat, -1.04, 0.86, 0, 0.06, 0.62, 0.06),                   // tail
       P('box', BLACK, -1.04, 0.52, 0, 0.1, 0.14, 0.1),                    // tail tuft
     ];
-    for (const [x, z] of [[0.72, 0.27], [0.72, -0.27], [-0.72, 0.27], [-0.72, -0.27]]) {
-      parts.push(P('box', coat, x, 0.42, z, 0.18, 0.72, 0.18), P('box', hoof, x, 0.04, z, 0.2, 0.08, 0.2));
-    }
+    // legs (front left, front right, back left, back right): marked so spawn() can hang them from the hips and swing them
+    [[0.72, 0.27], [0.72, -0.27], [-0.72, 0.27], [-0.72, -0.27]].forEach(([x, z], leg) => {
+      const a = P('box', coat, x, 0.42, z, 0.18, 0.72, 0.18), b = P('box', hoof, x, 0.04, z, 0.2, 0.08, 0.2);
+      a.leg = b.leg = leg + 1;
+      parts.push(a, b);
+    });
     // the long horns: out sideways from the poll, sweeping forward and up at the tips
     const span = rr(0.75, 1.0);
     for (const s of [1, -1]) {
@@ -619,16 +622,44 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   const T = TYPES[type];
   if (T.structure) return buildTall(type, x, z, ry, opt);
   const parts = T.build(opt);
-  const m = new THREE.Mesh(bake(parts), objMat);
+  const hasLegs = parts.some((p) => p.leg);
+  const m = new THREE.Mesh(bake(hasLegs ? parts.filter((p) => !p.leg) : parts), objMat);
   m.castShadow = !['bone', 'debris'].includes(type);   // too flat to need one
+  if (hasLegs) m.userData.legs = hangLegs(m, parts);
   m.receiveShadow = true;
   m.position.set(x, opt.y || 0, z);
   m.rotation.set(opt.rx || 0, ry, opt.rz || 0);
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: opt.y || 0, roll: opt.roll || 0, ph: rand() * 6 };
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: opt.y || 0, roll: opt.roll || 0, ph: rand() * 6, legs: m.userData.legs };
   scene.add(m);
   things.push(m);
   placed.push({ x, z, r: T.r });
   return m;
+}
+// Each leg (its parts marked leg: 1..4) becomes its own little mesh hanging from a hip joint on the body, so it can swing.
+// The body mesh has no legs baked in; userData.parts still has them, for anything that rebuilds or smashes the whole animal.
+const HIP_Y = 0.78;
+function hangLegs(m, parts) {
+  const legs = [];
+  for (let k = 1; k <= 4; k++) {
+    const mine = parts.filter((p) => p.leg === k);
+    const hip = new THREE.Object3D();
+    hip.position.set(mine[0].pos.x, HIP_Y, mine[0].pos.z);
+    const leg = new THREE.Mesh(bake(mine.map((p) => ({ ...p, pos: p.pos.clone().sub(hip.position) }))), objMat);
+    leg.castShadow = true;
+    hip.add(leg);
+    m.add(hip);
+    legs.push(hip);
+  }
+  return legs;
+}
+// legs swing about the hips, front left with back right and front right with back left; `swing` 0 = standing
+function stride(u, swing, dt) {
+  const c = u.cow;
+  c.gait = (c.gait || 0) + dt * (swing > 0 ? 3 + swing * 9 : 0);
+  c.amp = (c.amp || 0) + ((swing > 0 ? 0.3 + swing * 0.35 : 0) - (c.amp || 0)) * Math.min(1, dt * 8);
+  const a = Math.sin(c.gait) * c.amp;
+  u.legs[0].rotation.z = u.legs[3].rotation.z = a;
+  u.legs[1].rotation.z = u.legs[2].rotation.z = -a;
 }
 // Silos and water towers are destructible structures, standing (and leaning) where the one-piece ones stood.
 // The one-piece model is still built and thrown away, so the random numbers, and the rest of the map, come out
@@ -810,25 +841,46 @@ function buildPen(P) {
     g.userData.cow = { pen: P, tx: x, tz: z, wait: rr(0, 5), spd: rr(0.7, 1.2) };
   }
 }
-// cattle amble about their paddock: pick a spot, turn, walk there, stand a while, repeat
+// cattle amble about their paddock: pick a spot, turn, walk there, stand a while, repeat.
+// When the storm comes close they bolt away from it, as far as the paddock lets them.
+const COW_RUN = 5.5;   // m/s at a run
+const fleeRange = () => 14 + W * 2.5;
 function wander(g, u, dt, t) {
-  const c = u.cow;
-  if (c.wait > 0) { c.wait -= dt; return; }
+  const c = u.cow, P = c.pen;
+  const sx = g.position.x - st.p.x, sz = g.position.z - st.p.z, sd = Math.hypot(sx, sz);
+  const fleeing = started && sd < fleeRange();
+  if (fleeing) {
+    // aim for a spot well away from the storm, kept inside the fence; a corner just makes them slide along it
+    const ax = g.position.x + (sx / (sd || 1)) * 10, az = g.position.z + (sz / (sd || 1)) * 10;
+    const dx = ax - P.x, dz = az - P.z;
+    const lx = clamp(dx * P.c + dz * P.s, -P.hw + 1.5, P.hw - 1.5), lz = clamp(-dx * P.s + dz * P.c, -P.hd + 1.5, P.hd - 1.5);
+    [c.tx, c.tz] = penToWorld(P, lx, lz);
+    c.wait = 0;
+    c.scared = 2 + Math.random() * 2;   // keeps running a little after the storm has passed
+  } else if (c.scared > 0) c.scared -= dt;
+  const running = fleeing || c.scared > 0;
+  if (c.wait > 0) { c.wait -= dt; stride(u, 0, dt); return; }
   const dx = c.tx - g.position.x, dz = c.tz - g.position.z;
-  if (dx * dx + dz * dz < 0.25) {
+  if (dx * dx + dz * dz < (running ? 1 : 0.25)) {
+    if (running) { stride(u, 0, dt); return; }   // backed into the fence: stand and tremble there
     c.wait = 1.5 + Math.random() * 6;
-    [c.tx, c.tz] = penToWorld(c.pen, (Math.random() * 2 - 1) * (c.pen.hw - 2.5), (Math.random() * 2 - 1) * (c.pen.hd - 2.5));
+    [c.tx, c.tz] = penToWorld(P, (Math.random() * 2 - 1) * (P.hw - 2.5), (Math.random() * 2 - 1) * (P.hd - 2.5));
     g.position.y = u.y0;
+    stride(u, 0, dt);
     return;
   }
   let da = Math.atan2(-dz, dx) - g.rotation.y;
   da = Math.atan2(Math.sin(da), Math.cos(da));
-  g.rotation.y += clamp(da, -1.5 * dt, 1.5 * dt);
-  if (Math.abs(da) > 0.6) return;   // turn first, then walk
-  const step = c.spd * dt;
-  g.position.x += Math.cos(g.rotation.y) * step;
-  g.position.z -= Math.sin(g.rotation.y) * step;
-  g.position.y = u.y0 + Math.abs(Math.sin(t * 5 + u.ph)) * 0.03;   // a slight rolling gait
+  g.rotation.y += clamp(da, -(running ? 4 : 1.5) * dt, (running ? 4 : 1.5) * dt);
+  if (Math.abs(da) > (running ? 1.4 : 0.6)) { stride(u, 0.15, dt); return; }   // turning on the spot first
+  const v = running ? COW_RUN : c.spd, step = v * dt;
+  // stay inside the fence whatever happens
+  let nx = g.position.x + Math.cos(g.rotation.y) * step, nz = g.position.z - Math.sin(g.rotation.y) * step;
+  const qx = nx - P.x, qz = nz - P.z;
+  [nx, nz] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
+  g.position.x = nx; g.position.z = nz;
+  stride(u, v / COW_RUN, dt);
+  g.position.y = u.y0 + Math.abs(Math.sin(c.gait)) * (running ? 0.12 : 0.03);   // a rolling walk, a bounding run
 }
 buildWorld();
 
@@ -1881,7 +1933,7 @@ function step(dt, t) {
   liftWhole(t, reach0);
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
-    if (u.cow && !u.shaking) wander(g, u, dt, t);
+    if (u.cow) wander(g, u, dt, t);
     if (u.roll) {
       g.position.addScaledVector(WIND, u.roll * dt);
       g.rotateOnWorldAxis(ROLL_AXIS, (u.roll / 0.45) * dt);
