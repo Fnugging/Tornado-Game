@@ -165,12 +165,15 @@ body.aiming canvas{cursor:crosshair}
   </button>
   <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key 3). None yet." title="Special (3): rare, temporary abilities. You don't have one yet.">
     <span class="key">3</span>
-    <!-- an exploding star on red: a yellow burst, orange inside, white-hot core, a few sparks (16x16 pixel grid) -->
+    <!-- an exploding star on red, centred on the button: long thin pointed arms up/down/left/right, short pointed
+         diagonals, an orange glow and a white-hot core, a few sparks (16x16 grid, drawn on half-cells to sit dead centre) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <rect width="16" height="16" fill="#b8322a"/>
-      <g fill="#ffe27a"><rect x="8" y="3" width="1" height="2"/><rect x="5" y="5" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="6" y="6" width="5" height="2"/><rect x="4" y="8" width="9" height="1"/><rect x="3" y="9" width="11" height="1"/><rect x="4" y="10" width="9" height="1"/><rect x="6" y="11" width="5" height="2"/><rect x="5" y="13" width="1" height="1"/><rect x="8" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="8" y="14" width="1" height="2"/></g>
-      <g fill="#ff8a2a"><rect x="7" y="7" width="3" height="1"/><rect x="6" y="8" width="5" height="1"/><rect x="5" y="9" width="7" height="1"/><rect x="6" y="10" width="5" height="1"/><rect x="7" y="11" width="3" height="1"/></g>
-      <g fill="#fff"><rect x="8" y="8" width="1" height="1"/><rect x="7" y="9" width="3" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="2" y="13" width="1" height="1"/></g>
+      <g fill="#ffe27a"><rect x="7.5" y="1.5" width="1" height="13"/><rect x="1.5" y="7.5" width="13" height="1"/><rect x="6.5" y="5.5" width="3" height="5"/><rect x="5.5" y="6.5" width="5" height="3"/>
+        <rect x="4.5" y="4.5" width="1" height="1"/><rect x="5.5" y="5.5" width="1" height="1"/><rect x="10.5" y="4.5" width="1" height="1"/><rect x="9.5" y="5.5" width="1" height="1"/>
+        <rect x="4.5" y="10.5" width="1" height="1"/><rect x="5.5" y="9.5" width="1" height="1"/><rect x="10.5" y="10.5" width="1" height="1"/><rect x="9.5" y="9.5" width="1" height="1"/></g>
+      <g fill="#ff8a2a"><rect x="6.5" y="6.5" width="3" height="3"/><rect x="7.5" y="5.5" width="1" height="5"/><rect x="5.5" y="7.5" width="5" height="1"/></g>
+      <g fill="#fff"><rect x="6.5" y="7.5" width="3" height="1"/><rect x="7.5" y="6.5" width="1" height="3"/><rect x="12.5" y="3.5" width="1" height="1"/><rect x="2.5" y="11.5" width="1" height="1"/><rect x="11.5" y="12.5" width="1" height="1"/></g>
     </svg>
     <span class="label">SPECIAL</span>
   </button>
