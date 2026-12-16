@@ -1,0 +1,269 @@
+// ---------- The world's layout: tiles, the shape of the land, mountains, ocean ----------
+// The map is made of square tiles of one zone each. The Great Plains are two tiles, one north (centred on the
+// origin) and one south of it. A mountain range runs along the north side and down the whole west side, the
+// ocean along the south side, and the east side is an open edge into empty space.
+//
+// To add a zone to the east later: add a tile to TILES (e.g. { ix: 1, iz: 0, zone: 'farmland' }), give the zone
+// a ground colour in GROUND_COLOUR and objects in main.js, and the bounds, mountains, coast and east edge follow.
+// (North is -z, east is +x.)
+import * as THREE from 'three';
+
+export const TILE = 680, CELLS = 170, CELL = TILE / CELLS;
+export const TILES = [
+  { ix: 0, iz: 0, zone: 'plains', name: 'north' },
+  { ix: 0, iz: 1, zone: 'plains', name: 'south' },
+];
+const minOf = (k) => Math.min(...TILES.map((t) => t[k])), maxOf = (k) => Math.max(...TILES.map((t) => t[k]));
+// the outer edges of the tiles
+export const BOUNDS = {
+  x0: minOf('ix') * TILE - TILE / 2, x1: maxOf('ix') * TILE + TILE / 2,
+  z0: minOf('iz') * TILE - TILE / 2, z1: maxOf('iz') * TILE + TILE / 2,
+};
+export const tileCentre = (t) => ({ x: t.ix * TILE, z: t.iz * TILE });
+export const tileAt = (x, z) => TILES.find((t) => Math.abs(x - t.ix * TILE) <= TILE / 2 && Math.abs(z - t.iz * TILE) <= TILE / 2);
+
+// Where the land changes, in metres from the tile edges.
+export const EDGE = {
+  hills: 40,      // the foothills start this far inside the west and north edges
+  coast: 40,      // the waterline is this far inside the south edge
+  beach: 35,      // sand from here to the waterline
+  dry: 75,        // dry grass from here to the sand
+  east: 55,       // the storm stops this far inside the east edge (as before)
+};
+export const WATER_Y = -0.6;
+const HILL_X = BOUNDS.x0 + EDGE.hills, HILL_Z = BOUNDS.z0 + EDGE.hills;   // foothills start west of / north of these
+export const SHORE_Z = BOUNDS.z1 - EDGE.coast;                             // the waterline
+const BEACH_Z = SHORE_Z - EDGE.beach, DRY_Z = SHORE_Z - EDGE.dry;
+// the flat open plains where things are placed: inside the foothills, the dry grass and the east edge
+export const PLAINS = { x0: HILL_X + 15, x1: BOUNDS.x1 - EDGE.east, z0: HILL_Z + 15, z1: DRY_Z - 10 };
+
+const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const fract = (v) => v - Math.floor(v);
+const hash2 = (x, z) => fract(Math.sin(x * 127.1 + z * 311.7) * 43758.5453);
+// smooth value noise, 0..1
+function noise(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = hash2(xi, zi), b = hash2(xi + 1, zi), c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const ridged = (x, z) => 1 - Math.abs(2 * noise(x, z) - 1);
+
+// How far into the mountains (x, z) is, in metres (negative out on the plains). The west and north bands meet in a
+// rounded corner.
+export function hillDepth(x, z) {
+  const a = HILL_X - x, b = HILL_Z - z, m = Math.max(a, b), k = 0.06;
+  return m + Math.log(Math.exp(k * (a - m)) + Math.exp(k * (b - m))) / k - Math.log(2) / k * smooth(-m, 0, 40);
+}
+// Mountains: rolling foothills, rocky slopes, peaks, then ridge after ridge further out.
+function mountain(s, x, z) {
+  if (s <= 0) return 0;
+  const base = 170 * (1 - Math.exp(-((s / 230) ** 2)));
+  const roll = (noise(x / 38, z / 38) - 0.5) * 3 * smooth(s, 0, 30);
+  const peaks = (ridged(x / 150, z / 150) * 0.7 + ridged(x / 60 + 7, z / 60 + 3) * 0.3) * 110 * smooth(s, 50, 260);
+  const ridges = 45 * Math.sin(s / 85 + noise(x / 300, z / 300) * 3) ** 2 * smooth(s, 220, 420);
+  return base + roll + peaks + ridges;
+}
+// The sea floor: sand down to the waterline, a shallow shelf, then deep water.
+function sea(z) {
+  const d = z - BEACH_Z;
+  if (d <= 0) return 0;
+  if (d < EDGE.beach) return WATER_Y * (d / EDGE.beach) ** 1.3;
+  if (d < EDGE.beach + 75) return WATER_Y - (d - EDGE.beach) * 0.03;
+  return Math.max(-30, WATER_Y - 2.25 - (d - EDGE.beach - 75) * 0.12);
+}
+// Ground height anywhere in the world.
+export function heightAt(x, z) {
+  const s = hillDepth(x, z);
+  let h = sea(z);
+  if (s > 0) {
+    // where the range meets the sea it ends in a rocky headland and sea cliffs
+    const end = SHORE_Z + 40 + (noise(x / 50, 3) - 0.5) * 60;
+    h += mountain(s, x, z) * (1 - smooth(z, end - 25, end + 15));
+  }
+  return h;
+}
+const _g = { x: 0, z: 0 };
+// downhill slope (rise per metre) at (x, z)
+export function slopeAt(x, z, out = _g) {
+  out.x = (heightAt(x + 1, z) - heightAt(x - 1, z)) / 2;
+  out.z = (heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
+  return out;
+}
+export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
+export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
+
+// ---------- Colours ----------
+const C = (hex) => new THREE.Color(hex);
+const GRASS = [0xc9a85a, 0xc6a456, 0xcdac5e, 0xc3a253, 0xc9a85a];
+// The prairie, as it always was: golden grass, dirt patches, greener draws and a dirt track per tile.
+function plainsColour(x, z, tile) {
+  const cx = Math.floor((x + TILE / 2) / CELL), cz = Math.floor((z + TILE / 2) / CELL);
+  const big = hash2(Math.floor(cx / 3), Math.floor(cz / 3)), small = hash2(cx, cz);
+  const tz = tile.iz * TILE, track = tile.iz === 0
+    ? Math.abs(z - (Math.sin(x / 70) * 50 + 90)) < CELL * 0.6
+    : Math.abs(z - (tz + Math.sin(x / 60 + 1.7) * 45 - 60)) < CELL * 0.6;
+  if (track) return (cx % 2) ? 0x9a7a52 : 0x927248;
+  if ((big < 0.07 && small < 0.6) || small < 0.025) return small < 0.3 ? 0x9a7850 : 0xa58458;   // dirt patch
+  if (big > 0.9 && small < 0.6) return 0xbaa556;                                                // greener draw
+  return GRASS[Math.floor(small * GRASS.length)];
+}
+const GROUND_COLOUR = { plains: plainsColour };
+const _c = new THREE.Color(), _c2 = new THREE.Color();
+// colour of the land at a triangle's centre, from what's there: prairie, foothills, rock, snow, dry grass, sand
+function landColour(x, z, h, steep, tile) {
+  const s = hillDepth(x, z), n = hash2(Math.floor(x / 4), Math.floor(z / 4));
+  if (h < WATER_Y - 0.05) return _c.setHex(n < 0.5 ? 0x9a8a62 : 0x8e7e58);               // sea floor
+  if (s > 0) {
+    const snow = 112 + (noise(x / 40, z / 40) - 0.5) * 40;
+    if (h > snow && steep < 1.4) return _c.setHex(n < 0.5 ? 0xf2f0ea : 0xe4e6e8);
+    if (h > snow - 14 && n < 0.35 && steep < 1.2) return _c.setHex(0xd8dadc);          // patchy snow line
+    if (steep > 0.75 || h > 34) return _c.setHex([0x8a7e6e, 0x7a6e60, 0x6e6458, 0x847664][Math.floor(n * 4)]);   // rock
+    if (h > 14) return _c.setHex(n < 0.5 ? 0x8e8452 : 0x84784a);                        // scrubby high grass
+    // foothills: the prairie greens and darkens as it rises
+    const t = smooth(s, 0, 50);
+    _c.setHex(tile && s < 25 ? GROUND_COLOUR[tile.zone](x, z, tile) : GRASS[Math.floor(n * GRASS.length)]);
+    return _c.lerp(_c2.setHex(n < 0.3 ? 0x8a8a4e : 0xa09a58), t);
+  }
+  if (z > BEACH_Z) return _c.setHex(h < WATER_Y + 0.12 ? 0xb8a47a : n < 0.5 ? 0xe2cfa0 : 0xd8c493);   // sand, wet at the water
+  const base = _c.setHex(tile ? GROUND_COLOUR[tile.zone](x, z, tile) : GRASS[0]);
+  if (z > DRY_Z) return base.lerp(_c2.setHex(n < 0.5 ? 0xdcc79a : 0xd4bc88), smooth(z, DRY_Z, BEACH_Z) * 0.85);   // dry grass to the sand
+  return base;
+}
+
+// A mesh from a grid of x positions by z positions (in order), at ground height, one flat colour per triangle.
+function gridMesh(xs, zs, colourAt, material) {
+  const nx = xs.length, nz = zs.length, hs = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) hs[j * nx + i] = heightAt(xs[i], zs[j]);
+  const tris = (nx - 1) * (nz - 1) * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9);
+  let o = 0;
+  const put = (i, j) => { pos[o] = xs[i]; pos[o + 1] = hs[j * nx + i]; pos[o + 2] = zs[j]; o += 3; };
+  const tri = (a, b, cc) => {
+    const s = o;
+    put(...a); put(...b); put(...cc);
+    const cx = (pos[s] + pos[s + 3] + pos[s + 6]) / 3, cy = (pos[s + 1] + pos[s + 4] + pos[s + 7]) / 3, cz = (pos[s + 2] + pos[s + 5] + pos[s + 8]) / 3;
+    const span = Math.max(Math.abs(pos[s] - pos[s + 3]), Math.abs(pos[s] - pos[s + 6]), Math.abs(pos[s + 2] - pos[s + 5]), Math.abs(pos[s + 2] - pos[s + 8]), 0.1);
+    const steep = (Math.max(pos[s + 1], pos[s + 4], pos[s + 7]) - Math.min(pos[s + 1], pos[s + 4], pos[s + 7])) / span;
+    const c = colourAt(cx, cz, cy, steep);
+    for (let k = 0; k < 3; k++) { col[s + k * 3] = c.r; col[s + k * 3 + 1] = c.g; col[s + k * 3 + 2] = c.b; }
+  };
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    // the same diagonal as three's PlaneGeometry, so the tiles look as they always did
+    tri([i, j], [i, j + 1], [i + 1, j]);
+    tri([i, j + 1], [i + 1, j + 1], [i + 1, j]);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return new THREE.Mesh(geo, material);
+}
+const range = (a, b, step) => { const out = []; for (let v = a; v <= b + 1e-6; v += step) out.push(v); return out; };
+// rows reaching out from an edge: 4 m apart at the edge, wider and wider further out (to about 1 km)
+function outward(edge, dir) {
+  const out = [edge];
+  for (let d = 0, step = CELL; d < 1060; step *= 1.06) { d += step; out.push(edge + dir * d); }
+  return out;
+}
+
+// ---------- Building it ----------
+export function buildLand(scene) {
+  const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const tiles = [];
+  for (const t of TILES) {
+    const { x, z } = tileCentre(t);
+    const m = gridMesh(range(x - TILE / 2, x + TILE / 2, CELL), range(z - TILE / 2, z + TILE / 2, CELL),
+      (cx, cz, h, steep) => landColour(cx, cz, h, steep, t), groundMat);
+    m.receiveShadow = true;
+    scene.add(m);
+    tiles.push(m);
+  }
+  // the mountain range: a band north of the tiles and a band west of them, meeting at the north-west corner,
+  // with the same vertices as the tiles along their edges so there's no seam
+  const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  rockMat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+      float fogFactor = smoothstep(fogNear * 1.6, fogFar * 2.6, vFogDepth) * 0.96;
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+    #endif`);
+  };
+  const colour = (cx, cz, h, steep) => landColour(cx, cz, h, steep, tileAt(cx, cz));
+  const north = outward(BOUNDS.z0, -1).reverse(), west = outward(BOUNDS.x0, -1).reverse();
+  const along = range(BOUNDS.x0, BOUNDS.x1, CELL);
+  const down = [...north.slice(0, -1), ...range(BOUNDS.z0, BOUNDS.z1, CELL), ...range(BOUNDS.z1 + 8, BOUNDS.z1 + 200, 8)];
+  for (const m of [gridMesh(along, north, colour, rockMat), gridMesh(west, down, colour, rockMat)]) { m.receiveShadow = true; scene.add(m); }
+  // the east edge: the land just stops, a cut face of earth dropping away into nothing
+  {
+    const zs = range(north[0], BOUNDS.z1 + 200, CELL * 2), x = BOUNDS.x1, pos = [], col = [];
+    const top = (z) => Math.max(heightAt(x, z), z > SHORE_Z ? WATER_Y : -Infinity);
+    for (let j = 0; j < zs.length - 1; j++) {
+      const z0 = zs[j], z1 = zs[j + 1], a = top(z0), b = top(z1), bot = -60;
+      pos.push(x, a, z0, x, bot, z0, x, b, z1, x, b, z1, x, bot, z0, x, bot, z1);
+      const sea = z0 > SHORE_Z + 2;
+      for (const y of [a, bot, b, b, bot, bot]) { _c.setHex(sea ? 0x1e3a48 : 0x4a3a2a).lerp(_c2.setHex(0x000000), Math.min(1, Math.max(0, -y / 40))); col.push(_c.r, _c.g, _c.b); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
+  const ocean = buildOcean(scene);
+  return { tiles, ocean };
+}
+
+// ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------
+export const waterClock = { value: 0 };
+function buildOcean(scene) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = waterClock;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aDepth;\nuniform float uTime;\nvarying float vFoam;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        float amp = 0.03 + 0.3 * smoothstep(0.2, 6.0, aDepth);   // calm at the shore, rolling further out
+        transformed.y += amp * (sin(wp.x * 0.11 + uTime * 1.3) * cos(wp.z * 0.13 + uTime * 0.9) + 0.6 * sin((wp.x + wp.z) * 0.07 - uTime * 1.1));
+        transformed.y -= 3.0 * smoothstep(-0.02, -0.15, aDepth);   // under the sand: kept well below it
+        // foam: a thin line at the waterline, and the odd line of it rolling in over the shallows
+        float shore = 1.0 - smoothstep(0.03, 0.22, abs(aDepth - 0.05));
+        float roll = smoothstep(0.95, 1.0, sin(aDepth * 4.0 + uTime * 1.6)) * (1.0 - smoothstep(0.4, 1.0, aDepth));
+        vFoam = max(shore, roll * 0.7);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFoam;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.9), clamp(vFoam, 0.0, 1.0));');
+  };
+  const near = (x0, x1, z0, z1, step) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / step), Math.round((z1 - z0) / step)).toNonIndexed();
+    g.rotateX(-Math.PI / 2).translate((x0 + x1) / 2, WATER_Y, (z0 + z1) / 2);
+    const p = g.attributes.position, depth = new Float32Array(p.count), col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const d = WATER_Y - heightAt(p.getX(i), p.getZ(i));
+      depth[i] = d;
+      // turquoise over the sand, darker blue-green further out
+      _c.setHex(0x6c9c98).lerp(_c2.setHex(0x3f7a88), smooth(d, 0.3, 3)).lerp(_c2.setHex(0x2c5a72), smooth(d, 3, 14));
+      col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
+    }
+    // flat shading per triangle: give each triangle its middle colour
+    for (let i = 0; i < p.count; i += 3) for (let k = 0; k < 3; k++) {
+      const a = (col[i * 3 + k] + col[i * 3 + 3 + k] + col[i * 3 + 6 + k]) / 3;
+      col[i * 3 + k] = col[i * 3 + 3 + k] = col[i * 3 + 6 + k] = a;
+    }
+    g.setAttribute('aDepth', new THREE.BufferAttribute(depth, 1));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  const m = new THREE.Mesh(near(-1400, BOUNDS.x1, BEACH_Z + 10, SHORE_Z + 420, 6), mat);
+  m.receiveShadow = true;
+  scene.add(m);
+  // beyond: one flat sheet to the horizon, a little lower so the wave troughs never dip under it
+  const farMat = new THREE.MeshLambertMaterial({ color: 0x2c5a72 });
+  const far = new THREE.Group();
+  for (const [x0, x1, z0, z1] of [[-4000, BOUNDS.x1, SHORE_Z + 420, 5000], [-4000, -1400, SHORE_Z + 120, SHORE_Z + 420]]) {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, WATER_Y - 0.6, (z0 + z1) / 2);
+    far.add(new THREE.Mesh(g, farMat));
+  }
+  scene.add(far);
+  return m;
+}

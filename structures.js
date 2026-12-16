@@ -299,3 +299,103 @@ export function waterTower(rng, decay = 0) {
   for (const d of out) if (d.kind === 'leg' || d.kind === 'tbrace' || d.kind === 'deck') d.salvage = 1;
   return out;
 }
+
+// ---------- Coast and foothill buildings ----------
+// A small timber building: corner posts on a footing, plates, walls of planks (vertical boards, or stacked logs
+// for a cabin), a door on the front (+z), and a pitched roof of two panels with sheets or shingles on them.
+function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
+  const pick = (a) => a[Math.floor(rng() * a.length)];
+  const W = () => age(pick(WOOD), decay), FRAME = age(0x5e4c3c, decay);
+  const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
+  const hw = w / 2, hd = d / 2;
+  add('base', 0x8a8274, [0, 0.1, 0], [w + 0.4, 0.2, d + 0.4], { name: 'base', ground: true });
+  for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) add('post', FRAME, [sx * hw, 0.2 + h / 2, sz * hd], [0.26, h, 0.26], { name: `c${sx}${sz}`, sup: ['base'], cov: ['walls'] });
+  for (const sx of [-1, 1]) add('beam', FRAME, [sx * hw, 0.3 + h, 0], [0.24, 0.22, d + 0.2], { name: 'plate' + sx, sup: [`c${sx}-1`, `c${sx}1`], cov: ['roof'] });
+  for (const sz of [-1, 1]) add('beam', FRAME, [0, 0.3 + h, sz * hd], [w + 0.2, 0.22, 0.24], { name: 'tie' + sz, sup: [`c-1${sz}`, `c1${sz}`], cov: ['roof'] });
+  // walls
+  const wall = (along, len, fixed, normal, sup, door) => {
+    if (logs) {
+      for (let k = 0; k < Math.round(h / 0.36); k++) {
+        const y = 0.38 + k * 0.36, inDoor = door && y < 2;
+        const seg = inDoor ? [[-len / 2, -0.55], [0.55, len / 2]] : [[-len / 2, len / 2]];
+        for (const [a, b] of seg) {
+          const c = (a + b) / 2, L = b - a + (inDoor ? 0 : 0.5);
+          const pos = along === 'x' ? [c, y, fixed] : [fixed, y, c], size = along === 'x' ? [L, 0.36, 0.34] : [0.34, 0.36, L];
+          add('plank', W(), pos, size, { geo: 'cyl', rot: along === 'x' ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0], grp: ['walls'], sup, n: normal });
+        }
+      }
+    } else {
+      const n = Math.round(len / 0.8);
+      for (let i = 0; i < n; i++) {
+        const c = -len / 2 + (i + 0.5) * (len / n);
+        if (door && Math.abs(c) < 0.5) continue;
+        const pos = along === 'x' ? [c, 0.2 + h / 2, fixed] : [fixed, 0.2 + h / 2, c], size = along === 'x' ? [len / n, h, 0.1] : [0.1, h, len / n];
+        add('plank', W(), pos, size, { grp: ['walls'], sup, n: normal });
+      }
+    }
+  };
+  wall('x', w, hd + 0.08, [0, 0, 1], ['tie1'], true);
+  wall('x', w, -hd - 0.08, [0, 0, -1], ['tie-1'], false);
+  for (const sx of [-1, 1]) wall('z', d, sx * (hw + 0.08), [sx, 0, 0], ['plate' + sx], false);
+  add('door', age(0x6e5a48, decay), [0, 1.2, hd + 0.14], [0.95, 2, 0.08], { sup: ['tie1'], n: [0, 0, 1] });
+  for (const sx of [-1, 1]) add('glass', 0x2c2e36, [sx * (hw + 0.16), 0.2 + h * 0.6, 0], [0.04, 0.7, 0.8], { sup: ['plate' + sx], n: [sx, 0, 0] });
+  // roof: ridge, two panels, sheets or shingles on them
+  const rise = w * 0.32, ang = Math.atan2(rise, hw), slope = Math.hypot(hw + 0.4, rise + 0.3);
+  add('ridge', FRAME, [0, 0.4 + h + rise, 0], [0.2, 0.22, d + 0.4], { name: 'ridge', sup: ['tie-1', 'tie1'], cov: ['roof'] });
+  for (const sx of [-1, 1]) {
+    const cx = sx * (hw / 2 + 0.1), cy = 0.45 + h + rise / 2;
+    add('panel', age(0x6e5a48, decay), [cx, cy, 0], [slope, 0.1, d + 0.6], { name: 'roof' + sx, grp: ['roof'], rot: [0, 0, -sx * ang], sup: ['plate' + sx, 'ridge'], n: [sx * Math.sin(ang), Math.cos(ang), 0] });
+    const k = Math.max(2, Math.round((d + 0.6) / (sheet ? 1.1 : 0.7)));
+    for (let i = 0; i < k; i++) add(sheet ? 'roofsheet' : 'shingle', age(i % 2 ? roofHex : shade(roofHex, 0.9), decay),
+      [cx - sx * Math.sin(ang) * -0.08, cy + 0.08, -(d + 0.6) / 2 + (i + 0.5) * (d + 0.6) / k], [slope, 0.04, (d + 0.6) / k - 0.04],
+      { rot: [0, 0, -sx * ang], sup: ['roof' + sx], n: [sx * Math.sin(ang), Math.cos(ang), 0] });
+  }
+  return out;
+}
+export function shack(rng, decay = 0.5) {
+  const out = hut(rng, decay, { w: 3.2, d: 4, h: 2.4, logs: false, WOOD: [0x8a8a82, 0x7a7a72, 0x968e80], roofHex: 0x8a8c88, sheet: true });
+  // nets and a crate of floats by the door
+  out.push({ kind: 'crate', hex: 0x9a7a4e, pos: [1.2, 0.6, 2.8], size: [0.7, 0.7, 0.7], sup: ['base'] });
+  out.push({ kind: 'loose', hex: 0x4e5a4a, pos: [-1.0, 1.1, 2.16], size: [1.0, 1.4, 0.05], sup: ['base'] });
+  return out;
+}
+export function cabin(rng, decay = 0.3) {
+  const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42, sheet: false });
+  // a stone chimney on the side: knocked off whole, like a crate
+  out.push({ kind: 'crate', hex: 0x7a746c, pos: [-2.6, 2.1, -1], size: [0.7, 4.2, 0.9], sup: ['base'], n: [-1, 0, 0], str: 6 });
+  out.push({ kind: 'hay', hex: 0x8a6a48, pos: [2.9, 0.4, 1.2], size: [0.4, 1.4, 0.4], geo: 'cyl', rot: [Math.PI / 2, 0, 0], sup: ['base'] });   // firewood
+  return out;
+}
+// the timber frame at a mine's mouth (the rock face around it is scenery): two legs, a lintel, braces, a sign
+export function mineFrame(rng, decay = 0.4) {
+  const T = age(0x6e5a44, decay), out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
+  add('base', 0x5a5048, [0, 0.1, 0], [4, 0.2, 1.2], { name: 'base', ground: true });
+  for (const sx of [-1, 1]) add('post', T, [sx * 1.4, 1.7, 0], [0.34, 3.2, 0.34], { name: 'leg' + sx, sup: ['base'], rot: [0, 0, -sx * 0.06] });
+  add('beam', T, [0, 3.4, 0], [3.6, 0.36, 0.4], { name: 'lintel', sup: ['leg-1', 'leg1'] });
+  for (const sx of [-1, 1]) add('brace', T, [sx * 1.05, 3.0, 0.1], [0.16, 0.9, 0.18], { rot: [0, 0, sx * 0.8], sup: ['lintel', 'leg' + sx], need: 1 });
+  add('plank', 0x8a7862, [0, 3.95, 0.22], [1.8, 0.55, 0.06], { sup: ['lintel'], n: [0, 0, 1], str: 1.2 });   // the sign
+  for (const z of [0.6, 1.8, 3.0]) add('rail', 0x5a4636, [0, 0.24, z], [1.4, 0.1, 0.24], { sup: ['base'] });   // sleepers
+  for (const sx of [-1, 1]) add('rail', 0x3e3a36, [sx * 0.45, 0.32, 1.8], [0.08, 0.08, 3.8], { sup: ['base'] });
+  return out;
+}
+// a jetty from the beach out over the shallows: pairs of piles down to the bed (opt.piles: the depth of each pair
+// below the deck), stringers along them, deck boards, and a rail post or two at the end
+export function dock(rng, decay = 0.4, opt = {}) {
+  const piles = opt.piles || [1, 1.2, 1.5, 1.8, 2.1, 2.4], step = 3, deck = 1.0;
+  const W = [0x8a7862, 0x7a6a58, 0x968a74], pick = (a) => a[Math.floor(rng() * a.length)];
+  const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
+  piles.forEach((dep, i) => {
+    for (const sx of [-1, 1]) add('post', age(0x5e4c3c, decay), [sx * 0.9, deck - dep / 2, i * step], [0.26, dep + 0.2, 0.26], { name: `p${i}${sx}`, ground: true });
+  });
+  for (let i = 0; i < piles.length - 1; i++) for (const sx of [-1, 1])
+    add('beam', age(0x5e4c3c, decay), [sx * 0.9, deck + 0.05, i * step + step / 2], [0.2, 0.2, step + 0.2], { name: `s${i}${sx}`, sup: [`p${i}${sx}`, `p${i + 1}${sx}`] });
+  const len = (piles.length - 1) * step;
+  for (let k = 0; k < Math.round(len / 0.5); k++) {
+    const z = 0.25 + k * 0.5, i = Math.min(piles.length - 2, Math.floor(z / step));
+    if (rng() < decay * 0.15) continue;   // boards missing
+    add('plank', age(pick(W), decay), [0, deck + 0.18, z], [2.3, 0.06, 0.45], { sup: [`s${i}-1`, `s${i}1`], n: [0, 1, 0] });
+  }
+  const e = piles.length - 1;
+  for (const sx of [-1, 1]) add('rail', age(0x5e4c3c, decay), [sx * 0.9, deck + 0.75, e * step], [0.14, 1.1, 0.14], { sup: [`p${e}${sx}`] });
+  return out;
+}
