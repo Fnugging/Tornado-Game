@@ -867,10 +867,14 @@ function hold(g, count) {
   u.caught = false;
   u.fading = 0;
   held.push(g);
+  // only so many of each kind swirl in view (dust devil 1, EF0 2, EF1 and up 3): the oldest of its kind fades out
+  const same = held.filter((h) => h.userData.type === u.type && !h.userData.fading);
+  for (let k = 0; k < same.length - shownPerType(); k++) same[k].userData.fading = PHYS.fadeTime;
   let shown = 0;
   for (const h of held) if (!h.userData.large && !h.userData.fading) shown++;
   if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
 }
+const shownPerType = () => Math.min(3, Math.floor(st.lvl) + 1);
 // Structures that go whole once the storm is big enough (water towers, from EF1): below that the wind strips them
 // piece by piece; from then on it leaves them standing and carries the lot off into large storage. Thrown things
 // still break them at any size, and one that's been knocked over is just wreckage for the wind again.
