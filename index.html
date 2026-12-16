@@ -82,7 +82,7 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .minimap .e{left:100%;top:50%}
 .minimap .w{left:0;top:50%}
 .invbtn{position:fixed;right:16px;bottom:16px;z-index:2}
-.inv{position:fixed;right:16px;bottom:96px;z-index:3;width:min(320px,calc(100vw - 32px));max-height:min(60vh,440px);display:flex;flex-direction:column;background:rgba(42,34,56,.92);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px;line-height:1.6}
+.inv{position:fixed;right:16px;bottom:174px;z-index:3;width:min(320px,calc(100vw - 32px));max-height:min(60vh,440px);display:flex;flex-direction:column;background:rgba(42,34,56,.92);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px;line-height:1.6}
 .inv[hidden]{display:none}
 .invhead{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 6px 12px;border-bottom:3px solid rgba(255,255,255,.25)}
 .invhead b{font-weight:400;font-size:12px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
@@ -98,6 +98,14 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .invitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .invitem b{font-weight:400;color:#ffe27a}
 .invempty{padding:14px 12px 16px;opacity:.75;line-height:2}
+/* statistics: a % button above the inventory, and a window in the same place listing lifetime totals */
+.statsbtn{position:fixed;right:16px;bottom:94px;z-index:2}
+.stats{max-height:min(70vh,520px)}
+.statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
+.statsec:first-child{padding-top:0}
+.statsec span{color:#fff;text-shadow:none;opacity:.85}
+.stats .invitem{padding:4px 6px}
+.stats .invitem.zero{opacity:.45}
 .announce{position:fixed;left:0;right:0;top:34%;text-align:center;pointer-events:none;opacity:0}
 .announce b{display:block;font-weight:400;font-size:clamp(44px,12vw,96px);color:#ffe27a;text-shadow:5px 5px 0 #8a3a2a,10px 10px 0 #2a2238}
 .announce span{display:block;margin-top:18px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
@@ -213,6 +221,22 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
   </svg>
   <span class="count" id="invCount">0</span>
 </button>
+<button class="slot statsbtn" id="statsBtn" type="button" aria-label="Statistics" aria-expanded="false" aria-controls="stats" title="Statistics">
+  <!-- a percent sign: two rings and a slash (16x16 pixel grid) -->
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <defs><g id="pct">
+      <path d="M2 2h4v1h-3v2h3v1h-4zM5 3h1v2h-1z"/>
+      <path d="M10 10h4v1h-3v2h3v1h-4zM13 11h1v2h-1z"/>
+      <path d="M12 2h2v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-2v-2h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1z"/>
+    </g></defs>
+    <use href="#pct" x="1" y="1" fill="#2a2238"/>
+    <use href="#pct" fill="#fff"/>
+  </svg>
+</button>
+<div class="inv stats" id="stats" role="dialog" aria-label="Statistics" hidden>
+  <div class="invhead"><b>STATISTICS</b><button class="invclose" id="statsClose" type="button" aria-label="Close statistics">X</button></div>
+  <div class="invgrid" id="statsGrid"></div>
+</div>
 <div class="inv" id="inv" role="dialog" aria-label="Inventory" hidden>
   <div class="invhead"><b>INVENTORY</b><button class="invclose" id="invClose" type="button" aria-label="Close inventory">X</button></div>
   <div class="invsub" id="invSub"></div>

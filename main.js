@@ -1431,6 +1431,7 @@ const NOT_HELD = new Set(['barn', 'derrick', 'pumpjack']);
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris']);
 const kept = [];
 function collected(type, entry) {
+  if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   if (NOT_HELD.has(type)) return;
@@ -1556,7 +1557,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
   if (e.code === 'KeyI' && !e.repeat) setInventory(!invOpen);
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
-  if (e.code === 'Escape') { setArmed(false); setInventory(false); }
+  if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -1675,6 +1676,7 @@ function dropPick(type) {
   picks.delete(type);
 }
 function pickup(type) {
+  if (!STRUCTURES.has(type)) stat(type);
   let e = picks.get(type);
   if (e) {
     e.n++;
@@ -1780,10 +1782,54 @@ const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debri
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a' };
+// ---------- Statistics window: running totals of everything collected or destroyed this game ----------
+const STAT_GROUPS = [
+  ['Scrap', ['tumbleweed', 'bone', 'skull', 'debris', 'crate', 'wheel', 'post', 'hay', 'trough', 'plank', 'scrap',
+    'deadtree', 'branch', 'fish', 'boot', 'bike', 'cart', 'tv', 'sofa', 'bed', 'fridge', 'microwave', 'tire', 'engine',
+    'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart']],
+  ['Livestock', ['cow']],
+  ['Automobiles', ['tractor']],
+  ['Structures Destroyed', ['barn', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock']],
+];
+const STRUCTURES = new Set(STAT_GROUPS[3][1]);
+const STAT_NAMES = { mobilehome: 'Trailer', shack: 'Fishing Shack (house)', cabin: 'Log Cabin (house)' };
+const stats = new Map();
+let statsOpen = false;
+function stat(type) {
+  stats.set(type, (stats.get(type) || 0) + 1);
+  if (statsOpen) updateStats();
+}
+const statsEl = $('stats'), statsBtn = $('statsBtn');
+function setStats(open) {
+  statsOpen = open;
+  statsEl.hidden = !open;
+  statsBtn.setAttribute('aria-expanded', open);
+  statsBtn.classList.toggle('armed', open);
+  if (open && invOpen) setInventory(false);   // they open in the same spot
+  updateStats();
+}
+function updateStats() {
+  if (!statsOpen) return;
+  const known = new Set(STAT_GROUPS.flatMap((g) => g[1]));
+  const extra = [...stats.keys()].filter((k) => !known.has(k));   // anything new that isn't sorted yet goes under Scrap
+  $('statsGrid').innerHTML = STAT_GROUPS.map(([title, types], k) => {
+    const list = k === 0 ? [...types, ...extra] : types;
+    const sum = list.reduce((s, t) => s + (stats.get(t) || 0), 0);
+    return `<div class="statsec">${title.toUpperCase()}<span>${sum}</span></div>` + list
+      .map((t) => [t, stats.get(t) || 0]).sort((a, b) => b[1] - a[1])
+      .map(([t, n]) => `<div class="invitem${n ? '' : ' zero'}"><i style="background:${SWATCH[t] || '#fff'}"></i><span>${STAT_NAMES[t] || nameOf(t)}</span><b>${n}</b></div>`).join('');
+  }).join('');
+}
+statsBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setStats(!statsOpen); });
+statsBtn.addEventListener('click', (e) => { if (e.detail === 0) setStats(!statsOpen); });   // keyboard
+$('statsClose').addEventListener('click', () => { setStats(false); statsBtn.focus(); });
+statsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
   invOpen = open;
+  if (open && statsOpen) setStats(false);
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);
@@ -1975,6 +2021,7 @@ const BREAKS = {
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
 };
 function breakOpen(o) {
+  stat(o.userData.type);   // a trailer broken open or a tractor wrecked
   const c = o.position.clone();
   shatter(o, c.clone().setY(-1), 6);
   spill(c, o.userData.type);
@@ -2607,6 +2654,7 @@ function resetAll() {
   $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
   kept.length = 0;
+  stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
   big.length = 0;
