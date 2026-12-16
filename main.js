@@ -242,6 +242,13 @@ const AGED = new THREE.Color(0x5e5a56);
 const aged = (hex, decay) => new THREE.Color(hex).lerp(AGED, decay * 0.35).getHex();
 const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 const BONE = [0xece4d2, 0xe2d8c2, 0xf2ecdc];
+const RUSTS = [0x7a4a2a, 0x6e3a22, 0x8a5a3a, 0x5e3420];
+// a square-section bar from a to b
+const _UP = new THREE.Vector3(0, 1, 0);
+function strut(hex, ax, ay, az, bx, by, bz, t) {
+  const a = new THREE.Vector3(ax, ay, az), d = new THREE.Vector3(bx - ax, by - ay, bz - az), len = d.length();
+  return { geo: 'box', color: new THREE.Color(hex), pos: a.addScaledVector(d, 0.5), quat: new THREE.Quaternion().setFromUnitVectors(_UP, d.normalize()), scale: new THREE.Vector3(t, len, t) };
+}
 const TYPES = {
   tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
     const s = rr(0.8, 1.2);
@@ -541,6 +548,65 @@ const TYPES = {
     for (let y = 0.6; y < h; y += 0.6) if (rand() > 0.05 + decay * 0.5) parts.push(P('box', iron, 0, y, 2.12, 0.5, 0.05, 0.05));
     return parts;
   } },
+  // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces, some rusted away
+  derrick: { req: 1, gain: 5, r: 3.2, scrap: 8, build: () => {
+    const steel = () => pick(RUSTS), Ht = rr(14, 17), B = 2.3, Tp = 0.55, w = (h) => B - (B - Tp) * h / Ht;
+    const parts = [P('box', 0x5a4a3a, 0, 0.15, 0, 5.6, 0.3, 5.6)];   // the old timber floor
+    const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+    for (const [sx, sz] of C) parts.push(strut(steel(), sx * B, 0.3, sz * B, sx * Tp, Ht, sz * Tp, 0.24));
+    const levels = [2.6, 5.6, 8.6, 11.6, Ht - 0.3];
+    levels.forEach((h, l) => {
+      const a = w(h);
+      for (let k = 0; k < 4; k++) {
+        if (l < levels.length - 1 && rand() < 0.12) continue;   // a girt rusted through and gone
+        const [x0, z0] = C[k], [x1, z1] = C[(k + 1) % 4];
+        parts.push(strut(steel(), x0 * a, h, z0 * a, x1 * a, h, z1 * a, 0.13));
+      }
+      if (l === 0) return;
+      const h0 = levels[l - 1], b0 = w(h0);
+      for (let k = 0; k < 4; k++) {   // one diagonal brace up each face, alternating
+        if (rand() < 0.2) continue;
+        const [x0, z0] = C[k], [x1, z1] = C[(k + 1) % 4], flip = (k + l) % 2;
+        parts.push(flip ? strut(steel(), x0 * b0, h0, z0 * b0, x1 * a, h, z1 * a, 0.09) : strut(steel(), x1 * b0, h0, z1 * b0, x0 * a, h, z0 * a, 0.09));
+      }
+    });
+    parts.push(P('box', steel(), 0, Ht + 0.2, 0, 1.7, 0.3, 1.7));   // crown block
+    parts.push(strut(steel(), -0.5, Ht + 0.3, 0, 0, Ht + 1.4, 0, 0.12), strut(steel(), 0.5, Ht + 0.3, 0, 0, Ht + 1.4, 0, 0.12));
+    parts.push(P('box', 0x5a4a3a, 0, Ht * 0.68, w(Ht * 0.68) * 0.6, w(Ht * 0.68) * 1.6, 0.12, 0.8));   // monkey board
+    parts.push(strut(0x2e2a26, 0, Ht, 0, rr(-0.6, 0.6), 2.6, rr(-0.6, 0.6), 0.05));   // a cable hanging from the crown
+    return parts;
+  } },
+  // a nodding-donkey pumpjack, beam along x: the beam (with its horse head) rocks on the A-frame, the cranks go round
+  pumpjack: { req: 1, gain: 3, r: 2.6, scrap: 5, pivots: { beam: [0, 3.4, 0], crank: [-2.7, 1.1, 0] }, build: () => {
+    const paint = pick([0x2e2c2a, 0x6a2a22, 0x4a4e3a, 0x5a5048]), rust = pick(RUSTS), iron = 0x4a4038;
+    const beam = (p) => { p.pivot = 'beam'; return p; }, crank = (p) => { p.pivot = 'crank'; return p; };
+    const parts = [
+      P('box', iron, 0.1, 0.15, 0, 7.4, 0.3, 1.6),                          // skid
+      P('box', 0x5a5048, 0, 3.28, 0, 0.45, 0.3, 0.5),                       // saddle bearing
+      P('box', paint, -2.7, 1.0, 0, 1.1, 1.1, 0.8), P('box', rust, -2.7, 1.3, 0.41, 0.6, 0.4, 0.02),   // gearbox, rusted
+      P('box', 0x3a3a3a, -3.6, 0.6, 0, 0.8, 0.6, 0.6),                       // motor
+      P('cyl8', 0x5a5048, 3.35, 0.6, 0, 0.16, 1.0, 0.16), P('box', 0x5a5048, 3.35, 0.15, 0, 0.8, 0.3, 0.8),   // wellhead
+      P('box', iron, 3.9, 0.3, 0, 1.2, 0.1, 0.1),                            // flowline
+      beam(P('box', paint, 0.3, 3.55, 0, 5.4, 0.4, 0.3)),                    // walking beam
+      beam(P('box', rust, 1.1, 3.56, 0, 1.2, 0.41, 0.31)),
+      beam(P('box', paint, 3.15, 3.1, 0, 0.45, 1.5, 0.45)), beam(P('box', paint, 2.98, 3.62, 0, 0.7, 0.45, 0.42)),   // horse head
+      beam(P('box', 0x9a9a9a, 3.35, 1.75, 0, 0.06, 1.4, 0.06)),              // polished rod
+      beam(P('box', paint, -2.4, 3.3, 0, 0.35, 0.3, 1.3)),                   // equalizer
+      beam(strut(paint, -2.4, 3.2, 0.6, -2.75, 1.7, 0.6, 0.12)), beam(strut(paint, -2.4, 3.2, -0.6, -2.75, 1.7, -0.6, 0.12)),   // pitman arms
+    ];
+    for (const [x, z] of [[0.9, 0.7], [0.9, -0.7], [-0.9, 0.7], [-0.9, -0.7]]) parts.push(strut(paint, x, 0.3, z, 0, 3.2, 0, 0.22));   // A-frame
+    for (const z of [0.55, -0.55]) {
+      parts.push(crank(P('box', paint, -2.7, 0.65, z, 0.3, 1.2, 0.14)), crank(P('box', 0x3a3a3a, -2.7, 0.3, z * 1.05, 0.9, 0.5, 0.2)));   // crank arm and counterweight
+    }
+    return parts;
+  } },
+  // scrap metal torn off a derrick or a pumpjack: a bent bit of rusty sheet or a length of angle iron
+  scrap: { req: 0, gain: 0.8, r: 0.5, noSpawn: true, build: () => {
+    const c = pick(RUSTS);
+    return rand() < 0.5
+      ? [P('box', c, 0, 0.05, 0, rr(0.6, 1.0), 0.04, rr(0.4, 0.7), 0, 0, 0.2), P('box', pick(RUSTS), rr(0.2, 0.4), 0.15, 0, 0.4, 0.04, 0.5, 0, 0, 0.9)]
+      : [P('box', c, 0, 0.06, 0, rr(1.0, 1.6), 0.08, 0.08), P('box', c, 0, 0.1, 0.05, rr(1.0, 1.6), 0.02, 0.1, 0.3, 0, 0)];
+  } },
   // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
   cow: { req: 1, gain: 3, r: 1.3, build: () => {
     const BROWN = [0x7a4a2a, 0x5e3820, 0x8a5230, 0x6a4026], BLACK = 0x2a2624, WHITE = 0xe8e2d4, TAN = 0xb08452;
@@ -622,14 +688,15 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   const T = TYPES[type];
   if (T.structure) return buildTall(type, x, z, ry, opt);
   const parts = T.build(opt);
-  const hasLegs = parts.some((p) => p.leg);
-  const m = new THREE.Mesh(bake(hasLegs ? parts.filter((p) => !p.leg) : parts), objMat);
+  const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
+  const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat);
   m.castShadow = !['bone', 'debris'].includes(type);   // too flat to need one
   if (hasLegs) m.userData.legs = hangLegs(m, parts);
+  if (hasPivots) m.userData.pivots = hinge(m, parts, T.pivots);
   m.receiveShadow = true;
   m.position.set(x, opt.y || 0, z);
   m.rotation.set(opt.rx || 0, ry, opt.rz || 0);
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: opt.y || 0, roll: opt.roll || 0, ph: rand() * 6, legs: m.userData.legs };
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: opt.y || 0, roll: opt.roll || 0, ph: rand() * 6, legs: m.userData.legs, pivots: m.userData.pivots, scrap: T.scrap || 0 };
   scene.add(m);
   things.push(m);
   placed.push({ x, z, r: T.r });
@@ -651,6 +718,27 @@ function hangLegs(m, parts) {
     legs.push(hip);
   }
   return legs;
+}
+// moving machinery: parts marked pivot: 'name' are baked into their own mesh, hung from the joint at pivots[name]
+function hinge(m, parts, pivots) {
+  const out = {};
+  for (const name in pivots) {
+    const joint = new THREE.Object3D();
+    joint.position.fromArray(pivots[name]);
+    const mine = parts.filter((p) => p.pivot === name);
+    const mesh = new THREE.Mesh(bake(mine.map((p) => ({ ...p, pos: p.pos.clone().sub(joint.position) }))), objMat);
+    mesh.castShadow = true;
+    joint.add(mesh);
+    m.add(joint);
+    out[name] = joint;
+  }
+  return out;
+}
+// a pumpjack nods: the beam rocks on the A-frame while the cranks and their weights go round, about one stroke in 4 s
+function pump(u, dt) {
+  u.stroke = (u.stroke ?? u.ph) + dt * 1.6;
+  u.pivots.beam.rotation.z = Math.sin(u.stroke) * 0.3;
+  u.pivots.crank.rotation.z = u.stroke + Math.PI / 2;
 }
 // legs swing about the hips, front left with back right and front right with back left; `swing` 0 = standing
 function stride(u, swing, dt) {
@@ -782,6 +870,12 @@ function buildWorld() {
   scatter('tractor', 4, 40, 250, 6, tilt);
   scatter('mobilehome', 6, 50, 270, 8);
   buildPaddocks();
+  // the old oil field: derricks and nodding pumpjacks dotted about (their own random numbers, so the rest of the map stays put)
+  const keep = seed;
+  seed = 50331;
+  scatter('derrick', 7, 45, 270, 10);
+  scatter('pumpjack', 12, 35, 270, 7);
+  seed = keep;
   D.finalize();
 }
 
@@ -1174,7 +1268,7 @@ function gather(type, at) {
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
-const NOT_HELD = new Set(['barn']);
+const NOT_HELD = new Set(['barn', 'derrick', 'pumpjack']);
 function collected(type, entry) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
@@ -1400,6 +1494,7 @@ function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
   tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
+  derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', branch: 'Dead Branch', cow: 'Longhorn' };
@@ -1512,7 +1607,7 @@ function updateModes(surgeOn) {
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
-  tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862',
+  tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60', cow: '#7a4a2a' };
@@ -1658,6 +1753,44 @@ function shedPart(g) {
   g.geometry.dispose();
   g.geometry = bake(u.parts);
   u.gain = Math.max(1, u.gain - 0.3);
+}
+// Oil derricks and pumpjacks: from EF0 the storm tears them apart bit by bit, each bit coming away as scrap metal.
+// With the last piece of scrap the rest of the wreck falls apart. The machine itself never goes into the inventory.
+const TEAR_EVERY = 0.22;
+function tearScrap(g, t, i) {
+  const u = g.userData;
+  if (t - (u.tearAt || 0) < TEAR_EVERY) { shakeThing(g, t); return; }
+  u.tearAt = t;
+  u.torn = (u.torn || 0) + 1;
+  g.updateMatrixWorld();
+  const left = u.scrap - u.torn;
+  if (left <= 0) {   // the last of it
+    things.splice(i, 1);
+    const c = g.position.clone();
+    gather('scrap', c.clone().setY(1.5));
+    shatter(g, c.setY(-1), 4);
+    collected(u.type);
+    grow(u.gain || 0);
+    st.shake = Math.max(st.shake, 0.25);
+    return;
+  }
+  // the moving parts of a pumpjack go about halfway through
+  if (u.pivots && u.torn >= u.scrap / 2) {
+    for (const name in u.pivots) g.remove(u.pivots[name]);
+    u.parts = u.parts.filter((p) => !p.pivot);
+    u.pivots = null;
+  }
+  const body = u.parts.filter((p) => !p.pivot);
+  const n = Math.max(1, Math.ceil(body.length / (left + 1)));
+  let at = null;
+  for (let k = 0; k < n && body.length > 1; k++) {
+    const p = body.splice(Math.floor(rand() * body.length), 1)[0];
+    u.parts.splice(u.parts.indexOf(p), 1);
+    at = p.pos.clone().applyMatrix4(g.matrixWorld);
+  }
+  g.geometry.dispose();
+  g.geometry = bake(body);
+  gather('scrap', at || g.position.clone().setY(1.5));
 }
 function shakeThing(g, t) {
   const u = g.userData, amp = 0.035 + 0.02 * Math.sin(t * 3);
@@ -1934,6 +2067,7 @@ function step(dt, t) {
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if (u.cow) wander(g, u, dt, t);
+    if (u.pivots) pump(u, dt);
     if (u.roll) {
       g.position.addScaledVector(WIND, u.roll * dt);
       g.rotateOnWorldAxis(ROLL_AXIS, (u.roll / 0.45) * dt);
@@ -1956,6 +2090,7 @@ function step(dt, t) {
       strain(g, t, dt, need, dx, dz);
       continue;
     }
+    if (u.scrap && u.req <= st.lvl && started) { tearScrap(g, t, i); continue; }
     if (u.req <= st.lvl && started) { things.splice(i, 1); pullIn(g); continue; }
     if (u.parts.tree && started) {   // too small for the whole tree: tear its branches off, then (from EF0) take the stump
       if (stripBranch(g, t)) continue;
@@ -2037,7 +2172,7 @@ function updateCamera(dt) {
 const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = {
   barn: '#8a3a2a', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
-  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2', cow: '#3a2418',
+  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2', cow: '#3a2418', derrick: '#2a2420', pumpjack: '#2a2420',
 };
 let mmT = 0;
 function drawMinimap(dt) {
@@ -2174,7 +2309,7 @@ function nearestBarn() {
 const SPAWNABLE = {
   barn: 'Barn', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
-  tractor: 'Rusty tractor', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
+  tractor: 'Rusty tractor', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
 function spawnAt(type, x, z) {
   if (type === 'barn') return buildBarn(x, z, rand() * Math.PI * 2);

@@ -12,11 +12,11 @@ export const PHYS = {
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
     tumbleweed: 0.05, bone: 0.05, fish: 0.1, boot: 0.1, skull: 0.15, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
-    crate: 0.8, wheel: 0.8, bike: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
+    crate: 0.8, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
     engine: 4, deadtree: 4, cow: 5, tractor: 12, mobilehome: 18, watertower: 20, silo: 25, barn: 30,
   },
   // What things are made of, for sparks, splinters and sounds when they hit (anything not listed is wood).
-  metal: ['tractor', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire'],
+  metal: ['tractor', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'scrap', 'derrick', 'pumpjack'],
 
   // Weight classes, lightest first (a thing belongs to the first class whose max it is under):
   //   drag   how fast it's dragged along the ground toward the funnel (1 = light and quick)
