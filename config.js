@@ -6,7 +6,7 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { tractor: 2.0, mobilehome: 2.5, watertower: 2.0 },
+  lift: { tractor: 1.0, mobilehome: 2.5, watertower: 2.0 },
   liftMult: 1,   // scales every lift threshold above
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
