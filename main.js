@@ -477,7 +477,7 @@ const TYPES = {
   // an old water tower on four splayed legs: some braces gone, a rusty streaked tank, a holed roof, a ladder
   // decay: 0 = old but whole ... 1 = barely standing. More decay = more braces, rungs and panels gone, more rust, greyer paint.
   // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
-  watertower: { req: 2.0, gain: 18, r: 2.6, structure: 'waterTower', planks: 8, build: ({ decay = rand() }) => {
+  watertower: { req: 2.0, gain: 18, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', build: ({ decay = rand() }) => {
     const wood = aged(pick([0x6e5c48, 0x766452, 0x5e4e3e]), decay), tank = aged(pick([0x8a8478, 0x7e7464, 0x8a7a62]), decay), iron = 0x3e342e;
     const parts = [];
     for (const sx of [1, -1]) for (const sz of [1, -1]) parts.push(P('box', wood, sx * 1.25, 3, sz * 1.25, 0.26, 6.1, 0.26, -sz * 0.07, 0, sx * 0.07));   // splayed legs
@@ -586,7 +586,7 @@ function buildTall(type, x, z, ry, opt) {
   rand();   // (and the wobble phase it drew)
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
   const brng = seeded(1 + (Math.floor(Math.abs(x * 7919.3 + z * 104729.7)) % 2147483640));
-  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0 });
+  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, whole: T.whole, origin: new THREE.Vector3(x, 0, z) });
   placed.push({ x, z, r: T.r });
 }
 function scatter(type, count, dMin, dMax, gap = 3, opt) {
@@ -875,6 +875,33 @@ function hold(g, count) {
   if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
 }
 const shownPerType = () => Math.min(3, Math.floor(st.lvl) + 1);
+// Structures that go whole once the storm is big enough (water towers, from EF1): below that the wind strips them
+// piece by piece; from then on it leaves them standing and carries the lot off into large storage. Thrown things
+// still break them at any size, and one that's been knocked over is just wreckage for the wind again.
+function liftWhole(t, reach0) {
+  for (const S of D.structures) {
+    if (!S.keyPc || S.done) continue;
+    const T = TYPES[S.name];
+    S.calm = st.lvl >= liftLevel(S.name) && D.intact(S);
+    if (!S.calm || !started) continue;
+    const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
+    if (dx * dx + dz * dz > reach * reach) continue;
+    if (bigAboard() >= BIG_MAX) {
+      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+      continue;
+    }
+    const { parts, gain } = D.takeWhole(S, S.origin);
+    const g = new THREE.Mesh(bake(parts), objMat);
+    g.castShadow = true;
+    g.position.copy(S.origin);
+    g.userData = { type: S.name, parts, req: T.req, gain, r: T.r, large: true, rx: 0, rz: 0, y0: 0, roll: 0, ph: Math.random() * 6 };
+    scene.add(g);
+    D.fx('dust', S.origin, 6);
+    D.fx('crunch', S.origin, 0.8);
+    st.shake = Math.max(st.shake, 0.4);
+    pullIn(g);
+  }
+}
 // it has gone round long enough: now it counts, grows the storm, and can be thrown
 function caught(g) {
   const u = g.userData;
@@ -1183,7 +1210,7 @@ function updateBar() {
   bigEl.textContent = `${big.length}/${BIG_MAX}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
-  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor or mobile home, from EF1)';
+  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
   document.body.classList.toggle('aiming', !!armed);
   updateInventory();
 }
@@ -1632,6 +1659,7 @@ function step(dt, t) {
 
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
+  liftWhole(t, reach0);
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if (u.roll) {

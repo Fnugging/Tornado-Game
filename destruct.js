@@ -149,6 +149,10 @@ export function createDestruction(ctx) {
     S.top = 0;
     for (const pc of S.pieces) S.top = Math.max(S.top, pc.p.y + pc.bigDim / 2);
     S.tall = !!opt.tall;   // silos and water towers topple as one, away from the storm
+    // opt.whole: the piece that has to be in place for the storm to carry the structure off whole (main.js decides when)
+    S.keyPc = opt.whole && byName.has(opt.whole) ? S.pieces[byName.get(opt.whole)] : null;
+    S.origin = opt.origin ? opt.origin.clone() : S.center.clone().setY(0);
+    S.calm = false;   // set by main.js: the wind leaves it standing (it's about to be lifted whole)
     for (const pc of S.pieces) S.salvSrc += (pc.salvage ? 1 : 0) + crumbleBits(pc);
     structures.push(S);
     if (built) finalize();
@@ -276,6 +280,25 @@ export function createDestruction(ctx) {
       n++;
     }
     return n;
+  }
+  // Still standing as built: its key piece is in place and nothing is on the way down.
+  function intact(S) {
+    return !!S.keyPc && !S.done && S.keyPc.state === 0 && !S.pieces.some((pc) => pc.state === 1);
+  }
+  // Take what's still standing off the map in one go, for main.js to carry as a single object.
+  // Returns its parts (relative to `pivot`, in main.js's bake format) and the growth they were still worth.
+  function takeWhole(S, pivot) {
+    const parts = [];
+    let gain = 0;
+    for (const pc of S.pieces) {
+      if (pc.state !== 0 || pc.str === Infinity) continue;   // footings stay in the ground
+      parts.push({ geo: pc.g ? 'cyl8' : 'box', color: pc.color.clone(), pos: pc.p.clone().sub(pivot), quat: pc.q.clone(), scale: pc.size.clone() });
+      if (!pc.gained) { pc.gained = true; gain += pc.gain || 0; }
+      S.attached--;
+      remove(pc);
+    }
+    S.done = true;   // main.js counts it once it's caught
+    return { parts, gain };
   }
   // effects for things outside the structures (main.js): 'sparks', 'splinters', 'dust', 'clang', 'crunch', 'crash'
   function fx(kind, pos, v = 1, color) {
@@ -1126,7 +1149,8 @@ export function createDestruction(ctx) {
         continue;
       }
       S.near = true;
-      if (stress(S, dt, t)) hint = true;
+      if (S.calm) { for (const pc of S.pieces) if (pc.state === 0 && (pc.rat || pc.dmg)) { pc.rat = 0; pc.ratio = 0; pc.dmg = 0; draw(pc); } }
+      else if (stress(S, dt, t)) hint = true;
       if (S.check) { S.check = false; recheck(S, t); }
     }
     if (hint) ctx.tooBig();
@@ -1149,5 +1173,5 @@ export function createDestruction(ctx) {
   };
   // tear a piece off by hand (tests, debugging)
   const breakPiece = (pc) => { if (pc.state === 0 && pc.str !== Infinity) { snap(pc, now); pc.S.check = true; } };
-  return { add, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
+  return { add, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }
