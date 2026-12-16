@@ -427,7 +427,9 @@ export function createDestruction(ctx) {
     S.lastBreak = t;
     if (pc.str !== Infinity) S.lost += pc.mass;
     for (const c of pc.covers) S.pieces[c].covLeft--;
-    if (pc.unit) ctx.destroyed(S.unitType);
+    // a unit (a fence post) only counts as collected once the funnel actually catches it (see capture),
+    // so one knocked down by a throw far away waits on the ground for the storm to come by
+    if (pc.unit) pc.unitType = S.unitType;
     // salvage: boards and timbers torn loose move the barn along toward its planks
     if (pc.salvage) giveSalvage(S, pc.p);
     if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(S.name); }
@@ -528,6 +530,7 @@ export function createDestruction(ctx) {
     pc.absorb = pc.absorb || Math.random() < 0.55;
     pc.sleep = false;
     if (!pc.gained) { pc.gained = true; if (pc.gain) ctx.grow(pc.gain); }
+    if (pc.unitType) { ctx.destroyed(pc.unitType); pc.unitType = null; }
   }
   function spinBy(pc, w, h) {
     const wl = w.length();
