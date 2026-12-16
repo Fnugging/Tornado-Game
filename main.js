@@ -1394,8 +1394,7 @@ function caught(g) {
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type, !!u.large);
-  if (NO_AMMO.has(u.type)) kept.push(entry);
-  else if (!u.large) ammo.push(entry);
+  if (!u.large && !NO_AMMO.has(u.type)) ammo.push(entry);
   updateBar();
 }
 // While the storm is over a pond it has a chance, every half second, of sucking up one thing still in it.
@@ -1427,17 +1426,16 @@ function gather(type, at) {
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
 const NOT_HELD = new Set(['barn', 'derrick', 'pumpjack']);
-// small stuff that can't be flung: it grows you, swirls and is listed in the inventory (in `kept`), but never becomes ammo
+// small stuff that only feeds the storm: it grows you, swirls and is counted in the statistics,
+// but isn't kept in the inventory and can't be flung
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris']);
-const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   if (NOT_HELD.has(type)) return;
   pickup(type, !!entry?.large);
-  if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
-  else if (!entry?.large) ammo.push(entry || { type, mesh: null });
+  if (!entry?.large && !NO_AMMO.has(type)) ammo.push(entry || { type, mesh: null });
   updateBar();
 }
 function updateHeld(dt, t) {
@@ -1867,11 +1865,11 @@ function setInventory(open) {
   updateInventory();
 }
 function updateInventory() {
-  const total = ammo.length + big.length + kept.length;
+  const total = ammo.length + big.length;
   $('invCount').textContent = total;
   if (!invOpen) return;
   const counts = new Map();
-  for (const e of [...ammo, ...big, ...kept]) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+  for (const e of [...ammo, ...big]) counts.set(e.type, (counts.get(e.type) || 0) + 1);
   const next = ammo.at(-1)?.type, nextBig = big.at(-1)?.type;
   $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${bigMax()}` +
     (next ? `<br>NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '') +
@@ -2687,7 +2685,6 @@ function resetAll() {
   st.destroyed = 0;
   $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
-  kept.length = 0;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
