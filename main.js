@@ -232,7 +232,7 @@ const TYPES = {
   debris: { req: 0, gain: 0.5, r: 0.5, build: () => rand() < 0.6
     ? [P('box', pick(WOOD), 0, 0.03, 0, rr(0.8, 1.4), 0.05, 0.18)]
     : [P('box', pick([0x8a8e90, 0x9a7a62, 0x7a7e80]), 0, 0.02, 0, rr(0.5, 0.8), 0.03, rr(0.4, 0.6), 0, 0, rr(-0.1, 0.1))] },
-  crate: { req: 0.6, gain: 2.5, r: 0.6, build: () => {
+  crate: { req: 0, gain: 2.5, r: 0.6, build: () => {
     const s = rr(0.7, 0.95), c = pick([0x9a7a4e, 0x8a6c44]);
     return [P('box', c, 0, s / 2, 0, s, s, s), P('box', 0x6e563a, 0, s / 2, s / 2 + 0.01, s, 0.1, 0.02), P('box', 0x6e563a, 0, s / 2, -s / 2 - 0.01, s, 0.1, 0.02),
       P('box', 0x6e563a, s / 2 + 0.01, s / 2, 0, 0.02, 0.1, s)];
