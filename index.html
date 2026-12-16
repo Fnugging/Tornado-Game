@@ -52,7 +52,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #surge .key{font-size:6px;top:4px;z-index:1;text-shadow:1px 1px 0 #2a2238}
 #surge .cd{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(20,16,30,.72);pointer-events:none}
 #surge .cdtxt{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
-.toast.surge{font-size:22px;color:#ff3b3b;text-shadow:3px 3px 0 #2a2238}
+/* what's switched on, in the middle of the screen: SURGE! while it runs, FLING or HURL while armed, one under another */
+.modes{position:fixed;left:50%;top:24%;transform:translateX(-50%);text-align:center;font-size:22px;line-height:1.6;color:#ff3b3b;text-shadow:3px 3px 0 #2a2238;pointer-events:none;white-space:nowrap}
+.modes div{animation:modein .25s ease-out}
+.modes div[hidden]{display:none}
+@keyframes modein{0%{opacity:0;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:default}
@@ -119,6 +123,7 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
   <canvas id="mmc" width="150" height="150"></canvas>
   <b class="n">N</b><b class="e">E</b><b class="s">S</b><b class="w">W</b>
 </div>
+<div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!</div><div id="modeArm" hidden></div></div>
 <div class="toast" id="toast"></div>
 <div class="pickups" id="pickups"></div>
 <div class="actionbar" id="actionbar">

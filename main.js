@@ -1301,7 +1301,6 @@ function surge() {
   if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`); return; }
   surgeEnd = now + SURGE_TIME;
   surgeReady = now + SURGE_COOLDOWN;
-  toast('SURGE!', 'surge');
   surgeBtn.classList.remove('kick'); void surgeBtn.offsetWidth; surgeBtn.classList.add('kick');
 }
 surgeBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); surge(); } });
@@ -1313,6 +1312,20 @@ function updateSurgeUI() {
   surgeDur.style.width = on ? ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) + '%' : '0';
   surgeCd.style.height = left > 0 && !on ? (left / (SURGE_COOLDOWN - SURGE_TIME) * 100).toFixed(1) + '%' : '0';
   surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';
+  updateModes(on);
+}
+// SURGE! for as long as it runs, and FLING or HURL while armed, stacked in the middle of the screen;
+// other messages move down below them so nothing overlaps
+const modeSurge = $('modeSurge'), modeArm = $('modeArm'), modesEl = $('modes');
+let modesKey = '';
+function updateModes(surgeOn) {
+  const key = (surgeOn ? 'S' : '') + armed;
+  if (key === modesKey) return;
+  modesKey = key;
+  modeSurge.hidden = !surgeOn;
+  modeArm.hidden = !armed;
+  if (armed) modeArm.textContent = armed.toUpperCase();
+  $('toast').style.top = key ? `calc(24% + ${modesEl.offsetHeight + 10}px)` : '';
 }
 
 // ---------- Inventory window (I): everything the storm is holding ----------
