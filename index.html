@@ -27,9 +27,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .pickups .use-hurl{color:#1e5bff}
 .pickups .use-feed{color:#ff1414}
 .pickups div.pulse{animation:pp .35s ease-out}
-.armedready{position:fixed;left:0;top:0;font-size:16px;color:#3ee05a;text-shadow:3px 3px 0 #2a2238;white-space:nowrap;pointer-events:none}
-.armedready[hidden]{display:none}
-.armedready.fading{opacity:0;transition:opacity 1s linear}
+#modeReady{color:#3ee05a}
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
 .actionbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
 .slot{position:relative;width:62px;height:62px;padding:0;display:grid;place-items:center;background:rgba(42,34,56,.72);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;color:#fff;font:inherit;cursor:pointer}
@@ -148,10 +146,9 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
   <canvas id="mmc" width="150" height="150"></canvas>
   <b class="n">N</b><b class="e">E</b><b class="s">S</b><b class="w">W</b>
 </div>
-<div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!</div><div id="modeArm" hidden></div></div>
+<div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!</div><div id="modeReady" hidden>FLING SOMETHING!</div><div id="modeArm" hidden></div></div>
 <div class="toast" id="toast"></div>
 <div class="pickups" id="pickups"></div>
-<div class="armedready" id="armedReady" role="status" hidden>Armed and Ready!</div>
 <div class="actionbar" id="actionbar">
   <button class="slot" id="surge" type="button" aria-label="Surge: 40% faster for 5 seconds, every 10 seconds (Shift)" title="Surge (Shift): 40% faster for 5 seconds. Once every 10 seconds.">
     <span class="key">SHIFT</span>
