@@ -974,6 +974,7 @@ function caught(g) {
   grow(u.gain || 0);
   const entry = { type: u.type, mesh: g, large: !!u.large };
   u.entry = entry;
+  if (NOT_HELD.has(u.type)) { g.userData.fading = PHYS.fadeTime; if (u.count) collected(u.type, entry); return; }   // never stored
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type);
@@ -1007,9 +1008,12 @@ function gather(type, at) {
   hold(g, false);
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
+// (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
+const NOT_HELD = new Set(['barn']);
 function collected(type, entry) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
+  if (NOT_HELD.has(type)) return;
   pickup(type);
   if (!entry?.large) ammo.push(entry || { type, mesh: null });
   updateBar();
