@@ -21,12 +21,12 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .help{position:fixed;left:0;right:0;bottom:12px;padding:0 96px;line-height:1.7;text-align:center;font-size:8px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:.85}
 .toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:11px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
 .toast.cooldown{color:#ffe600}
-.pickups{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none}
+.pickups{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff1414;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none}
 .pickups div{width:max-content;transform-origin:left center;transition:opacity 1.5s}
 .pickups div.out{opacity:0}
 .pickups .use-fling{color:#3ee05a}
 .pickups .use-hurl{color:#1e5bff}
-.pickups .use-feed{color:#ff3b3b}
+.pickups .use-feed{color:#ff1414}
 .pickups div.pulse{animation:pp .35s ease-out}
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
 .actionbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
@@ -54,10 +54,10 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #surge svg{width:100%;height:100%}
 #surge:hover svg{filter:brightness(1.15)}
 #surge .key{font-size:6px;top:4px;z-index:1;text-shadow:1px 1px 0 #2a2238}
-#surge .cd{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(20,16,30,.72);pointer-events:none}
-#surge .cdtxt{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
+#surge .cd,#hurl .cd{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(20,16,30,.72);pointer-events:none}
+#surge .cdtxt,#hurl .cdtxt{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
 /* what's switched on, in the middle of the screen: SURGE! while it runs, FLING or HURL while armed, one under another */
-.modes{position:fixed;left:50%;top:24%;transform:translateX(-50%);text-align:center;font-size:22px;line-height:1.6;color:#ff3b3b;text-shadow:3px 3px 0 #2a2238;pointer-events:none;white-space:nowrap}
+.modes{position:fixed;left:50%;top:24%;transform:translateX(-50%);text-align:center;font-size:22px;line-height:1.6;color:#ff1414;text-shadow:3px 3px 0 #2a2238;pointer-events:none;white-space:nowrap}
 .modes div{animation:modein .25s ease-out}
 .modes div[hidden]{display:none}
 .modes div.fading{opacity:0;transition:opacity 1s linear}
@@ -194,6 +194,8 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
         <g fill="#8a8a8a"><rect x="4.3" y="10.4" width=".6" height=".6"/><rect x="11.3" y="10.4" width=".6" height=".6"/></g>
       </g>
     </svg>
+    <span class="cd" id="hurlCd"></span>
+    <span class="cdtxt" id="hurlCdTxt"></span>
     <span class="count" id="bigCount">0/3</span>
     <span class="label">HURL</span>
   </button>

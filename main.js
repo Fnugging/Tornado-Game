@@ -1720,6 +1720,14 @@ const bigMax = () => BIG_BY_LVL[Math.min(6, Math.floor(st.lvl))];
 let bigShown = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
 let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
+// Hurl recharges for 3 s after each throw: a shade drains off the button with the seconds left on it
+const HURL_COOLDOWN = 3;
+let hurlCd = 0;
+function updateHurlCd(dt) {
+  hurlCd = Math.max(0, hurlCd - dt);
+  $('hurlCd').style.height = hurlCd > 0 ? (hurlCd / HURL_COOLDOWN * 100).toFixed(1) + '%' : '0';
+  $('hurlCdTxt').textContent = hurlCd > 0 ? Math.ceil(hurlCd) : '';
+}
 function updateBar() {
   ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
@@ -1878,6 +1886,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
+  if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
   if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A LARGE OBJECT' : 'NOTHING TO FLING — COLLECT SOMETHING'); return; }
   const tgt = new THREE.Vector3();
   if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
@@ -1919,6 +1928,7 @@ function fireAt(cx, cy, mode = 'fling') {
   u.spin = u.arc ? new THREE.Vector3(rr(-2, 2), rr(-1.5, 1.5), rr(-2, 2)) : new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));   // heavy things tumble slowly
   shots.push(m);
   flingCd = hurl ? 0.4 : 0.18;
+  if (hurl) hurlCd = HURL_COOLDOWN;
   const btn = hurl ? hurlBtn : flingBtn;
   btn.classList.remove('kick'); void btn.offsetWidth; btn.classList.add('kick');
   updateBar();
@@ -2109,6 +2119,7 @@ function updateTossed(dt) {
 }
 function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
+  updateHurlCd(dt);
   for (let i = shots.length - 1; i >= 0; i--) {
     const m = shots[i], u = m.userData;
     m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
