@@ -671,7 +671,7 @@ function step(dt, t) {
   }
 
   // things: roll, wobble if too big, break if strong enough
-  const reach0 = W * 1.3 + 0.35;
+  const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if (u.roll) {
