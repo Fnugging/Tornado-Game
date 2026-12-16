@@ -719,7 +719,7 @@ function sting(level) {
 
 // ---------- HUD ----------
 let toastTimer, tooBigAt = -99, shownCat = 0, lastMph = -1;
-function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 2200); }
+function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.className = 'toast ' + cls; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 2200); }
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
@@ -786,7 +786,7 @@ function surge() {
   if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`); return; }
   surgeEnd = now + SURGE_TIME;
   surgeReady = now + SURGE_COOLDOWN;
-  toast('SURGE!');
+  toast('SURGE!', 'surge');
   surgeBtn.classList.remove('kick'); void surgeBtn.offsetWidth; surgeBtn.classList.add('kick');
 }
 surgeBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); surge(); } });
