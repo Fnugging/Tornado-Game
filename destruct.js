@@ -43,7 +43,13 @@ export const KINDS = {
   fcap:    { str: 0.3, role: 'small' },
   wire:    { str: 0.35, dens: 3, snd: 'wire', role: 'small' },
 };
-for (const k in KINDS) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', role: 'other', ...KINDS[k] };
+for (const k in KINDS) KINDS[k] = { dens: 1, face: 'none', snd: 'wood', role: 'other', ...KINDS[k], name: k };
+
+// Big wooden pieces that break up into smaller bits once they're loose (pulled into the funnel or hitting the
+// ground hard): about how long each bit is, in metres. Every bit is one wood plank for the storm.
+// A roof panel (6.2 x 6.3 m) -> 3 x 3 = 9 bits; the ridge and wall plates (12 m) -> 4; tie beams (8 m) -> 3; rafters (5.7 m) -> 2.
+const CRUMBLE = { panel: 2.1, ridge: 3, beam: 3, rafter: 2.8 };
+const CRUMBLE_MAX = 4;   // bits along any one side
 
 // A whole barn has 60 boards (walls, gables, doors, a loose board) and 27 timbers (posts, beams, braces, rafters, ridge):
 // one plank for each = 87 planks.
@@ -389,6 +395,7 @@ export function createDestruction(ctx) {
 
   // ---------- loose pieces ----------
   function capture(pc, t) {
+    if (crumble(pc)) return;   // big pieces come apart as the wind takes them; the bits get caught on their own
     pc.state = 3;
     pc.oa = Math.atan2(-IN.z, -IN.x);
     pc.or = D;
@@ -498,7 +505,40 @@ export function createDestruction(ctx) {
     if (gate('thud', 0.07)) thud(Math.min(1, speed / 14 * (0.4 + pc.mass * 0.2)));
     _v.set(pc.p.x, 0.2, pc.p.z);
     puff(_v, pc.mass > 1 ? 3 : 1, 0.6 + Math.min(1.2, pc.mass * 0.2), 0.8);
+    if (crumble(pc)) return;
     if (speed > 9) split(pc);
+  }
+  // a big wooden piece breaks into a grid of smaller bits, each one a plank for the storm
+  function crumble(pc) {
+    const len = CRUMBLE[pc.kind.name], M = meshes[0];
+    if (!len || pc.chunk || pc.g || !pc.S) return false;
+    const d = pc.dims, n = (v) => clamp(Math.round(v / len), 1, CRUMBLE_MAX);
+    const nx = n(d.x), ny = n(d.y), nz = n(d.z), N = nx * ny * nz;
+    if (N < 2 || M.userData.spare.length < N) return false;
+    const off = new THREE.Vector3();
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+      off.set(((i + 0.5) / nx - 0.5) * d.x, ((j + 0.5) / ny - 0.5) * d.y, ((k + 0.5) / nz - 0.5) * d.z).applyQuaternion(pc.q);
+      const c = newPiece({
+        kind: pc.kind, g: 0, color: pc.color.clone().multiplyScalar(rr(0.85, 1.1)), size: pc.size.clone(), dims: pc.dims.clone(), str: pc.str, n: null,
+        p: pc.p.clone().add(off), q: pc.q.clone().multiply(_q.setFromEuler(_e.set(rr(-0.3, 0.3), rr(-0.3, 0.3), rr(-0.3, 0.3)))),
+        v: pc.v.clone().addScaledVector(off, 1.5).add(_v.set(rr(-1, 1), rr(1, 3), rr(-1, 1))),
+        w: pc.w.clone().add(_v.set(rr(-4, 4), rr(-4, 4), rr(-4, 4))), mass: pc.mass / N,
+        gain: pc.gained ? 0 : pc.gain / N, gained: pc.gained, chunk: true, state: 2, cool: 0.3, since: pc.since, i: pc.i * 31 + i * 9 + j * 3 + k,
+      });
+      c.size.x /= nx; c.size.y /= ny; c.size.z /= nz;
+      c.dims.x /= nx; c.dims.y /= ny; c.dims.z /= nz;
+      body(c);
+      c.slot = M.userData.spare.pop();
+      M.setColorAt(c.slot, c.color);
+      active.push(c);
+      draw(c);
+      if (ctx.salvage) ctx.salvage('plank', c.p);
+    }
+    M.instanceColor.needsUpdate = true;
+    splinters(pc.p, 14, pc.color);
+    sound('wood', 0.9);
+    remove(pc);
+    return true;
   }
   // a long heavy piece that lands hard breaks in two
   function split(pc) {
@@ -562,7 +602,7 @@ export function createDestruction(ctx) {
         pc.cool -= dt;
         if (go && pc.cool <= 0 && D < Rin && PQ >= pc.lift) { capture(pc, t); continue; }
         integrate(pc, dt);
-        draw(pc);
+        if (pc.state !== 4) draw(pc);   // (it may have just broken up on landing: its slot is someone else's now)
       }
     }
     let n = 0;
