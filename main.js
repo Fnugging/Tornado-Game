@@ -1227,10 +1227,9 @@ function fireAt(cx, cy, mode = 'fling') {
   btn.classList.remove('kick'); void btn.offsetWidth; btn.classList.add('kick');
   updateBar();
 }
-// Mobile homes: hits from thrown things before one breaks open, and what's inside (more to come)
 // A storm too small to take a dead tree tears its branches off one at a time, leaving stubs on the trunk.
-// Returns false once there's nothing left to take (then the bare trunk just shakes, as before).
-const STRIP_EVERY = 0.35;
+// Returns false once there's nothing left to take (then a dust devil just shakes the bare trunk; EF0 pulls it out).
+const STRIP_EVERY = 0.35, STUMP_LVL = 1;   // EF0 and up can pull out a bare stump
 function stripBranch(g, t) {
   const u = g.userData, tree = u.parts.tree;
   const left = tree.groups.filter((b) => !b.gone);
@@ -1257,6 +1256,7 @@ function shakeThing(g, t) {
   g.rotation.z = u.rz + Math.cos(t * 27) * amp;
   u.shaking = true;
 }
+// Mobile homes: hits from thrown things before one breaks open, and what's inside (more to come).
 // Tractors the same way: wrecked by thrown things, they come apart into tires and an engine.
 // (Sucked up whole instead, they stay in one piece for Hurl.)
 const BREAKS = {
@@ -1493,7 +1493,10 @@ function step(dt, t) {
       continue;
     }
     if (u.req <= st.lvl && started) { destroy(g, i); continue; }
-    if (u.parts.tree && started && stripBranch(g, t)) continue;   // too small for the whole tree: tear its branches off
+    if (u.parts.tree && started) {   // too small for the whole tree: tear its branches off, then (from EF0) take the stump
+      if (stripBranch(g, t)) continue;
+      if (st.lvl >= STUMP_LVL) { destroy(g, i); continue; }
+    }
     if (u.req > st.lvl) {
       const amp = 0.035 + 0.02 * Math.sin(t * 3);
       g.rotation.x = u.rx + Math.sin(t * 31 + i) * amp;
