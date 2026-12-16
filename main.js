@@ -483,6 +483,29 @@ function destroy(g, idx) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   pickup(u.type);
+  ammo.push(u.type);
+  if (ammo.length > AMMO_MAX) ammo.shift();
+  updateBar();
+}
+// break a whole object into pieces that burst away from `center`
+function shatter(g, center, power) {
+  g.updateMatrixWorld();
+  for (const p of g.userData.parts) {
+    const m = new THREE.Mesh(bake([{ ...p, pos: ZERO, quat: IDQ }]), objMat);
+    m.castShadow = true;
+    m.position.copy(p.pos).applyMatrix4(g.matrixWorld);
+    m.quaternion.copy(g.quaternion).multiply(p.quat);
+    const out = m.position.clone().sub(center).setY(0);
+    if (out.lengthSq() < 0.01) out.set(rr(-1, 1), 0, rr(-1, 1));
+    out.normalize().multiplyScalar(power * rr(0.6, 1.2));
+    const big = Math.max(p.scale.x, p.scale.y, p.scale.z);
+    m.userData = { t: 0, fly: true, v: out.setY(power * rr(0.5, 1)),
+      spin: new THREE.Vector3(rr(-8, 8), rr(-8, 8), rr(-8, 8)).multiplyScalar(1 / (1 + big * 0.4)) };
+    scene.add(m);
+    pieces.push(m);
+  }
+  scene.remove(g);
+  g.geometry.dispose();
 }
 function updatePieces(dt, t) {
   for (let i = pieces.length - 1; i >= 0; i--) {
@@ -527,7 +550,12 @@ function start() {
   initAudio();
   toast('ZONE 1 · ' + ZONE.name);
 }
-addEventListener('keydown', (e) => { start(); keys.add(e.code); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', (e) => {
+  start(); keys.add(e.code);
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.code === 'Digit1' && !e.repeat) setArmed(!flingArmed);
+  if (e.code === 'Escape') setArmed(false);
+});
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 startEl.addEventListener('pointerdown', start);
@@ -550,6 +578,7 @@ addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (flingArmed) { fireAt(e.clientX, e.clientY); return; }
   if (e.clientX < innerWidth * 0.6 && stick.id === null) {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
     stickEl.style.display = 'block';
@@ -655,6 +684,81 @@ function placePickups() {
   const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 40, innerWidth - pickEl.offsetWidth - 8);
   const y = Math.max((-_pv.y * 0.5 + 0.5) * innerHeight - 24, pickEl.offsetHeight / 2 + 8);
   pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
+}
+
+// ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
+const AMMO_MAX = 99, ammo = [], shots = [];
+const flingBtn = $('fling'), ammoEl = $('ammo');
+let flingArmed = false, flingCd = 0;
+function updateBar() {
+  ammoEl.textContent = ammo.length;
+  flingBtn.classList.toggle('empty', !ammo.length);
+  flingBtn.classList.toggle('armed', flingArmed);
+  document.body.classList.toggle('aiming', flingArmed);
+  flingBtn.title = ammo.length ? `Fling (1): next up is ${NAMES[ammo.at(-1)] || ammo.at(-1)}` : 'Fling (1): collect something first';
+}
+function setArmed(v) { flingArmed = v; updateBar(); }
+flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); setArmed(!flingArmed); } });
+$('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
+flingBtn.addEventListener('click', (e) => { if (e.detail === 0) setArmed(!flingArmed); });   // keyboard Enter/Space on the button
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function fireAt(cx, cy) {
+  if (flingCd > 0) return;
+  if (!ammo.length) { toast('NOTHING TO FLING — COLLECT SOMETHING'); return; }
+  camera.updateMatrixWorld();
+  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const tgt = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(groundPlane, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
+  const dir = tgt.sub(st.p).setY(0);
+  let d = dir.length();
+  if (d < 0.01) { dir.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); d = 0; }
+  dir.normalize();
+  d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
+
+  const type = ammo.pop();
+  const T = TYPES[type], parts = T.build({});
+  const m = new THREE.Mesh(bake(parts), objMat);
+  m.castShadow = true;
+  const y0 = H * 0.55;
+  m.position.copy(st.p).addScaledVector(dir, funnelR(0.55) + 0.6).setY(y0);
+  const land = st.p.clone().addScaledVector(dir, d).setY(0);
+  const time = clamp(d / 45, 0.35, 1.1), g = 30;
+  const v = land.sub(m.position).divideScalar(time);
+  v.y = (0.5 * g * time * time - y0) / time;
+  m.userData = { type, parts, v, g, r: T.r, spin: new THREE.Vector3(rr(-8, 8), rr(-8, 8), rr(-8, 8)) };
+  scene.add(m);
+  shots.push(m);
+  flingCd = 0.18;
+  flingBtn.classList.remove('kick'); void flingBtn.offsetWidth; flingBtn.classList.add('kick');
+  updateBar();
+}
+function updateShots(dt) {
+  flingCd = Math.max(0, flingCd - dt);
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const m = shots[i], u = m.userData;
+    u.v.y -= u.g * dt;
+    m.position.addScaledVector(u.v, dt);
+    m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
+    if (m.position.y > 0.2 || u.v.y > 0) continue;
+    // landed: smash what's close, then burst apart
+    m.position.y = 0.2;
+    const R = 2 + u.r * 1.2;
+    let hits = 0;
+    for (let k = things.length - 1; k >= 0; k--) {
+      const o = things[k], ou = o.userData;
+      if (ou.req > st.lvl + 0.6) continue;
+      if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
+      things.splice(k, 1);
+      shatter(o, m.position, 7);
+      hits++;
+    }
+    if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
+    st.shake = Math.max(st.shake, 0.15 + Math.min(0.5, u.r * 0.1));
+    shatter(m, m.position.clone().setY(-1), 6);
+    shots.splice(i, 1);
+  }
 }
 
 function announce(i) {
@@ -838,6 +942,7 @@ renderer.setAnimationLoop(() => {
   last = now;
   t += dt;
   step(dt, t);
+  updateShots(dt);
   placePickups();
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
@@ -846,4 +951,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // test hook
-window.__tor = { renderer, st, things, pieces, keys, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, st, things, pieces, keys, ammo, shots, fireAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
