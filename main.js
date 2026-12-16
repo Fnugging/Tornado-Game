@@ -561,6 +561,41 @@ const TYPES = {
   cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', noSpawn: true, build: () => [] },
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
+  // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
+  cow: { req: 1, gain: 6, r: 1.3, build: () => {
+    const BROWN = [0x7a4a2a, 0x5e3820, 0x8a5230, 0x6a4026], BLACK = 0x2a2624, WHITE = 0xe8e2d4, TAN = 0xb08452;
+    const k = rand(), coat = k < 0.32 ? pick(BROWN) : k < 0.54 ? BLACK : k < 0.74 ? BLACK : k < 0.92 ? pick(BROWN) : TAN;
+    const splash = k >= 0.54 && k < 0.92;   // black-and-white or brown-and-white
+    const horn = 0xe2d4b2, tip = 0x3a3028, nose = 0x3a2e2a, hoof = 0x2a2420;
+    const parts = [
+      P('box', coat, 0, 1.08, 0, 2.0, 0.86, 0.82),                        // body
+      P('box', coat, 0.95, 1.22, 0, 0.5, 0.55, 0.62),                     // shoulders and neck
+      P('box', coat, 1.32, 1.22, 0, 0.5, 0.46, 0.42),                     // head
+      P('box', splash ? WHITE : coat, 1.6, 1.1, 0, 0.26, 0.3, 0.34),      // muzzle
+      P('box', nose, 1.74, 1.08, 0, 0.04, 0.16, 0.24),
+      P('box', coat, 1.2, 1.36, 0.27, 0.12, 0.08, 0.16, 0.3), P('box', coat, 1.2, 1.36, -0.27, 0.12, 0.08, 0.16, -0.3),   // ears
+      P('box', coat, -1.04, 0.86, 0, 0.06, 0.62, 0.06),                   // tail
+      P('box', BLACK, -1.04, 0.52, 0, 0.1, 0.14, 0.1),                    // tail tuft
+    ];
+    for (const [x, z] of [[0.72, 0.27], [0.72, -0.27], [-0.72, 0.27], [-0.72, -0.27]]) {
+      parts.push(P('box', coat, x, 0.42, z, 0.18, 0.72, 0.18), P('box', hoof, x, 0.04, z, 0.2, 0.08, 0.2));
+    }
+    // the long horns: out sideways from the poll, sweeping forward and up at the tips
+    const span = rr(0.75, 1.0);
+    for (const s of [1, -1]) {
+      parts.push(P('box', horn, 1.26, 1.5, s * (0.2 + span / 2), 0.1, 0.1, span, s * 0.15, 0, 0));
+      parts.push(P('box', horn, 1.32, 1.62, s * (0.22 + span), 0.08, 0.08, 0.36, s * -0.9, 0.35 * s, 0));
+      parts.push(P('box', tip, 1.36, 1.76, s * (0.18 + span), 0.06, 0.06, 0.1, s * -0.9, 0.35 * s, 0));
+    }
+    if (splash) {   // white patches, a fraction proud of the coat so they don't flicker
+      for (let n = 0; n < 2 + Math.floor(rand() * 2); n++) {
+        parts.push(P('box', WHITE, rr(-0.7, 0.5), rr(1.0, 1.12), 0, rr(0.35, 0.6), rr(0.5, 0.88), 0.84));
+      }
+      parts.push(P('box', WHITE, 1.58, 1.3, 0, 0.18, 0.2, 0.2));   // blaze on the face
+      if (rand() < 0.5) parts.push(P('box', WHITE, 0.1, 0.66, 0, 1.2, 0.12, 0.7));   // white belly
+    }
+    return parts;
+  } },
   mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
     const parts = [P('box', 0x5a4a3e, 0, 0.25, 0, 10.6, 0.5, 3.1), P('box', body, 0, 1.75, 0, 11, 2.5, 3.4), P('box', 0x8a8a8a, 0, 3.08, 0, 11.2, 0.16, 3.6),
@@ -829,6 +864,7 @@ function buildWorld() {
   things.length = placed.length = 0;
   seed = WORLD_SEED; area = PLAINS; centre = { x: 0, z: 0 };
   populatePlains();
+  buildPaddocks();   // (in the north tile, from the numbers they always had)
   // the south tile: the same kinds of things, laid out from its own seed; it starts where the north tile's things stop
   seed = SOUTH_SEED; area = { ...PLAINS, z0: LIMIT + 5 }; centre = { x: 0, z: TILE * 0.9 };
   populatePlains();
@@ -836,6 +872,83 @@ function buildWorld() {
   populateEdges();
   area = PLAINS; centre = { x: 0, z: 0 };
   D.finalize();
+}
+
+// ---------- Paddocks: three big fenced rectangles a third of the way round the map from each other, 10 longhorns in each ----------
+// Built last, from their own random numbers, so everything else stays where it was. Small loose things lying
+// where a paddock goes are cleared away; anything bigger keeps the paddock off.
+const PADDOCKS = 3, HERD = 10, PEN_HW = 20.8, PEN_HD = 12.8;   // half width and half depth, metres
+const CLEARABLE = new Set(['tumbleweed', 'debris', 'bone', 'skull', 'crate', 'wheel', 'hay']);
+const pens = [];
+function buildPaddocks() {
+  pens.length = 0;
+  const prng = seeded(90121), prr = (a, b) => a + prng() * (b - a);
+  const reach = Math.hypot(PEN_HW, PEN_HD), a0 = prng() * Math.PI * 2;
+  for (let k = 0; k < PADDOCKS; k++) {
+    for (let tries = 0; tries < 400; tries++) {
+      const a = a0 + k * Math.PI * 2 / PADDOCKS + prr(-0.35, 0.35), d = prr(120, 230);
+      const x = Math.cos(a) * d, z = Math.sin(a) * d, ang = prng() * Math.PI;
+      if (Math.abs(x) > LIMIT - reach - 6 || Math.abs(z) > LIMIT - reach - 6) continue;
+      if (D.structures.some((S) => Math.hypot(S.center.x - x, S.center.z - z) < reach + S.radius + 4)) continue;
+      if (things.some((g) => !CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < reach + g.userData.r + 3)) continue;
+      if (pens.some((p) => Math.hypot(p.x - x, p.z - z) < reach * 2 + 20)) continue;
+      buildPen({ x, z, c: Math.cos(ang), s: Math.sin(ang), hw: PEN_HW, hd: PEN_HD });
+      break;
+    }
+  }
+}
+const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
+function buildPen(P) {
+  pens.push(P);
+  // clear the small stuff off the ground inside (and just outside) the fence
+  for (let i = things.length - 1; i >= 0; i--) {
+    const g = things[i], dx = g.position.x - P.x, dz = g.position.z - P.z;
+    if (!CLEARABLE.has(g.userData.type)) continue;
+    if (Math.abs(dx * P.c + dz * P.s) < P.hw + 2 && Math.abs(-dx * P.s + dz * P.c) < P.hd + 2) { scene.remove(g); g.geometry.dispose(); things.splice(i, 1); }
+  }
+  // the fence: barbed wire all the way round on posts about 3.2 m apart, every post standing
+  const corners = [[-P.hw, -P.hd], [P.hw, -P.hd], [P.hw, P.hd], [-P.hw, P.hd]];
+  const defs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3();
+  let i = 0;
+  for (let side = 0; side < 4; side++) {
+    const [ax, az] = corners[side], [bx, bz] = corners[(side + 1) % 4];
+    const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / 3.2), span = len / n;
+    const [wax, waz] = penToWorld(P, ax, az), [wbx, wbz] = penToWorld(P, bx, bz), ang = Math.atan2(wbz - waz, wbx - wax);
+    for (let j = 0; j < n; j++, i++) {
+      const x = wax + Math.cos(ang) * span * j, z = waz + Math.sin(ang) * span * j;
+      m.compose(v.set(x, 0, z), q.setFromEuler(_e.set(0, -ang, rr(-0.05, 0.05))), ONE);
+      defs.push(...placeDefs(STRUCT.fencePost(i, pick(WOOD), [0.45, 0.8, 1.12].map((y) => y - rr(0, 0.05)), span), m));
+    }
+  }
+  for (const d of defs) if (d.sup) d.sup = d.sup.map((s) => (s === `p${i}` ? 'p0' : s));   // the last span closes the loop
+  D.add(defs, null, { units: true, name: 'fence', unitType: 'post' });
+  placed.push({ x: P.x, z: P.z, r: Math.hypot(P.hw, P.hd) });
+  // the herd, each standing somewhere inside, facing any way
+  for (let n = 0; n < HERD; n++) {
+    const [x, z] = penToWorld(P, rr(-P.hw + 3, P.hw - 3), rr(-P.hd + 3, P.hd - 3));
+    const g = spawn('cow', x, z, rand() * Math.PI * 2);
+    g.userData.cow = { pen: P, tx: x, tz: z, wait: rr(0, 5), spd: rr(0.7, 1.2) };
+  }
+}
+// cattle amble about their paddock: pick a spot, turn, walk there, stand a while, repeat
+function wander(g, u, dt, t) {
+  const c = u.cow;
+  if (c.wait > 0) { c.wait -= dt; return; }
+  const dx = c.tx - g.position.x, dz = c.tz - g.position.z;
+  if (dx * dx + dz * dz < 0.25) {
+    c.wait = 1.5 + Math.random() * 6;
+    [c.tx, c.tz] = penToWorld(c.pen, (Math.random() * 2 - 1) * (c.pen.hw - 2.5), (Math.random() * 2 - 1) * (c.pen.hd - 2.5));
+    g.position.y = u.y0;
+    return;
+  }
+  let da = Math.atan2(-dz, dx) - g.rotation.y;
+  da = Math.atan2(Math.sin(da), Math.cos(da));
+  g.rotation.y += clamp(da, -1.5 * dt, 1.5 * dt);
+  if (Math.abs(da) > 0.6) return;   // turn first, then walk
+  const step = c.spd * dt;
+  g.position.x += Math.cos(g.rotation.y) * step;
+  g.position.z -= Math.sin(g.rotation.y) * step;
+  g.position.y = u.y0 + Math.abs(Math.sin(t * 5 + u.ph)) * 0.03;   // a slight rolling gait
 }
 buildWorld();
 
@@ -1104,8 +1217,8 @@ function liftWhole(t, reach0) {
     if (!S.calm || !started) continue;
     const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) continue;
-    if (bigAboard() >= BIG_MAX) {
-      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+    if (bigAboard() >= bigMax()) {
+      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
       continue;
     }
     const { parts, gain } = D.takeWhole(S, S.origin);
@@ -1127,6 +1240,7 @@ function caught(g) {
   grow(u.gain || 0);
   const entry = { type: u.type, mesh: g, large: !!u.large };
   u.entry = entry;
+  if (NOT_HELD.has(u.type)) { g.userData.fading = PHYS.fadeTime; if (u.count) collected(u.type, entry); return; }   // never stored
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type);
@@ -1160,9 +1274,12 @@ function gather(type, at) {
   hold(g, false);
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
+// (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
+const NOT_HELD = new Set(['barn']);
 function collected(type, entry) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
+  if (NOT_HELD.has(type)) return;
   pickup(type);
   if (!entry?.large) ammo.push(entry || { type, mesh: null });
   updateBar();
@@ -1270,6 +1387,7 @@ function start() {
   if (started) return;
   started = true;
   startEl.remove();
+  $('minimap').hidden = false;   // the minimap only appears once the game is on
   initAudio();
   toast('ZONE 1 · ' + ZONE.name);
 }
@@ -1391,7 +1509,7 @@ const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debr
   fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock' };
+  pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -1430,8 +1548,12 @@ function placePickups() {
 
 // ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
 const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collected, newest last
-// Hurl: tractors and mobile homes, stored out of sight, at most three at a time
-const big = [], BIG_MAX = 3;
+// Hurl: tractors, mobile homes and the like, stored out of sight, as many as the storm's size allows
+const big = [];
+// how many large things the storm can carry, by size: up to EF1 3, EF2 5, EF3 7, EF4 9, EF5 12
+const BIG_BY_LVL = [3, 3, 3, 5, 7, 9, 12];
+const bigMax = () => BIG_BY_LVL[Math.min(6, Math.floor(st.lvl))];
+let bigShown = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
 let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
 function updateBar() {
@@ -1439,7 +1561,7 @@ function updateBar() {
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
   flingBtn.title = ammo.length ? `Fling (1): next up is ${nameOf(ammo.at(-1).type)}` : 'Fling (1): collect something first';
-  bigEl.textContent = `${big.length}/${BIG_MAX}`;
+  bigEl.textContent = `${big.length}/${bigMax()}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
   hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
@@ -1460,7 +1582,6 @@ function surge() {
   if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`); return; }
   surgeEnd = now + SURGE_TIME;
   surgeReady = now + SURGE_COOLDOWN;
-  toast('SURGE!', 'surge');
   surgeBtn.classList.remove('kick'); void surgeBtn.offsetWidth; surgeBtn.classList.add('kick');
 }
 surgeBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); surge(); } });
@@ -1472,6 +1593,27 @@ function updateSurgeUI() {
   surgeDur.style.width = on ? ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) + '%' : '0';
   surgeCd.style.height = left > 0 && !on ? (left / (SURGE_COOLDOWN - SURGE_TIME) * 100).toFixed(1) + '%' : '0';
   surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';
+  updateModes(on);
+}
+// SURGE! for as long as it runs, and FLING or HURL for 3 seconds after arming (then it fades out), stacked in
+// the middle of the screen; other messages move down below them so nothing overlaps
+const modeSurge = $('modeSurge'), modeArm = $('modeArm'), modesEl = $('modes');
+const ARM_SHOW = 3, ARM_FADE = 1;
+let modesKey = '', armedWas = '', armedAt = 0;
+function updateModes(surgeOn) {
+  const now = clockNow();
+  if (armed !== armedWas) { armedWas = armed; armedAt = now; }
+  const age = now - armedAt;
+  const arm = !armed || age >= ARM_SHOW + ARM_FADE ? '' : age >= ARM_SHOW ? armed + '-fading' : armed;
+  const key = (surgeOn ? 'S' : '') + arm;
+  if (key === modesKey) return;
+  modesKey = key;
+  modeSurge.hidden = !surgeOn;
+  modeArm.hidden = !arm;
+  modeArm.classList.toggle('fading', arm.endsWith('-fading'));
+  if (arm) modeArm.textContent = armed.toUpperCase();
+  if (arm === armed && armed && age < 0.2) { modeArm.style.animation = 'none'; void modeArm.offsetWidth; modeArm.style.animation = ''; }   // pops in again on each arming
+  $('toast').style.top = key ? `calc(24% + ${modesEl.offsetHeight + 10}px)` : '';
 }
 
 // ---------- Inventory window (I): everything the storm is holding ----------
@@ -1481,7 +1623,7 @@ const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debri
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
-  pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862' };
+  pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -1498,7 +1640,7 @@ function updateInventory() {
   const counts = new Map();
   for (const e of [...ammo, ...big]) counts.set(e.type, (counts.get(e.type) || 0) + 1);
   const next = ammo.at(-1)?.type, nextBig = big.at(-1)?.type;
-  $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${BIG_MAX}` +
+  $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${bigMax()}` +
     (next ? `<br>NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '') +
     (nextBig ? `<br>NEXT TO HURL: <em>${nameOf(nextBig).toUpperCase()}</em>` : '') : '';
   $('invEmpty').hidden = total > 0;
@@ -1898,6 +2040,7 @@ function step(dt, t) {
   const ci = Math.floor(Math.min(L + 0.002, MAX_LVL));
   if (ci > shownCat) { shownCat = ci; announce(ci); }
   hud();
+  if (bigMax() !== bigShown) { bigShown = bigMax(); updateBar(); updateInventory(); }   // Hurl holds more as the storm grows
 
   // movement relative to the camera
   fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
@@ -1989,6 +2132,7 @@ function step(dt, t) {
   liftWhole(t, reach0);
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
+    if (u.cow && !u.shaking) wander(g, u, dt, t);
     if (u.roll) {
       g.position.addScaledVector(WIND, u.roll * dt);
       g.rotateOnWorldAxis(ROLL_AXIS, (u.roll / 0.45) * dt);
@@ -2005,8 +2149,8 @@ function step(dt, t) {
     if (u.large) {   // tractors and mobile homes: lifted whole once the storm is big enough, until then they strain
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
-        if (bigAboard() < BIG_MAX) { things.splice(i, 1); pullIn(g); continue; }
-        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+        if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
       }
       strain(g, t, dt, need, dx, dz);
       continue;
@@ -2102,6 +2246,7 @@ const MM_COL = {
   barn: '#8a3a2a', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
   deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
+  cow: '#3a2418',
 };
 let mmT = 0;
 // the land under the map, drawn once at 4 m a pixel: prairie, foothills, rock, snow, sand, sea, and the black void east

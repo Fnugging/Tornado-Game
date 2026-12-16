@@ -13,7 +13,7 @@ export const PHYS = {
   weight: {
     tumbleweed: 0.05, bone: 0.05, fish: 0.1, boot: 0.1, skull: 0.15, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
     crate: 0.8, wheel: 0.8, bike: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
-    engine: 4, deadtree: 4, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, tractor: 12, mobilehome: 18, watertower: 20, silo: 25, barn: 30,
+    engine: 4, deadtree: 4, cow: 5, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, tractor: 12, mobilehome: 18, watertower: 20, silo: 25, barn: 30,
   },
   // What things are made of, for sparks, splinters and sounds when they hit (anything not listed is wood).
   metal: ['tractor', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy'],
