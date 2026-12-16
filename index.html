@@ -41,6 +41,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #fling svg{width:100%;height:100%}
 #fling:hover svg{filter:brightness(1.12)}
 #fling.empty svg{opacity:1;filter:grayscale(.6) brightness(.8)}
+#hurl,#hurl:hover,#hurl.armed{background:#7ec8ef}
+#hurl svg{width:100%;height:100%}
+#hurl:hover svg{filter:brightness(1.12)}
+#hurl.empty svg{opacity:1;filter:grayscale(.6) brightness(.8)}
+#hurl .key{text-shadow:1px 1px 0 #2a2238}
 #surge,#surge:hover{background:#3a4a8a}
 #surge svg{width:100%;height:100%}
 #surge:hover svg{filter:brightness(1.15)}
@@ -94,7 +99,7 @@ body.aiming canvas{cursor:crosshair}
   <div id="next">NEXT: EF0</div>
   <div id="score">DESTROYED 0</div>
 </div>
-<div class="help" id="help">WASD MOVE &nbsp; RIGHT-DRAG CAMERA &nbsp; SHIFT SURGE &nbsp; 1 FLING &nbsp; I INVENTORY</div>
+<div class="help" id="help">WASD MOVE &nbsp; RIGHT-DRAG CAMERA &nbsp; SHIFT SURGE &nbsp; 1 FLING &nbsp; 2 HURL &nbsp; I INVENTORY</div>
 <div class="toast" id="toast"></div>
 <div class="pickups" id="pickups"></div>
 <div class="actionbar" id="actionbar">
@@ -132,7 +137,26 @@ body.aiming canvas{cursor:crosshair}
     <span class="count" id="ammo">0</span>
     <span class="label">FLING</span>
   </button>
-  <button class="slot locked" type="button" disabled aria-label="Empty slot 2"><span class="key">2</span><span class="q">?</span></button>
+  <button class="slot empty" id="hurl" type="button" aria-label="Hurl: throw a large object you have collected toward the mouse (key 2)" title="Hurl (2): throw a car, bus or mobile home toward the mouse">
+    <span class="key">2</span>
+    <!-- a school bus heading diagonally down-right across a sky-blue background, motion lines behind it -->
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" fill="#7ec8ef"/>
+      <g transform="rotate(35 8 8)">
+        <g fill="#fff" opacity=".9"><rect x="-2.6" y="6" width="3.6" height=".7"/><rect x="-3.4" y="7.9" width="4.2" height=".7"/><rect x="-2.4" y="9.8" width="3.2" height=".7"/></g>
+        <rect x="2.4" y="5.4" width="12" height="5.4" fill="#2a2238"/>
+        <rect x="2" y="5" width="12" height="5.4" fill="#f2b600"/>
+        <g fill="#34465e"><rect x="3" y="6" width="1.7" height="1.6"/><rect x="5.2" y="6" width="1.7" height="1.6"/><rect x="7.4" y="6" width="1.7" height="1.6"/><rect x="9.6" y="6" width="1.7" height="1.6"/><rect x="12.2" y="6" width="1.4" height="2.2"/></g>
+        <rect x="2" y="8.5" width="12" height=".6" fill="#2a2238"/>
+        <rect x="13.3" y="9.3" width=".7" height=".6" fill="#fff6c0"/>
+        <rect x="2" y="9.3" width=".5" height=".6" fill="#c03030"/>
+        <g fill="#26222a"><rect x="3.6" y="9.8" width="2" height="1.8"/><rect x="10.6" y="9.8" width="2" height="1.8"/></g>
+        <g fill="#8a8a8a"><rect x="4.3" y="10.4" width=".6" height=".6"/><rect x="11.3" y="10.4" width=".6" height=".6"/></g>
+      </g>
+    </svg>
+    <span class="count" id="bigCount">0/3</span>
+    <span class="label">HURL</span>
+  </button>
   <button class="slot locked" type="button" disabled aria-label="Empty slot 3"><span class="key">3</span><span class="q">?</span></button>
 </div>
 <button class="slot invbtn" id="invBtn" type="button" aria-label="Inventory (I)" aria-expanded="false" aria-controls="inv" title="Inventory (I)">

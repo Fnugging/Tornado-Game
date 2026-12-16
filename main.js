@@ -332,6 +332,36 @@ const TYPES = {
     parts.style = ['forked', 'snag', 'spreading'][style];
     return parts;
   } },
+
+  // ---- large things: collected like the rest, but stored apart (max 3) and thrown with Hurl. Length runs along x. ----
+  car: { req: 0.6, gain: 6, r: 1.6, large: true, build: () => {
+    const c = pick([0xb03a3a, 0x3a6ab0, 0x2f7a4a, 0xd8d2c4, 0x5a5a62, 0xc08a2a]), glass = 0x3a4a5e, tyre = 0x26222a;
+    const parts = [P('box', c, 0, 0.6, 0, 4, 0.7, 1.8), P('box', glass, -0.2, 1.2, 0, 2.1, 0.55, 1.62), P('box', c, -0.2, 1.52, 0, 2.2, 0.1, 1.66),
+      P('box', 0x9a9a9a, 2.02, 0.45, 0, 0.06, 0.25, 1.7), P('box', 0x9a9a9a, -2.02, 0.45, 0, 0.06, 0.25, 1.7),
+      P('box', 0xfff2b0, 2.03, 0.72, 0.6, 0.04, 0.16, 0.3), P('box', 0xfff2b0, 2.03, 0.72, -0.6, 0.04, 0.16, 0.3),
+      P('box', 0xc03030, -2.03, 0.72, 0.65, 0.04, 0.14, 0.25), P('box', 0xc03030, -2.03, 0.72, -0.65, 0.04, 0.14, 0.25)];
+    for (const x of [1.3, -1.3]) for (const z of [0.9, -0.9]) parts.push(P('cyl8', tyre, x, 0.36, z, 0.36, 0.26, 0.36, Math.PI / 2));
+    return parts;
+  } },
+  bus: { req: 1.0, gain: 12, r: 3, large: true, build: () => {
+    const y = 0xf2b600, dark = 0x2a2238, glass = 0x34465e, tyre = 0x26222a;
+    const parts = [P('box', y, -0.5, 1.6, 0, 8.2, 2.1, 2.4), P('box', y, 4.05, 1.0, 0, 1.1, 0.9, 2.3),
+      P('box', glass, -0.8, 2.15, 0, 6.6, 0.6, 2.42), P('box', glass, 3.52, 2.0, 0, 0.06, 0.8, 2.1),
+      P('box', dark, -0.5, 1.35, 0, 8.22, 0.1, 2.42), P('box', dark, -0.5, 0.95, 0, 8.22, 0.08, 2.42),
+      P('box', 0x9a9a9a, 4.62, 0.62, 0, 0.1, 0.3, 2.3), P('box', 0xfff2b0, 4.62, 1.05, 0.8, 0.04, 0.2, 0.3), P('box', 0xfff2b0, 4.62, 1.05, -0.8, 0.04, 0.2, 0.3),
+      P('box', 0xc03030, 2.4, 1.7, 1.24, 0.4, 0.4, 0.04), P('box', y, -0.5, 2.68, 0, 8.0, 0.08, 2.2)];
+    for (let k = 0; k < 6; k++) parts.push(P('box', y, -3.6 + k * 1.15, 2.15, 0, 0.12, 0.6, 2.44));   // window pillars
+    for (const x of [3.0, -3.0]) for (const z of [1.1, -1.1]) parts.push(P('cyl8', tyre, x, 0.5, z, 0.5, 0.3, 0.5, Math.PI / 2));
+    return parts;
+  } },
+  mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
+    const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
+    const parts = [P('box', 0x5a4a3e, 0, 0.25, 0, 10.6, 0.5, 3.1), P('box', body, 0, 1.75, 0, 11, 2.5, 3.4), P('box', 0x8a8a8a, 0, 3.08, 0, 11.2, 0.16, 3.6),
+      P('box', band, 0, 2.15, 0, 11.02, 0.3, 3.42), P('box', 0x9a7a5a, 1.5, 1.5, 1.72, 0.9, 1.9, 0.04), P('box', 0x6e5a48, 1.5, 0.35, 2.1, 1.2, 0.12, 0.8)];
+    for (const x of [-4, -2.2, 3.4]) for (const z of [1.71, -1.71]) parts.push(P('box', glass, x, 1.65, z, 1.1, 0.8, 0.04));
+    parts.push(P('box', glass, 5.51, 1.65, 0, 0.04, 0.8, 1.4), P('box', 0x9a9a9a, 6.1, 0.4, 0, 1.4, 0.12, 0.2));   // end window and tow hitch
+    return parts;
+  } },
 };
 
 // Barns and fences are destructible structures (destruct.js, structures.js): built from pieces that tear off one by one.
@@ -368,7 +398,7 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   m.receiveShadow = true;
   m.position.set(x, opt.y || 0, z);
   m.rotation.set(opt.rx || 0, ry, opt.rz || 0);
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, rx: opt.rx || 0, rz: opt.rz || 0, roll: opt.roll || 0, ph: rand() * 6 };
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, roll: opt.roll || 0, ph: rand() * 6 };
   scene.add(m);
   things.push(m);
   placed.push({ x, z, r: T.r });
@@ -453,6 +483,10 @@ function buildWorld() {
   }
   scatter('debris', 90, 6, 275, 3);
   scatter('tumbleweed', 150, 6, 275, 3, () => ({ y: 0.45, roll: rand() < 0.4 ? rr(0.8, 2.2) : 0 }));
+  // large things for Hurl, placed last so the rest of the map keeps its layout
+  scatter('car', 12, 25, 270, 6);
+  scatter('bus', 6, 40, 270, 8);
+  scatter('mobilehome', 6, 50, 270, 8);
   D.finalize();
 }
 buildWorld();
@@ -507,6 +541,14 @@ const held = [], HELD_SHOWN = 60;   // only the newest few are drawn; every one 
 function destroy(g, idx) {
   things.splice(idx, 1);
   const u = g.userData;
+  if (u.large) {   // large things are stored out of sight, not drawn in the vortex
+    scene.remove(g);
+    const entry = { type: u.type, mesh: g, large: true };
+    big.push(entry);
+    grow(u.gain);
+    collected(u.type, entry);
+    return;
+  }
   const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
   u.held = { a: Math.atan2(dz, dx), r: Math.hypot(dx, dz), t: 0, rise: rr(1, 1.8), top: rr(0.2, 0.9), y0: g.position.y, s: rr(0.8, 1.3),
     spin: new THREE.Vector3(rr(-4, 4), rr(-4, 4), rr(-4, 4)).multiplyScalar(1 / (1 + u.r)) };
@@ -526,7 +568,7 @@ function collected(type, entry) {
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   pickup(type);
-  ammo.push(entry || { type, mesh: null });
+  if (!entry?.large) ammo.push(entry || { type, mesh: null });
   updateBar();
 }
 function updateHeld(dt, t) {
@@ -625,7 +667,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'F3') { e.preventDefault(); D.toggleDebug(); return; }
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-  if (e.code === 'Digit1' && !e.repeat) setArmed(!flingArmed);
+  if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
+  if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
   if (e.code === 'KeyI' && !e.repeat) setInventory(!invOpen);
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
   if (e.code === 'Escape') { setArmed(false); setInventory(false); }
@@ -652,7 +695,7 @@ addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
-  if (flingArmed) { fireAt(e.clientX, e.clientY); return; }
+  if (armed) { fireAt(e.clientX, e.clientY, armed); return; }
   if (e.clientX < innerWidth * 0.6 && stick.id === null) {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
     stickEl.style.display = 'block';
@@ -718,12 +761,13 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let toastTimer, tooBigAt = -99, shownCat = 0, lastMph = -1;
+let toastTimer, tooBigAt = -99, fullAt = -99, shownCat = 0, lastMph = -1;
 function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.className = 'toast ' + cls; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 2200); }
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
-  post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn' };
+  post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
+  car: 'Car', bus: 'School Bus', mobilehome: 'Mobile Home' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -761,15 +805,21 @@ function placePickups() {
 }
 
 // ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
-const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything collected, newest last
-const flingBtn = $('fling'), ammoEl = $('ammo');
-let flingArmed = false, flingCd = 0;
+const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collected, newest last
+// Hurl: cars, buses and mobile homes, stored out of sight, at most three at a time
+const big = [], BIG_MAX = 3;
+const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
+let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
 function updateBar() {
   ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
-  flingBtn.classList.toggle('armed', flingArmed);
-  document.body.classList.toggle('aiming', flingArmed);
+  flingBtn.classList.toggle('armed', armed === 'fling');
   flingBtn.title = ammo.length ? `Fling (1): next up is ${nameOf(ammo.at(-1).type)}` : 'Fling (1): collect something first';
+  bigEl.textContent = `${big.length}/${BIG_MAX}`;
+  hurlBtn.classList.toggle('empty', !big.length);
+  hurlBtn.classList.toggle('armed', armed === 'hurl');
+  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a car, bus or mobile home first';
+  document.body.classList.toggle('aiming', !!armed);
   updateInventory();
 }
 const nameOf = (type) => NAMES[type] || type;
@@ -802,7 +852,8 @@ function updateSurgeUI() {
 
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
-  post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866' };
+  post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
+  car: '#b03a3a', bus: '#f2b600', mobilehome: '#e8e2d0' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -813,24 +864,30 @@ function setInventory(open) {
   updateInventory();
 }
 function updateInventory() {
-  $('invCount').textContent = ammo.length;
+  const total = ammo.length + big.length;
+  $('invCount').textContent = total;
   if (!invOpen) return;
   const counts = new Map();
-  for (const e of ammo) counts.set(e.type, (counts.get(e.type) || 0) + 1);
-  const next = ammo.at(-1)?.type;
-  $('invSub').innerHTML = ammo.length ? `${ammo.length} ITEM${ammo.length > 1 ? 'S' : ''} · NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '';
-  $('invEmpty').hidden = ammo.length > 0;
+  for (const e of [...ammo, ...big]) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+  const next = ammo.at(-1)?.type, nextBig = big.at(-1)?.type;
+  $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${BIG_MAX}` +
+    (next ? `<br>NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '') +
+    (nextBig ? `<br>NEXT TO HURL: <em>${nameOf(nextBig).toUpperCase()}</em>` : '') : '';
+  $('invEmpty').hidden = total > 0;
   $('invGrid').innerHTML = [...counts].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))
-    .map(([type, n]) => `<div class="invitem${type === next ? ' next' : ''}"><i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b></div>`).join('');
+    .map(([type, n]) => `<div class="invitem${type === next || type === nextBig ? ' next' : ''}"><i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b></div>`).join('');
 }
 invBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setInventory(!invOpen); });
 invBtn.addEventListener('click', (e) => { if (e.detail === 0) setInventory(!invOpen); });   // keyboard
 $('invClose').addEventListener('click', () => { setInventory(false); invBtn.focus(); });
 invEl.addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks in the window never steer or throw
-function setArmed(v) { flingArmed = v; updateBar(); }
-flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); setArmed(!flingArmed); } });
+function setArmed(mode) { armed = mode || ''; updateBar(); }
+const toggleArmed = (mode) => setArmed(armed === mode ? '' : mode);
+flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
+hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('hurl'); } });
 $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
-flingBtn.addEventListener('click', (e) => { if (e.detail === 0) setArmed(!flingArmed); });   // keyboard Enter/Space on the button
+flingBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('fling'); });   // keyboard Enter/Space on the button
+hurlBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('hurl'); });
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 // the point on the ground under screen point (cx, cy); null if that's sky
@@ -840,9 +897,10 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   ray.setFromCamera(ndc, camera);
   return ray.ray.intersectPlane(groundPlane, out);
 }
-function fireAt(cx, cy) {
+function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
-  if (!ammo.length) { toast('NOTHING TO FLING — COLLECT SOMETHING'); return; }
+  const hurl = mode === 'hurl', pool = hurl ? big : ammo;
+  if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A CAR, BUS OR MOBILE HOME' : 'NOTHING TO FLING — COLLECT SOMETHING'); return; }
   const tgt = new THREE.Vector3();
   if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
@@ -852,9 +910,13 @@ function fireAt(cx, cy) {
   d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
 
   // the newest thing in the storm goes first, straight out of the funnel where it was swirling
-  const entry = ammo.pop(), type = entry.type, T = TYPES[type];
+  const entry = pool.pop(), type = entry.type, T = TYPES[type];
   let m = entry.mesh;
-  if (m) {
+  if (m && hurl) {   // stored out of sight: it comes out of the funnel's side
+    m.rotation.set(0, Math.atan2(-dir.z, dir.x), 0);
+    m.position.copy(st.p).addScaledVector(dir, funnelR(0.4) + T.r * 0.5).setY(H * 0.4);
+    scene.add(m);
+  } else if (m) {
     held.splice(held.indexOf(m), 1);
   } else {
     const parts = T.build({});   // not drawn any more: rebuild it at the funnel's edge
@@ -871,10 +933,12 @@ function fireAt(cx, cy) {
   u.len = path.length();
   u.vel = path.normalize().multiplyScalar(SHOT_SPEED);   // constant speed, straight line
   u.gone = 0;
-  u.spin = new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));
+  u.hurl = hurl;
+  u.spin = hurl ? new THREE.Vector3(rr(-2, 2), rr(-1.5, 1.5), rr(-2, 2)) : new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));   // heavy things tumble slowly
   shots.push(m);
-  flingCd = 0.18;
-  flingBtn.classList.remove('kick'); void flingBtn.offsetWidth; flingBtn.classList.add('kick');
+  flingCd = hurl ? 0.4 : 0.18;
+  const btn = hurl ? hurlBtn : flingBtn;
+  btn.classList.remove('kick'); void btn.offsetWidth; btn.classList.add('kick');
   updateBar();
 }
 function updateShots(dt) {
@@ -894,18 +958,18 @@ function updateShots(dt) {
     if (!blocked && u.gone < u.len - 1e-3) continue;
     // impact: smash what's close, then burst apart
     m.position.y = Math.max(m.position.y, 0.2);
-    const R = 2 + u.r * 1.2;
+    const R = 2 + u.r * 1.2, smash = st.lvl + (u.hurl ? 1.2 : 0.6);   // large things wreck bigger stuff
     let hits = 0;
     for (let k = things.length - 1; k >= 0; k--) {
       const o = things[k], ou = o.userData;
-      if (ou.req > st.lvl + 0.6) continue;
+      if (ou.req > smash) continue;
       if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
       things.splice(k, 1);
       shatter(o, m.position, 7);
       hits++;
     }
     if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
-    D.blast(m.position, R, (mph(st.lvl + 0.6) / 25) ** 2);   // and knocks pieces off barns and fences
+    D.blast(m.position, R, (mph(smash) / 25) ** 2);   // and knocks pieces off barns and fences
     st.shake = Math.max(st.shake, 0.15 + Math.min(0.5, u.r * 0.1));
     shatter(m, m.position.clone().setY(-1), 6);
     shots.splice(i, 1);
@@ -1046,6 +1110,10 @@ function step(dt, t) {
       if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; u.shaking = false; }
       continue;
     }
+    if (u.large && u.req <= st.lvl && big.length >= BIG_MAX) {   // storage full: leave it where it is
+      if (t - fullAt > 4 && started) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+      continue;
+    }
     if (u.req <= st.lvl && started) { destroy(g, i); continue; }
     if (u.req > st.lvl) {
       const amp = 0.035 + 0.02 * Math.sin(t * 3);
@@ -1148,6 +1216,8 @@ function resetAll() {
   ammo.length = 0;
   for (const g of held) dropMesh(g);
   held.length = 0;
+  for (const e of big) e.mesh.geometry.dispose();   // stored out of the scene
+  big.length = 0;
   for (const k of [...picks.keys()]) dropPick(k);
   setArmed(false);
   camYaw = 0;
@@ -1171,6 +1241,7 @@ function nearestBarn() {
 const SPAWNABLE = {
   barn: 'Barn', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
+  car: 'Car', bus: 'School bus', mobilehome: 'Mobile home',
 };
 function spawnAt(type, x, z) {
   if (type === 'barn') return buildBarn(x, z, rand() * Math.PI * 2);
@@ -1198,4 +1269,4 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
 }
 
 // test hook
-window.__tor = { renderer, camera, st, things, pieces, keys, ammo, shots, fireAt, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, st, things, pieces, keys, ammo, big, shots, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
