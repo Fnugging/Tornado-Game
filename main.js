@@ -1824,6 +1824,65 @@ function updateCamera(dt) {
   sun.position.copy(_sv).addScaledVector(SUN_DIR, ext);
 }
 
+// ---------- Minimap: north-up (north is -z, the way the camera faces at the start), centred on the storm ----------
+const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
+const MM_COL = {
+  barn: '#8a3a2a', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
+  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2',
+};
+let mmT = 0;
+function drawMinimap(dt) {
+  if ((mmT -= dt) > 0) return;
+  mmT = 1 / 15;
+  const R = 60 + camD * 0.9;           // metres from the storm to the rim; sees further as the storm grows
+  const k = (MM / 2) / R, cx = st.p.x, cz = st.p.z;
+  const sx = (x) => Math.round(MM / 2 + (x - cx) * k), sy = (z) => Math.round(MM / 2 + (z - cz) * k);
+  const near = (x, z, pad = 0) => (x - cx) ** 2 + (z - cz) ** 2 < (R + pad) ** 2;
+  const dot = (x, z, s, col) => { mm.fillStyle = col; mm.fillRect(sx(x) - (s >> 1), sy(z) - (s >> 1), s, s); };
+  mm.setTransform(1, 0, 0, 1, 0, 0);
+  // outside the zone, then the ground inside it
+  mm.fillStyle = '#6e5432'; mm.fillRect(0, 0, MM, MM);
+  mm.fillStyle = '#c9a35a'; mm.fillRect(sx(-LIMIT), sy(-LIMIT), LIMIT * 2 * k, LIMIT * 2 * k);
+  // ponds, drawn in their own shape and turn: a mud bank, then the murky water
+  mm.save();
+  mm.translate(MM / 2, MM / 2); mm.scale(k, k); mm.translate(-cx, -cz);
+  for (const p of ponds) {
+    if (!near(p.x, p.z, p.R)) continue;
+    const e = p.g.matrixWorld.elements;
+    mm.save();
+    mm.transform(e[0], e[2], e[8], e[10], e[12], e[14]);
+    for (const [col, pad] of [['#6a5234', 1.4], ['#4e5434', 0]]) {
+      mm.fillStyle = col; mm.beginPath();
+      for (const [bx, bz, ax, az] of p.blobs) { mm.moveTo(bx + ax + pad, bz); mm.ellipse(bx, bz, ax + pad, az + pad, 0, 0, Math.PI * 2); }
+      mm.fill();
+    }
+    mm.restore();
+  }
+  mm.restore();
+  // structures: every piece still standing, so a barn wears away on the map as it does in the field
+  for (const S of D.structures) {
+    if (S.done || !near(S.center.x, S.center.z, S.radius)) continue;
+    const col = MM_COL[S.name] || '#8a6a4a', s = S.name === 'fence' ? 2 : 3;
+    for (const pc of S.pieces) if (pc.state === 0) dot(pc.p.x, pc.p.z, s, col);
+  }
+  // everything else lying about, big things bigger
+  for (const g of things) {
+    const p = g.position;
+    if (!near(p.x, p.z)) continue;
+    const u = g.userData, col = MM_COL[u.type];
+    dot(p.x, p.z, u.large ? 5 : u.type === 'deadtree' ? 4 : col ? 3 : 2, col || '#f4ecd0');
+  }
+  // what the camera sees: a pale wedge from the storm
+  const a = Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw));
+  mm.fillStyle = 'rgba(255,255,255,0.16)';
+  mm.beginPath(); mm.moveTo(MM / 2, MM / 2); mm.arc(MM / 2, MM / 2, MM, a - 0.55, a + 0.55); mm.closePath(); mm.fill();
+  // the storm: as wide as its funnel, never smaller than a few pixels
+  const r = Math.max(3.5, W * 1.3 * k);
+  mm.fillStyle = '#2a2238'; mm.beginPath(); mm.arc(MM / 2, MM / 2, r + 1.5, 0, Math.PI * 2); mm.fill();
+  mm.fillStyle = '#ff3b3b'; mm.beginPath(); mm.arc(MM / 2, MM / 2, r, 0, Math.PI * 2); mm.fill();
+  mm.fillStyle = '#fff'; mm.fillRect(MM / 2 - 1, MM / 2 - 1, 2, 2);
+}
+
 // ---------- Loop ----------
 const hooks = { freeCam: null, frame: null };   // set by the dev menu
 let last = performance.now(), t = 0, stepOnce = false;
@@ -1839,6 +1898,7 @@ renderer.setAnimationLoop(() => {
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   updateCamera(real);
   placePickups();
+  drawMinimap(real);
   if (impactNums.list.length) placeImpacts(real);
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
