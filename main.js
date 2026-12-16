@@ -69,9 +69,17 @@ postScene.add(new THREE.Mesh(
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 3000);
+// The pixel grid: ~250 px on the short side up close. As the camera pulls back for a bigger storm it gets finer
+// (less than the zoom, so it stays chunky), or barns and towers far below would be a few pixels across.
+const PIX = { base: 250, ref: 40, curve: 0.6, max: 2, step: 25 };
+let pixShort = PIX.base;
+function pixFor(d) {
+  const f = Math.min(PIX.max, Math.max(1, (d / PIX.ref) ** PIX.curve));
+  return Math.round(PIX.base * f / PIX.step) * PIX.step;   // in steps, so the target isn't reallocated every frame
+}
 function resize() {
   const w = innerWidth, h = innerHeight;
-  const s = Math.max(1, Math.min(w, h) / 250);         // ~250 px on the short side
+  const s = Math.max(1, Math.min(w, h) / pixShort);
   renderer.setSize(Math.round(w / s), Math.round(h / s), false);
   rt.setSize(Math.round(w / s), Math.round(h / s));
   camera.aspect = w / h;
@@ -184,11 +192,21 @@ let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their wat
   const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
   ground.receiveShadow = true;
   scene.add(ground);
-  // the prairie keeps going to the horizon
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc6a55a }));
-  outer.position.y = -0.03;
-  outer.receiveShadow = true;
-  scene.add(outer);
+  // the prairie keeps going to the horizon: a frame round the map, tucked a little under its edge and well below it,
+  // so the two never share a depth (lying flat against each other they flickered in and out once the camera pulled back)
+  {
+    const O = 3000, I = GROUND / 2 - 10, mid = (O + I) / 2, wide = O - I, parts = [];
+    for (const [x, z, sx, sz] of [[0, mid, 2 * O, wide], [0, -mid, 2 * O, wide], [mid, 0, wide, 2 * I], [-mid, 0, wide, 2 * I]])
+      parts.push(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2).translate(x, 0, z));
+    const frame = new THREE.BufferGeometry();
+    const flat = parts.map((g) => g.toNonIndexed());
+    frame.setAttribute('position', new THREE.Float32BufferAttribute(flat.flatMap((g) => [...g.attributes.position.array]), 3));
+    frame.setAttribute('normal', new THREE.Float32BufferAttribute(flat.flatMap((g) => [...g.attributes.normal.array]), 3));
+    const outer = new THREE.Mesh(frame, new THREE.MeshLambertMaterial({ color: 0xc6a55a }));
+    outer.position.y = -0.3;
+    outer.receiveShadow = true;
+    scene.add(outer);
+  }
 
   // grass tufts for a sense of scale (decor only)
   const TUFTS = 3200;
@@ -1756,10 +1774,16 @@ function step(dt, t) {
 
 // camera: far back and high, easing out as the storm grows (runs every frame, even when paused)
 const focus = new THREE.Vector3();
+// the sun's direction and its frame (for snapping the shadow map to texels)
+const SUN_DIR = new THREE.Vector3(0.6, 1.6, 0.4);
+const SUN_ROT = new THREE.Matrix4().lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)), SUN_INV = SUN_ROT.clone().invert();
+const _sv = new THREE.Vector3();
 function updateCamera(dt) {
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
   const targetD = TUNE.zoom > 0 ? TUNE.zoom : (30 + H * 2.6) * portrait;
   camD += (targetD - camD) * (1 - Math.exp(-1.1 * dt));
+  const px = pixFor(camD);
+  if (px !== pixShort) { pixShort = px; resize(); }
   if (TUNE.freeCam && hooks.freeCam) {
     hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
   } else {
@@ -1777,6 +1801,10 @@ function updateCamera(dt) {
     focus.set(st.p.x, 0, st.p.z);
   }
   sky.position.copy(camera.position);
+  // The near plane moves out with the camera: depth precision is spent where the ground is, not in the first metre,
+  // or flat things lying on the ground (pond mud and water, debris) fight over which is in front from far away.
+  const near = TUNE.freeCam ? 0.3 : Math.min(4, Math.max(0.3, camD * 0.03));
+  if (Math.abs(near - camera.near) > 0.05) { camera.near = near; camera.updateProjectionMatrix(); }
   scene.fog.near = camD * 1.2;
   scene.fog.far = camD * 1.2 + 420;
 
@@ -1787,8 +1815,13 @@ function updateCamera(dt) {
     Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: ext * 4 });
     sun.shadow.camera.updateProjectionMatrix();
   }
-  sun.target.position.set(focus.x, 0, focus.z);
-  sun.position.set(focus.x + ext * 0.6, ext * 1.6, focus.z + ext * 0.4);
+  // centred on the focus, snapped to whole shadow-map texels across the light, so shadows don't crawl as the storm moves
+  const texel = 2 * ext / sun.shadow.mapSize.x;
+  _sv.set(focus.x, 0, focus.z).applyMatrix4(SUN_INV);
+  _sv.x = Math.round(_sv.x / texel) * texel; _sv.y = Math.round(_sv.y / texel) * texel;
+  _sv.applyMatrix4(SUN_ROT);
+  sun.target.position.copy(_sv);
+  sun.position.copy(_sv).addScaledVector(SUN_DIR, ext);
 }
 
 // ---------- Loop ----------
