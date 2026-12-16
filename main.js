@@ -121,6 +121,12 @@ function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
     quat: new THREE.Quaternion().setFromEuler(_e.set(rx, ry, rz)), scale: new THREE.Vector3(sx, sy, sz) };
 }
 const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+// a dead tree as it stands now: the trunk, a stub for each branch torn off, and the branches still on it
+function treeParts(tree) {
+  const out = [...tree.trunk];
+  for (const g of tree.groups) out.push(...(g.gone ? [g.stub] : g.parts));
+  return out;
+}
 function bake(parts) {
   let n = 0;
   for (const p of parts) n += BASE[p.geo].attributes.position.count;
@@ -293,6 +299,25 @@ const TYPES = {
     for (const x of [0.35, -0.35]) for (const z of [0.22, -0.22]) parts.push(P('box', metal(), x, 0.27, z, 0.04, 0.45, 0.04), P('cyl8', 0x2a2622, x, 0.07, z, 0.07, 0.04, 0.07, Math.PI / 2));
     return parts;
   } },
+  // torn off dead trees by a storm too small to take the whole tree (never placed on the map). Lies along x.
+  branch: { req: 0, gain: 0.4, r: 0.5, noSpawn: true, build: () => {
+    const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]);
+    return [P('cyl6', c, 0, 0, 0, 0.1, 1.5, 0.1, 0, 0, Math.PI / 2),
+      P('cyl6', c, 0.25, 0, 0.22, 0.05, 0.6, 0.05, 0, 0.9, Math.PI / 2), P('cyl6', c, -0.3, 0, -0.18, 0.05, 0.5, 0.05, 0, -0.8, Math.PI / 2),
+      P('cyl6', c, 0.72, 0, 0.12, 0.04, 0.35, 0.04, 0, 0.5, Math.PI / 2)];
+  } },
+  // what a tractor breaks into when thrown things wreck it (never placed on the map)
+  tire: { req: 0, gain: 1, r: 0.6, noSpawn: true, build: () => [
+    P('cyl8', 0x2a2622, 0, 0.18, 0, 0.6, 0.36, 0.6), P('cyl8', 0x1e1c1a, 0, 0.18, 0, 0.42, 0.37, 0.42),   // tread, sidewall
+    P('cyl8', 0x6e3a22, 0, 0.18, 0, 0.26, 0.38, 0.26), P('cyl8', 0x5a2e1c, 0, 0.18, 0, 0.08, 0.42, 0.08),   // rusty rim, hub
+    P('box', 0x3a3430, 0.5, 0.37, 0, 0.12, 0.02, 0.5), P('box', 0x3a3430, -0.5, 0.37, 0, 0.12, 0.02, 0.5), P('box', 0x3a3430, 0, 0.37, 0.5, 0.5, 0.02, 0.12)] },   // lugs
+  engine: { req: 0, gain: 3, r: 0.6, noSpawn: true, build: () => [
+    P('box', 0x4a4440, 0, 0.35, 0, 1.0, 0.55, 0.6), P('box', 0x5a2e1c, 0, 0.12, 0, 0.9, 0.2, 0.5),   // block, oil pan
+    P('box', 0x6e3a22, 0, 0.68, 0, 0.9, 0.12, 0.45),                                                    // rusty head
+    P('cyl8', 0x3e342e, -0.25, 0.82, 0, 0.07, 0.2, 0.07), P('cyl8', 0x3e342e, 0.05, 0.82, 0, 0.07, 0.2, 0.07), P('cyl8', 0x3e342e, 0.35, 0.82, 0, 0.07, 0.2, 0.07),   // plugs
+    P('cyl8', 0x2a2622, -0.58, 0.35, 0, 0.22, 0.08, 0.22, 0, 0, Math.PI / 2),                          // pulley
+    P('cyl8', 0x5a2e1c, 0.2, 0.55, 0.36, 0.06, 0.4, 0.06, Math.PI / 2.4, 0, 0),                          // manifold pipe
+    P('box', 0x7a4a2a, 0.3, 0.45, -0.31, 0.3, 0.2, 0.02)] },                                             // rust streak
   // salvaged from barns as their boards tear loose (never placed on the map)
   plank: { req: 0, gain: 0, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
   // furniture spilled out of a mobile home broken open by thrown things (never placed on the map). Front faces +x.
@@ -346,17 +371,24 @@ const TYPES = {
   } },
   deadtree: { req: 1.6, gain: 7, r: 1.4, build: ({ style = Math.floor(rand() * 3) }) => {
     const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), parts = [];
-    // a limb from `base`, heading `a` around and `tilt` down from straight up; returns its tip
-    const limb = (base, a, tilt, len, rad) => {
+    // Each main branch (with its side branches and twigs) is kept as its own group, so a dust devil
+    // can tear it off and leave a short stub. Everything outside a group is the trunk.
+    const groups = [];
+    let into = parts;
+    const limbPart = (base, a, tilt, len, rad) => {
       const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
       const p = P('cyl6', c, 0, 0, 0, rad, len, rad);
       p.pos.copy(base).addScaledVector(dir, len / 2);
       p.quat.setFromUnitVectors(UP, dir);
-      parts.push(p);
-      return base.clone().addScaledVector(dir, len * 0.95);
+      return { p, tip: base.clone().addScaledVector(dir, len * 0.95) };
     };
+    // a limb from `base`, heading `a` around and `tilt` down from straight up; returns its tip
+    const limb = (base, a, tilt, len, rad) => { const { p, tip } = limbPart(base, a, tilt, len, rad); into.push(p); return tip; };
     // a main branch with `n` smaller side branches along it, each its own length and thickness
     const branch = (base, a, tilt, len, rad, n) => {
+      const g = { parts: [], stub: limbPart(base, a, tilt, Math.min(0.65, len * 0.4), rad * 1.15).p };
+      groups.push(g);
+      const was = into; into = g.parts;
       const tip = limb(base, a, tilt, len, rad);
       for (let k = 0; k < n; k++) {
         const at = base.clone().lerp(tip, rr(0.25, 0.85));
@@ -364,8 +396,11 @@ const TYPES = {
         const t2 = Math.min(Math.max(1.6, tilt), Math.max(0.35, tilt + rr(-0.3, 0.8)));
         limb(at, side, t2, len * rr(0.25, 0.65), Math.max(0.045, rad * rr(0.4, 0.8)));
       }
+      into = was;
       return tip;
     };
+    // twigs at a branch's tip belong to that branch
+    const twig = (tip, a, tilt, len, rad) => { const g = groups[groups.length - 1]; g.parts.push(limbPart(tip, a, tilt, len, rad).p); };
     if (style === 0) {
       // forked: a short trunk that splits into two leaning leaders, twigs at the ends
       const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
@@ -374,8 +409,8 @@ const TYPES = {
       for (const side of [a, a + Math.PI + rr(-0.4, 0.4)]) {
         const len = rr(1.6, 2.3), tilt = rr(0.35, 0.55);
         const tip = branch(top, side, tilt, len, 0.15, 2 + Math.floor(rand() * 2));
-        limb(tip, side + rr(0.3, 0.8), rr(0.5, 0.9), rr(0.5, 0.8), 0.05);
-        limb(tip, side - rr(0.3, 0.8), rr(0.5, 0.9), rr(0.4, 0.7), 0.05);
+        twig(tip, side + rr(0.3, 0.8), rr(0.5, 0.9), rr(0.5, 0.8), 0.05);
+        twig(tip, side - rr(0.3, 0.8), rr(0.5, 0.9), rr(0.4, 0.7), 0.05);
       }
     } else if (style === 1) {
       // leaning snag: tall, tilted, snapped-off top, stubby branches and one hanging limb
@@ -386,7 +421,7 @@ const TYPES = {
       for (let i = 0; i < 3; i++) {
         const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
         const tip = branch(base, a + rr(-0.9, 0.9), rr(1.05, 1.35), rr(0.9, 1.4), 0.11, 1 + Math.floor(rand() * 2));
-        if (rand() < 0.6) limb(tip, a + rr(-1, 1), rr(0.4, 0.7), rr(0.35, 0.55), 0.05);
+        if (rand() < 0.6) twig(tip, a + rr(-1, 1), rr(0.4, 0.7), rr(0.35, 0.55), 0.05);
       }
       branch(new THREE.Vector3().lerp(top, rr(0.5, 0.62)), a + Math.PI + rr(-0.6, 0.6), rr(2.2, 2.45), rr(1.3, 1.7), 0.1, 1);   // hangs down
     } else {
@@ -397,11 +432,15 @@ const TYPES = {
       for (let i = 0; i < n; i++) {
         const a = a0 + (i / n) * Math.PI * 2 + rr(-0.25, 0.25);
         const tip = branch(top.clone().setY(top.y - rr(0, 0.35)), a, rr(1.0, 1.25), rr(1.6, 2.4), 0.1, 2 + Math.floor(rand() * 2));
-        limb(tip, a + rr(-0.3, 0.3), rr(0.25, 0.45), rr(0.6, 0.9), 0.05);
+        twig(tip, a + rr(-0.3, 0.3), rr(0.25, 0.45), rr(0.6, 0.9), 0.05);
       }
     }
-    parts.style = ['forked', 'snag', 'spreading'][style];
-    return parts;
+    // trunk first, then every branch; treeParts() rebuilds this list as branches are torn off
+    const tree = { trunk: parts, groups, taken: 0 };
+    const all = treeParts(tree);
+    all.style = ['forked', 'snag', 'spreading'][style];
+    all.tree = tree;
+    return all;
   } },
 
   // ---- large things: collected like the rest, but stored apart (max 3) and thrown with Hurl. Length runs along x. ----
@@ -1010,7 +1049,8 @@ const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debr
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
   tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
-  tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave' };
+  tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
+  tire: 'Tire', engine: 'Engine', branch: 'Dead Branch' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -1098,7 +1138,8 @@ const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debri
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862',
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
-  tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4' };
+  tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
+  tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60' };
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false;
 function setInventory(open) {
@@ -1187,18 +1228,53 @@ function fireAt(cx, cy, mode = 'fling') {
   updateBar();
 }
 // Mobile homes: hits from thrown things before one breaks open, and what's inside (more to come)
-const TRAILER_HP = 3, TRAILER_CONTENTS = ['tv', 'sofa', 'bed', 'fridge', 'microwave'];
-function breakTrailer(o) {
+// A storm too small to take a dead tree tears its branches off one at a time, leaving stubs on the trunk.
+// Returns false once there's nothing left to take (then the bare trunk just shakes, as before).
+const STRIP_EVERY = 0.35;
+function stripBranch(g, t) {
+  const u = g.userData, tree = u.parts.tree;
+  const left = tree.groups.filter((b) => !b.gone);
+  if (!left.length) return false;
+  if (t - (u.stripAt || 0) < STRIP_EVERY) { shakeThing(g, t); return true; }
+  u.stripAt = t;
+  const b = pick(left);
+  b.gone = true;
+  tree.taken++;
+  const parts = treeParts(tree);
+  parts.style = u.parts.style; parts.tree = tree;
+  u.parts = parts;
+  g.geometry.dispose();
+  g.geometry = bake(parts);
+  u.gain = Math.max(1, u.gain - TYPES.branch.gain);   // what's left is worth a bit less
+  // the branch flies off from where it joined the tree
+  const at = b.stub.pos.clone().applyQuaternion(g.quaternion).add(g.position);
+  gather('branch', at);
+  return true;
+}
+function shakeThing(g, t) {
+  const u = g.userData, amp = 0.035 + 0.02 * Math.sin(t * 3);
+  g.rotation.x = u.rx + Math.sin(t * 31) * amp;
+  g.rotation.z = u.rz + Math.cos(t * 27) * amp;
+  u.shaking = true;
+}
+// Tractors the same way: wrecked by thrown things, they come apart into tires and an engine.
+// (Sucked up whole instead, they stay in one piece for Hurl.)
+const BREAKS = {
+  mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'MOBILE HOME BROKEN OPEN!' },
+  tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
+};
+function breakOpen(o) {
   const c = o.position.clone();
   shatter(o, c.clone().setY(-1), 6);
-  spill(c);
+  spill(c, o.userData.type);
 }
-// Everything in a trailer bursts out, tumbles through the air and lands strewn about at odd angles.
+// Everything inside bursts out, tumbles through the air and lands strewn about at odd angles.
 // Once down it's an ordinary thing on the ground for the storm to collect.
 const tossed = [];
-function spill(c) {
+function spill(c, from) {
+  const B = BREAKS[from];
   st.shake = Math.max(st.shake, 0.4);
-  for (const type of TRAILER_CONTENTS) {
+  for (const type of B.contents) {
     const T = TYPES[type], parts = T.build({});
     const m = new THREE.Mesh(bake(parts), objMat);
     m.castShadow = m.receiveShadow = true;
@@ -1210,7 +1286,7 @@ function spill(c) {
     scene.add(m);
     tossed.push(m);
   }
-  toast('MOBILE HOME BROKEN OPEN!');
+  toast(B.msg);
 }
 function updateTossed(dt) {
   for (let i = tossed.length - 1; i >= 0; i--) {
@@ -1249,16 +1325,17 @@ function updateShots(dt) {
     let hits = 0;
     for (let k = things.length - 1; k >= 0; k--) {
       const o = things[k], ou = o.userData;
-      if (ou.type === 'mobilehome') {   // a mobile home takes a few Fling hits (one Hurl), then breaks open and spills its contents
+      const B = BREAKS[ou.type];
+      if (B) {   // mobile homes and tractors take a few Fling hits (one Hurl), then break open and spill their contents
         if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) > R + ou.r) continue;
-        ou.hp = (ou.hp ?? TRAILER_HP) - (u.hurl ? TRAILER_HP : 1);
+        ou.hp = (ou.hp ?? B.hp) - (u.hurl ? B.hp : 1);
         if (ou.hp > 0) {   // dented and knocked askew
           ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04);
           o.rotation.x = ou.rx; o.rotation.z = ou.rz;
           continue;
         }
         things.splice(k, 1);
-        breakTrailer(o);
+        breakOpen(o);
         hits++;
         continue;
       }
@@ -1271,7 +1348,7 @@ function updateShots(dt) {
     if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
     D.blast(m.position, R, (mph(smash) / 25) ** 2);   // and knocks pieces off barns and fences
     st.shake = Math.max(st.shake, 0.15 + Math.min(0.5, u.r * 0.1));
-    if (u.type === 'mobilehome') spill(m.position.clone().setY(0));   // a hurled trailer bursts open where it lands
+    if (BREAKS[u.type]) spill(m.position.clone().setY(0), u.type);   // a hurled trailer or tractor bursts open where it lands
     shatter(m, m.position.clone().setY(-1), 6);
     shots.splice(i, 1);
   }
@@ -1416,6 +1493,7 @@ function step(dt, t) {
       continue;
     }
     if (u.req <= st.lvl && started) { destroy(g, i); continue; }
+    if (u.parts.tree && started && stripBranch(g, t)) continue;   // too small for the whole tree: tear its branches off
     if (u.req > st.lvl) {
       const amp = 0.035 + 0.02 * Math.sin(t * 3);
       g.rotation.x = u.rx + Math.sin(t * 31 + i) * amp;
