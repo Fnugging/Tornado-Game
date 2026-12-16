@@ -457,35 +457,44 @@ function axisAt(h, t, out) {
 // ---------- Breaking things apart ----------
 const pieces = [];
 const _o = { x: 0, z: 0 };
+// collected things stay whole and keep swirling inside the funnel as ammunition
+const held = [], HELD_SHOWN = 60;   // only the newest few are drawn; every one still counts as ammo
 function destroy(g, idx) {
   things.splice(idx, 1);
-  scene.remove(g);
-  g.geometry.dispose();
-  g.updateMatrixWorld();
   const u = g.userData;
-  for (const p of u.parts) {
-    const m = new THREE.Mesh(bake([{ ...p, pos: ZERO, quat: IDQ }]), objMat);
-    m.castShadow = true;
-    m.position.copy(p.pos).applyMatrix4(g.matrixWorld);
-    m.quaternion.copy(g.quaternion).multiply(p.quat);
-    const dx = m.position.x - st.p.x, dz = m.position.z - st.p.z;
-    const big = Math.max(p.scale.x, p.scale.y, p.scale.z);
-    m.userData = {
-      a: Math.atan2(dz, dx), r: Math.hypot(dx, dz), t: 0, life: rr(1.2, 2.6) + Math.min(1.5, big * 0.15),
-      top: H * rr(0.3, 0.85), s: rr(0.8, 1.3), v: new THREE.Vector3(), fly: false,
-      spin: new THREE.Vector3(rr(-6, 6), rr(-6, 6), rr(-6, 6)).multiplyScalar(1 / (1 + big * 0.4)), y0: m.position.y,
-    };
-    scene.add(m);
-    pieces.push(m);
+  const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
+  u.held = { a: Math.atan2(dz, dx), r: Math.hypot(dx, dz), t: 0, rise: rr(1, 1.8), top: rr(0.2, 0.9), y0: g.position.y, s: rr(0.8, 1.3),
+    spin: new THREE.Vector3(rr(-4, 4), rr(-4, 4), rr(-4, 4)).multiplyScalar(1 / (1 + u.r)) };
+  const entry = { type: u.type, mesh: g };
+  u.entry = entry;
+  held.push(g);
+  ammo.push(entry);
+  if (held.length > HELD_SHOWN) {   // oldest one stops being drawn but stays in the inventory
+    const old = held.shift();
+    old.userData.entry.mesh = null;
+    scene.remove(old); old.geometry.dispose();
   }
   st.mass = Math.min(MASS_CAP, st.mass + u.gain);
   st.lvl = massToLvl(st.mass);
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   pickup(u.type);
-  ammo.push(u.type);
-  if (ammo.length > AMMO_MAX) ammo.shift();
   updateBar();
+}
+function updateHeld(dt, t) {
+  for (const g of held) {
+    const q = g.userData.held, u = g.userData;
+    q.t += dt;
+    const f = clamp(q.t / q.rise, 0, 1), e = 1 - (1 - f) ** 2;
+    const hf = clamp(q.y0 / H + (q.top - q.y0 / H) * e, 0, 1);
+    const fr = funnelR(hf);
+    q.r += (fr * 0.85 + 0.2 - q.r) * Math.min(1, dt * 3);
+    q.a += dt * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
+    axisAt(hf, t, _o);
+    g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H, _o.z + Math.sin(q.a) * q.r);
+    g.rotation.x += q.spin.x * dt; g.rotation.y += q.spin.y * dt; g.rotation.z += q.spin.z * dt;
+    g.scale.setScalar(clamp((fr * 0.7) / Math.max(u.r, 0.3), 0.3, 1));   // big things squeeze to fit the funnel
+  }
 }
 // break a whole object into pieces that burst away from `center`
 function shatter(g, center, power) {
@@ -554,7 +563,8 @@ addEventListener('keydown', (e) => {
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) setArmed(!flingArmed);
-  if (e.code === 'Escape') setArmed(false);
+  if (e.code === 'KeyI' && !e.repeat) setInventory(!invOpen);
+  if (e.code === 'Escape') { setArmed(false); setInventory(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -687,7 +697,7 @@ function placePickups() {
 }
 
 // ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
-const AMMO_MAX = 99, ammo = [], shots = [];
+const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything collected, newest last
 const flingBtn = $('fling'), ammoEl = $('ammo');
 let flingArmed = false, flingCd = 0;
 function updateBar() {
@@ -695,8 +705,38 @@ function updateBar() {
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', flingArmed);
   document.body.classList.toggle('aiming', flingArmed);
-  flingBtn.title = ammo.length ? `Fling (1): next up is ${NAMES[ammo.at(-1)] || ammo.at(-1)}` : 'Fling (1): collect something first';
+  flingBtn.title = ammo.length ? `Fling (1): next up is ${nameOf(ammo.at(-1).type)}` : 'Fling (1): collect something first';
+  updateInventory();
 }
+const nameOf = (type) => NAMES[type] || type;
+
+// ---------- Inventory window (I): everything the storm is holding ----------
+const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
+  post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866' };
+const invEl = $('inv'), invBtn = $('invBtn');
+let invOpen = false;
+function setInventory(open) {
+  invOpen = open;
+  invEl.hidden = !open;
+  invBtn.setAttribute('aria-expanded', open);
+  invBtn.classList.toggle('armed', open);
+  updateInventory();
+}
+function updateInventory() {
+  $('invCount').textContent = ammo.length;
+  if (!invOpen) return;
+  const counts = new Map();
+  for (const e of ammo) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+  const next = ammo.at(-1)?.type;
+  $('invSub').innerHTML = ammo.length ? `${ammo.length} ITEM${ammo.length > 1 ? 'S' : ''} · NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '';
+  $('invEmpty').hidden = ammo.length > 0;
+  $('invGrid').innerHTML = [...counts].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))
+    .map(([type, n]) => `<div class="invitem${type === next ? ' next' : ''}"><i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b></div>`).join('');
+}
+invBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setInventory(!invOpen); });
+invBtn.addEventListener('click', (e) => { if (e.detail === 0) setInventory(!invOpen); });   // keyboard
+$('invClose').addEventListener('click', () => { setInventory(false); invBtn.focus(); });
+invEl.addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks in the window never steer or throw
 function setArmed(v) { flingArmed = v; updateBar(); }
 flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); setArmed(!flingArmed); } });
 $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
@@ -717,18 +757,27 @@ function fireAt(cx, cy) {
   dir.normalize();
   d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
 
-  const type = ammo.pop();
-  const T = TYPES[type], parts = T.build({});
-  const m = new THREE.Mesh(bake(parts), objMat);
-  m.castShadow = true;
-  const y0 = H * 0.55;
-  m.position.copy(st.p).addScaledVector(dir, funnelR(0.55) + 0.6).setY(y0);
+  // the newest thing in the storm goes first, straight out of the funnel where it was swirling
+  const entry = ammo.pop(), type = entry.type, T = TYPES[type];
+  let m = entry.mesh;
+  if (m) {
+    held.splice(held.indexOf(m), 1);
+  } else {
+    const parts = T.build({});   // not drawn any more: rebuild it at the funnel's edge
+    m = new THREE.Mesh(bake(parts), objMat);
+    m.castShadow = true;
+    m.userData = { type, parts, r: T.r };
+    m.position.copy(st.p).addScaledVector(dir, funnelR(0.55) + 0.6).setY(H * 0.55);
+    scene.add(m);
+  }
+  m.scale.setScalar(1);
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
-  const time = clamp(d / 45, 0.35, 1.1), g = 30;
-  const v = land.sub(m.position).divideScalar(time);
-  v.y = (0.5 * g * time * time - y0) / time;
-  m.userData = { type, parts, v, g, r: T.r, spin: new THREE.Vector3(rr(-8, 8), rr(-8, 8), rr(-8, 8)) };
-  scene.add(m);
+  const path = land.sub(m.position);
+  const u = m.userData;
+  u.len = path.length();
+  u.vel = path.normalize().multiplyScalar(SHOT_SPEED);   // constant speed, straight line
+  u.gone = 0;
+  u.spin = new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));
   shots.push(m);
   flingCd = 0.18;
   flingBtn.classList.remove('kick'); void flingBtn.offsetWidth; flingBtn.classList.add('kick');
@@ -738,12 +787,19 @@ function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
   for (let i = shots.length - 1; i >= 0; i--) {
     const m = shots[i], u = m.userData;
-    u.v.y -= u.g * dt;
-    m.position.addScaledVector(u.v, dt);
+    const stepLen = Math.min(SHOT_SPEED * dt, u.len - u.gone);
+    m.position.addScaledVector(u.vel, stepLen / SHOT_SPEED);
+    u.gone += stepLen;
     m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
-    if (m.position.y > 0.2 || u.v.y > 0) continue;
-    // landed: smash what's close, then burst apart
-    m.position.y = 0.2;
+    // stops at the aim point, or early if it slams into something standing in the way
+    let blocked = false;
+    if (m.position.y < 3) for (const o of things) {
+      if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
+      if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { blocked = true; break; }
+    }
+    if (!blocked && u.gone < u.len - 1e-3) continue;
+    // impact: smash what's close, then burst apart
+    m.position.y = Math.max(m.position.y, 0.2);
     const R = 2 + u.r * 1.2;
     let hits = 0;
     for (let k = things.length - 1; k >= 0; k--) {
@@ -903,6 +959,7 @@ function step(dt, t) {
     }
   }
   updatePieces(dt, t);
+  updateHeld(dt, t);
 
   // camera: far back and high, easing out as the storm grows
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;

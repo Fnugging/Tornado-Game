@@ -18,14 +18,14 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .cat span{font-size:11px;color:#fff;margin-left:10px}
 .bar{width:180px;height:10px;border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;margin:6px 0 2px}
 .bar i{display:block;height:100%;width:0;background:#ffe27a}
-.help{position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:10px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:.85}
+.help{position:fixed;left:0;right:0;bottom:12px;padding:0 96px;line-height:1.7;text-align:center;font-size:8px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:.85}
 .toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:11px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
 .pickups{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none}
 .pickups div{width:max-content;transform-origin:left center;transition:opacity 1.5s}
 .pickups div.out{opacity:0}
 .pickups div.pulse{animation:pp .35s ease-out}
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
-.actionbar{position:fixed;left:50%;bottom:46px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
+.actionbar{position:fixed;left:50%;bottom:50px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
 .slot{position:relative;width:62px;height:62px;padding:0;display:grid;place-items:center;background:rgba(42,34,56,.72);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;color:#fff;font:inherit;cursor:pointer}
 .slot:hover{background:rgba(74,62,96,.82)}
 .slot:focus-visible{outline:3px solid #ffe27a;outline-offset:3px}
@@ -41,6 +41,23 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .slot.locked:hover{background:rgba(42,34,56,.72)}
 .slot .q{font-size:16px}
 body.aiming canvas{cursor:crosshair}
+.invbtn{position:fixed;right:16px;bottom:16px;z-index:2}
+.inv{position:fixed;right:16px;bottom:96px;z-index:3;width:min(320px,calc(100vw - 32px));max-height:min(60vh,440px);display:flex;flex-direction:column;background:rgba(42,34,56,.92);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px;line-height:1.6}
+.inv[hidden]{display:none}
+.invhead{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 6px 12px;border-bottom:3px solid rgba(255,255,255,.25)}
+.invhead b{font-weight:400;font-size:12px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
+.invclose{width:26px;height:26px;padding:0;background:none;border:2px solid #fff;color:#fff;font:inherit;font-size:10px;cursor:pointer}
+.invclose:hover{background:rgba(255,255,255,.15)}
+.invclose:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.invsub{padding:8px 12px 4px;opacity:.85}
+.invsub em{font-style:normal;color:#ff3b3b}
+.invgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px 12px 12px;overflow-y:auto}
+.invitem{display:flex;align-items:center;gap:8px;padding:6px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.05)}
+.invitem.next{border-color:#ff3b3b}
+.invitem i{flex:none;width:14px;height:14px;box-shadow:inset -3px -3px 0 rgba(0,0,0,.3),1px 1px 0 #2a2238}
+.invitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.invitem b{font-weight:400;color:#ffe27a}
+.invempty{padding:14px 12px 16px;opacity:.75;line-height:2}
 .announce{position:fixed;left:0;right:0;top:34%;text-align:center;pointer-events:none;opacity:0}
 .announce b{display:block;font-weight:400;font-size:clamp(44px,12vw,96px);color:#ffe27a;text-shadow:5px 5px 0 #8a3a2a,10px 10px 0 #2a2238}
 .announce span{display:block;margin-top:18px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
@@ -63,7 +80,7 @@ body.aiming canvas{cursor:crosshair}
   <div id="next">NEXT: EF0</div>
   <div id="score">DESTROYED 0</div>
 </div>
-<div class="help" id="help">WASD / ARROWS MOVE &nbsp; HOLD RIGHT-CLICK TO TURN CAMERA &nbsp; 1 FLING</div>
+<div class="help" id="help">WASD / ARROWS MOVE &nbsp; HOLD RIGHT-CLICK TO TURN CAMERA &nbsp; 1 FLING &nbsp; I INVENTORY</div>
 <div class="toast" id="toast"></div>
 <div class="pickups" id="pickups"></div>
 <div class="actionbar" id="actionbar">
@@ -89,6 +106,28 @@ body.aiming canvas{cursor:crosshair}
   </button>
   <button class="slot locked" type="button" disabled aria-label="Empty slot 2"><span class="key">2</span><span class="q">?</span></button>
   <button class="slot locked" type="button" disabled aria-label="Empty slot 3"><span class="key">3</span><span class="q">?</span></button>
+</div>
+<button class="slot invbtn" id="invBtn" type="button" aria-label="Inventory (I)" aria-expanded="false" aria-controls="inv" title="Inventory (I)">
+  <span class="key">I</span>
+  <!-- a tied-up sack (16x16 pixel grid) -->
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <g fill="#2a2238"><rect x="5" y="1" width="6" height="2"/><rect x="6" y="3" width="4" height="3"/><rect x="3" y="6" width="10" height="2"/><rect x="2" y="8" width="12" height="6"/><rect x="3" y="14" width="10" height="1"/></g>
+    <rect x="6" y="2" width="4" height="1" fill="#c9a064"/>
+    <rect x="7" y="3" width="2" height="2" fill="#b08a52"/>
+    <rect x="5" y="5" width="6" height="1" fill="#ffe27a"/>
+    <rect x="4" y="6" width="8" height="2" fill="#b08a52"/>
+    <rect x="3" y="8" width="10" height="6" fill="#b08a52"/>
+    <rect x="4" y="13" width="8" height="1" fill="#8f6c3e"/><rect x="11" y="9" width="2" height="4" fill="#8f6c3e"/>
+    <rect x="4" y="8" width="2" height="3" fill="#d4b468"/>
+    <rect x="7" y="10" width="2" height="2" fill="#ffe27a"/>
+  </svg>
+  <span class="count" id="invCount">0</span>
+</button>
+<div class="inv" id="inv" role="dialog" aria-label="Inventory" hidden>
+  <div class="invhead"><b>INVENTORY</b><button class="invclose" id="invClose" type="button" aria-label="Close inventory">X</button></div>
+  <div class="invsub" id="invSub"></div>
+  <div class="invgrid" id="invGrid"></div>
+  <div class="invempty" id="invEmpty">Nothing collected yet.<br>Pass over things to suck them in.</div>
 </div>
 <div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span></div>
 <div class="stick" id="stick"><i></i></div>
