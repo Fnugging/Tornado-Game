@@ -1743,7 +1743,7 @@ const surging = () => clockNow() < surgeEnd;
 function surge() {
   if (!started) return;
   const now = clockNow();
-  if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`); return; }
+  if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`, 'cooldown'); return; }
   surgeEnd = now + SURGE_TIME;
   surgeReady = now + SURGE_COOLDOWN;
   surgeBtn.classList.remove('kick'); void surgeBtn.offsetWidth; surgeBtn.classList.add('kick');
