@@ -212,7 +212,7 @@ const TYPES = {
     const c = pick(BONE), l = rr(0.4, 0.8);
     return [P('box', c, 0, 0.04, 0, l, 0.06, 0.06), P('box', c, -l / 2, 0.06, 0, 0.1, 0.12, 0.14), P('box', c, l / 2, 0.06, 0, 0.1, 0.12, 0.14)];
   } },
-  skull: { req: 0.25, gain: 1.2, r: 0.5, build: () => {
+  skull: { req: 0, gain: 1.2, r: 0.5, build: () => {
     const c = pick(BONE);
     return [P('box', c, 0, 0.14, 0, 0.36, 0.26, 0.32), P('box', c, 0.3, 0.1, 0, 0.36, 0.16, 0.2),
       P('box', 0x2e2622, 0.12, 0.2, 0.15, 0.08, 0.07, 0.04), P('box', 0x2e2622, 0.12, 0.2, -0.15, 0.08, 0.07, 0.04),
@@ -226,7 +226,7 @@ const TYPES = {
     return [P('box', c, 0, s / 2, 0, s, s, s), P('box', 0x6e563a, 0, s / 2, s / 2 + 0.01, s, 0.1, 0.02), P('box', 0x6e563a, 0, s / 2, -s / 2 - 0.01, s, 0.1, 0.02),
       P('box', 0x6e563a, s / 2 + 0.01, s / 2, 0, 0.02, 0.1, s)];
   } },
-  wheel: { req: 0.5, gain: 2, r: 0.7, build: () => {
+  wheel: { req: 0, gain: 2, r: 0.7, build: () => {
     const lean = rand() < 0.5, c = 0x6e5238;
     const parts = [P('torus', c, 0, 0, 0, 0.6, 0.6, 0.6), P('cyl8', 0x5a4430, 0, 0, 0, 0.1, 0.16, 0.1, Math.PI / 2)];
     for (let i = 0; i < 6; i++) if (i !== 2) parts.push(P('box', c, 0, 0, 0, 1.1, 0.05, 0.04, 0, 0, (i * Math.PI) / 6));
@@ -236,7 +236,7 @@ const TYPES = {
     for (const p of parts) { p.pos.applyQuaternion(q).y += lift; p.quat.premultiply(q); }
     return parts;
   } },
-  post: { req: 0.85, gain: 2.5, r: 0.4, build: ({ wire, span }) => {
+  post: { req: 0, gain: 2.5, r: 0.4, build: ({ wire, span }) => {
     const parts = [P('box', pick(WOOD), 0, 0.65, 0, 0.16, 1.3, 0.16), P('box', 0x5a4a3a, 0, 1.31, 0, 0.18, 0.04, 0.18)];
     if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
     return parts;
