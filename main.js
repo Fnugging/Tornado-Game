@@ -704,16 +704,41 @@ buildWorld();
 // ---------- Ponds: murky stock ponds with muddy banks and reeds (scenery only) ----------
 // Placed once, after the first build, into open ground; their own random numbers keep the rest of the map unchanged.
 const ponds = [];
+// is (x, z) over the pond's water, or within `margin` of it? (its outline is a few overlapping ovals)
+const _pondV = new THREE.Vector3();
+function inPond(p, x, z, margin = 0) {
+  if (Math.hypot(x - p.x, z - p.z) > p.R + margin) return false;
+  p.g.worldToLocal(_pondV.set(x, 0, z));
+  return p.blobs.some(([bx, bz, sx, sz]) => ((_pondV.x - bx) / (sx + margin)) ** 2 + ((_pondV.z - bz) / (sz + margin)) ** 2 <= 1);
+}
 {
   const pr = seeded(48271), prr = (a, b) => a + pr() * (b - a), ppick = (a) => a[Math.floor(pr() * a.length)];
   const cr = seeded(70913);   // pond contents, kept apart so the ponds themselves stay where they are
   const waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x2a2a1e });
-  for (let i = 0, tries = 0; i < 10 && tries < 600; tries++) {
-    const x = prr(-LIMIT + 20, LIMIT - 20), z = prr(-LIMIT + 20, LIMIT - 20), R = prr(5, 10);
-    if (Math.hypot(x, z) < 30 || !free(x, z, R * 1.35, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + R + 30)) continue;
-    // a blobby outline from a few overlapping ovals
-    const blobs = [[0, 0, R, R * prr(0.7, 0.9)]];
-    for (let k = 0; k < 3; k++) { const a = pr() * Math.PI * 2, d = R * prr(0.35, 0.6); blobs.push([Math.cos(a) * d, Math.sin(a) * d, R * prr(0.5, 0.75), R * prr(0.45, 0.7)]); }
+  // 4 shapes x 3 sizes, mixed: every pair once in a shuffled list, and the ponds take them in turn.
+  // Sizes scale the outline (small is about the old average pond; large is 2.3x it, under the 2.5x limit).
+  const SIZES = { small: 1, medium: 1.6, large: 2.3 };
+  const SHAPES = {
+    // nearly round, with a couple of soft bulges
+    round: (R) => { const b = [[0, 0, R, R * prr(0.85, 0.95)]]; for (let k = 0; k < 2; k++) { const a = pr() * Math.PI * 2; b.push([Math.cos(a) * R * 0.45, Math.sin(a) * R * 0.45, R * 0.55, R * 0.5]); } return b; },
+    // a bean: two ovals side by side with a dent on one side
+    kidney: (R) => [[-0.5 * R, 0, 0.62 * R, 0.6 * R], [0.5 * R, 0, 0.62 * R, 0.58 * R], [0, 0.28 * R, 0.5 * R, 0.4 * R]],
+    // long and narrow, with a slight bend
+    long: (R) => [[-0.85 * R, -0.12 * R, 0.55 * R, 0.38 * R], [0, 0.08 * R, 0.65 * R, 0.42 * R], [0.82 * R, -0.02 * R, 0.55 * R, 0.36 * R]],
+    // a clover: a middle with four rounded lobes
+    lobed: (R) => { const b = [[0, 0, 0.68 * R, 0.64 * R]], a0 = pr() * Math.PI; for (let k = 0; k < 4; k++) { const a = a0 + k * Math.PI / 2 + prr(-0.3, 0.3); b.push([Math.cos(a) * 0.6 * R, Math.sin(a) * 0.6 * R, 0.44 * R, 0.4 * R]); } return b; },
+  };
+  const combos = [];
+  for (const shape in SHAPES) for (const size in SIZES) combos.push([shape, size]);
+  for (let k = combos.length - 1; k > 0; k--) { const j = Math.floor(pr() * (k + 1)); [combos[k], combos[j]] = [combos[j], combos[k]]; }
+  for (let i = 0, tries = 0; i < 10 && tries < 1500; tries++) {
+    const [shape, size] = combos[i % combos.length];
+    const R = prr(6, 7.5) * SIZES[size];
+    const blobs = SHAPES[shape](R);
+    const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))) + 1.4;   // to the edge of the mud bank
+    const x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext);
+    if (Math.hypot(x, z) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 30)) continue;
+    const k = SIZES[size];
     const water = ppick([0x585c3a, 0x51563a, 0x5e5a3c, 0x4e5434]);   // murky olive-brown, not blue
     const land = [], wet = [];
     for (const [bx, bz, sx, sz] of blobs) {
@@ -722,9 +747,12 @@ const ponds = [];
       wet.push(P('cyl8', water, bx, 0.05, bz, sx, 0.04, sz));
     }
     // floating scum and algae patches
-    for (let k = 0; k < 5; k++) { const a = pr() * Math.PI * 2, d = R * prr(0.1, 0.7); wet.push(P('cyl8', ppick([0x6a7240, 0x737a44, 0x5e6a3a]), Math.cos(a) * d, 0.075, Math.sin(a) * d, prr(0.4, 1.2), 0.01, prr(0.3, 0.9), 0, pr() * 3, 0)); }
+    for (let n = 0; n < Math.round(5 * k); n++) {
+      const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2, d = prr(0, 0.65);
+      wet.push(P('cyl8', ppick([0x6a7240, 0x737a44, 0x5e6a3a]), bx + Math.cos(a) * sx * d, 0.075, bz + Math.sin(a) * sz * d, prr(0.4, 1.2), 0.01, prr(0.3, 0.9), 0, pr() * 3, 0));
+    }
     // reeds and cattails in clumps around the edge
-    for (let c = 0; c < 4; c++) {
+    for (let c = 0; c < Math.round(4 * k); c++) {
       const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2;
       const cx = bx + Math.cos(a) * (sx + 0.3), cz = bz + Math.sin(a) * (sz + 0.3);
       for (let k = 0; k < 6; k++) {
@@ -740,17 +768,18 @@ const ponds = [];
     g.add(lm, wm);
     g.position.set(x, 0, z); g.rotation.y = ry;
     scene.add(g);
+    g.updateMatrixWorld();
     // what's in it: 1-5 fish, and maybe one each of a soggy boot, a rusty bike, a rusty shopping cart
     const stock = Array(1 + Math.floor(cr() * 5)).fill('fish');
     for (const junk of ['boot', 'bike', 'cart']) if (cr() < 0.4) stock.push(junk);
-    ponds.push({ x, z, R: R * 1.35, water: R, stock, items: [...stock], timer: 0 });
+    ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0 });
     i++;
   }
-  // clear the grass tufts that would poke up through the water
+  // clear the grass tufts that would poke up through the water or the mud
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   for (let i = 0; i < tuftMesh.count; i++) {
     tuftMesh.getMatrixAt(i, m); m.decompose(p, q, s);
-    if (ponds.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.R)) { s.setScalar(0); tuftMesh.setMatrixAt(i, m.compose(p, q, s)); }
+    if (ponds.some((o) => inPond(o, p.x, p.z, 1.4))) { s.setScalar(0); tuftMesh.setMatrixAt(i, m.compose(p, q, s)); }
   }
   tuftMesh.instanceMatrix.needsUpdate = true;
 }
@@ -921,7 +950,7 @@ function fishPonds(dt) {
   if (!started) return;
   for (const p of ponds) {
     if (!p.items.length) continue;
-    if (Math.hypot(st.p.x - p.x, st.p.z - p.z) > p.water + W * 1.3) { p.timer = 0; continue; }
+    if (!inPond(p, st.p.x, st.p.z, W * 1.3)) { p.timer = 0; continue; }
     p.timer += dt;
     if (p.timer < POND_TRY) continue;
     p.timer = 0;
