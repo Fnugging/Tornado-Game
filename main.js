@@ -1429,7 +1429,7 @@ function gather(type, at) {
 const NOT_HELD = new Set(['barn', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls and is counted in the statistics,
 // but isn't kept in the inventory and can't be flung
-const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris']);
+const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris', 'fish']);
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
