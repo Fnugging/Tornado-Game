@@ -1145,6 +1145,14 @@ function rightDrag(e) {
 addEventListener('pointermove', rightDrag);
 addEventListener('pointerup', rightDrag);
 addEventListener('contextmenu', (e) => e.preventDefault());
+// mouse wheel (and trackpad scroll or pinch): zoom in and out; panels on top keep their own scrolling
+addEventListener('wheel', (e) => {
+  if (e.target.closest && e.target.closest('.dev, .inv')) return;
+  e.preventDefault();   // no page scroll, and no browser zoom on a trackpad pinch
+  if (!started || TUNE.freeCam) return;
+  const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 4 : 1);
+  zoomWant = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomWant * Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.0015)))));
+}, { passive: false });
 addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
@@ -1629,6 +1637,9 @@ function hud() {
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3();
 const camPos = new THREE.Vector3(0, 30, 40), look3 = new THREE.Vector3();
 let camD = 40, shadowExt = 0, snapCam = false;
+// scroll-wheel zoom: a factor on the automatic distance, so the camera still pulls back as the storm grows
+let baseD = 40, zoomWant = 1, zoomCur = 1;
+const ZOOM_MIN = 0.45, ZOOM_MAX = 2;
 
 function step(dt, t) {
   // smooth growth: the visible level eases toward the real one
@@ -1781,7 +1792,9 @@ const _sv = new THREE.Vector3();
 function updateCamera(dt) {
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
   const targetD = TUNE.zoom > 0 ? TUNE.zoom : (30 + H * 2.6) * portrait;
-  camD += (targetD - camD) * (1 - Math.exp(-1.1 * dt));
+  baseD += (targetD - baseD) * (1 - Math.exp(-1.1 * dt));
+  zoomCur += (zoomWant - zoomCur) * (1 - Math.exp(-9 * dt));
+  camD = baseD * (TUNE.zoom > 0 ? 1 : zoomCur);
   const px = pixFor(camD);
   if (px !== pixShort) { pixShort = px; resize(); }
   if (TUNE.freeCam && hooks.freeCam) {
