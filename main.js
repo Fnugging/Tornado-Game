@@ -951,8 +951,8 @@ function liftWhole(t, reach0) {
     if (!S.calm || !started) continue;
     const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) continue;
-    if (bigAboard() >= BIG_MAX) {
-      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+    if (bigAboard() >= bigMax()) {
+      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
       continue;
     }
     const { parts, gain } = D.takeWhole(S, S.origin);
@@ -1276,8 +1276,12 @@ function placePickups() {
 
 // ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
 const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collected, newest last
-// Hurl: tractors and mobile homes, stored out of sight, at most three at a time
-const big = [], BIG_MAX = 3;
+// Hurl: tractors, mobile homes and the like, stored out of sight, as many as the storm's size allows
+const big = [];
+// how many large things the storm can carry, by size: up to EF1 3, EF2 5, EF3 7, EF4 9, EF5 12
+const BIG_BY_LVL = [3, 3, 3, 5, 7, 9, 12];
+const bigMax = () => BIG_BY_LVL[Math.min(6, Math.floor(st.lvl))];
+let bigShown = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
 let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
 function updateBar() {
@@ -1285,7 +1289,7 @@ function updateBar() {
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
   flingBtn.title = ammo.length ? `Fling (1): next up is ${nameOf(ammo.at(-1).type)}` : 'Fling (1): collect something first';
-  bigEl.textContent = `${big.length}/${BIG_MAX}`;
+  bigEl.textContent = `${big.length}/${bigMax()}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
   hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
@@ -1363,7 +1367,7 @@ function updateInventory() {
   const counts = new Map();
   for (const e of [...ammo, ...big]) counts.set(e.type, (counts.get(e.type) || 0) + 1);
   const next = ammo.at(-1)?.type, nextBig = big.at(-1)?.type;
-  $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${BIG_MAX}` +
+  $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${bigMax()}` +
     (next ? `<br>NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '') +
     (nextBig ? `<br>NEXT TO HURL: <em>${nameOf(nextBig).toUpperCase()}</em>` : '') : '';
   $('invEmpty').hidden = total > 0;
@@ -1674,6 +1678,7 @@ function step(dt, t) {
   const ci = Math.floor(Math.min(L + 0.002, MAX_LVL));
   if (ci > shownCat) { shownCat = ci; announce(ci); }
   hud();
+  if (bigMax() !== bigShown) { bigShown = bigMax(); updateBar(); updateInventory(); }   // Hurl holds more as the storm grows
 
   // movement relative to the camera
   fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
@@ -1779,8 +1784,8 @@ function step(dt, t) {
     if (u.large) {   // tractors and mobile homes: lifted whole once the storm is big enough, until then they strain
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
-        if (bigAboard() < BIG_MAX) { things.splice(i, 1); pullIn(g); continue; }
-        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${BIG_MAX}/${BIG_MAX}) — HURL ONE FIRST`); }
+        if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
       }
       strain(g, t, dt, need, dx, dz);
       continue;
