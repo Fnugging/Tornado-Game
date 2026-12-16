@@ -564,6 +564,7 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) setArmed(!flingArmed);
   if (e.code === 'KeyI' && !e.repeat) setInventory(!invOpen);
+  if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) surge();
   if (e.code === 'Escape') { setArmed(false); setInventory(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -709,6 +710,32 @@ function updateBar() {
   updateInventory();
 }
 const nameOf = (type) => NAMES[type] || type;
+
+// ---------- Surge (Shift): 30% faster for 5 seconds, usable once every 10 seconds ----------
+const SURGE_BOOST = 1.3, SURGE_TIME = 5, SURGE_COOLDOWN = 10;
+const surgeBtn = $('surge'), surgeCd = $('surgeCd'), surgeCdTxt = $('surgeCdTxt'), surgeDur = $('surgeDur');
+const clockNow = () => performance.now() / 1000;
+let surgeEnd = -1, surgeReady = 0;
+const surging = () => clockNow() < surgeEnd;
+function surge() {
+  if (!started) return;
+  const now = clockNow();
+  if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`); return; }
+  surgeEnd = now + SURGE_TIME;
+  surgeReady = now + SURGE_COOLDOWN;
+  toast('SURGE!');
+  surgeBtn.classList.remove('kick'); void surgeBtn.offsetWidth; surgeBtn.classList.add('kick');
+}
+surgeBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); surge(); } });
+surgeBtn.addEventListener('click', (e) => { if (e.detail === 0) surge(); });   // keyboard Enter/Space on the button
+function updateSurgeUI() {
+  const now = clockNow(), left = Math.max(0, surgeReady - now), on = now < surgeEnd;
+  surgeBtn.classList.toggle('active', on);
+  surgeBtn.classList.toggle('cooling', left > 0 && !on);
+  surgeDur.style.width = on ? ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) + '%' : '0';
+  surgeCd.style.height = left > 0 && !on ? (left / (SURGE_COOLDOWN - SURGE_TIME) * 100).toFixed(1) + '%' : '0';
+  surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';
+}
 
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
@@ -863,7 +890,8 @@ function step(dt, t) {
   ix += stick.dx; iz -= stick.dy;
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
-  const top = 9 + H * 0.42;
+  const top = (9 + H * 0.42) * (surging() ? SURGE_BOOST : 1);
+  updateSurgeUI();
   st.v.addScaledVector(want, top * 3 * dt);
   st.v.multiplyScalar(Math.exp(-2.4 * dt));
   if (st.v.length() > top) st.v.setLength(top);
