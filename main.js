@@ -1726,7 +1726,29 @@ function updateHurlCd(dt) {
   $('hurlCd').style.height = hurlCd > 0 ? (hurlCd / HURL_COOLDOWN * 100).toFixed(1) + '%' : '0';
   $('hurlCdTxt').textContent = hurlCd > 0 ? Math.ceil(hurlCd) : '';
 }
+// The first thing you can Fling: a green "Armed and Ready!" over the funnel, once a game, fading out after 3 s
+const ARMED_SHOW = 3;
+let armedReadyShown = false, armedReadyAt = -1;
+function announceArmed() {
+  armedReadyShown = true;
+  armedReadyAt = clockNow();
+  const el = $('armedReady');
+  el.hidden = false;
+  el.classList.remove('fading');
+}
+function placeArmedReady() {
+  if (armedReadyAt < 0) return;
+  const el = $('armedReady'), age = clockNow() - armedReadyAt;
+  if (age > ARMED_SHOW + 1) { el.hidden = true; armedReadyAt = -1; return; }
+  if (age > ARMED_SHOW) el.classList.add('fading');
+  camera.updateMatrixWorld();
+  _pv.set(st.p.x, H * 1.08 + 1, st.p.z).project(camera);   // just above the top of the funnel
+  const x = clamp((_pv.x * 0.5 + 0.5) * innerWidth, el.offsetWidth / 2 + 8, innerWidth - el.offsetWidth / 2 - 8);
+  const y = Math.max((-_pv.y * 0.5 + 0.5) * innerHeight - 20, el.offsetHeight + 8);
+  el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+}
 function updateBar() {
+  if (ammo.length && !armedReadyShown) announceArmed();
   ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
@@ -2646,6 +2668,7 @@ renderer.setAnimationLoop(() => {
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   updateCamera(real);
   placePickups();
+  placeArmedReady();
   drawMinimap(real);
   if (impactNums.list.length) placeImpacts(real);
   renderer.setRenderTarget(rt);
@@ -2685,6 +2708,7 @@ function resetAll() {
   st.destroyed = 0;
   $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
+  armedReadyShown = false;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
