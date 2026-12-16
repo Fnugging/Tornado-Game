@@ -1544,6 +1544,7 @@ function start() {
   started = true;
   startEl.remove();
   $('minimap').hidden = false;   // the minimap only appears once the game is on
+  document.body.classList.add('playing');   // and so do the action bar, statistics and inventory buttons
   initAudio();
   toast('ZONE 1 · ' + ZONE.name);
 }
@@ -1556,6 +1557,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
   if (e.code === 'KeyI' && !e.repeat) setInventory(!invOpen);
+  if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
   if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); }
 });

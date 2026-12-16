@@ -100,6 +100,8 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .invempty{padding:14px 12px 16px;opacity:.75;line-height:2}
 /* statistics: a % button above the inventory, and a window in the same place listing lifetime totals */
 .statsbtn{position:fixed;right:16px;bottom:94px;z-index:2}
+/* the buttons only appear once the game is on, not over the start screen */
+body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .statsbtn{display:none}
 .stats{max-height:min(70vh,520px)}
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
@@ -221,7 +223,8 @@ body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
   </svg>
   <span class="count" id="invCount">0</span>
 </button>
-<button class="slot statsbtn" id="statsBtn" type="button" aria-label="Statistics" aria-expanded="false" aria-controls="stats" title="Statistics">
+<button class="slot statsbtn" id="statsBtn" type="button" aria-label="Statistics (K)" aria-expanded="false" aria-controls="stats" title="Statistics (K)">
+  <span class="key">K</span>
   <!-- a percent sign: two rings and a slash (16x16 pixel grid) -->
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <defs><g id="pct">
