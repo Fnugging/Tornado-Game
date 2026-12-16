@@ -114,7 +114,7 @@ function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
   return { geo, color: new THREE.Color(hex), pos: new THREE.Vector3(x, y, z),
     quat: new THREE.Quaternion().setFromEuler(_e.set(rx, ry, rz)), scale: new THREE.Vector3(sx, sy, sz) };
 }
-const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion();
+const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 function bake(parts) {
   let n = 0;
   for (const p of parts) n += BASE[p.geo].attributes.position.count;
@@ -241,20 +241,61 @@ const TYPES = {
     if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
     return parts;
   } },
-  hay: { req: 1.0, gain: 3, r: 0.9, build: () => [P('cyl8', 0xc9a64e, 0, 0.75, 0, 0.75, 1.3, 0.75, 0, 0, Math.PI / 2), P('cyl8', 0xb08e3e, 0.66, 0.75, 0, 0.62, 0.02, 0.62, 0, 0, Math.PI / 2)] },
-  trough: { req: 1.3, gain: 5, r: 1.4, build: () => {
+  hay: { req: 0, gain: 3, r: 0.9, build: () => [P('cyl8', 0xc9a64e, 0, 0.75, 0, 0.75, 1.3, 0.75, 0, 0, Math.PI / 2), P('cyl8', 0xb08e3e, 0.66, 0.75, 0, 0.62, 0.02, 0.62, 0, 0, Math.PI / 2)] },
+  trough: { req: 0, gain: 5, r: 1.4, build: () => {
     const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]);
     return [P('box', c, 0, 0.3, 0, 2.4, 0.08, 0.8), P('box', c, 0, 0.55, 0.4, 2.4, 0.5, 0.06), P('box', c, 0, 0.55, -0.4, 2.4, 0.5, 0.06),
       P('box', c, 1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', c, -1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', 0x4a5a58, 0, 0.62, 0, 2.3, 0.04, 0.72),
       P('box', 0x5a3a26, 0.9, 0.13, 0, 0.1, 0.26, 0.7), P('box', 0x5a3a26, -0.9, 0.13, 0, 0.1, 0.26, 0.7)];
   } },
   deadtree: { req: 1.6, gain: 7, r: 1.4, build: () => {
-    const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), h = rr(3.2, 4.6);
-    const parts = [P('cyl6', c, 0, h / 2, 0, 0.22, h, 0.26), P('cyl6', c, 0, 0.15, 0, 0.42, 0.3, 0.42)];
-    for (let i = 0; i < 4; i++) {
-      const y = h * rr(0.45, 0.9), a = rand() * Math.PI * 2, l = rr(1, 1.8), tilt = rr(0.6, 1.0);
-      parts.push(P('cyl6', c, Math.cos(a) * l * 0.35, y + l * 0.3, Math.sin(a) * l * 0.35, 0.07, l, 0.07, Math.sin(a) * tilt, 0, -Math.cos(a) * tilt));
+    const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), parts = [];
+    // a limb from `base`, heading `a` around and `tilt` down from straight up; returns its tip
+    const limb = (base, a, tilt, len, rad) => {
+      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      const p = P('cyl6', c, 0, 0, 0, rad, len, rad);
+      p.pos.copy(base).addScaledVector(dir, len / 2);
+      p.quat.setFromUnitVectors(UP, dir);
+      parts.push(p);
+      return base.clone().addScaledVector(dir, len * 0.95);
+    };
+    const style = Math.floor(rand() * 3);
+    if (style === 0) {
+      // forked: a short trunk that splits into two leaning leaders, twigs at the ends
+      const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
+      parts.push(P('cyl6', c, 0, 0.15, 0, 0.44, 0.3, 0.44));
+      const top = limb(new THREE.Vector3(), 0, 0, h, 0.24);
+      for (const side of [a, a + Math.PI + rr(-0.4, 0.4)]) {
+        const len = rr(1.6, 2.3), tilt = rr(0.35, 0.55);
+        const tip = limb(top, side, tilt, len, 0.15);
+        limb(top.clone().lerp(tip, 0.5), side + rr(-1.2, 1.2), rr(0.9, 1.2), rr(0.5, 0.8), 0.06);
+        limb(tip, side + rr(0.3, 0.8), rr(0.5, 0.9), rr(0.5, 0.8), 0.05);
+        limb(tip, side - rr(0.3, 0.8), rr(0.5, 0.9), rr(0.4, 0.7), 0.05);
+      }
+    } else if (style === 1) {
+      // leaning snag: tall, tilted, snapped-off top, stubby branches and one hanging limb
+      const a = rand() * Math.PI * 2, h = rr(3.2, 4.2);
+      parts.push(P('cyl6', c, 0, 0.15, 0, 0.42, 0.3, 0.42));
+      const top = limb(new THREE.Vector3(), a, rr(0.18, 0.3), h, 0.24);
+      limb(top, a + rr(-0.5, 0.5), rr(0.5, 0.7), rr(0.4, 0.6), 0.14);   // jagged broken tip
+      for (let i = 0; i < 3; i++) {
+        const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
+        const tip = limb(base, a + rr(-0.9, 0.9), rr(1.05, 1.35), rr(0.9, 1.4), 0.11);
+        if (rand() < 0.6) limb(tip, a + rr(-1, 1), rr(0.4, 0.7), rr(0.35, 0.55), 0.05);
+      }
+      limb(new THREE.Vector3().lerp(top, rr(0.5, 0.62)), a + Math.PI + rr(-0.6, 0.6), rr(2.2, 2.45), rr(1.3, 1.7), 0.1);   // hangs down
+    } else {
+      // spreading: short thick trunk, long near-flat limbs all round with upturned tips
+      const h = rr(1.7, 2.1), n = 5 + Math.floor(rand() * 2), a0 = rand() * Math.PI * 2;
+      parts.push(P('cyl6', c, 0, 0.18, 0, 0.55, 0.36, 0.55));
+      const top = limb(new THREE.Vector3(), 0, 0, h, 0.3);
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * Math.PI * 2 + rr(-0.25, 0.25);
+        const tip = limb(top.clone().setY(top.y - rr(0, 0.35)), a, rr(1.0, 1.25), rr(1.6, 2.4), 0.1);
+        limb(tip, a + rr(-0.3, 0.3), rr(0.25, 0.45), rr(0.6, 0.9), 0.05);
+      }
     }
+    parts.style = ['forked', 'snag', 'spreading'][style];
     return parts;
   } },
   barn: { req: 2.4, gain: 30, r: 7.5, build: () => {
