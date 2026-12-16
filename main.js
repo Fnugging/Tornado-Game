@@ -583,16 +583,16 @@ function pickup(type) {
   }
   e.el.textContent = `${NAMES[type] || type} x${e.n}`;
   clearTimeout(e.fade); clearTimeout(e.gone);
-  e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 500); }, 3000);
+  e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 1500); }, 4000);
 }
 const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
 function placePickups() {
   if (!picks.size) return;
   camera.updateMatrixWorld();
   _pr.setFromMatrixColumn(camera.matrixWorld, 0);   // camera's right
-  _pv.set(st.p.x, H * 0.5, st.p.z).addScaledVector(_pr, funnelR(0.5) + 0.5).project(camera);
-  const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 14, innerWidth - pickEl.offsetWidth - 8);
-  const y = (-_pv.y * 0.5 + 0.5) * innerHeight;
+  _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, funnelR(0.75) + 0.5).project(camera);
+  const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 40, innerWidth - pickEl.offsetWidth - 8);
+  const y = Math.max((-_pv.y * 0.5 + 0.5) * innerHeight - 24, pickEl.offsetHeight / 2 + 8);
   pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
 }
 
