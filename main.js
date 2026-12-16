@@ -248,7 +248,7 @@ const TYPES = {
       P('box', c, 1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', c, -1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', 0x4a5a58, 0, 0.62, 0, 2.3, 0.04, 0.72),
       P('box', 0x5a3a26, 0.9, 0.13, 0, 0.1, 0.26, 0.7), P('box', 0x5a3a26, -0.9, 0.13, 0, 0.1, 0.26, 0.7)];
   } },
-  deadtree: { req: 1.6, gain: 7, r: 1.4, build: () => {
+  deadtree: { req: 1.6, gain: 7, r: 1.4, build: ({ style = Math.floor(rand() * 3) }) => {
     const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), parts = [];
     // a limb from `base`, heading `a` around and `tilt` down from straight up; returns its tip
     const limb = (base, a, tilt, len, rad) => {
@@ -259,7 +259,6 @@ const TYPES = {
       parts.push(p);
       return base.clone().addScaledVector(dir, len * 0.95);
     };
-    const style = Math.floor(rand() * 3);
     if (style === 0) {
       // forked: a short trunk that splits into two leaning leaders, twigs at the ends
       const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
@@ -373,7 +372,18 @@ for (let i = 0, tries = 0; i < 16 && tries < 300; tries++) {
   fenceLine(x, z, rand() * Math.PI, Math.floor(rr(7, 18)));
   i++;
 }
-scatter('deadtree', 26, 55, 280, 10);
+// dead trees anywhere on the map; a tree never stands near another of the same style
+const TREE_SAME_GAP = 45, treesAt = [[], [], []];
+for (let i = 0, tries = 0; i < 30 && tries < 3000; tries++) {
+  const x = rr(-LIMIT + 8, LIMIT - 8), z = rr(-LIMIT + 8, LIMIT - 8);
+  if (Math.hypot(x, z) < 20 || !free(x, z, TYPES.deadtree.r, 10)) continue;
+  const ok = [0, 1, 2].filter((s) => treesAt[s].every(([tx, tz]) => Math.hypot(tx - x, tz - z) >= TREE_SAME_GAP));
+  if (!ok.length) continue;
+  const style = pick(ok);
+  spawn('deadtree', x, z, undefined, { style });
+  treesAt[style].push([x, z]);
+  i++;
+}
 scatter('trough', 8, 60, 270, 10);
 for (let i = 0; i < 16; i++) {               // hay bales sit in little groups
   const a = rand() * Math.PI * 2, d = rr(45, 270), x = Math.cos(a) * d, z = Math.sin(a) * d;
