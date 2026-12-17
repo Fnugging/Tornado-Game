@@ -1,0 +1,60 @@
+# Model style guide
+
+Every object in the game is built in code: from boxes, cylinders and the other shapes in `BASE`
+(`main.js`), or from the hand-built shapes in `models.js` (curved tubes, the boat hull, lily pads).
+`bake()` merges an object's parts into one mesh (one draw call); the parts are kept so the object
+can break apart into them.
+
+## Rules
+
+- **No overlapping or z-fighting faces.** Two visible faces never lie in the same plane. When parts
+  touch, they butt up against each other: a slat ends at the post's face instead of running into it.
+- **Joins line up exactly**, with no gaps and no clipping. Size fittings from the shape they sit on;
+  for example, the boat's thwarts are measured from the hull's inside at their own height.
+- **No stray pieces.** Every part touches what holds it up.
+- **Faces point outwards.** In `models.js`, `Builder.tri/quad` take the direction a face should
+  face and turn it that way, so nothing renders inside-out.
+  - `checkGeometry()` tests a shape: every edge should be shared by exactly two faces (`open: 0`),
+    and its volume should be positive.
+- **Curves read as curves:** 8–12 sides round, and enough rings along a bend that it looks smooth.
+  Small things (twigs) can use 3–4 sides.
+- **Flat-shaded, in the game's palette.** Vary colour slightly between parts (`shade(hex, k)`), or
+  inside one hand-built shape through its vertex tones (the `color` attribute, which `bake`
+  multiplies by the part colour). Plain uniform boxes look unfinished.
+- **Pivot at the base.** y = 0 is the ground. Things that lie in sand or mud sink a little below it.
+- **Keep the map's random numbers.**
+  - A builder that uses `rand()`, `rr()` or `pick()` must keep the same number of draws, or every
+    object placed after it moves.
+  - Use `seeded(n)` for any extra variety.
+- **Share repeated shapes.** `shape(key, make)` builds a shape once and shares it, which is how the
+  tumbleweeds, logs and lily pads come in 4 variations each.
+
+## Registering a model
+
+Every model goes in `registry.js`, the model viewer's list. Each entry gives:
+- its id: `thing:<type>`, `struct:<name>` or `pad:lilypad`;
+- a name, a category (one of `CATEGORIES`), and optionally a subcategory;
+- its variations, one of:
+  - `variants: N` for fixed styles, which the builder takes as `opt.variant` (with names in `labels`);
+  - `seeds: N` for procedural models.
+
+A model the game has but the registry doesn't list shows under **Uncategorised**. A registry entry
+the game doesn't have is listed in red at the bottom of the viewer's list.
+
+## Checking a model
+
+Open the dev menu (P), then **Model viewer** → **Open model viewer** (the game pauses; Esc closes it).
+- **Find a model:** pick it from the folders, or search. ↑ ↓ step through the list.
+- **Move the view:** drag to orbit, right-drag or two fingers to pan, wheel or pinch to zoom.
+- **Variations:** the strip underneath shows every one; ← → step through them. **Show all variations**
+  puts them side by side, and **Random seed** makes a new one for procedural models.
+- **Wireframe** shows its faces. **Normals** draws a line out of each face, the way it really faces.
+  **Back faces** paints in red anything seen from behind: a gap, or an inside-out face.
+- **▶ Animate** plays a model's movement as the game moves it (the pumpjack nodding, the longhorn walking
+  and running, the tumbleweed rolling). A model with moving parts gets them from `modelRig()` in main.js.
+- **Collision** shows the physics boxes, or the pickup radius for one-piece things.
+- **Exploded** spreads out the pieces it breaks into. **Supports** draws what holds each piece up.
+- **Person** stands a 1.8 m figure beside it for scale (the grid is 1 m).
+- **Compare** pins the current model; pick another to see them side by side.
+- The right-hand panel shows size, triangles, pieces and gameplay numbers, with **Spawn at tornado**
+  and **Screenshot** buttons.
