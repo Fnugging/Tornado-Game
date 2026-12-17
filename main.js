@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, ROAD_HALF, ROADS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -159,6 +159,12 @@ for (const s of SHAPES) if (!BASE[s.base]) BASE[s.base] = s.make();
 const objMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 // hand-built shapes (models.js), made the first time they're needed and shared by every copy after that
 const shape = (key, make) => { if (!BASE[key]) BASE[key] = make(); return key; };
+// a box with a rounded top, f of its height (models.js); runs along z
+const RTOP = (f) => shape('rtop' + f, () => roundTopGeometry(f));
+// a curved band from radius `inner` to 1 between angles a0 and a1 (models.js): mudguards, a horse head
+const SECTOR = (inner, a0, a1, n) => shape(`sec${inner}:${a0}:${a1}:${n}`, () => sectorGeometry(inner, a0, a1, n));
+// a flat-sided prism from a convex outline (models.js), named so it's made once
+const PRISM = (key, outline) => shape('pr:' + key, () => prismGeometry(outline));
 let HULL = null;
 const hull = () => HULL || (HULL = hullGeometry(), BASE.hull = HULL.geometry, HULL);
 // a straight round rod from a to b (radius r)
@@ -283,15 +289,6 @@ function limbFrom(hex, a, b, r) {
   const d = new THREE.Vector3().subVectors(b, a), len = d.length();
   return { geo: 'taper', color: new THREE.Color(hex), pos: a.clone().addScaledVector(d, 0.5), quat: new THREE.Quaternion().setFromUnitVectors(_UP, d.normalize()), scale: new THREE.Vector3(r, len, r) };
 }
-// n flat pieces round an arc in the x-y plane (a mudguard over a wheel): centre (cx, cy), radius R, from angle a0 to a1
-function arc(hex, cx, cy, z, R, a0, a1, n, thick, width) {
-  const out = [], seg = (R * (a1 - a0)) / n + 0.03;
-  for (let k = 0; k < n; k++) {
-    const a = a0 + ((k + 0.5) / n) * (a1 - a0);
-    out.push(P('box', hex, cx + Math.cos(a) * R, cy + Math.sin(a) * R, z, seg, thick, width, 0, 0, a - Math.PI / 2));
-  }
-  return out;
-}
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // a lily pad (one of 4 outlines) of radius r at x, y, z, its slit turned `turn`, sometimes with a flower
 function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
@@ -304,6 +301,7 @@ function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
   return out;
 }
 // hay bales: [roll, ends, twine] for each look, and a count to take them in turn
+const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0 };   // take each model's looks in turn (no draws from the map's numbers)
 const HAY = { n: 0, looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 const TYPES = {
   // a tumbleweed: an airy ball of thin curved twigs (one of 4 shapes, models.js), any way up
@@ -514,11 +512,50 @@ const TYPES = {
     for (const x of v === 1 ? [-0.32, 0.32] : [-0.42, 0, 0.42]) parts.push(P('cyl16', twine, x, y, 0, (R + 0.006) * sq, 0.025, R + 0.006, 0, 0, H));
     return parts;
   } },
-  trough: { req: 0, gain: 5, r: 1.4, build: () => {
-    const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]);
-    return [P('box', c, 0, 0.3, 0, 2.4, 0.08, 0.8), P('box', c, 0, 0.55, 0.4, 2.4, 0.5, 0.06), P('box', c, 0, 0.55, -0.4, 2.4, 0.5, 0.06),
-      P('box', c, 1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', c, -1.2, 0.55, 0, 0.06, 0.5, 0.8), P('box', 0x4a5a58, 0, 0.62, 0, 2.3, 0.04, 0.72),
-      P('box', 0x5a3a26, 0.9, 0.13, 0, 0.1, 0.26, 0.7), P('box', 0x5a3a26, -0.9, 0.13, 0, 0.1, 0.26, 0.7)];
+  // A water trough, three looks: a plank trough on skids, a galvanised round-ended stock tank, and an old grey plank
+  // trough up on legs. The water sits below the rim, its edges tucked into the walls.
+  trough: { req: 0, gain: 5, r: 1.4, build: ({ variant } = {}) => {
+    const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]), v = variant ?? LOOKS.trough++ % 3, water = 0x4a5a58, iron = 0x3e3a36;
+    const parts = [];
+    if (v === 1) {   // stock tank: two half-round ends and straight sides of ribbed steel, a rolled rim
+      const zinc = 0x9a9e9a, R = 0.42, L = 1.6, H = 0.66, Y = H / 2;
+      for (const s of [1, -1]) {
+        parts.push(P(SECTOR(0.94, -Math.PI / 2, Math.PI / 2, 10), shade(zinc, s > 0 ? 1 : 0.96), s * L / 2, Y, 0, R, R, H, -Math.PI / 2, s > 0 ? 0 : Math.PI, 0));
+        parts.push(P('box', shade(zinc, s > 0 ? 0.98 : 0.94), 0, Y, s * (R - 0.0125), L + 0.02, H - 0.002, 0.025));
+        for (const x of [-0.5, 0, 0.5]) parts.push(P('box', shade(zinc, 0.9), x, Y, s * (R + 0.004), 0.05, H - 0.04, 0.01));   // ribs
+        parts.push(P(SECTOR(0.9, -1.59, 1.59, 10), shade(zinc, 1.08), s * L / 2, H + 0.02, 0, R + 0.012, R + 0.012, 0.04, -Math.PI / 2, s > 0 ? 0 : Math.PI, 0));
+        parts.push(P('box', shade(zinc, 1.08), 0, H + 0.02, s * (R - 0.01), L + 0.04, 0.03, 0.05));
+      }
+      // the floor and the water: one round-ended slab each, the water's edge just inside the walls
+      const end = (r) => Array.from({ length: 11 }, (_, k) => { const a = -Math.PI / 2 + (k / 10) * Math.PI; return [L / 2 + r * Math.cos(a), r * Math.sin(a)]; });
+      const stadium = (r) => [...end(r), ...end(r).map(([x, y]) => [-x, -y])];
+      parts.push(P(PRISM('tank0.415', stadium(0.415)), shade(zinc, 0.8), 0, 0.025, 0, 1, 1, 0.04, -Math.PI / 2, 0, 0),
+        P(PRISM('tank0.405', stadium(0.405)), water, 0, H - 0.12, 0, 1, 1, 0.02, -Math.PI / 2, 0, 0));
+      parts.push(P('cyl8', iron, L / 2 + R + 0.14, 0.38, 0, 0.03, 0.76, 0.03), P('box', iron, L / 2 + R - 0.04, 0.735, 0, 0.4, 0.03, 0.03));   // a pipe to fill it
+      return parts;
+    }
+    const wood = v === 2 ? 0x8a8478 : c, L = 2.4, W = 0.8, T = 0.06, base = v === 2 ? 0.42 : 0.26, top = base + 0.5;
+    // the sides and ends, three planks high: each plank a shade apart, set a few millimetres in or out from the next
+    for (let k = 0; k < 3; k++) {
+      const y = base + 0.085 + k * 0.165, h = 0.175, off = (k % 2) * 0.006, tone = [1, 0.92, 1.05][k];
+      for (const s of [1, -1]) {
+        parts.push(P('box', shade(wood, tone), 0, y, s * (W / 2 - T / 2 + off), L - 2 * T + 0.02, h, T));
+        parts.push(P('box', shade(wood, tone * 0.96), s * (L / 2 - T / 2 + off), y, 0, T, h, W + 0.03));
+      }
+    }
+    parts.push(P('box', shade(wood, 0.8), 0, base + 0.03, 0, L - 0.04, 0.06, W - 0.04));   // bottom
+    for (const s of [1, -1]) parts.push(P('box', shade(wood, 1.1), 0, top + 0.02, s * (W / 2 - 0.02), L + 0.08, 0.04, 0.12));   // rails along the top
+    for (const s of [1, -1]) parts.push(P('box', shade(wood, 1.06), s * (L / 2 + 0.005), top + 0.03, 0, 0.12, 0.05, W - 0.12));   // and over the ends
+    for (const x of [-0.75, 0.75]) for (const s of [1, -1])   // iron straps round the sides
+      parts.push(P('box', iron, x, base + 0.25, s * (W / 2 + 0.012), 0.06, 0.48, 0.008));
+    parts.push(P('box', water, 0, top - 0.1, 0, L - 2 * T + 0.01, 0.02, W - 2 * T + 0.01));   // water, its edges in the walls
+    if (v === 2) {   // legs: a splayed pair at each end, braced
+      for (const x of [-0.85, 0.85]) {
+        for (const s of [1, -1]) parts.push(strut(shade(wood, 0.9), x, base, s * 0.25, x, 0, s * 0.42, 0.08));
+        parts.push(P('box', shade(wood, 0.86), x, 0.2, 0, 0.05, 0.08, 0.78));
+      }
+    } else for (const x of [-0.85, 0.85]) parts.push(P('box', 0x5a3a26, x, 0.13, 0, 0.12, 0.26, 0.92));   // skids
+    return parts;
   } },
   deadtree: { req: 1.6, gain: 7, r: 1.4, build: ({ style = Math.floor(rand() * 3) }) => {
     const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), parts = [];
@@ -627,17 +664,18 @@ const TYPES = {
     const parts = [
       // engine and gear case, low down between the wheels
       P('box', iron, 0.55, 0.92, 0, 1.4, 0.5, 0.52), P('cyl12', iron, 0.95, 0.95, 0, 0.3, 0.62, 0.3, ZX),   // crank case, cylinders
-      P('box', paint, -0.55, 1.0, 0, 1.0, 0.8, 0.78), P('cyl12', paint, -0.55, 1.12, 0, 0.42, 0.8, 0.42, ZX),   // gear case
+      P(RTOP(0.45), paint, -0.55, 1.07, 0, 1.0, 0.94, 0.78),   // gear case, rounded over the top
       P('cyl12', iron, -0.15, 1.0, 0.38, 0.26, 0.16, 0.26, ZX), P('cyl8', dark, -0.15, 1.0, 0.47, 0.08, 0.06, 0.08, ZX),   // belt pulley
       // hood: slim, with a rounded top, louvres down its sides, and the fuel tank behind it
-      P('box', paint, 0.82, 1.45, 0, 2.1, 0.42, 0.54), P('cyl12', paint, 0.82, 1.66, 0, 0.27, 2.1, 0.27, 0, 0, ZX),
+      P(RTOP(0.39), paint, 0.82, 1.585, 0, 0.54, 0.69, 2.1, 0, ZX, 0),
       P('cyl12', paint, -0.32, 1.6, 0, 0.3, 0.42, 0.3, 0, 0, ZX),
       LOOSE(P('box', rust, 0.35, 1.5, 0.275, 0.7, 0.3, 0.02)), LOOSE(P('box', rust2, 1.05, 1.62, -0.275, 0.5, 0.26, 0.02)),
       LOOSE(P('box', rust, 0.6, 1.88, 0.05, 0.45, 0.02, 0.32)),
       // radiator: the front of the hood carried down as one shell, its face an arched grille of upright bars
-      P('box', paint, 1.72, 1.2, 0, 0.3, 0.7, 0.54),
-      LOOSE(P('box', dark, 1.86, 1.18, 0, 0.04, 0.6, 0.4)), LOOSE(P('cyl12', dark, 1.86, 1.48, 0, 0.2, 0.04, 0.2, 0, 0, ZX)),
-      ...[-0.14, -0.07, 0, 0.07, 0.14].map((z) => P('box', paint, 1.885, 1.24 - Math.abs(z) * 0.4, z, 0.02, 0.7 - Math.abs(z) * 0.8, 0.025)),
+      // (a fraction wider and further forward than the hood, so their faces never lie on each other)
+      P('box', paint, 1.725, 1.2, 0, 0.31, 0.7, 0.56),
+      LOOSE(P('box', dark, 1.895, 1.18, 0, 0.04, 0.6, 0.4)), LOOSE(P('cyl12', dark, 1.897, 1.48, 0, 0.2, 0.03, 0.2, 0, 0, ZX)),
+      ...[-0.14, -0.07, 0, 0.07, 0.14].map((z) => P('box', paint, 1.92, 1.24 - Math.abs(z) * 0.4, z, 0.02, 0.7 - Math.abs(z) * 0.8, 0.025)),
       // front end: a bolster under the radiator, narrowing into the pedestal, down to two small wheels set close together
       P('box', iron, 1.7, 0.78, 0, 0.36, 0.16, 0.44), P('box', iron, 1.72, 0.56, 0, 0.24, 0.34, 0.22), P('box', iron, 1.72, 0.36, 0, 0.12, 0.12, 0.6),
       // stacks: the air intake, capped, and a rust-eaten exhaust, bent
@@ -650,7 +688,7 @@ const TYPES = {
       LOOSE(P('box', iron, -1.2, 1.62, 0, 0.42, 0.08, 0.46, 0, 0, 0.12)), LOOSE(P('box', iron, -1.42, 1.82, 0, 0.06, 0.34, 0.46, 0, 0, 0.2)),
       strut(iron, -0.85, 1.15, 0, -1.18, 1.58, 0, 0.08),
       strut(iron, -0.65, 1.3, 0.3, -0.85, 1.95, 0.32, 0.04), strut(iron, -0.6, 1.3, -0.3, -0.75, 1.85, -0.34, 0.04),
-      P('box', iron, -1.4, 0.55, 0, 0.7, 0.08, 0.18), P('box', iron, -0.6, 0.72, 0, 0.9, 0.06, 1.2),
+      P('box', iron, -1.4, 0.55, 0, 0.7, 0.08, 0.18), P('box', iron, -0.62, 0.72, 0, 0.9, 0.06, 1.2),
       // the rear axle between the big wheels
       P('cyl8', iron, -0.8, 0.95, 0, 0.13, 2.0, 0.13, ZX),
     ];
@@ -662,12 +700,8 @@ const TYPES = {
         const a = (k / 14) * Math.PI * 2, side = k % 2 ? 1 : -1;
         parts.push(turn(P('box', tyre, -0.8 + Math.cos(a) * 0.9, 0.95 + Math.sin(a) * 0.9, z * 0.9 + side * 0.1, 0.12, 0.12, 0.3), side * 0.6, a));
       }
-      // fender: a curved plate over the top of the wheel
-      for (let k = 0; k < 4; k++) {
-        const a = 0.55 + (k + 0.5) * 0.52, x = -0.8 + Math.cos(a) * 1.05, y = 0.95 + Math.sin(a) * 1.05;
-        const f = P('box', paint, x, y, z * 0.92, 0.56, 0.05, 0.56, 0, 0, a - Math.PI / 2);
-        parts.push(k === 1 || k === 2 ? LOOSE(f) : f);
-      }
+      // fender: one curved plate over the top of the wheel
+      parts.push(P(SECTOR(0.95, 0.55, 2.63, 10), paint, -0.8, 0.95, z * 0.92, 1.08, 1.08, 0.56));
       // front wheel: small, close in under the pedestal
       parts.push(P('cyl12', tyre, 1.72, 0.36, z * 0.24, 0.36, 0.16, 0.36, ZX), P('cyl8', rust, 1.72, 0.36, z * 0.33, 0.16, 0.03, 0.16, ZX));
     }
@@ -807,23 +841,21 @@ const TYPES = {
       beam(P('box', steel, bx, by + 0.16, 0, 0.5, 0.12, 0.5)),
       beam(P('box', paint, ex0, ey0 + 0.04, 0, 0.32, 0.26, 1.62)), beam(P('box', paint, ex0 + 0.2, (ey0 + by + 0.11) / 2, 0, 0.16, by + 0.11 - ey0, 0.3)));
     // horse head: a curved plate on an arc round the bearing, so the bridle always hangs plumb over the well
-    const a0 = -0.38, a1 = 0.32, n = 6, seg = (Rh * (a1 - a0)) / n;
-    for (let k = 0; k < n; k++) {
-      const a = a0 + (a1 - a0) * (k + 0.5) / n, c = Math.cos(a), sn = Math.sin(a);
-      parts.push(beam(P('box', paint, bx + (Rh - 0.32) * c, by + (Rh - 0.32) * sn, 0, 0.56, seg + 0.04, 0.5, 0, 0, a)),
-        beam(P('box', 0x7a7468, bx + (Rh - 0.02) * c, by + (Rh - 0.02) * sn, 0, 0.06, seg + 0.04, 0.56, 0, 0, a)));
-    }
+    // (one curved body and one curved face plate; the plate overlaps the body a little, so no faces lie on each other)
+    const a0 = -0.38, a1 = 0.32;
+    parts.push(beam(P(SECTOR(0.84, a0, a1, 10), paint, bx, by, 0, Rh - 0.04, Rh - 0.04, 0.5)),
+      beam(P(SECTOR(0.98, a0 - 0.01, a1 + 0.01, 10), 0x7a7468, bx, by, 0, Rh + 0.02, Rh + 0.02, 0.56)));
     parts.push(beam(strut(paint, 3.0, by + 0.34, 0, bx + (Rh - 0.5) * Math.cos(a0), by + (Rh - 0.5) * Math.sin(a0), 0, 0.22)));
     // bridle: two cables from the head down to the carrier bar (stretched each frame), then the polished rod
     for (const z of [0.13, -0.13]) parts.push(bridle(P('box', dark, wx, by - 0.5, z, 0.04, 1, 0.04)));
     parts.push(rod(P('box', dark, wx, PJ.carrier, 0, 0.16, 0.1, 0.5)), rod(P('box', 0xb0b0aa, wx, (PJ.carrier - 0.3) / 2, 0, 0.06, PJ.carrier + 0.3, 0.06)),
       rod(P('box', steel, wx, PJ.carrier + 0.12, 0, 0.12, 0.14, 0.12)));
     // wellhead: casing, stuffing box, a tee with its flowline and a hand wheel
-    parts.push(P('cyl8', steel, wx, 0.3, 0, 0.28, 0.6, 0.28), P('cyl8', 0x6a3a26, wx, 0.65, 0, 0.16, 0.5, 0.16), P('cyl8', steel, wx, 0.92, 0, 0.12, 0.12, 0.12),
+    parts.push(P('cyl8', steel, wx, 0.38, 0, 0.28, 0.44, 0.28), P('cyl8', 0x6a3a26, wx, 0.65, 0, 0.16, 0.5, 0.16), P('cyl8', steel, wx, 0.92, 0, 0.12, 0.12, 0.12),
       P('box', 0x6a3a26, wx + 0.7, 0.5, 0, 1.2, 0.14, 0.14), P('cyl8', 0x6a3a26, wx + 1.3, 0.28, 0, 0.09, 0.5, 0.09),
       P('torus', 0x6a3a26, wx, 0.55, 0.36, 0.22, 0.22, 0.6, Math.PI / 2), P('box', 0x5a5048, wx, 0.08, 0, 0.9, 0.16, 0.9));
     // gearbox with a rounded top, the crankshaft through it, and the motor driving it by a belt
-    parts.push(P('box', paint, cx, 1.0, 0, 1.2, 0.9, 0.86), P('cyl8', paint, cx, cy, 0, 0.6, 0.86, 0.6, Math.PI / 2),
+    parts.push(P(RTOP(0.4), paint, cx, 1.3, 0, 1.2, 1.5, 0.86),
       P('box', rust, cx - 0.2, 0.95, 0.44, 0.5, 0.35, 0.02), P('cyl8', dark, cx, cy, 0, 0.12, 1.5, 0.12, Math.PI / 2),
       P('box', dark, -3.75, 0.85, 0, 0.75, 0.55, 0.6), P('cyl8', dark, -3.75, 0.85, 0, 0.26, 0.9, 0.26, 0, 0, Math.PI / 2),
       P('box', steel, -3.2, 0.95, 0.5, 1.4, 0.55, 0.12, 0, 0, -0.35));
@@ -847,39 +879,32 @@ const TYPES = {
   // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
   cow: { req: 1, gain: 3, r: 1.3, build: () => {
     const BROWN = [0x7a4a2a, 0x5e3820, 0x8a5230, 0x6a4026], BLACK = 0x2a2624, WHITE = 0xe8e2d4, TAN = 0xb08452;
+    // (the same draws, in the same order, as the old box-built steer, so the herds come out the same)
     const k = rand(), coat = k < 0.32 ? pick(BROWN) : k < 0.54 ? BLACK : k < 0.74 ? BLACK : k < 0.92 ? pick(BROWN) : TAN;
     const splash = k >= 0.54 && k < 0.92;   // black-and-white or brown-and-white
-    const horn = 0xe2d4b2, tip = 0x3a3028, nose = 0x3a2e2a, hoof = 0x2a2420;
-    const parts = [
-      P('box', coat, 0, 1.08, 0, 2.0, 0.86, 0.82),                        // body
-      P('box', coat, 0.95, 1.22, 0, 0.5, 0.55, 0.62),                     // shoulders and neck
-      P('box', coat, 1.32, 1.22, 0, 0.5, 0.46, 0.42),                     // head
-      P('box', splash ? WHITE : coat, 1.6, 1.1, 0, 0.26, 0.3, 0.34),      // muzzle
-      P('box', nose, 1.74, 1.08, 0, 0.04, 0.16, 0.24),
-      P('box', coat, 1.2, 1.36, 0.27, 0.12, 0.08, 0.16, 0.3), P('box', coat, 1.2, 1.36, -0.27, 0.12, 0.08, 0.16, -0.3),   // ears
-      P('box', coat, -1.04, 0.86, 0, 0.06, 0.62, 0.06),                   // tail
-      P('box', BLACK, -1.04, 0.52, 0, 0.1, 0.14, 0.1),                    // tail tuft
-    ];
+    const span = rr(0.75, 1.0), spots = [];
+    let belly = false;
+    if (splash) {
+      for (let n = 0; n < 2 + Math.floor(rand() * 2); n++) spots.push([rr(-0.7, 0.5), rr(1.0, 1.12), rr(0.35, 0.6), rr(0.5, 0.88)]);
+      belly = rand() < 0.5;
+    }
+    // the rest of its look comes from those draws, not from more of them
+    const own = seeded(Math.floor(k * 1e9) + 7), r2 = (a, b) => a + own() * (b - a);
+    const sp = spots.map(([x, y, len, h]) => { const side = own() < 0.4 ? 0 : own() < 0.5 ? 1 : -1;
+      return { c: [x, y + 0.04, side * 0.32], r: [len * 0.6 + 0.12, h * 0.5, side ? 0.4 : 0.62] }; });
+    if (belly) sp.push({ c: [0.05, 0.62, 0], r: [0.8, 0.2, 0.6] });
+    const socks = splash ? [0, 1, 2, 3].map(() => own() < 0.45) : [false, false, false, false];
+    const col = { coat: new THREE.Color(coat), white: new THREE.Color(WHITE), horn: new THREE.Color(0xe2d4b2).multiplyScalar(r2(0.92, 1.04)),
+      tip: new THREE.Color(0x3a3028), nose: new THREE.Color(0x3a2e2a), hoof: new THREE.Color(0x2a2420) };
+    const key = `cow:${coat}:${span.toFixed(2)}:${sp.map((q) => [...q.c, ...q.r].map((v) => v.toFixed(2)).join(',')).join(';')}`;
+    const parts = [P(shape(key, () => longhornGeometry({ col, spots: sp, span, blaze: splash, muzzleWhite: splash })), 0xffffff, 0, 0, 0, 1, 1, 1)];
     // legs (front left, front right, back left, back right): marked so spawn() can hang them from the hips and swing them
     [[0.72, 0.27], [0.72, -0.27], [-0.72, 0.27], [-0.72, -0.27]].forEach(([x, z], leg) => {
-      const a = P('box', coat, x, 0.42, z, 0.18, 0.72, 0.18), b = P('box', hoof, x, 0.04, z, 0.2, 0.08, 0.2);
-      a.leg = b.leg = leg + 1;
-      parts.push(a, b);
+      const hind = leg > 1, sock = socks[leg];
+      const p = P(shape(`cowleg:${coat}:${hind}:${sock}`, () => longhornLegGeometry({ col, hind, sock, hip: HIP_Y })), 0xffffff, x, HIP_Y, z, 1, 1, 1);
+      p.leg = leg + 1;
+      parts.push(p);
     });
-    // the long horns: out sideways from the poll, sweeping forward and up at the tips
-    const span = rr(0.75, 1.0);
-    for (const s of [1, -1]) {
-      parts.push(P('box', horn, 1.26, 1.5, s * (0.2 + span / 2), 0.1, 0.1, span, s * 0.15, 0, 0));
-      parts.push(P('box', horn, 1.32, 1.62, s * (0.22 + span), 0.08, 0.08, 0.36, s * -0.9, 0.35 * s, 0));
-      parts.push(P('box', tip, 1.36, 1.76, s * (0.18 + span), 0.06, 0.06, 0.1, s * -0.9, 0.35 * s, 0));
-    }
-    if (splash) {   // white patches, a fraction proud of the coat so they don't flicker
-      for (let n = 0; n < 2 + Math.floor(rand() * 2); n++) {
-        parts.push(P('box', WHITE, rr(-0.7, 0.5), rr(1.0, 1.12), 0, rr(0.35, 0.6), rr(0.5, 0.88), 0.84));
-      }
-      parts.push(P('box', WHITE, 1.58, 1.3, 0, 0.18, 0.2, 0.2));   // blaze on the face
-      if (rand() < 0.5) parts.push(P('box', WHITE, 0.1, 0.66, 0, 1.2, 0.12, 0.7));   // white belly
-    }
     return parts;
   } },
   // The train (see buildTrain): an old steam locomotive and its freight cars. Front is +x.
@@ -934,37 +959,111 @@ const TYPES = {
     return [P('box', sack, 0, 0.22, 0, 0.62, 0.42, 0.4), P('box', shade(sack, 0.94), 0, 0.46, 0, 0.5, 0.1, 0.32),
       P('box', shade(sack, 0.85), -0.3, 0.5, 0, 0.12, 0.16, 0.14), P('box', 0x8a6a3a, -0.25, 0.5, 0, 0.05, 0.18, 0.18)];   // tied neck, string
   } },
-  mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
+  // An old single-wide trailer, length along x: skirting round the bottom, siding with a coloured band, a gently
+  // crowned roof with a vent and sometimes an air conditioner, framed windows, a door with an awning or a little
+  // porch, and the hitch it came on. Three looks, taken in turn. Glass, the door, the steps and the hitch come loose.
+  mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: ({ variant } = {}) => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
-    const parts = [P('box', 0x5a4a3e, 0, 0.25, 0, 10.6, 0.5, 3.1), P('box', body, 0, 1.75, 0, 11, 2.5, 3.4), P('box', 0x8a8a8a, 0, 3.08, 0, 11.2, 0.16, 3.6),
-      P('box', band, 0, 2.15, 0, 11.02, 0.3, 3.42), LOOSE(P('box', 0x9a7a5a, 1.5, 1.5, 1.72, 0.9, 1.9, 0.04)), LOOSE(P('box', 0x6e5a48, 1.5, 0.35, 2.1, 1.2, 0.12, 0.8))];   // door, steps
-    for (const x of [-4, -2.2, 3.4]) for (const z of [1.71, -1.71]) parts.push(LOOSE(P('box', glass, x, 1.65, z, 1.1, 0.8, 0.04), 'glass'));
-    parts.push(LOOSE(P('box', glass, 5.51, 1.65, 0, 0.04, 0.8, 1.4), 'glass'), LOOSE(P('box', 0x9a9a9a, 6.1, 0.4, 0, 1.4, 0.12, 0.2)));   // end window and tow hitch
+    const v = variant ?? LOOKS.mobilehome++ % 3, trim = shade(body, 0.86), skirt = v === 2 ? 0x8a8478 : shade(body, 0.78), roof = 0x9a9a96;
+    const L = 11, W = 3.4, B = 0.5, T = 3.0, ZX = Math.PI / 2, hw = W / 2;
+    const parts = [
+      P('box', body, 0, (B + T) / 2, 0, L, T - B, W),                                      // the box of it
+      P('box', band, 0, 2.15, 0, L + 0.02, 0.3, W + 0.02),                                  // the band round it
+      P('box', trim, 0, B + 0.045, 0, L + 0.03, 0.08, W + 0.03),                            // a trim strip along the bottom
+      P(RTOP(0.5), roof, 0, T + 0.1, 0, W + 0.2, 0.24, L + 0.2, 0, ZX, 0),                  // roof, crowned, with eaves
+    ];
+    for (const sx of [1, -1]) for (const sz of [1, -1]) parts.push(P('box', trim, sx * L / 2, (B + T) / 2, sz * hw, 0.08, T - B - 0.02, 0.08));   // corners
+    // skirting: panels just in from the walls, battens over their joins
+    parts.push(P('box', skirt, 0, B / 2, 0, L - 0.16, B, W - 0.16));
+    for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 1.25) for (const sz of [1, -1]) parts.push(P('box', shade(skirt, 0.88), x, B / 2, sz * (hw - 0.075), 0.06, B - 0.04, 0.02));
+    // a window: frame and sill a little proud of the wall, the glass between them (it comes loose); u along the wall
+    const win = (side, u, w, h, y) => {
+      const n = side === 'x' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, side === 'z' ? 1 : -1);
+      const at = (du, dy, out) => side === 'x' ? [L / 2 + out, y + dy, u + du] : [u + du, y + dy, n.z * (hw + out)];
+      const sz = (a, b, c) => side === 'x' ? [c, b, a] : [a, b, c];
+      parts.push(LOOSE(P('box', glass, ...at(0, 0, 0.005), ...sz(w, h, 0.02)), 'glass'));
+      parts.push(P('box', trim, ...at(0, h / 2 + 0.04, 0.02), ...sz(w + 0.16, 0.08, 0.04)), P('box', trim, ...at(0, -h / 2 - 0.05, 0.03), ...sz(w + 0.22, 0.06, 0.06)));
+      for (const k of [1, -1]) parts.push(P('box', trim, ...at(k * (w / 2 + 0.04), 0, 0.02), ...sz(0.08, h, 0.04)));
+      parts.push(P('box', trim, ...at(0, 0, 0.016), ...sz(0.04, h - 0.01, 0.012)));   // the middle bar
+    };
+    const doorX = v === 1 ? -0.6 : 1.5;
+    for (const x of [-4, -2.2, 3.4]) { if (Math.abs(x - doorX) > 1.2) win('z', x, 1.1, 0.8, 1.65); win('-z', x, 1.1, 0.8, 1.65); }
+    if (v !== 1) win('z', -0.6, 0.7, 0.6, 1.8);
+    win('x', 0, 1.4, 0.8, 1.65);
+    // the door, framed, with a little window in it
+    parts.push(LOOSE(P('box', shade(body, 0.94), doorX, 1.45, hw + 0.012, 0.86, 1.86, 0.03)), P('box', glass, doorX, 1.98, hw + 0.03, 0.4, 0.34, 0.01));
+    parts.push(P('box', trim, doorX, 2.42, hw + 0.02, 1.06, 0.08, 0.04));
+    for (const k of [1, -1]) parts.push(P('box', trim, doorX + k * 0.48, 1.45, hw + 0.02, 0.08, 1.88, 0.04));
+    parts.push(P('box', 0x8a8478, doorX - 0.3, 1.4, hw + 0.035, 0.08, 0.03, 0.02));   // handle
+    if (v === 1) {   // a little porch: a deck on posts, a step, a rail
+      const dz = hw + 0.75;
+      parts.push(P('box', 0x7a6650, doorX, 0.5, dz, 2.0, 0.08, 1.5));
+      for (const x of [-0.9, 0.9]) for (const z of [hw + 0.1, hw + 1.4]) parts.push(P('box', 0x6a5644, doorX + x, 0.23, z, 0.1, 0.46, 0.1));
+      for (const x of [-0.95, 0.95]) parts.push(P('box', 0x6a5644, doorX + x, 0.98, hw + 1.45, 0.08, 0.9, 0.08));
+      parts.push(P('box', 0x7a6650, doorX, 1.4, hw + 1.45, 2.02, 0.07, 0.07), LOOSE(P('box', 0x6e5a48, doorX, 0.24, hw + 1.75, 0.9, 0.1, 0.5)));
+    } else {   // steps and an awning on two brackets
+      parts.push(LOOSE(P('box', 0x6e5a48, doorX, 0.35, hw + 0.4, 1.2, 0.12, 0.8)), P('box', 0x5e4c3c, doorX, 0.16, hw + 0.55, 1.1, 0.1, 0.45));
+      parts.push(P('box', band, doorX, 2.62, hw + 0.42, 1.5, 0.05, 0.86, 0.22, 0, 0));
+      for (const k of [1, -1]) parts.push(strut(0x8a8478, doorX + k * 0.66, 2.32, hw + 0.03, doorX + k * 0.66, 2.55, hw + 0.75, 0.03));
+    }
+    // on the roof: a vent stack, and on two of them an air conditioner
+    parts.push(P('cyl8', 0x7a7a76, -3.2, T + 0.38, 0.6, 0.08, 0.36, 0.08), P('cyl8', 0x6a6a66, -3.2, T + 0.58, 0.6, 0.12, 0.05, 0.12));
+    if (v !== 1) parts.push(P('box', 0xc8c4b8, 1.8, T + 0.36, -0.3, 0.9, 0.36, 0.8), P('box', 0x8a8a86, 1.8, T + 0.555, -0.3, 0.8, 0.03, 0.7));
+    // the hitch: an A-frame tongue out of the front, the coupler and a jack stand
+    for (const k of [1, -1]) parts.push(strut(0x5a5652, L / 2 - 0.2, 0.36, k * 1.1, L / 2 + 1.2, 0.36, 0, 0.1));
+    parts.push(LOOSE(P('box', 0x6a6662, L / 2 + 1.3, 0.38, 0, 0.36, 0.14, 0.18)), P('cyl8', 0x5a5652, L / 2 + 0.9, 0.2, 0, 0.05, 0.4, 0.05));
+    if (v === 2) parts.push(P('box', 0x8a7a5a, -4, 1.65, hw + 0.04, 1.2, 0.9, 0.02, 0, 0, 0.05));   // a window boarded over
     return parts;
   } },
   // a broken-down car left by a trailer: no wheels, up on cinder blocks, faded paint, rust, the hood sprung. Front is +x.
-  junkcar: { req: 0.8, gain: 8, r: 2.1, large: true, build: () => {
-    const paint = pick([0x6a7480, 0x8a7a5a, 0x7a5a4a, 0x6a7462, 0x8a8478]), rust = 0x6e3a22, dark = 0x1e1c1a, glass = 0x2e3640, block = 0x8a8680;
+  // The body and cabin are each one shape (a side outline pushed through the car's width), the glass laid on the
+  // cabin's slopes, the empty wheel arches dark half-discs. Three looks, taken in turn: a sedan, a wagon, a fastback.
+  junkcar: { req: 0.8, gain: 8, r: 2.1, large: true, build: ({ variant } = {}) => {
+    const paint = pick([0x6a7480, 0x8a7a5a, 0x7a5a4a, 0x6a7462, 0x8a8478]), rust = 0x6e3a22, dark = 0x1e1c1a, glass = 0x2e3640, block = 0x8a8680, chrome = 0x8a867a;
+    const v = variant ?? LOOKS.junkcar++ % 3, ZX = Math.PI / 2, W = 1.8, CW = 1.56;
     const parts = [];
     for (const x of [1.4, -1.4]) for (const z of [0.62, -0.62]) {   // stacks of cinder blocks where the wheels were
       parts.push(P('box', block, x, 0.1, z, 0.4, 0.2, 0.2), P('box', shade(block, 0.92), x, 0.3, z, 0.2, 0.2, 0.4));
     }
-    parts.push(
-      P('box', paint, 0, 0.75, 0, 4.6, 0.7, 1.8),                    // body
-      P('box', paint, -0.25, 1.38, 0, 2.2, 0.56, 1.6),               // cabin
-      P('box', shade(paint, 1.08), -0.25, 1.68, 0, 2.0, 0.06, 1.5),  // roof
-      P('box', glass, 0.9, 1.36, 0, 0.12, 0.46, 1.44, 0, 0, -0.45),  // windshield
-      P('box', glass, -1.38, 1.36, 0, 0.1, 0.44, 1.44, 0, 0, 0.4),   // back window
-      P('box', 0x7a766e, 2.34, 0.55, 0, 0.1, 0.16, 1.84), P('box', 0x7a766e, -2.34, 0.55, 0, 0.1, 0.16, 1.84),   // bumpers
-      P('box', dark, 2.31, 0.8, 0, 0.04, 0.24, 1.0),                  // grille
-    );
-    for (const z of [0.91, -0.91]) {
-      for (const x of [1.4, -1.4]) parts.push(P('box', dark, x, 0.55, z, 0.9, 0.36, 0.03));   // empty wheel wells
-      parts.push(P('box', glass, -0.25, 1.38, z * 0.88, 1.9, 0.4, 0.03));   // side windows
-      parts.push(P('box', shade(paint, 0.8), -0.1, 0.8, z * 1.003, 0.03, 0.6, 0.02));   // door seam
+    // body: a long low outline, the nose and tail rounded off
+    const body = [[-2.3, 0.4], [2.25, 0.4], [2.34, 0.58], [2.32, 0.9], [2.12, 1.03], [0.9, 1.08], [-1.5, 1.08], [-2.26, 1.0], [-2.34, 0.78]];
+    // cabin: windshield sloping back, a flat roof, and the back as each look has it (a sedan's sloping glass,
+    // a wagon's long roof and upright tailgate, a fastback's long slope)
+    const cabin = [[[-1.55, 1.06], [1.0, 1.06], [0.5, 1.62], [-0.95, 1.64]], [[-2.2, 1.06], [1.0, 1.06], [0.5, 1.62], [-2.05, 1.64]],
+      [[-2.05, 1.06], [1.0, 1.06], [0.48, 1.6], [-0.45, 1.62]]][v];
+    parts.push(P(PRISM('car-body', body), paint, 0, 0, 0, 1, 1, W), P(PRISM('car-cab' + v, cabin), shade(paint, 1.04), 0, 0, 0, 1, 1, CW));
+    // glass on each sloped or upright face of the cabin, a fraction proud of it, inset from its edges
+    const slab = (a, b, inset, h, wide) => {
+      const d = new THREE.Vector2(b[0] - a[0], b[1] - a[1]), len = d.length(), n = new THREE.Vector2(d.y, -d.x).divideScalar(len);
+      return P('box', glass, (a[0] + b[0]) / 2 + n.x * 0.004, (a[1] + b[1]) / 2 + n.y * 0.004, 0, len - inset, h, wide, 0, 0, Math.atan2(d.y, d.x));
+    };
+    const cb = cabin;
+    parts.push(slab(cb[1], cb[2], 0.14, 0.02, CW - 0.18), slab(cb[3], cb[0], 0.14, 0.02, CW - 0.18));
+    // side windows: the cabin's outline drawn in from its edges, with a pillar between front and back
+    const ins = cb.map(([x, y]) => [x + (x < -0.2 ? 0.14 : -0.14) * (y < 1.3 ? 1 : 0.6), y < 1.3 ? 1.16 : y - 0.08]);
+    for (const s of [1, -1]) {
+      parts.push(P(PRISM('car-win' + v, ins), glass, 0, 0, s * (CW / 2 + 0.006), 1, 1, 0.012));
+      parts.push(P('box', shade(paint, 1.04), -0.22, 1.36, s * (CW / 2 + 0.008), 0.09, 0.44, 0.02));   // the pillar
+      if (v === 1) parts.push(P('box', shade(paint, 1.04), -1.2, 1.36, s * (CW / 2 + 0.008), 0.09, 0.44, 0.02));
     }
-    parts.push(LOOSE(P('box', shade(paint, 0.95), 1.6, 1.25, 0, 1.3, 0.05, 1.7, 0, 0, 0.35)));   // the hood sprung open
-    parts.push(LOOSE(P('box', rust, 0.6, 0.85, 0.91, 0.8, 0.35, 0.02)), LOOSE(P('box', rust, -1.8, 0.95, -0.91, 0.6, 0.3, 0.02)), LOOSE(P('box', rust, -0.6, 1.67, 0.3, 0.7, 0.02, 0.5)));
+    // wheel arches: dark half-discs on the sides, each edged with a strip of trim
+    for (const x of [1.4, -1.4]) for (const s of [1, -1]) {
+      parts.push(P(SECTOR(0.02, 0, Math.PI, 10), dark, x, 0.41, s * (W / 2 + 0.003), 0.42, 0.42, 0.01));
+      parts.push(P(SECTOR(0.9, 0, Math.PI, 10), shade(paint, 0.85), x, 0.41, s * (W / 2 + 0.006), 0.47, 0.47, 0.016));
+    }
+    // bumpers, grille, lamps, the seams of the doors, a handle on each
+    parts.push(P('box', chrome, 2.37, 0.55, 0, 0.1, 0.16, 1.84), P('box', chrome, -2.37, 0.55, 0, 0.1, 0.16, 1.84));
+    parts.push(P('box', dark, 2.335, 0.78, 0, 0.04, 0.22, 1.0));
+    for (const s of [1, -1]) {
+      parts.push(P('cyl8', 0xcfc6a8, 2.33, 0.8, s * 0.68, 0.09, 0.04, 0.09, 0, 0, ZX), P('box', 0x8a2a22, -2.32, 0.82, s * 0.7, 0.04, 0.12, 0.22));
+      for (const x of [0.9, -0.22]) parts.push(P('box', shade(paint, 0.8), x, 0.76, s * (W / 2 + 0.004), 0.02, 0.6, 0.01));
+      parts.push(P('box', chrome, 0.62, 0.95, s * (W / 2 + 0.008), 0.14, 0.03, 0.02));
+    }
+    // the hood sprung open over the dark engine bay; rust coming through (these come loose)
+    parts.push(P('box', dark, 1.5, 1.072, 0, 1.1, 0.02, 1.5, 0, 0, -0.033));
+    parts.push(LOOSE(P('box', shade(paint, 0.95), 1.6, 1.3, 0, 1.3, 0.05, 1.7, 0, 0, 0.35)));
+    parts.push(LOOSE(P('box', rust, 0.6, 0.85, W / 2 + 0.008, 0.8, 0.35, 0.01)), LOOSE(P('box', rust, -1.9, 0.95, -W / 2 - 0.008, 0.5, 0.18, 0.01)),
+      LOOSE(P('box', rust, -0.6, cb[3][1] + 0.02, 0.3, 0.5, 0.02, 0.5, 0, 0, Math.atan2(cb[3][1] - cb[2][1], cb[3][0] - cb[2][0]) + Math.PI)));
     return parts;
   } },
   // a 1940s pickup: tall narrow hood and upright grille, separate rounded fenders with headlamps on them, running boards,
@@ -979,35 +1078,34 @@ const TYPES = {
     }
     parts.push(
       // hood: a narrow box with a rounded top, running back into the cowl
-      P('box', paint, 1.42, 0.98, 0, 1.4, 0.36, 0.76), P('cyl12', paint, 1.42, 1.16, 0, 0.17, 1.4, 0.38, 0, 0, ZX),
+      P(RTOP(0.32), paint, 1.42, 1.065, 0, 0.76, 0.53, 1.4, 0, ZX, 0),
       P('box', iron, 1.42, 1.2, 0.385, 1.2, 0.02, 0.01), P('box', iron, 1.42, 1.2, -0.385, 1.2, 0.02, 0.01),   // hood seams
       P('box', paint, 0.72, 1.08, 0, 0.36, 0.5, 1.42),                                                       // cowl
       // the upright grille shell, its chrome grille and bars, and the bumper on brackets
-      P('box', paint, 2.1, 0.92, 0, 0.16, 0.66, 0.62), P('cyl12', paint, 2.1, 1.25, 0, 0.08, 0.62, 0.31, ZX),
+      P(RTOP(0.32), paint, 2.1, 1.075, 0, 0.62, 0.97, 0.16, 0, ZX, 0),
       P('box', chrome, 2.19, 0.9, 0, 0.03, 0.52, 0.44),
       ...[-0.15, -0.075, 0, 0.075, 0.15].map((z) => P('box', iron, 2.21, 0.9, z, 0.02, 0.48, 0.03)),
       P('box', chrome, 2.42, 0.5, 0, 0.14, 0.14, 1.78), P('box', iron, 2.28, 0.5, 0.4, 0.26, 0.06, 0.06), P('box', iron, 2.28, 0.5, -0.4, 0.26, 0.06, 0.06),
       // cab: a body to the belt line, a slightly narrower top with a rounded roof, the glass set into it
-      P('box', paint, 0.12, 0.98, 0, 1.0, 0.76, 1.48), P('box', paint, 0.08, 1.6, 0, 0.92, 0.5, 1.4),
-      P('cyl12', paint, 0.08, 1.85, 0, 0.47, 1.4, 0.13, ZX),
+      P('box', paint, 0.12, 0.98, 0, 1.0, 0.76, 1.48), P(RTOP(0.21), paint, 0.08, 1.665, 0, 0.93, 0.63, 1.4),
       P('box', glass, 0.55, 1.6, 0, 0.04, 0.36, 1.22, 0, 0, -0.12),                                         // windshield
       P('box', glass, -0.39, 1.6, 0, 0.03, 0.3, 0.9),                                                        // back window
       // bed: floor, sides with a rail along the top, the front wall and the tailgate, two red tail lamps
       P('box', 0x5a4632, RX, 0.8, 0, 1.95, 0.08, 1.34), P('box', paint, -0.46, 1.02, 0, 0.06, 0.44, 1.34),
-      P('box', paint, -2.42, 1.0, 0, 0.06, 0.42, 1.34), P('box', iron, -2.45, 1.0, 0, 0.02, 0.04, 1.2),
-      P('box', 0x8a2a22, -2.44, 0.9, 0.6, 0.04, 0.1, 0.08), P('box', 0x8a2a22, -2.44, 0.9, -0.6, 0.04, 0.1, 0.08),
+      P('box', paint, -2.42, 1.0, 0, 0.06, 0.42, 1.28), P('box', iron, -2.45, 1.0, 0, 0.02, 0.04, 1.2),
+      P('box', 0x8a2a22, -2.44, 0.9, 0.58, 0.04, 0.1, 0.08), P('box', 0x8a2a22, -2.44, 0.9, -0.58, 0.04, 0.1, 0.08),
     );
     for (const s of [1, -1]) {
       // front fender: a curved wing over the wheel sweeping down to the running board, an apron joining it to the hood,
       // and a headlamp on top of it
-      parts.push(...arc(paint, FX, WR, s * 0.74, 0.54, 0.25, Math.PI - 0.05, 6, 0.12, 0.38));
+      parts.push(P(SECTOR(0.8, 0.25, 3.09, 10), paint, FX, WR, s * 0.74, 0.6, 0.6, 0.38));
       parts.push(P('box', paint, FX - 0.15, 0.7, s * 0.5, 1.1, 0.34, 0.12));
-      parts.push(P('box', paint, 0.82, 0.62, s * 0.74, 0.3, 0.12, 0.38, 0, 0, 0.25));
+      parts.push(P('box', paint, 0.82, 0.62, s * 0.74, 0.3, 0.12, 0.36, 0, 0, 0.25));
       parts.push(P('cyl8', paint, 1.82, 1.0, s * 0.66, 0.13, 0.16, 0.13, 0, 0, ZX), P('cyl8', cream, 1.91, 1.0, s * 0.66, 0.1, 0.03, 0.1, 0, 0, ZX));
       parts.push(P('box', iron, 0.05, 0.52, s * 0.84, 1.5, 0.05, 0.3));                                       // running board
       // rear fender: a rounded wing bulging out of the bed side
-      parts.push(...arc(paint, RX, WR, s * 0.8, 0.52, 0.2, Math.PI - 0.2, 5, 0.14, 0.26));
-      parts.push(P('box', paint, RX, 1.02, s * 0.67, 1.95, 0.44, 0.06), P('box', iron, RX, 1.25, s * 0.68, 1.95, 0.04, 0.1));   // bed side, rail
+      parts.push(P(SECTOR(0.76, 0.2, 2.94, 9), paint, RX, WR, s * 0.8, 0.59, 0.59, 0.26));
+      parts.push(P('box', paint, RX, 1.02, s * 0.67, 1.95, 0.44, 0.06), P('box', iron, RX, 1.25, s * 0.68, 1.97, 0.04, 0.1));   // bed side, rail
       // cab side: the window, the door's seams and its handle
       parts.push(P('box', glass, 0.08, 1.6, s * 0.705, 0.62, 0.32, 0.02));
       parts.push(P('box', dark, 0.6, 1.0, s * 0.745, 0.02, 0.7, 0.01), P('box', dark, -0.36, 1.0, s * 0.745, 0.02, 0.7, 0.01));

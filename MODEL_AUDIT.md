@@ -15,10 +15,21 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 2 | Farmhouse, two-storey | 1976 → 5708 | 53 → 0 | The same parts, plus a belt band between the floors, an attic window, a glazed door, a porch swing on chains and a chimney through the ridge. |
 | 2 | Fence run (4 posts) | 204 → 272 | 0 → 0 | Three post shapes (round, chamfered, sawn at a slant), and wires that run from each post's face to the next post's face, however the posts lean. |
 | 2 | Hay bale | 64 → 448–512 | 0 → 0 | A 16-sided roll with rolled rings on each end and twine bands, in three looks (fresh, sun-bleached, old and settled). |
+| 3 | Longhorn | 324 → 1378 | 1 → 0 | One rounded body (deep barrel, flatter back, dewlap, tail with a dark switch), a long head with ears, horns that taper and darken at the tips, and tapered legs with hooves and a hock on the hind legs. White patches, belly, socks and blaze are painted on the body, from the same draws as before. |
+| 3 | Mobile home | 168 → 1148–1208 | 0 → 0 | Skirting with battens, corner trim, a crowned roof with eaves, a vent and an air conditioner, framed windows with sills, a framed door with a window, an awning or a porch, and an A-frame hitch with a jack stand. Three looks. |
+| 3 | Junk car | 336 → 1156–1180 | 0 → 0 | A rounded body and cabin each made as one shape, glass on the slopes, side windows with pillars, dark wheel arches edged with trim, bumpers, grille, lamps and door seams. Sedan, wagon and fastback. |
+| 3 | Water trough | 96 → 288–676 | 0 → 0 | Plank sides set alternately in and out, rails along the top, iron straps and skids; a galvanised round-ended stock tank with ribs, a rolled rim and a fill pipe; an old grey trough on splayed legs. |
+| 3 | Tractor | 1692 → 1732 | 5 → 0 | Touch-up: hood and gear case as one rounded shape each, one curved fender over each rear wheel. |
+| 3 | Pickup | 1600 → 1608 | 26 → 0 | Touch-up: hood, grille shell and cab roof as rounded shapes, one curved fender over each wheel, bed rails and tail lamps moved off the shared faces. |
+| 3 | Pumpjack | 1212 → 1236 | 13 → 0 | Touch-up: the horse head as one curved body and face plate, a rounded gearbox, the wellhead lifted off the base plate. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still
 knocks about half of one apart.
+
+In batch 3 the tractor lost its four loose fender sections (each fender is now one curved piece fixed in place), so it
+has 9 parts to shake loose instead of 13. The longhorn's legs still swing from the hips, and the herds are laid out
+exactly as before.
 
 The before numbers above count some hidden contacts as flicker (wall boards standing on the slab's underside, ribs
 against the sides of panels); the after numbers come from a finer check that samples whole faces.

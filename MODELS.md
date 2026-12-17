@@ -77,6 +77,22 @@ Things learned on the farmhouses, fences and hay bales:
 - **Variety without the map's random numbers.** Pick a look from something already known (a post's
   number, a bale counter), so adding variations doesn't move anything on the map.
 
+Things learned on the longhorn, vehicles and troughs:
+- **Use a real shape, not a stack of boxes.** `models.js` has `roundTopGeometry` (a hood, a cab roof,
+  a gearbox), `sectorGeometry` (a curved band: mudguards, a horse head, a tank's round end, a wheel
+  arch with `inner` near 0) and `prismGeometry` (any convex outline pushed through a width: a car
+  body seen from the side). In `main.js` they are `RTOP(f)`, `SECTOR(inner, a0, a1, n)` and
+  `PRISM(key, outline)`. Boxes laid round a curve always overlap at their sides and flicker.
+- **2 mm is not enough.** The check counts faces closer than 2 mm as one plane, and they can flicker
+  at a distance. Keep parallel faces of touching parts at least 3–5 mm apart.
+- **Animals are tubes.** `tube()` takes `faceTone(point, t)` to colour each face by where it is, so
+  white patches, socks and a blaze are painted on one body instead of being boxes stuck on it.
+  Colours baked into a shape this way are stored as linear RGB (`new THREE.Color(hex)`), and the
+  part's own colour is white.
+- **Legs that swing reach up into the body,** so no gap opens at the hip at any angle.
+- **Named looks.** A model with set looks takes `variant` and lists them in `registry.js` as
+  `variants` with `labels`; in the game it takes them in turn from a counter (`LOOKS`).
+
 ## Registering a model
 
 Every model goes in `registry.js`, the model viewer's list. Each entry gives:
