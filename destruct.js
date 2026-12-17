@@ -31,6 +31,21 @@ const CRUMBLE_MAX = 4;   // bits along any one side
 // Planks: a barn hands the storm at most PLANKS_MAX, spread evenly over its wreck. Every board or timber torn
 // loose, and every bit a big piece breaks into, moves it along; when the last of them is gone it has given them all.
 export const PLANKS_MAX = 20;
+// a right-angled wedge in the unit box: square bottom and left side (-x), its long face sloping down towards +x.
+// Gable boards are topped with one so they meet a sloping roof without a step.
+export function wedgeGeometry() {
+  const A = [-0.5, -0.5], B = [0.5, -0.5], C = [-0.5, 0.5], v = (p, z) => [p[0], p[1], z];
+  const f = 0.5, b = -0.5, tris = [
+    [v(A, f), v(B, f), v(C, f)], [v(A, b), v(C, b), v(B, b)],                          // ends
+    [v(A, b), v(B, b), v(B, f)], [v(A, b), v(B, f), v(A, f)],                          // bottom
+    [v(A, b), v(A, f), v(C, f)], [v(A, b), v(C, f), v(C, b)],                          // upright side
+    [v(B, b), v(C, b), v(C, f)], [v(B, b), v(C, f), v(B, f)],                          // slope
+  ];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris.flat(2)), 3));
+  g.computeVertexNormals();
+  return g;
+}
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).
@@ -50,7 +65,7 @@ export function placeDefs(defs, matrix) {
 export function createDestruction(ctx) {
   const { scene } = ctx;
   const structures = [], all = [], active = [], events = [];
-  const GEO = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed()];
+  const GEO = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(), wedgeGeometry()];   // pc.g: 0 box, 1 cylinder, 2 wedge
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   let meshes = [], built = false;
   let now = 0;
@@ -72,7 +87,7 @@ export function createDestruction(ctx) {
   function body(pc) {
     const d = pc.dims, K = pc.kind;
     pc.he.copy(d).multiplyScalar(0.5);
-    if (!pc.mass) pc.mass = d.x * d.y * d.z * K.dens * (pc.g ? 0.785 : 1);
+    if (!pc.mass) pc.mass = d.x * d.y * d.z * K.dens * [1, 0.785, 0.5][pc.g];
     const m = pc.mass, a = Math.max(d.x, 0.15), b = Math.max(d.y, 0.15), c = Math.max(d.z, 0.15);
     pc.im = 1 / m;
     pc.iI.set(12 / (m * (b * b + c * c)), 12 / (m * (a * a + c * c)), 12 / (m * (a * a + b * b)));
@@ -115,10 +130,10 @@ export function createDestruction(ctx) {
     defs.forEach((d, i) => {
       const K = KINDS[d.kind];
       if (!K) throw new Error('unknown piece kind ' + d.kind);
-      const g = d.geo === 'cyl' ? 1 : 0, size = arr3(d.size).clone();
+      const g = d.geo === 'cyl' ? 1 : d.geo === 'wedge' ? 2 : 0, size = arr3(d.size).clone();
       const pc = newPiece({
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
-        dims: g ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
+        dims: g === 1 ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? K.str,
         unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0,
       });
@@ -295,7 +310,7 @@ export function createDestruction(ctx) {
     let gain = 0;
     for (const pc of S.pieces) {
       if (pc.state !== 0 || pc.str === Infinity) continue;   // footings stay in the ground
-      parts.push({ geo: pc.g ? 'cyl8' : 'box', color: pc.color.clone(), pos: pc.p.clone().sub(pivot), quat: pc.q.clone(), scale: pc.size.clone() });
+      parts.push({ geo: ['box', 'cyl8', 'wedge'][pc.g], color: pc.color.clone(), pos: pc.p.clone().sub(pivot), quat: pc.q.clone(), scale: pc.size.clone() });
       if (!pc.gained) { pc.gained = true; gain += pc.gain || 0; }
       S.attached--;
       remove(pc);
@@ -325,7 +340,7 @@ export function createDestruction(ctx) {
     for (const M of meshes) { scene.remove(M); M.dispose(); }
     const live = all.filter((pc) => pc.state !== 4);
     for (const pc of active) if (pc.chunk && pc.state !== 4) live.push(pc);
-    const counts = [0, 0];
+    const counts = [0, 0, 0];
     for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
       const cap = counts[g] + (g ? 48 : 320);

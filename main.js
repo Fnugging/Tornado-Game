@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createDestruction, placeDefs, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
+import { createDestruction, placeDefs, wedgeGeometry, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
 import { PHYS, EDGES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock } from './world.js';
@@ -134,6 +134,7 @@ const BASE = {
   cyl6: new THREE.CylinderGeometry(1, 1, 1, 6).toNonIndexed(),
   cyl8: new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(),
   cyl12: new THREE.CylinderGeometry(1, 1, 1, 12).toNonIndexed(),
+  wedge: wedgeGeometry(),
   taper: new THREE.CylinderGeometry(0.8, 1, 1, 7).toNonIndexed(),   // wood that narrows as it grows: x/z scale is the thick end
   cone6: new THREE.ConeGeometry(1, 1, 6).toNonIndexed(),
   ico: new THREE.IcosahedronGeometry(1, 0),

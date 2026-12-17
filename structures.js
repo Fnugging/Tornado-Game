@@ -17,6 +17,27 @@ const Q = Math.PI / 4, S2 = Math.SQRT1_2;
 // wood the storm salvages as planks: wall planks, gable boards, doors, the leaning board, and the frame timbers
 const BOARDS = new Set(['plank', 'gable', 'door', 'loose', 'post', 'dpost', 'beam', 'brace', 'rafter', 'ridge']);
 
+// A gable end: n upright boards from `base` up to the roof's underside, which falls from `apex` over the middle
+// at `k` metres per metre out. Each board stops flat where the roof meets its outer edge and carries a wedge
+// (standing on it) that fills the slope to its inner edge, so the boards meet the roof with no steps or gaps
+// and nothing pokes through. The board in the middle of an odd number gets a wedge each way, meeting in a peak.
+// opt: hex(i), name(i), grp, sup, n (face normal), and the boards' thickness.
+function gableEnd(add, n, hw, z, base, apex, k, thick, opt) {
+  const bw = (2 * hw) / n, roofAt = (x) => apex - k * Math.abs(x) - 0.02;
+  for (let i = 0; i < n; i++) {
+    const x0 = -hw + i * bw, x1 = x0 + bw, hex = opt.hex(i), name = opt.name(i);
+    const mid = x0 < -1e-6 && x1 > 1e-6, top = roofAt(mid ? Math.max(-x0, x1) : Math.max(Math.abs(x0), Math.abs(x1)));
+    const h = top - base, box = h > 0.04;
+    if (box) add('gable', hex, [(x0 + x1) / 2, base + h / 2, z], [bw, h, thick], { name, grp: opt.grp, sup: opt.sup, n: opt.n });
+    const on = box ? { sup: [name] } : { name, sup: opt.sup };
+    const wedge = (from, to) => {   // a wedge over [from, to], its upright side towards the middle
+      const w = to - from, c = (from + to) / 2, right = c > 0;
+      add('gable', hex, [c, Math.max(top, base) + (k * w) / 2, z], [w, k * w, thick], { geo: 'wedge', rot: [0, right ? 0 : Math.PI, 0], grp: opt.grp, n: opt.n, ...on });
+    };
+    if (mid) { wedge(0, x1); wedge(x0, 0); } else wedge(x0, x1);
+  }
+}
+
 export function barn(rng, decay = 0) {
   const pick = (a) => a[Math.floor(rng() * a.length)];
   const WOOD = [0x8a7866, 0x7a6858, 0x968574, 0x84705c];
@@ -53,11 +74,8 @@ export function barn(rng, decay = 0) {
   // front wall around the big door, and the header over it
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) add('plank', W(), [sx * (4 - 0.4667 - k * 0.9333), 2.5, 6.07], [0.9333, 5, 0.14], { grp: ['wallN', 'walls'], sup: ['tieN'], n: [0, 0, 1] });
   for (const x of [-0.6, 0.6]) add('plank', W(), [x, 4.3, 6.07], [1.2, 1.4, 0.14], { grp: ['wallN', 'walls'], sup: ['tieN'], n: [0, 0, 1] });
-  // gables: planks stepping up to the ridge
-  for (const [e, Z] of ENDS) for (let i = 0; i < 8; i++) {
-    const x = -3.5 + i, h = 4 - Math.abs(x);
-    add('gable', W(), [x, 5 + h / 2, Z * 6.07], [1, h, 0.14], { name: `g${e}${i}`, grp: ['gable' + e, 'walls'], sup: ['tie' + e], n: [0, 0, Z] });
-  }
+  // gables: boards up to the roof, each topped with a wedge to follow its slope
+  for (const [e, Z] of ENDS) gableEnd(add, 8, 4, Z * 6.07, 5, 9, 1, 0.14, { hex: W, name: (i) => `g${e}${i}`, grp: ['gable' + e, 'walls'], sup: ['tie' + e], n: [0, 0, Z] });
   // loft opening with its door hanging open
   add('glass', DARK, [0, 6.3, 6.16], [1.1, 1, 0.04], { name: 'loft', sup: ['gN3', 'gN4'], n: [0, 0, 1], str: 3 });
   add('door', W(), [0.55 + Math.cos(1) * 0.55, 6.3, 6.18 + Math.sin(1) * 0.55], [1.1, 1, 0.08], { rot: [0, -1, 0], sup: ['gN4'], n: [Math.sin(-1), 0, Math.cos(-1)], str: 2.2 });
@@ -119,7 +137,7 @@ function decayBarn(out, rng, decay) {
   }
   const CHANCE = { shingle: 0.7, plank: 0.35, gable: 0.4, glass: 1, trim: 0.3, door: 0.4, loose: 0.5 };
   for (const d of out) {
-    if (gone.has(d) || !loose(d)) continue;
+    if (gone.has(d) || !loose(d) || d.geo === 'wedge') continue;   // (a gable's wedges stay: without one, the step shows)
     const p = d.name === 'cap' ? 0.6 : CHANCE[d.kind];
     if (p && rng() < p * decay) gone.add(d);
   }
@@ -127,7 +145,7 @@ function decayBarn(out, rng, decay) {
   return out.filter((d) => !gone.has(d)).map((d) => {
     if (d.kind === 'base') return d;
     const e = { ...d, hex: new THREE.Color(d.hex).lerp(grey, decay * 0.35).getHex() };
-    if ((d.kind === 'plank' || d.kind === 'gable') && rng() < decay * 0.3) e.rot = [0, 0, (rng() < 0.5 ? -1 : 1) * (0.06 + rng() * 0.18)];   // a board hanging crooked
+    if ((d.kind === 'plank' || d.kind === 'gable') && d.geo !== 'wedge' && loose(d) && rng() < decay * 0.3) e.rot = [0, 0, (rng() < 0.5 ? -1 : 1) * (0.06 + rng() * 0.18)];   // a board hanging crooked
     return e;
   });
 }
@@ -304,7 +322,7 @@ export function waterTower(rng, decay = 0) {
 // ---------- Coast and foothill buildings ----------
 // A small timber building: corner posts on a footing, plates, walls of planks (vertical boards, or stacked logs
 // for a cabin), a door on the front (+z), and a pitched roof of two panels with sheets or shingles on them.
-function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
+function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet, boards = Math.max(5, Math.round(w / 0.8)) }) {
   const pick = (a) => a[Math.floor(rng() * a.length)];
   const W = () => age(pick(WOOD), decay), FRAME = age(0x5e4c3c, decay);
   const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
@@ -342,6 +360,10 @@ function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
   for (const sx of [-1, 1]) add('glass', 0x2c2e36, [sx * (hw + 0.16), 0.2 + h * 0.6, 0], [0.04, 0.7, 0.8], { sup: ['plate' + sx], n: [sx, 0, 0] });
   // roof: ridge, two panels, sheets or shingles on them
   const rise = w * 0.32, ang = Math.atan2(rise, hw), slope = Math.hypot(hw + 0.4, rise + 0.3);
+  // gable ends, front and back, closing the triangle up to the underside of the roof panels
+  const k = rise / hw, apex = 0.45 + h + rise + 0.1 * k - 0.05 / Math.cos(ang);
+  for (const sz of [1, -1]) gableEnd(add, boards, hw, sz * (hd + 0.08), 0.4 + h, apex, k, 0.1,
+    { hex: W, name: (i) => `g${sz}${i}`, grp: ['walls', 'gables'], sup: ['tie' + sz], n: [0, 0, sz] });
   add('ridge', FRAME, [0, 0.4 + h + rise, 0], [0.2, 0.22, d + 0.4], { name: 'ridge', sup: ['tie-1', 'tie1'], cov: ['roof'] });
   for (const sx of [-1, 1]) {
     const cx = sx * (hw / 2 + 0.1), cy = 0.45 + h + rise / 2;
@@ -367,15 +389,9 @@ export function farmhouse(rng, decay = 0.4) {
   const w = 7.4, d = 6, h = 3.2, hw = w / 2, hd = d / 2, top = 0.3 + h, rise = w * 0.32;
   const PAINT = [0xc2b8a6, 0xb4aa98, 0xcabfaa, 0xa89e8c];
   const pick = (a) => a[Math.floor(rng() * a.length)];
-  const out = hut(rng, 0, { w, d, h, logs: false, WOOD: PAINT, roofHex: 0x5a4a44, sheet: false });
+  const out = hut(rng, 0, { w, d, h, logs: false, WOOD: PAINT, roofHex: 0x5a4a44, sheet: false, boards: 9 });   // gable ends included
   const add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
   const TRIM = 0xe0d8c8, FRAME = 0x5e4c3c;
-  // gable ends: boards stepping up under the roof, front and back
-  for (const sz of [1, -1]) for (let i = 0; i < 9; i++) {
-    const x = -hw + (i + 0.5) * (w / 9), gh = rise * (1 - Math.abs(x) / hw) * 0.96;
-    if (gh < 0.2) continue;
-    add('gable', pick(PAINT), [x, top + 0.1 + gh / 2, sz * (hd + 0.08)], [w / 9, gh, 0.1], { grp: ['walls', 'gables'], sup: ['tie' + sz], n: [0, 0, sz] });
-  }
   // windows: two either side of the door, one round the back, each with a painted frame
   const win = (x, y, z, sz) => {
     const o = { sup: ['tie' + sz], n: [0, 0, sz] };
@@ -408,17 +424,11 @@ export function farmhouse2(rng, decay = 0.4) {
   const w = 5.6, d = 7.4, h = 5.6, hw = w / 2, hd = d / 2, top = 0.3 + h, rise = w * 0.32;
   const PAINT = [0xd8d2c4, 0xccc6b6, 0xe0dacb, 0xbfb8a8];
   const pick = (a) => a[Math.floor(rng() * a.length)];
-  const out = hut(rng, 0, { w, d, h, logs: false, WOOD: PAINT, roofHex: 0x4a4a4e, sheet: false });
+  const out = hut(rng, 0, { w, d, h, logs: false, WOOD: PAINT, roofHex: 0x4a4a4e, sheet: false, boards: 7 });   // gable ends included
   const add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
   const TRIM = 0x3e4a44, FRAME = 0x5e4c3c;
   // the wall over the front door, up to the eaves
   add('plank', pick(PAINT), [0, (2.25 + top) / 2, hd + 0.08], [0.8, top - 2.25, 0.1], { grp: ['walls'], sup: ['tie1'], n: [0, 0, 1] });
-  // the front and back gables: tall boards up into the steep roof
-  for (const sz of [1, -1]) for (let i = 0; i < 7; i++) {
-    const x = -hw + (i + 0.5) * (w / 7), gh = rise * (1 - Math.abs(x) / hw) * 0.96;
-    if (gh < 0.2) continue;
-    add('gable', pick(PAINT), [x, top + 0.1 + gh / 2, sz * (hd + 0.08)], [w / 7, gh, 0.1], { name: sz > 0 ? `fg${i}` : undefined, grp: ['walls', 'gables'], sup: ['tie' + sz], n: [0, 0, sz] });
-  }
   // windows with dark frames: a window on (x, y) of the front (+1) or back (-1) wall, or of a side (axis 'x')
   const win = (along, a, y, s, sup) => {
     const o = { sup, n: along === 'z' ? [0, 0, s] : [s, 0, 0] };
@@ -432,7 +442,7 @@ export function farmhouse2(rng, decay = 0.4) {
   win('z', -1.5, low, 1, ['tie1']);                 // downstairs, beside the door (which is in the middle)
   win('z', 1.5, low, 1, ['tie1']);
   for (const x of [-1.3, 1.3]) win('z', x, high, 1, ['tie1']);   // upstairs
-  win('z', 0, top + rise * 0.42, 1, ['fg3']);       // up in the gable
+  win('z', 0, top + rise * 0.42, 1, ['g13']);       // up in the gable
   for (const s of [-1, 1]) for (const z of [-2, 1.6]) win('x', z, low, s, ['plate' + s]);
   win('z', 0.9, low, -1, ['tie-1']);
   win('z', -0.9, high, -1, ['tie-1']);
