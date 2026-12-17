@@ -200,6 +200,16 @@ export function slopeAt(x, z, out = _g) {
   out.z = (heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
   return out;
 }
+// Where the foothills turn to grey rock (the land is coloured rock where it is steeper or higher than these, judged at
+// full mountain size). rockAt is how close (x, z) is to that, as a fraction: under 1 it's grass, 1 or more it's rock.
+// It reads the slope over 4 m, as the land's triangles do.
+export const ROCK_STEEP = 0.75, ROCK_H = 55;
+export function rockAt(x, z) {
+  if (hillDepth(x, z) <= 0) return 0;
+  const h = heightAt(x, z) / MTN;
+  const gx = (heightAt(x + 2, z) - heightAt(x - 2, z)) / 4, gz = (heightAt(x, z + 2) - heightAt(x, z - 2)) / 4;
+  return Math.max(h / ROCK_H, Math.hypot(gx, gz) / MTN / ROCK_STEEP);
+}
 export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
 export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 
@@ -297,7 +307,7 @@ function landColour(x, z, h, steep, tile) {
     const line = 135 + (noise(x / 170, z / 170) - 0.5) * 40, above = h - line;
     if (above > 0 && steep < 0.45 + above / 30 && steep < 2.4) return _c.setHex(steep < 0.5 ? 0xf2f2ee : 0xe2e6ea);
     const tone = noise(x / 60, z / 60);
-    if (steep > 0.75 || h > 55) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
+    if (steep > ROCK_STEEP || h > ROCK_H) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
     if (h > 14) return _c.setHex(n < 0.5 ? 0x8e8452 : 0x84784a);                        // scrubby high grass
     // foothills: the prairie greens and darkens as it rises
     const t = smooth(s, 0, 50);
@@ -342,10 +352,12 @@ function gridMesh(xs, zs, colourAt, material) {
   return new THREE.Mesh(geo, material);
 }
 const range = (a, b, step) => { const out = []; for (let v = a; v <= b + 1e-6; v += step) out.push(v); return out; };
-// rows reaching out from an edge: 4 m apart at the edge, wider and wider further out (to about 1 km)
+// rows reaching out from an edge: 4 m apart as far as the storm can go up the valleys (FINE), then wider and wider
+// further out (to about 1 km)
+const FINE = 260;
 function outward(edge, dir) {
   const out = [edge];
-  for (let d = 0, step = CELL; d < 1060; step *= 1.035) { d += step; out.push(edge + dir * d); }
+  for (let d = 0, step = CELL; d < 1060; step *= d > FINE ? 1.035 : 1) { d += step; out.push(edge + dir * d); }
   return out;
 }
 

@@ -3,7 +3,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
+import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
 
@@ -215,6 +215,9 @@ function bake(parts) {
 
 // ---------- Ground: golden prairie on two tiles, mountains north and west, ocean south (world.js) ----------
 const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, where its objects are placed
+const HILL_MAX = 240, SEA_MAX = 85;   // metres into the hills / past the waterline the storm can never pass (the rock stops it first)
+const lastFree = new THREE.Vector3();   // where the storm last stood off the rock
+const passable = (x, z) => hillDepth(x, z) <= HILL_MAX && rockAt(x, z) < 1;
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 const land = buildLand(scene);
 buildRailway(scene);   // the old line down the west side (railway.js)
@@ -1521,6 +1524,7 @@ function buildWorld() {
   populateEdges();
   trailerJunk();   // (these two last, from their own numbers, so everything else stays where it was)
   northWoods();
+  upperWoods();
   clearRailway();
   buildTrain();   // (after everything else, from its own numbers)
   area = PLAINS; centre = { x: 0, z: 0 };
@@ -1827,6 +1831,27 @@ function northWoods() {
     const px = x(), pz = HILL + 15 * rand() ** 1.6 * 2;
     if (hillDepth(px, pz) > 1 || !free(px, pz, 1.4, 4)) continue;
     spawn('pine', px, pz); i++;
+  }
+  seed = keep; area = keepArea;
+}
+// Pines up the grassy valleys between the spurs, beyond the old foothill band, where the storm can now go: in loose
+// stands (a few trees round each of a scattering of spots), never on the rock. From their own numbers, last of the
+// scenery, so everything else stays where it was.
+function upperWoods() {
+  const keep = seed, keepArea = area;
+  seed = 52711;
+  area = { x0: -2000, x1: PLAINS.x1 - 6, z0: -2000, z1: SHORE_Z - 30 };
+  const grass = (x, z, lo) => { const s = hillDepth(x, z); return s > lo && s < HILL_MAX - 10 && rockAt(x, z) < 0.85 && z < SHORE_Z - 30 && x < PLAINS.x1 - 10; };
+  for (let stand = 0, tries = 0; stand < 60 && tries < 6000; tries++) {
+    const cx = rr(BOUNDS.x0 - HILL_MAX, PLAINS.x1 - 10), cz = rr(BOUNDS.z0 - HILL_MAX, SHORE_Z - 30);
+    if (!grass(cx, cz, 36)) continue;
+    const n = 2 + Math.floor(rand() * 4);
+    for (let k = 0, kt = 0; k < n && kt < 30; kt++) {
+      const a = rand() * Math.PI * 2, d = rr(0, 14), px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
+      if (!grass(px, pz, 30) || !free(px, pz, 1.4, 2.5)) continue;
+      spawn('pine', px, pz); k++;
+    }
+    stand++;
   }
   seed = keep; area = keepArea;
 }
@@ -3422,10 +3447,10 @@ let baseD = 40, zoomWant = 1, zoomCur = 1;
 const ZOOM_MIN = 0.45, ZOOM_MAX = 2;
 
 // ---------- The edges of the world: mountains north and west, the sea south, the open east edge ----------
-// The storm can climb a little way into the foothills and wade into the shallows, but both weaken it (EDGES in
-// config.js) and shove it back: the slope, and further out a headwind off the sea. It never crosses the range or
+// The storm can roam the grassy foothills, up the valleys, as far as the grey rock; it can wade into the shallows,
+// though the sea weakens it (EDGES in
+// config.js) and a headwind off it shoves it back. It never crosses the range or
 // reaches deep water, and nothing ever kills or resets it. The east edge is a hard stop, as it always was.
-const HILL_MAX = 48, SEA_MAX = 85;   // metres into the foothills / past the waterline it can never pass
 let edgeWarnAt = -99, sprayT = 0;
 const _ed = new THREE.Vector3();
 function edges(dt, t) {
@@ -3434,15 +3459,22 @@ function edges(dt, t) {
   let weak = 0, why = '';
   const s = hillDepth(p.x, p.z);
   if (s > 0) {
-    // uphill, toward the range
-    _ed.set(hillDepth(p.x + 1, p.z) - hillDepth(p.x - 1, p.z), 0, hillDepth(p.x, p.z + 1) - hillDepth(p.x, p.z - 1)).normalize();
-    const k = EDGES.slope.push;
-    v.addScaledVector(_ed, -k * 45 * (0.05 + smooth(s, 2, 40) ** 1.5) * dt);   // always a little, back down to the plains
-    v.multiplyScalar(Math.exp(-k * 1.2 * smooth(s, 0, 40) * dt));   // heavy going uphill
-    if (s > HILL_MAX) { p.addScaledVector(_ed, -(s - HILL_MAX)); const into = v.dot(_ed); if (into > 0) v.addScaledVector(_ed, -into * 1.3); }
-    weak = EDGES.slope.weaken * smooth(s, 4, 40);
-    why = 'ON THE SLOPES';
+    // The grassy foothills are open ground, up every valley between the spurs; the grey rock stops the storm dead.
+    // Moving onto rock, it keeps whichever half of its move doesn't (so it slides along the rock face), else stays put.
+    if (!passable(p.x, p.z)) {
+      if (passable(p.x, lastFree.z)) { p.z = lastFree.z; v.z *= -0.2; }
+      else if (passable(lastFree.x, p.z)) { p.x = lastFree.x; v.x *= -0.2; }
+      else { p.x = lastFree.x; p.z = lastFree.z; v.multiplyScalar(-0.2); }
+    }
+    // right up against the rock, a gentle shove back downhill, and the climb is a little heavy going
+    const rk = rockAt(p.x, p.z);
+    if (rk > 0.85) {
+      const g = slopeAt(p.x, p.z), l = Math.hypot(g.x, g.z) || 1;
+      v.x -= (g.x / l) * 30 * smooth(rk, 0.85, 1) * dt; v.z -= (g.z / l) * 30 * smooth(rk, 0.85, 1) * dt;
+    }
+    v.multiplyScalar(Math.exp(-0.25 * smooth(s, 0, 60) * dt));
   }
+  if (passable(p.x, p.z)) lastFree.copy(p);
   const dep = seaDepth(p.x, p.z), out = p.z - SHORE_Z;
   if (dep > 0 || out > 0) {
     const k = EDGES.water.push;
