@@ -2090,6 +2090,7 @@ function fireAt(cx, cy, mode = 'fling') {
     u.gone = 0;
   }
   u.spin = u.arc ? new THREE.Vector3(rr(-2, 2), rr(-1.5, 1.5), rr(-2, 2)) : new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));   // heavy things tumble slowly
+  addOutline(m);   // white edge while it flies, so you can follow it
   shots.push(m);
   flingCd = hurl ? 0.4 : 0.18;
   if (hurl) hurlCd = HURL_COOLDOWN;
@@ -2281,9 +2282,67 @@ function updateTossed(dt) {
     things.push(m);
   }
 }
+// Thrown things get a white outline only while they're in the air: the same mesh drawn again from its back
+// faces, pushed out a couple of screen pixels, in plain white. Off again the moment they land.
+const outlineMat = new THREE.ShaderMaterial({
+  uniforms: { res: { value: new THREE.Vector2(1, 1) }, px: { value: 1.6 } },
+  side: THREE.BackSide,
+  vertexShader: `uniform vec2 res; uniform float px;
+    void main() {
+      vec4 c = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec2 n = (projectionMatrix * vec4(normalMatrix * normal, 0.0)).xy;
+      c.xy += normalize(n + 1e-6) * px * 2.0 / res * c.w;
+      gl_Position = c;
+    }`,
+  fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+});
+function addOutline(m) {
+  outlineMat.uniforms.res.value.set(rt.width, rt.height);
+  const o = new THREE.Mesh(m.geometry, outlineMat);
+  o.raycast = () => {};
+  m.add(o);
+  m.userData.outline = o;
+}
+function dropOutline(m) {
+  if (m.userData.outline) { m.remove(m.userData.outline); m.userData.outline = null; }
+}
+// ...and where one lands, a quick white flash and a ring of shock spreading over the ground
+const bursts = [];
+const ringGeo = new THREE.RingGeometry(0.76, 1, 24).rotateX(-Math.PI / 2), flashGeo = new THREE.IcosahedronGeometry(1, 0);
+function impactBurst(p, size) {
+  const y = Math.max(landTop(p.x, p.z), p.y - 1) + 0.08;
+  const mk = (geo, color) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, fog: false }));
+    m.position.set(p.x, y, p.z);
+    m.renderOrder = 5;
+    scene.add(m);
+    return m;
+  };
+  bursts.push({ ring: mk(ringGeo, 0xffffff), ring2: mk(ringGeo, 0xffe27a), flash: mk(flashGeo, 0xffffff), size, t: 0 });
+}
+function updateBursts(dt) {
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i];
+    b.t += dt;
+    const k = b.t / 0.55;
+    if (k >= 1) {
+      for (const m of [b.ring, b.ring2, b.flash]) { scene.remove(m); m.material.dispose(); }
+      bursts.splice(i, 1);
+      continue;
+    }
+    const e = 1 - (1 - k) ** 3;   // fast out, easing to a stop
+    b.ring.scale.setScalar(b.size * (0.3 + 1.7 * e));
+    b.ring.material.opacity = 1 - k;
+    b.ring2.scale.setScalar(b.size * (0.2 + 1.1 * e));
+    b.ring2.material.opacity = 0.9 * (1 - k) ** 2;
+    b.flash.scale.setScalar(b.size * 0.55 * (1 - k) * (0.6 + 0.4 * Math.min(1, k * 6)));
+    b.flash.material.opacity = Math.max(0, 1 - k * 2.2);
+  }
+}
 function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
   updateHurlCd(dt);
+  updateBursts(dt);
   for (let i = shots.length - 1; i >= 0; i--) {
     const m = shots[i], u = m.userData;
     m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
@@ -2313,6 +2372,8 @@ function updateShots(dt) {
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
+  dropOutline(m);
+  impactBurst(m.position, 1.8 + u.r * 2);
   const speed = u.vel.length(), dir = u.vel.clone().divideScalar(speed || 1);
   const load = PHYS.impactK * PHYS.impactMult * weightOf(u.type) * speed;
   const R = 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
