@@ -2402,38 +2402,25 @@ flingBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('fli
 hurlBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('hurl'); });
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-// Where the cursor points on the actual ground (hills, mountains, the sea's surface), not a flat plane: march along
-// the cursor's line in small steps until it dips under the land, then narrow it down. Null if it never meets the
-// ground within reach (aimed at the sky).
+// the point on the ground under screen point (cx, cy); null if that's sky
 function groundAt(cx, cy, out = new THREE.Vector3()) {
   camera.updateMatrixWorld();
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const o = ray.ray.origin, d = ray.ray.direction;
-  const below = (t) => o.y + d.y * t <= landTop(o.x + d.x * t, o.z + d.z * t);
-  let a = 0, b = -1;
-  for (let t = 0.5; t < 1500; t += Math.max(0.5, t * 0.02)) { if (below(t)) { b = t; break; } a = t; }
-  if (b < 0) return null;
-  for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
-  return out.copy(o).addScaledVector(d, b);
+  return ray.ray.intersectPlane(groundPlane, out);
 }
-const FLING_REACH = 0.75;   // Fling: 75% of Hurl's sky reach
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
   if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A LARGE OBJECT' : 'NOTHING TO FLING — COLLECT SOMETHING', 'cooldown'); return; }
   const tgt = new THREE.Vector3();
-  const sky = !groundAt(cx, cy, tgt);
-  if (sky) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
+  if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
   let d = dir.length();
   if (d < 0.01) { dir.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); d = 0; }
   dir.normalize();
-  // it lands right under the crosshair; a Fling only out to its reach, half the 40 m + 3x the funnel's height a Hurl
-  // goes when aimed at the sky (aimed further, a Fling comes down at the end of its reach)
-  const reach = (40 + H * 3) * (hurl ? 1 : FLING_REACH);
-  d = sky ? reach : hurl ? Math.max(d, 1) : clamp(d, 1, reach);   // a Hurl still goes all the way to the crosshair
+  d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
 
   // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
   { const i = (hurl ? hurlMenu : flingMenu).idx(); if (i >= 0 && i !== pool.length - 1) pool.push(pool.splice(i, 1)[0]); }
@@ -2455,7 +2442,6 @@ function fireAt(cx, cy, mode = 'fling') {
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
   const u = m.userData;
   u.hurl = hurl;
-  u.land = land.clone();   // where the crosshair was
   u.arc = weightOf(type) >= PHYS.heavyShot.min;
   if (u.arc) {   // heavy: a slower launch on a big arc that comes down where you aimed
     const g = PHYS.heavyShot.gravity, T2 = Math.max(0.8, Math.hypot(land.x - m.position.x, land.z - m.position.z) / PHYS.heavyShot.speed);
@@ -2463,11 +2449,8 @@ function fireAt(cx, cy, mode = 'fling') {
     // the target, or a low, flat throw touches down metres short
     const touchY = landTop(land.x, land.z) + Math.max(0.3, u.r * 0.6) * 0.5;
     u.vel = new THREE.Vector3((land.x - m.position.x) / T2, (touchY + 0.5 * g * T2 * T2 - m.position.y) / T2, (land.z - m.position.z) / T2);
-  } else {       // light: out of the funnel's side halfway up, level and fast for most of the way, then down onto the target
-    m.position.copy(st.p).addScaledVector(dir, funnelR(0.5) + 0.6).setY(st.base + H * 0.5);
-    u.from = m.position.clone();
-    u.to = land.clone().setY(landTop(land.x, land.z) + 0.3);
-    const path = u.to.clone().sub(u.from);
+  } else {       // light: constant speed, straight line
+    const path = land.sub(m.position);
     u.len = path.length();
     u.vel = path.normalize().multiplyScalar(SHOT_SPEED);
     u.gone = 0;
@@ -2787,18 +2770,10 @@ function updateShots(dt) {
     let hit = false;
     for (let k = 0; k < n && !hit; k++) {
       if (u.arc) m.position.addScaledVector(u.vel, dt / n);
-      else {   // along the line to the target, level at first: the height hardly falls for most of the way, then drops at the end
-        u.gone += move / n;
-        const s = Math.min(1, u.gone / u.len);
-        m.position.lerpVectors(u.from, u.to, s);
-        m.position.y = u.to.y + (u.from.y - u.to.y) * (1 - Math.pow(s, 9));   // level until the last stretch
-      }
+      else { m.position.addScaledVector(u.vel, move / n / SHOT_SPEED); u.gone += move / n; }
       // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
       if (m.position.y < 3) for (const o of things) {
         if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
-        // small loose things lying on the ground don't stop it on the way: it skims over them to the crosshair (big ones
-        // and buildings still do: it slams into a tractor or a barn wall standing in its path)
-        if (!o.userData.large && !BREAKS[o.userData.type] && o.userData.r < 1.2 && Math.hypot(m.position.x - u.land.x, m.position.z - u.land.z) > o.userData.r + 1) continue;
         if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { hit = true; break; }
       }
       if (!hit && D.blocks(m.position, rad)) hit = true;
