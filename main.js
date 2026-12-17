@@ -1242,7 +1242,7 @@ function northWoods() {
 const centreOf = (z) => (z > LIMIT + 5 ? TILE * 0.9 : 0);   // which tile's middle a spot belongs to
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15 });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6 });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
