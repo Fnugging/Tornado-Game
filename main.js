@@ -3501,7 +3501,7 @@ function edges(dt, t) {
   }
   // it weakens slowly, and gets its strength back a little faster on the plains
   st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
-  if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why); }
+  if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why, 'cooldown'); }
   // the funnel's foot rides up the hills, and on the water's surface at sea
   const gy = Math.max(heightAt(p.x, p.z), WATER_Y);
   st.base += (gy - st.base) * (1 - Math.exp(-6 * dt));
