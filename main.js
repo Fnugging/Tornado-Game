@@ -2387,7 +2387,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyO' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
-  if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); setInfo(false); setMap(false); }
+  if (e.code === 'Escape') { setInventory(false); setStats(false); setInfo(false); setMap(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
