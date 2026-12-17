@@ -1980,7 +1980,7 @@ const MAKEUP = [
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
 function updateInventory() {
   const all = [...ammo, ...big, ...kept], total = all.length;
-  $('invCount').textContent = total;
+  // (the total is still tracked and shown in the window; the button itself shows no count)
   if (!invOpen) return;
   // every category is listed from the start (at 0% until something of it is caught)
   const cats = new Map(MAKEUP.map(([cat]) => [cat, { w: 0, items: new Map() }]));   // category -> { w: its weight, items: Map(type -> count) }
