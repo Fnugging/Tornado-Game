@@ -48,8 +48,9 @@ const EDGE_TUNE = {
 };
 const EDGE_DEFAULTS = { slopeWeaken: EDGES.slope.weaken, slopePush: EDGES.slope.push, waterWeaken: EDGES.water.weaken, waterPush: EDGES.water.push };
 
-// Zones raise the ceiling later on; the plains top out late in EF1.
-const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2.97 };
+// Zones raise the ceiling later on: the plains stop the storm growing as soon as it reaches EF1 (the next zone lets
+// it grow again).
+const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2 };
 document.getElementById('zonebar').textContent = 'ZONE 1 · ' + ZONE.name.replace(/^THE /, '');   // the bar under the compass
 const MASS_CAP = tbl(MASS, ZONE.maxLvl);
 
@@ -2220,7 +2221,7 @@ function liftWhole(t, reach0) {
     const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) continue;
     if (bigAboard() >= bigMax()) {
-      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
+      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
       continue;
     }
     const { parts, gain } = D.takeWhole(S, S.origin);
@@ -3637,7 +3638,7 @@ function step(dt, t) {
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
-        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
+        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
       }
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       strain(g, t, dt, need, dx, dz);
