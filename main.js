@@ -2508,7 +2508,8 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   ray.setFromCamera(ndc, camera);
   return ray.ray.intersectPlane(groundPlane, out);
 }
-const FLING_REACH = 0.5, FLING_TRAIL = 1 / 300, FLING_SCATTER = 1 / 1400;   // Fling: half Hurl's reach; on the move it trails and scatters
+const FLING_REACH = 0.6, FLING_TRAIL = 1 / 300, FLING_SCATTER = 1 / 1400;   // Fling: 60% of Hurl's sky reach; on the move it trails and scatters
+const FLING_LIFT = 1.2;   // metres a long Fling rises above its straight line, mid-flight
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
@@ -2564,8 +2565,10 @@ function fireAt(cx, cy, mode = 'fling') {
     // the target, or a low, flat throw touches down metres short
     const touchY = landTop(land.x, land.z) + Math.max(0.3, u.r * 0.6) * 0.5;
     u.vel = new THREE.Vector3((land.x - m.position.x) / T2, (touchY + 0.5 * g * T2 * T2 - m.position.y) / T2, (land.z - m.position.z) / T2);
-  } else {       // light: constant speed, straight line
-    const path = land.sub(m.position);
+  } else {       // light: constant speed; it holds its height most of the way, then drops onto the target
+    u.from = m.position.clone();
+    u.to = land.clone().setY(landTop(land.x, land.z) + 0.3);
+    const path = u.to.clone().sub(u.from);
     u.len = path.length();
     u.vel = path.normalize().multiplyScalar(SHOT_SPEED);
     u.gone = 0;
@@ -2885,7 +2888,13 @@ function updateShots(dt) {
     let hit = false;
     for (let k = 0; k < n && !hit; k++) {
       if (u.arc) m.position.addScaledVector(u.vel, dt / n);
-      else { m.position.addScaledVector(u.vel, move / n / SHOT_SPEED); u.gone += move / n; }
+      else {   // along the line to the target, but high: the height falls off slowly at first and steeply at the end,
+        // with a little lift, so it flies over the ground rather than skimming it
+        u.gone += move / n;
+        const s = Math.min(1, u.gone / u.len);
+        m.position.lerpVectors(u.from, u.to, s);
+        m.position.y = u.to.y + (u.from.y - u.to.y) * (1 - s * s * s) + FLING_LIFT * Math.min(u.len / 20, 1) * Math.sin(Math.PI * s);
+      }
       // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
       if (m.position.y < 3) for (const o of things) {
         if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
