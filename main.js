@@ -2064,7 +2064,7 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 startEl.addEventListener('pointerdown', start);
 
-// touch / mouse drag: left side moves, right side turns the camera
+// touch drag (touch screens only; a mouse moves with WASD): left side moves, right side turns the camera
 const stickEl = $('stick'), knob = stickEl.firstElementChild;
 const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, look = { id: null, x: 0 };
 // mouse: hold right button and drag to turn the camera
@@ -2091,6 +2091,7 @@ addEventListener('pointerdown', (e) => {
   rightDrag(e);
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
   if (armed) { fireAt(e.clientX, e.clientY, armed); return; }
+  if (e.pointerType === 'mouse') return;   // with a mouse: WASD moves, right-drag turns the camera
   if (e.clientX < innerWidth * 0.6 && stick.id === null) {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
     stickEl.style.display = 'block';
@@ -2114,6 +2115,7 @@ const endPointer = (e) => {
 };
 addEventListener('pointerup', endPointer);
 addEventListener('pointercancel', endPointer);
+addEventListener('blur', () => { endPointer({ pointerId: stick.id }); endPointer({ pointerId: look.id }); });   // leaving the window lets go too
 
 // ---------- Sound: category-up sting (made on the fly, no files) ----------
 let actx = null;
