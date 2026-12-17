@@ -330,6 +330,17 @@ const TYPES = {
     P('cyl8', 0x2a2622, -0.58, 0.35, 0, 0.22, 0.08, 0.22, 0, 0, Math.PI / 2),                          // pulley
     P('cyl8', 0x5a2e1c, 0.2, 0.55, 0.36, 0.06, 0.4, 0.06, Math.PI / 2.4, 0, 0),                          // manifold pipe
     P('box', 0x7a4a2a, 0.3, 0.45, -0.31, 0.3, 0.2, 0.02)] },                                             // rust streak
+  // salvaged from log cabins as they come apart (never placed on the map). Lies along x.
+  log: { req: 0, gain: 0, r: 0.4, noSpawn: true, build: () => {
+    const bark = pick([0x6e5236, 0x7a5a3e, 0x5e4630]);
+    return [P('cyl8', bark, 0, 0.18, 0, 0.18, 1.3, 0.18, 0, 0, Math.PI / 2),
+      P('cyl8', 0xc8a878, 0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2), P('cyl8', 0xc8a878, -0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2)];
+  } },
+  // left lying about by trailers
+  cinderblock: { req: 0, gain: 0.8, r: 0.3, noSpawn: true, build: () => {
+    const c = pick([0x8a8680, 0x7e7a74, 0x948f86]);
+    return [P('box', c, 0, 0.1, 0, 0.4, 0.2, 0.2), P('box', 0x3e3c38, 0.09, 0.201, 0, 0.13, 0.004, 0.11), P('box', 0x3e3c38, -0.09, 0.201, 0, 0.13, 0.004, 0.11)];
+  } },
   // salvaged from barns as their boards tear loose (never placed on the map)
   plank: { req: 0, gain: 0, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
   // furniture spilled out of a mobile home broken open by thrown things (never placed on the map). Front faces +x.
@@ -566,7 +577,7 @@ const TYPES = {
       ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => P('cyl8', 0x2e2a28, sx * 0.48, 0.2, sz * 0.5, 0.18, 0.08, 0.18, 0, 0, Math.PI / 2))];
   } },
   shack: { req: 2.0, gain: 14, r: 3, structure: 'shack', noSpawn: true, build: () => [] },
-  cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', noSpawn: true, build: () => [] },
+  cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
   // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces, some rusted away
@@ -672,6 +683,64 @@ const TYPES = {
       P('box', band, 0, 2.15, 0, 11.02, 0.3, 3.42), LOOSE(P('box', 0x9a7a5a, 1.5, 1.5, 1.72, 0.9, 1.9, 0.04)), LOOSE(P('box', 0x6e5a48, 1.5, 0.35, 2.1, 1.2, 0.12, 0.8))];   // door, steps
     for (const x of [-4, -2.2, 3.4]) for (const z of [1.71, -1.71]) parts.push(LOOSE(P('box', glass, x, 1.65, z, 1.1, 0.8, 0.04), 'glass'));
     parts.push(LOOSE(P('box', glass, 5.51, 1.65, 0, 0.04, 0.8, 1.4), 'glass'), LOOSE(P('box', 0x9a9a9a, 6.1, 0.4, 0, 1.4, 0.12, 0.2)));   // end window and tow hitch
+    return parts;
+  } },
+  // a broken-down car left by a trailer: no wheels, up on cinder blocks, faded paint, rust, the hood sprung. Front is +x.
+  junkcar: { req: 0.8, gain: 8, r: 2.1, large: true, build: () => {
+    const paint = pick([0x6a7480, 0x8a7a5a, 0x7a5a4a, 0x6a7462, 0x8a8478]), rust = 0x6e3a22, dark = 0x1e1c1a, glass = 0x2e3640, block = 0x8a8680;
+    const parts = [];
+    for (const x of [1.4, -1.4]) for (const z of [0.62, -0.62]) {   // stacks of cinder blocks where the wheels were
+      parts.push(P('box', block, x, 0.1, z, 0.4, 0.2, 0.2), P('box', shade(block, 0.92), x, 0.3, z, 0.2, 0.2, 0.4));
+    }
+    parts.push(
+      P('box', paint, 0, 0.75, 0, 4.6, 0.7, 1.8),                    // body
+      P('box', paint, -0.25, 1.38, 0, 2.2, 0.56, 1.6),               // cabin
+      P('box', shade(paint, 1.08), -0.25, 1.68, 0, 2.0, 0.06, 1.5),  // roof
+      P('box', glass, 0.9, 1.36, 0, 0.12, 0.46, 1.44, 0, 0, -0.45),  // windshield
+      P('box', glass, -1.38, 1.36, 0, 0.1, 0.44, 1.44, 0, 0, 0.4),   // back window
+      P('box', 0x7a766e, 2.34, 0.55, 0, 0.1, 0.16, 1.84), P('box', 0x7a766e, -2.34, 0.55, 0, 0.1, 0.16, 1.84),   // bumpers
+      P('box', dark, 2.31, 0.8, 0, 0.04, 0.24, 1.0),                  // grille
+    );
+    for (const z of [0.91, -0.91]) {
+      for (const x of [1.4, -1.4]) parts.push(P('box', dark, x, 0.55, z, 0.9, 0.36, 0.03));   // empty wheel wells
+      parts.push(P('box', glass, -0.25, 1.38, z * 0.88, 1.9, 0.4, 0.03));   // side windows
+      parts.push(P('box', shade(paint, 0.8), -0.1, 0.8, z * 1.003, 0.03, 0.6, 0.02));   // door seam
+    }
+    parts.push(LOOSE(P('box', shade(paint, 0.95), 1.6, 1.25, 0, 1.3, 0.05, 1.7, 0, 0, 0.35)));   // the hood sprung open
+    parts.push(LOOSE(P('box', rust, 0.6, 0.85, 0.91, 0.8, 0.35, 0.02)), LOOSE(P('box', rust, -1.8, 0.95, -0.91, 0.6, 0.3, 0.02)), LOOSE(P('box', rust, -0.6, 1.67, 0.3, 0.7, 0.02, 0.5)));
+    return parts;
+  } },
+  // a 1940s pickup: tall narrow hood and upright grille, separate rounded fenders with headlamps on them, running boards,
+  // a rounded cab and a short wooden bed. Faded red or green, with rust coming through. Front is +x.
+  pickup: { req: 0.8, gain: 8, r: 2.1, large: true, build: ({ tone }) => {
+    const paint = tone === 'green' ? pick([0x5a6a4a, 0x4e6048, 0x56664e]) : pick([0x8a3e34, 0x7a3a30, 0x84443a]);
+    const rust = 0x6e3a22, iron = 0x2e2a26, tyre = 0x2a2622, chrome = 0x8a867a, glass = 0x2e3640, cream = 0xcfc6a8;
+    const parts = [P('box', iron, 0, 0.42, 0, 4.2, 0.16, 0.9)];   // frame
+    for (const [x, z] of [[1.5, 0.72], [1.5, -0.72], [-1.45, 0.72], [-1.45, -0.72]]) {
+      parts.push(P('cyl8', tyre, x, 0.38, z, 0.38, 0.22, 0.38, Math.PI / 2), P('cyl8', cream, x, 0.38, z * 1.17, 0.16, 0.02, 0.16, Math.PI / 2));   // wheel, hubcap
+    }
+    parts.push(
+      P('box', paint, 1.45, 1.0, 0, 1.4, 0.42, 0.86),                // hood
+      P('box', paint, 0.15, 1.28, 0, 1.2, 1.0, 1.5),                 // cab
+      P('box', paint, 0.15, 1.82, 0, 1.0, 0.1, 1.36),                // rounded roof
+      P('box', glass, 0.76, 1.5, 0, 0.04, 0.36, 1.2),                // flat windshield
+      P('box', glass, -0.46, 1.5, 0, 0.04, 0.3, 0.9),                // little back window
+      P('box', chrome, 2.16, 0.92, 0, 0.06, 0.5, 0.5),               // upright grille
+      P('box', chrome, 2.32, 0.45, 0, 0.12, 0.14, 1.7),              // bumper
+      P('box', 0x5a4632, -1.35, 0.78, 0, 2.0, 0.1, 1.36),            // wooden bed floor
+      P('box', paint, -2.32, 1.0, 0, 0.06, 0.44, 1.36),              // tailgate
+    );
+    for (let k = 0; k < 4; k++) parts.push(P('box', iron, 2.2, 0.92, -0.18 + k * 0.12, 0.02, 0.44, 0.03));   // grille bars
+    for (const s of [1, -1]) {
+      parts.push(P('box', paint, 1.55, 0.86, s * 0.74, 1.15, 0.2, 0.36));                    // front fender
+      parts.push(P('box', paint, 2.0, 0.7, s * 0.74, 0.36, 0.2, 0.34, 0, 0, -0.7));          // its rounded nose
+      parts.push(P('cyl8', cream, 1.95, 1.08, s * 0.66, 0.11, 0.08, 0.11, 0, 0, Math.PI / 2));   // headlamp
+      parts.push(P('box', paint, -1.45, 0.84, s * 0.76, 0.95, 0.2, 0.3));                    // rear fender
+      parts.push(P('box', iron, 0.05, 0.47, s * 0.82, 1.6, 0.05, 0.26));                     // running board
+      parts.push(P('box', paint, -1.35, 1.02, s * 0.68, 2.0, 0.44, 0.06));                   // bed side
+      parts.push(P('box', glass, 0.15, 1.5, s * 0.751, 0.7, 0.34, 0.02));                    // side window
+    }
+    parts.push(LOOSE(P('box', rust, 1.2, 1.22, 0.2, 0.6, 0.02, 0.4)), LOOSE(P('box', rust, 0.3, 1.0, 0.752, 0.5, 0.4, 0.02)), LOOSE(P('box', rust, -1.9, 0.9, -0.76, 0.4, 0.15, 0.02)));
     return parts;
   } },
 };
@@ -786,7 +855,7 @@ function buildTall(type, x, z, ry, opt) {
   const gy = opt.y ?? Math.max(0, heightAt(x, z));   // (0 on the plains)
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, gy, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
   const brng = seeded(1 + (Math.floor(Math.abs(x * 7919.3 + z * 104729.7)) % 2147483640));
-  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3, opt), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, whole: T.whole, origin: new THREE.Vector3(x, gy, z) });
+  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3, opt), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, salvType: T.salvType, whole: T.whole, origin: new THREE.Vector3(x, gy, z) });
   placed.push({ x, z, r: T.r });
 }
 let centre = { x: 0, z: 0 };   // the middle of the tile being filled
@@ -1004,6 +1073,8 @@ function buildWorld() {
   clearTrailersFromFarms();
   seed = SOUTH_SEED + 1;
   populateEdges();
+  trailerJunk();   // (these two last, from their own numbers, so everything else stays where it was)
+  northWoods();
   area = PLAINS; centre = { x: 0, z: 0 };
   D.finalize();
 }
@@ -1071,23 +1142,25 @@ function buildFarmhouses() {
   }
 }
 // Trailers are set out before the farmhouses, so one can end up in a farm's yard. Any trailer closer than
-// TRAILER_GAP to a farmhouse is moved north (-z) until it is TRAILER_CLEAR from every one, and turned a quarter turn;
-// if north is blocked (the hills, the map edge, something else) it goes straight away from the house instead.
-const TRAILER_GAP = 35, TRAILER_CLEAR = 50;   // closer than GAP: moved, until it is CLEAR
+// TRAILER_GAP to a farmhouse or a barn is moved away until it is TRAILER_CLEAR from all of them, and turned a quarter
+// turn: north (-z) on the west half of the map, north-east on the east half; if that way is blocked (the hills,
+// the map edge, something else) it goes straight away from the nearest building instead.
+const TRAILER_GAP = 45, TRAILER_CLEAR = 55;   // closer than GAP: moved, until it is CLEAR
 function clearTrailersFromFarms() {
-  const houses = D.structures.filter((S) => S.name === 'farmhouse');
-  const tooNear = (x, z, gap = TRAILER_GAP) => houses.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
+  const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
+  const tooNear = (x, z, gap = TRAILER_GAP) => farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
   const ok = (x, z, self) => Math.abs(x) < LIMIT - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
     && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
   for (const g of things) {
     if (g.userData.type !== 'mobilehome' || !tooNear(g.position.x, g.position.z)) continue;
     const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
-    let H = houses[0], hd = Infinity;
-    for (const S of houses) { const d = Math.hypot(S.origin.x - g.position.x, S.origin.z - g.position.z); if (d < hd) { hd = d; H = S; } }
+    let H = farm[0], hd = Infinity;
+    for (const S of farm) { const d = Math.hypot(S.origin.x - g.position.x, S.origin.z - g.position.z); if (d < hd) { hd = d; H = S; } }
     const ax = g.position.x - H.origin.x, az = g.position.z - H.origin.z, al = Math.hypot(ax, az) || 1;
+    const first = g.position.x < 0 ? [0, -1] : [Math.SQRT1_2, -Math.SQRT1_2];
     let spot = null;
-    for (const [dx, dz] of [[0, -1], [ax / al, az / al]]) {
-      for (let k = 2; k <= 80 && !spot; k += 2) if (ok(g.position.x + dx * k, g.position.z + dz * k, self)) spot = [g.position.x + dx * k, g.position.z + dz * k];
+    for (const [dx, dz] of [first, [ax / al, az / al]]) {
+      for (let k = 2; k <= 90 && !spot; k += 2) if (ok(g.position.x + dx * k, g.position.z + dz * k, self)) spot = [g.position.x + dx * k, g.position.z + dz * k];
       if (spot) break;
     }
     if (!spot) continue;
@@ -1095,6 +1168,70 @@ function clearTrailersFromFarms() {
     g.rotation.y += Math.PI / 2;
     if (self) { self.x = spot[0]; self.z = spot[1]; }
   }
+}
+// Junk in every trailer's yard (in front of its door, local +z): a pile of cinder blocks, often an old engine; every
+// other trailer has a junk car up on blocks, and every other pair a 1940s pickup (red and green by turns).
+// From its own random numbers, after the trailers have been moved clear of the farms.
+function trailerJunk() {
+  const keep = seed;
+  seed = 60607;
+  let n = 0, trucks = 0;
+  for (const g of things.filter((o) => o.userData.type === 'mobilehome')) {
+    const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
+    const ry = g.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
+    const at = (lx, lz) => [g.position.x + lx * c + lz * s, g.position.z - lx * s + lz * c];
+    const clear = (x, z, r) => hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0 && Math.abs(x) < LIMIT - 4
+      && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + r + 0.6) ** 2);
+    const put = (type, lx, lz, turn, opt = {}) => {
+      const [x, z] = at(lx, lz);
+      if (!opt.y && !clear(x, z, TYPES[type].r)) return null;
+      return spawn(type, x, z, ry + turn, opt);
+    };
+    // the cinder blocks: two side by side by the steps, one stacked on them, and a couple more lying about
+    const bx = rr(0.2, 0.9);
+    put('cinderblock', bx, 3.1, rr(-0.1, 0.1));
+    put('cinderblock', bx + 0.44, 3.1, rr(-0.1, 0.1));
+    put('cinderblock', bx + 0.22, 3.1, rr(-0.3, 0.3), { y: 0.2 });
+    for (let k = 0, extra = 1 + Math.floor(rand() * 3); k < extra; k++) put('cinderblock', rr(-4.5, 4.5), rr(2.8, 4.2), rand() * Math.PI);
+    if (rand() < 0.6) put('engine', rr(-4.2, -3), rr(3.2, 4), rand() * Math.PI);
+    // half get a junk car, parked along the yard (or round the back if the front is taken)
+    if (n % 2 === 0 && !put('junkcar', -2.6, 7, rr(-0.25, 0.25))) put('junkcar', -2, -7, rr(-0.25, 0.25));
+    // and half a vintage pickup, nosed in toward the trailer
+    if (Math.floor(n / 2) % 2 === 0) {
+      const tone = trucks++ % 2 ? 'green' : 'red';
+      if (!put('pickup', 3.4, 7.2, Math.PI / 2 + rr(-0.3, 0.3), { tone })) put('pickup', 3, -7.2, -Math.PI / 2 + rr(-0.3, 0.3), { tone });
+    }
+    n++;
+  }
+  seed = keep;
+}
+// The northern edge: an evergreen wood along the foot of the mountains, thick on the slope and thinning out onto
+// the plain, with two more log cabins (and their woodpiles) in among the trees. From its own random numbers.
+function northWoods() {
+  const keep = seed, keepArea = area;
+  seed = 41011;
+  area = { x0: -2000, x1: PLAINS.x1 - 6, z0: -2000, z1: PLAINS.z0 + 40 };
+  const x = () => rr(HILL - 10, PLAINS.x1 - 12);
+  const shacks = D.structures.filter((S) => S.name === 'cabin' || S.name === 'mine');
+  for (let i = 0, tries = 0; i < 2 && tries < 600; tries++) {   // the cabins first, so the trees keep clear of them
+    const cx = x(), cz = HILL - rr(2, 12);
+    if (!onHill(cx, cz, 0.5, 14, 0.35) || !free(cx, cz, 5, 6)) continue;
+    if (shacks.some((S) => Math.hypot(S.origin.x - cx, S.origin.z - cz) < 80)) continue;
+    spawn('cabin', cx, cz, rr(-0.3, 0.3), { decay: rr(0.15, 0.6) });
+    shacks.push({ origin: { x: cx, z: cz } });
+    i++;
+  }
+  for (let i = 0, tries = 0; i < 120 && tries < 4000; tries++) {   // up the slope
+    const px = x(), pz = HILL - rr(0, 40);
+    if (!onHill(px, pz, 0, 42, 1.4) || !free(px, pz, 1.4, 2.5)) continue;
+    spawn('pine', px, pz); i++;
+  }
+  for (let i = 0, tries = 0; i < 45 && tries < 2000; tries++) {   // straggling out onto the plain, fewer the further out
+    const px = x(), pz = HILL + 15 * rand() ** 1.6 * 2;
+    if (hillDepth(px, pz) > 1 || !free(px, pz, 1.4, 4)) continue;
+    spawn('pine', px, pz); i++;
+  }
+  seed = keep; area = keepArea;
 }
 const centreOf = (z) => (z > LIMIT + 5 ? TILE * 0.9 : 0);   // which tile's middle a spot belongs to
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
@@ -1502,7 +1639,7 @@ function gather(type, at) {
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
-const NOT_HELD = new Set(['barn', 'farmhouse', 'derrick', 'pumpjack']);
+const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris', 'fish']);
@@ -1744,7 +1881,7 @@ const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debr
   derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
-  tire: 'Tire', engine: 'Engine', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
+  tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
@@ -1780,7 +1917,7 @@ function pickup(type, large = false) {
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
-const WRECK_MSG = { barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
+const WRECK_MSG = { barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -1971,15 +2108,15 @@ const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debri
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
-  tire: '#2a2622', engine: '#5a4e48', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
+  tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a' };
 // ---------- Statistics window: running totals of everything collected or destroyed this game ----------
 const STAT_GROUPS = [
-  ['Scrap', ['tumbleweed', 'bone', 'skull', 'debris', 'crate', 'wheel', 'post', 'hay', 'trough', 'plank', 'scrap',
+  ['Scrap', ['tumbleweed', 'bone', 'skull', 'debris', 'crate', 'wheel', 'post', 'hay', 'trough', 'plank', 'log', 'cinderblock', 'scrap',
     'deadtree', 'branch', 'fish', 'boot', 'bike', 'cart', 'tv', 'sofa', 'bed', 'fridge', 'microwave', 'tire', 'engine',
     'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart']],
   ['Livestock', ['cow']],
-  ['Automobiles', ['tractor']],
+  ['Automobiles', ['tractor', 'junkcar', 'pickup']],
   ['Structures Destroyed', ['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock']],
 ];
 const STRUCTURES = new Set(STAT_GROUPS[3][1]);
@@ -2046,12 +2183,12 @@ function setInventory(open) {
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
-  ['Wood', ['crate', 'wheel', 'post', 'plank', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
+  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
   ['Metal', ['scrap', 'engine', 'tire', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy',
-    'tractor', 'mobilehome', 'watertower', 'silo']],
+    'tractor', 'junkcar', 'pickup', 'mobilehome', 'watertower', 'silo']],
   ['Bone', ['bone', 'skull']],
   ['Organic', ['tumbleweed', 'hay', 'fish', 'boot', 'cow']],
-  ['Stone', ['boulder']],
+  ['Stone', ['boulder', 'cinderblock']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
@@ -2275,6 +2412,8 @@ function shakeThing(g, t) {
 const BREAKS = {
   mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
+  junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
+  pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
 };
 function breakOpen(o) {
   stat(o.userData.type);   // a trailer broken open or a tractor wrecked
@@ -2812,7 +2951,7 @@ function updateCamera(dt) {
 const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = {
   barn: '#8a3a2a', farmhouse: '#c8bea8', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
-  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2',
+  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', junkcar: '#9aa4b0', pickup: '#c05040', mobilehome: '#f2eee2',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
   derrick: '#2a2420', pumpjack: '#2a2420',
@@ -3008,7 +3147,7 @@ function nearestBarn() {
 const SPAWNABLE = {
   barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
-  tractor: 'Rusty tractor', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
+  tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Pine tree', boulder: 'Boulder', orecart: 'Ore cart',
   shack: 'Fishing shack', cabin: 'Log cabin',
   derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',

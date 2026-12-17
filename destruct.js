@@ -146,6 +146,7 @@ export function createDestruction(ctx) {
       S.radius = Math.max(S.radius, Math.hypot(pc.p.x - S.center.x, pc.p.z - S.center.z) + pc.bigDim / 2);
     }
     S.salvSrc = 0; S.salvN = 0; S.planks = 0; S.plankMax = opt.planks ?? PLANKS_MAX;
+    S.salvType = opt.salvType || 'plank';   // what its wood comes away as (log cabins give logs)
     S.top = 0;
     for (const pc of S.pieces) S.top = Math.max(S.top, pc.p.y + pc.bigDim / 2);
     S.tall = !!opt.tall;   // silos and water towers topple as one, away from the storm
@@ -678,7 +679,7 @@ export function createDestruction(ctx) {
     if (!ctx.salvage || !S || !S.salvSrc) return;
     S.salvN++;
     const due = Math.min(S.plankMax, Math.floor(S.plankMax * S.salvN / S.salvSrc + 1e-9));
-    while (S.planks < due) { S.planks++; ctx.salvage('plank', at); }
+    while (S.planks < due) { S.planks++; ctx.salvage(S.salvType, at); }
   }
   // a big wooden piece breaks into a grid of smaller bits, each one bringing the barn's planks along
   function crumble(pc) {

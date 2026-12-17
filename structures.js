@@ -458,7 +458,15 @@ export function cabin(rng, decay = 0.3) {
   const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42, sheet: false });
   // a stone chimney on the side: knocked off whole, like a crate
   out.push({ kind: 'crate', hex: 0x7a746c, pos: [-2.6, 2.1, -1], size: [0.7, 4.2, 0.9], sup: ['base'], n: [-1, 0, 0], str: 6 });
-  out.push({ kind: 'hay', hex: 0x8a6a48, pos: [2.9, 0.4, 1.2], size: [0.4, 1.4, 0.4], geo: 'cyl', rot: [Math.PI / 2, 0, 0], sup: ['base'] });   // firewood
+  // a stack of firewood against the east wall: rows of split logs, each row resting on the one below, and a chopping block
+  const LOG = [0x8a6a48, 0x7a5a3e, 0x94744e];
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 4 - row; i++) {
+    const x = 2.75 + (i - (3 - row) / 2) * 0.34;
+    out.push({ kind: 'plank', hex: LOG[(row + i) % 3], pos: [x, 0.17 + row * 0.3, 0.8], size: [0.16, 1.5, 0.16], geo: 'cyl', rot: [Math.PI / 2, 0, 0],
+      name: `fw${row}_${i}`, sup: row ? [`fw${row - 1}_${i}`, `fw${row - 1}_${i + 1}`] : ['base'], str: 2.5, n: [1, 0, 0] });
+  }
+  out.push({ kind: 'crate', hex: 0x6e5236, pos: [2.9, 0.3, 2.3], size: [0.28, 0.6, 0.28], geo: 'cyl', sup: ['base'], str: 3 });
+  for (const d of out) if (BOARDS.has(d.kind)) d.salvage = 1;   // its logs (walls, frame, firewood) come away as logs
   return out;
 }
 // the timber frame at a mine's mouth (the rock face around it is scenery): two legs, a lintel, braces, a sign
