@@ -87,8 +87,8 @@ function sea(z) {
   if (d < EDGE.beach + 75) return WATER_Y - (d - EDGE.beach) * 0.03;
   return Math.max(-30, WATER_Y - 2.25 - (d - EDGE.beach - 75) * 0.12);
 }
-// Ground height anywhere in the world.
-export function heightAt(x, z) {
+// Ground height anywhere in the world, before the railway cutting is dug.
+function landHeight(x, z) {
   const s = hillDepth(x, z);
   let h = sea(z);
   if (s > 0) {
@@ -97,6 +97,50 @@ export function heightAt(x, z) {
     h += mountain(s, x, z) * (1 - smooth(z, end - 25, end + 15));
   }
   return h;
+}
+
+// ---------- The railway ----------
+// One track down the west side of the plains, 6 squares in from where the foothills start. It comes out of a tunnel
+// in the northern range, runs south the length of the map, bends west short of the coast and goes into a tunnel in
+// the western range. Through the foothills it runs in a cutting dug out of the hill, so it stays level.
+const RAIL_X = HILL_X + 6 * CELL;              // the straight run south
+const RAIL_TURN_Z = SHORE_Z - 175, RAIL_R = 40; // where it bends west, and how sharply
+const RAIL_CX = RAIL_X - RAIL_R, RAIL_WEST_Z = RAIL_TURN_Z + RAIL_R;   // the bend's centre (x), and the run west (z)
+const PORTAL_H = 9;                             // a tunnel goes in where the hill has risen this high
+const CUT_FLAT = 3.4, CUT_SLOPE = 1.3;          // the cutting: half its flat floor, and how steep its sides are
+const PORTAL_DEPTH = 8;                         // the stone tunnel mouth reaches this far into the hill (railway.js)
+const CUT_IN = PORTAL_DEPTH - 1;                // the cutting goes on under it, so the hill never falls in front of the arch
+let RAIL_N = -Infinity, RAIL_S = -Infinity;     // the two tunnel mouths: z of the north one, x of the west one
+for (let z = HILL_Z; z > HILL_Z - 400; z -= 0.5) if (landHeight(RAIL_X, z) >= PORTAL_H) { RAIL_N = z; break; }
+for (let x = RAIL_CX; x > HILL_X - 400; x -= 0.5) if (landHeight(x, RAIL_WEST_Z) >= PORTAL_H) { RAIL_S = x; break; }
+export const RAIL = { depth: PORTAL_DEPTH, x: RAIL_X, north: RAIL_N, west: RAIL_S, turnZ: RAIL_TURN_Z, r: RAIL_R, cx: RAIL_CX, westZ: RAIL_WEST_Z };
+// how far (x, z) is from the middle of the track, between the two tunnel mouths (and a little way in; Infinity beyond)
+export function railDist(x, z) {
+  let d = Infinity;
+  if (z >= RAIL_N - CUT_IN && z <= RAIL_TURN_Z) d = Math.abs(x - RAIL_X);
+  if (z > RAIL_TURN_Z && x >= RAIL_CX) d = Math.min(d, Math.abs(Math.hypot(x - RAIL_CX, z - RAIL_TURN_Z) - RAIL_R));
+  if (x < RAIL_CX && x >= RAIL_S - CUT_IN) d = Math.min(d, Math.abs(z - RAIL_WEST_Z));
+  return d;
+}
+// points along the track every `step` metres, from the north tunnel to the west one, with the way it runs
+export function railPath(step = 1) {
+  const pts = [];
+  for (let z = RAIL_N; z < RAIL_TURN_Z; z += step) pts.push({ x: RAIL_X, z, dx: 0, dz: 1 });
+  const n = Math.ceil(RAIL_R * Math.PI / 2 / step);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI / 2;
+    pts.push({ x: RAIL_CX + Math.cos(a) * RAIL_R, z: RAIL_TURN_Z + Math.sin(a) * RAIL_R, dx: -Math.sin(a), dz: Math.cos(a) });
+  }
+  for (let x = RAIL_CX; x >= RAIL_S; x -= step) pts.push({ x, z: RAIL_WEST_Z, dx: -1, dz: 0 });
+  return pts;
+}
+// Ground height anywhere in the world (with the cutting dug where the railway runs into the hills).
+export function heightAt(x, z) {
+  const h = landHeight(x, z);
+  if (h <= 0) return h;
+  const d = railDist(x, z);
+  if (d > CUT_FLAT + h / CUT_SLOPE) return h;
+  return Math.min(h, Math.max(0, d - CUT_FLAT) * CUT_SLOPE);
 }
 const _g = { x: 0, z: 0 };
 // downhill slope (rise per metre) at (x, z)

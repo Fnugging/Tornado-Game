@@ -3,7 +3,8 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, TUNE_DEFAULTS
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock } from './world.js';
+import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath } from './world.js';
+import { buildRailway } from './railway.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -207,6 +208,7 @@ function bake(parts) {
 const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, where its objects are placed
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 const land = buildLand(scene);
+buildRailway(scene);   // the old line down the west side (railway.js)
 {
   const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
@@ -231,6 +233,14 @@ const land = buildLand(scene);
   for (let i = 0; i < TUFTS2; i++) tuft(TUFTS + i, trng, 0, TILE);
   scene.add(tufts);
   tuftMesh = tufts;
+  // none on the railway
+  {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    for (let i = 0; i < tufts.count; i++) {
+      tufts.getMatrixAt(i, m); m.decompose(p, q, s);
+      if (railDist(p.x, p.z) < 2.4) { s.setScalar(0); tufts.setMatrixAt(i, m.compose(p, q, s)); }
+    }
+  }
 
   // a few flat clouds far away in the big sky
   const parts = [];
@@ -1326,10 +1336,19 @@ function buildWorld() {
   populateEdges();
   trailerJunk();   // (these two last, from their own numbers, so everything else stays where it was)
   northWoods();
+  clearRailway();
   area = PLAINS; centre = { x: 0, z: 0 };
   D.finalize();
 }
 
+// nothing is left standing or lying on the railway: anything placed over the track goes
+function clearRailway() {
+  for (let i = things.length - 1; i >= 0; i--) {
+    const g = things[i];
+    if (railDist(g.position.x, g.position.z) > 2.4 + g.userData.r) continue;
+    scene.remove(g); things.splice(i, 1);
+  }
+}
 // ---------- Paddocks: three big fenced rectangles a third of the way round the map from each other, 10 longhorns in each ----------
 // Built last, from their own random numbers, so everything else stays where it was. Small loose things lying
 // where a paddock goes are cleared away; anything bigger keeps the paddock off.
@@ -3318,6 +3337,7 @@ const MM_COL = {
   derrick: '#2a2420', pumpjack: '#2a2420',
 };
 let mmT = 0;
+const MM_RAIL = railPath(6);   // the railway, for the map
 // the land under the map, drawn once at 4 m a pixel: prairie, foothills, rock, snow, sand, sea, and the black void east
 const MMB = { x0: BOUNDS.x0 - 360, z0: BOUNDS.z0 - 360, m: 4 };
 const mmBg = (() => {
@@ -3367,6 +3387,13 @@ function drawMinimap(dt) {
       mm.fill();
     }
     mm.restore();
+  }
+  // the railway: a dark line with ties across it
+  if (MM_RAIL.length) {
+    mm.beginPath(); mm.moveTo(MM_RAIL[0].x, MM_RAIL[0].z);
+    for (const p of MM_RAIL) mm.lineTo(p.x, p.z);
+    mm.strokeStyle = '#8a7a66'; mm.lineWidth = 3.4 / k; mm.setLineDash([1.4 / k, 1.4 / k]); mm.stroke();
+    mm.strokeStyle = '#3a2e26'; mm.lineWidth = 1.4 / k; mm.setLineDash([]); mm.stroke();
   }
   mm.restore();
   // structures: every piece still standing, so a barn wears away on the map as it does in the field
