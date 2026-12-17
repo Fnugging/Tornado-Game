@@ -2126,7 +2126,6 @@ const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
-  $('score').textContent = 'DESTROYED ' + st.destroyed;
   if (NOT_HELD.has(type)) return;
   pickup(type, !!entry?.large);
   if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
@@ -3192,7 +3191,7 @@ function smash(m, u) {
     shatter(o, m.position, 7);
     hits++;
   }
-  if (hits) { st.destroyed += hits; $('score').textContent = 'DESTROYED ' + st.destroyed; }
+  if (hits) st.destroyed += hits;
   st.shake = Math.max(st.shake, Math.min(0.9, 0.12 + load * 0.04));
   const wet = seaDepth(m.position.x, m.position.z) > 0 && m.position.y < WATER_Y + 1.5;
   if (wet) D.fx('splash', _sea.set(m.position.x, WATER_Y, m.position.z), Math.min(3, 0.6 + load * 0.15));
@@ -3245,8 +3244,6 @@ function hud() {
     lastMph = speed;
     $('cat').firstChild.nodeValue = c.name;
     $('mph').textContent = speed + ' MPH';
-    const capped = st.mass >= MASS_CAP - 0.01;
-    $('next').textContent = capped ? 'MAX FOR THIS ZONE' : ci < 6 ? 'NEXT: ' + CATS[ci + 1].name : 'TOP OF THE SCALE';
   }
   $('bar').style.width = (ci < 6 ? (l - ci) * 100 : 100).toFixed(1) + '%';
 }
@@ -3707,7 +3704,6 @@ function resetAll() {
   st.p.set(0, 0, 0); st.v.set(0, 0, 0); st.shake = 0;
   setLevel(0);
   st.destroyed = 0;
-  $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
   kept.length = 0;
   flingMenu.kind = hurlMenu.kind = '';

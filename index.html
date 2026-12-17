@@ -38,8 +38,8 @@ body:not(.playing) .wrecks{display:none}
 #modeReady,#modeHurlReady{font-size:13.75px;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
 #modeHurlReady{color:#1e5bff}
 /* under SURGE!: a red bar exactly as wide as the word, running down over the boost */
-#modeSurge{width:fit-content;margin-left:auto;margin-right:auto}
-.surgebar{height:5px;margin-top:3px;background:rgba(42,34,56,.75);box-shadow:2px 2px 0 #2a2238;line-height:0}
+#modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;margin-bottom:.45em}
+.surgebar{height:5px;margin-top:1px;background:rgba(42,34,56,.75);box-shadow:2px 2px 0 #2a2238;line-height:0}
 .surgebar i{display:block;height:100%;width:100%;background:#ff1414}
 #modeArm.arm-hurl{color:#1e5bff}
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
@@ -209,8 +209,6 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 <div class="hud">
   <div class="cat" id="cat">DUST DEVIL<span id="mph">25 MPH</span></div>
   <div class="bar"><i id="bar"></i></div>
-  <div id="next">NEXT: EF0</div>
-  <div id="score">DESTROYED 0</div>
 </div>
 <div class="minimap" id="minimap" role="img" aria-label="Minimap: north is up" hidden>
   <canvas id="mmc" width="150" height="150"></canvas>
