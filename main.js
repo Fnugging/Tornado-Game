@@ -2650,13 +2650,15 @@ function updateShots(dt) {
 }
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
+const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
   dropOutline(m);
-  impactBurst(m.position, 1.8 + u.r * 2);
+  impactBurst(m.position, u.hurl ? HURL_BLAST / 2 : 1.8 + u.r * 2);   // the ring grows to twice its size
   const speed = u.vel.length(), dir = u.vel.clone().divideScalar(speed || 1);
   const load = PHYS.impactK * PHYS.impactMult * weightOf(u.type) * speed;
-  const R = 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
+  // a hurled thing hits everything within HURL_BLAST of where it lands: full force in the middle, less further out
+  const R = u.hurl ? HURL_BLAST / PHYS.near : 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
   const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood');
   let hits = 0;
   for (let k = things.length - 1; k >= 0; k--) {
@@ -2666,7 +2668,7 @@ function smash(m, u) {
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
     if (B) {   // mobile homes and tractors: dented and knocked askew, until enough hits break them open
-      ou.hp = (ou.hp ?? B.hp) - L / 3.5;
+      ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
       if (ou.hp > 0) {
         if (L > 0.5) { ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04); o.rotation.x = ou.rx; o.rotation.z = ou.rz; D.fx('clang', o.position, Math.min(1, L / 4)); }
         continue;
@@ -2676,7 +2678,7 @@ function smash(m, u) {
       hits++;
       continue;
     }
-    if (ou.large || L < 2 * weightOf(ou.type) + 0.3) continue;   // too light a hit to smash it
+    if (ou.large || (!u.hurl && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
     things.splice(k, 1);
     shatter(o, m.position, 7);
     hits++;
