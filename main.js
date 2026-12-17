@@ -2003,23 +2003,33 @@ const chamberIdx = () => {
   if (chamber) { for (let i = ammo.length - 1; i >= 0; i--) if (ammo[i].type === chamber) return i; chamber = ''; }
   return ammo.length - 1;
 };
-const flingMenu = document.getElementById('flingMenu'), flingList = document.getElementById('flingList');
+const flingMenu = document.getElementById('flingMenu'), flingList = document.getElementById('flingList'), flingChamber = document.getElementById('flingChamber');
 let flingMenuOpen = false, flingMenuHide = 0;
 function updateFlingMenu() {
   if (!flingMenuOpen) return;
   const counts = new Map();
   for (const e of ammo) counts.set(e.type, (counts.get(e.type) || 0) + 1);
   const next = ammo.length ? ammo[chamberIdx()].type : '';
-  flingList.textContent = '';
-  if (!counts.size) { flingList.innerHTML = '<div class="fmempty">Nothing to fling yet</div>'; return; }
-  for (const [type, n] of [...counts].sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])))) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'fmitem' + (type === next ? ' on' : '');
+  const row = (type, n, on) => {
+    const b = document.createElement(on ? 'div' : 'button');
+    if (!on) b.type = 'button';
+    b.className = 'fmitem' + (on ? ' on' : '');
     b.dataset.type = type;
     b.innerHTML = `<i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b>`;
-    flingList.append(b);
+    return b;
+  };
+  // what goes next sits in its own slot on top; everything else stays in the list below, to pick from
+  flingChamber.textContent = '';
+  flingList.textContent = '';
+  if (!counts.size) {
+    flingChamber.innerHTML = '<div class="fmempty">Empty</div>';
+    flingList.innerHTML = '<div class="fmempty">Nothing to fling yet</div>';
+    return;
   }
+  flingChamber.append(row(next, counts.get(next), true));
+  const rest = [...counts].filter(([type]) => type !== next).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])));
+  if (!rest.length) flingList.innerHTML = '<div class="fmempty">Nothing else loaded</div>';
+  for (const [type, n] of rest) flingList.append(row(type, n, false));
 }
 function showFlingMenu(open) {
   clearTimeout(flingMenuHide);

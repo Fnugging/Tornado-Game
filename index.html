@@ -154,6 +154,9 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .fmitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmitem b{font-weight:400;color:#ffe27a}
 .fmempty{padding:6px;opacity:.7}
+.fmchamber{padding:4px;border-bottom:2px solid rgba(255,255,255,.25)}
+.fmchamber .fmitem{cursor:default}
+.fmchamber .fmitem:hover{background:none}
 /* Composition: colour-coded category headers that fold their lists, and plain rows (no boxes) under them */
 #invGrid{gap:2px}
 .compsec{display:flex;align-items:center;gap:6px;width:100%;margin-top:8px;padding:4px 0;background:none;border:0;border-bottom:2px solid currentColor;
@@ -285,6 +288,8 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
   </button>
   <!-- hovering Fling pops this up: what's loaded, and a click picks what goes next -->
   <div class="flingmenu" id="flingMenu" hidden>
+    <div class="fmhead">CHAMBERED</div>
+    <div class="fmchamber" id="flingChamber"></div>
     <div class="fmhead">CLICK TO CHAMBER</div>
     <div class="fmlist" id="flingList"></div>
   </div>
