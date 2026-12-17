@@ -511,15 +511,16 @@ const TYPES = {
       P('box', paint, -0.55, 1.0, 0, 1.0, 0.8, 0.78), P('cyl12', paint, -0.55, 1.12, 0, 0.42, 0.8, 0.42, ZX),   // gear case
       P('cyl12', iron, -0.15, 1.0, 0.38, 0.26, 0.16, 0.26, ZX), P('cyl8', dark, -0.15, 1.0, 0.47, 0.08, 0.06, 0.08, ZX),   // belt pulley
       // hood: slim, with a rounded top, louvres down its sides, and the fuel tank behind it
-      P('box', paint, 0.72, 1.45, 0, 1.9, 0.42, 0.54), P('cyl12', paint, 0.72, 1.66, 0, 0.27, 1.9, 0.27, 0, 0, ZX),
+      P('box', paint, 0.82, 1.45, 0, 2.1, 0.42, 0.54), P('cyl12', paint, 0.82, 1.66, 0, 0.27, 2.1, 0.27, 0, 0, ZX),
       P('cyl12', paint, -0.32, 1.6, 0, 0.3, 0.42, 0.3, 0, 0, ZX),
       LOOSE(P('box', rust, 0.35, 1.5, 0.275, 0.7, 0.3, 0.02)), LOOSE(P('box', rust2, 1.05, 1.62, -0.275, 0.5, 0.26, 0.02)),
       LOOSE(P('box', rust, 0.6, 1.88, 0.05, 0.45, 0.02, 0.32)),
-      // radiator: a tall housing with a rounded cap and a grille of vertical bars
-      P('box', paint, 1.72, 1.3, 0, 0.32, 1.0, 0.62), P('cyl12', paint, 1.72, 1.8, 0, 0.16, 0.62, 0.2, ZX),
-      LOOSE(P('box', dark, 1.89, 1.3, 0, 0.03, 0.8, 0.46)),
-      // front end: a pedestal down to two small wheels set close together
-      P('box', iron, 1.72, 0.68, 0, 0.26, 0.6, 0.24), P('box', iron, 1.72, 0.36, 0, 0.12, 0.12, 0.6),
+      // radiator: the front of the hood carried down as one shell, its face an arched grille of upright bars
+      P('box', paint, 1.72, 1.2, 0, 0.3, 0.7, 0.54),
+      LOOSE(P('box', dark, 1.86, 1.18, 0, 0.04, 0.6, 0.4)), LOOSE(P('cyl12', dark, 1.86, 1.48, 0, 0.2, 0.04, 0.2, 0, 0, ZX)),
+      ...[-0.14, -0.07, 0, 0.07, 0.14].map((z) => P('box', paint, 1.885, 1.24 - Math.abs(z) * 0.4, z, 0.02, 0.7 - Math.abs(z) * 0.8, 0.025)),
+      // front end: a bolster under the radiator, narrowing into the pedestal, down to two small wheels set close together
+      P('box', iron, 1.7, 0.78, 0, 0.36, 0.16, 0.44), P('box', iron, 1.72, 0.56, 0, 0.24, 0.34, 0.22), P('box', iron, 1.72, 0.36, 0, 0.12, 0.12, 0.6),
       // stacks: the air intake, capped, and a rust-eaten exhaust, bent
       P('cyl8', paint, 1.3, 2.05, -0.1, 0.07, 0.7, 0.07), P('cyl8', paint, 1.3, 2.42, -0.1, 0.1, 0.06, 0.1),
       LOOSE(P('cyl8', rust2, 1.42, 2.12, 0.1, 0.075, 0.85, 0.075, 0.12, 0, -0.08)),
