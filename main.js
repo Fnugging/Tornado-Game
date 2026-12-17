@@ -2500,7 +2500,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   ray.setFromCamera(ndc, camera);
   return ray.ray.intersectPlane(groundPlane, out);
 }
-const FLING_REACH = 0.5, FLING_TRAIL = 1 / 60, FLING_SCATTER = 1 / 300;   // Fling: half Hurl's reach; on the move it trails and scatters
+const FLING_REACH = 0.5, FLING_TRAIL = 1 / 300, FLING_SCATTER = 1 / 1400;   // Fling: half Hurl's reach; on the move it trails and scatters
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
