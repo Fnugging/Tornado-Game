@@ -135,6 +135,9 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .infogrid kbd{flex:none;min-width:58px;padding:2px 4px;border:2px solid #fff;font:inherit;font-size:8px;text-align:center;color:#ffe27a}
 .infogrid em{font-style:normal;color:#ffe27a}
 .infogrid .g{color:#17bf1b}.infogrid .b{color:#1e5bff}.infogrid .r{color:#ff1414}
+/* the points under an ability: each on its own line, a small square bullet, wrapped lines indented past it */
+.infogrid .pt{display:block;position:relative;padding-left:14px;margin-top:4px}
+.infogrid .pt::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;background:#ffe27a;box-shadow:1px 1px 0 #2a2238}
 .stats{max-height:min(70vh,520px)}
 /* the right-hand column's buttons: a small label to their left on hover */
 .sidebtn::after{content:attr(data-tip);position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:10px;padding:5px 7px 4px;font-size:8px;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s}
@@ -429,7 +432,7 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><kbd>RIGHT-CLICK</kbd><span>Right-Click drag to turn the camera.</span></div>
     <div class="statsec">ABILITIES</div>
     <div class="invitem"><kbd>SHIFT</kbd><span><em>Surge</em>: Increase your movement speed by 40% for 5 seconds. Surge has a 10 second cooldown.</span></div>
-    <div class="invitem"><kbd>1</kbd><span><em>Fling</em>: Fling allows you to fire the small objects that you have collected as though they were bullets. Use Fling to destroy larger objects or cause damage to enemies.<br>Press 1 to arm Fling, <span style="white-space:nowrap">Left-Click</span> to fire.<br>Hover over the Fling icon to select which objects you would like to fling. When Fling uses up all of one item type, it automatically chambers the next item in the list.<br>Fling has no cooldown.</span></div>
+    <div class="invitem"><kbd>1</kbd><span><em>Fling</em>: Fling allows you to fire the small objects that you have collected as though they were bullets. Use Fling to destroy larger objects or cause damage to enemies.<span class="pt">Press 1 to arm Fling and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt">Hover over the Fling icon to select which objects you would like to fling. When Fling uses up all of one item type, it automatically chambers the next item in the list.</span><span class="pt">Fling has no cooldown.</span></span></div>
     <div class="invitem"><kbd>2</kbd><span><em>Hurl</em>: Hurl allows you to launch the larger objects that can be found around the map. Hurl has a shorter range than Fling, but causes area-of-effect damage, so requires less accuracy. The number of objects that can be picked up and hurled starts at 3 and increases as you grow. Hurl has a 3 second cooldown.</span></div>
     <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
