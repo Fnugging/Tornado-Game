@@ -2402,14 +2402,22 @@ flingBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('fli
 hurlBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('hurl'); });
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-// the point on the ground under screen point (cx, cy); null if that's sky
+// Where the cursor points on the actual ground (hills, mountains, the sea's surface), not a flat plane: march along
+// the cursor's line in small steps until it dips under the land, then narrow it down. Null if it never meets the
+// ground within reach (aimed at the sky).
 function groundAt(cx, cy, out = new THREE.Vector3()) {
   camera.updateMatrixWorld();
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  return ray.ray.intersectPlane(groundPlane, out);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  const below = (t) => o.y + d.y * t <= landTop(o.x + d.x * t, o.z + d.z * t);
+  let a = 0, b = -1;
+  for (let t = 0.5; t < 1500; t += Math.max(0.5, t * 0.02)) { if (below(t)) { b = t; break; } a = t; }
+  if (b < 0) return null;
+  for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
+  return out.copy(o).addScaledVector(d, b);
 }
-const FLING_REACH = 0.6, FLING_TRAIL = 1 / 300, FLING_SCATTER = 1 / 1400;   // Fling: 60% of Hurl's sky reach; on the move it trails and scatters
+const FLING_REACH = 0.6;   // Fling: 60% of Hurl's sky reach
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
@@ -2445,16 +2453,6 @@ function fireAt(cx, cy, mode = 'fling') {
   }
   m.scale.setScalar(1);
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
-  // thrown on the move, a Fling trails behind the way you are going (the further the throw, the more), with a little
-  // scatter: lead your shots, or stand still to put one exactly where you aim
-  if (!hurl) {
-    const vx = st.v.x, vz = st.v.z, sp = Math.hypot(vx, vz);
-    if (sp > 0.3) {
-      land.x -= vx * d * FLING_TRAIL; land.z -= vz * d * FLING_TRAIL;
-      const a = rand() * Math.PI * 2, s = Math.sqrt(rand()) * sp * d * FLING_SCATTER;
-      land.x += Math.cos(a) * s; land.z += Math.sin(a) * s;
-    }
-  }
   const u = m.userData;
   u.hurl = hurl;
   u.land = land.clone();   // where the crosshair was
