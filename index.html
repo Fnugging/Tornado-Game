@@ -130,6 +130,18 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
 .statsec span{color:#fff;text-shadow:none;opacity:.85}
+/* every scroll bar: a faint line for the track, a white bar riding on it, and a pixel arrow at each end */
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track{background:linear-gradient(to right,transparent 5px,rgba(255,255,255,.28) 5px,rgba(255,255,255,.28) 7px,transparent 7px)}
+::-webkit-scrollbar-thumb{background:#fff;border:0 solid transparent;border-width:2px 4px;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:#ffe27a}
+::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none}
+::-webkit-scrollbar-button:single-button:vertical{display:block;height:12px;background:no-repeat center/10px 10px}
+::-webkit-scrollbar-button:single-button:vertical:decrement{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges' fill='%23fff'%3E%3Crect x='4' y='3' width='2' height='1'/%3E%3Crect x='3' y='4' width='4' height='1'/%3E%3Crect x='2' y='5' width='6' height='1'/%3E%3Crect x='1' y='6' width='8' height='1'/%3E%3C/svg%3E")}
+::-webkit-scrollbar-button:single-button:vertical:increment{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges' fill='%23fff'%3E%3Crect x='1' y='3' width='8' height='1'/%3E%3Crect x='2' y='4' width='6' height='1'/%3E%3Crect x='3' y='5' width='4' height='1'/%3E%3Crect x='4' y='6' width='2' height='1'/%3E%3C/svg%3E")}
+::-webkit-scrollbar-button:single-button:vertical:hover{filter:sepia(1) saturate(4) hue-rotate(5deg)}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#fff transparent}}   /* Firefox: thin white bar, no arrows */
 /* the Fling hover list: small, scrolls, the chambered kind outlined in green */
 .flingmenu{position:absolute;bottom:calc(100% + 12px);transform:translateX(-50%);width:176px;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;font-size:8px;line-height:1.6;z-index:4}
 .flingmenu::after{content:'';position:absolute;left:0;right:0;top:100%;height:15px}   /* bridge so the mouse can cross the gap */
@@ -319,7 +331,7 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
     <div class="invitem"><kbd>LEFT-CLICK</kbd><span>With Fling or Hurl armed: throw toward the red crosshair</span></div>
     <div class="statsec">ABILITIES</div>
     <div class="invitem"><kbd>SHIFT</kbd><span><em>Surge</em>: 40% faster for 5 seconds. Ready again 10 seconds after you use it</span></div>
-    <div class="invitem"><kbd>1</kbd><span><em>Fling</em>: arm, then click to throw the newest small thing you've collected. It smashes what it hits</span></div>
+    <div class="invitem"><kbd>1</kbd><span><em>Fling</em>: arm, then click to throw a small thing you've collected. Hover the button to pick what's chambered (otherwise the newest goes first). It smashes what it hits</span></div>
     <div class="invitem"><kbd>2</kbd><span><em>Hurl</em>: arm, then click to throw a large object (tractor, trailer, water tower, silo). Holds 3, up to 12 at EF5. 3-second cooldown</span></div>
     <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
