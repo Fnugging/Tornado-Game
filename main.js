@@ -48,9 +48,10 @@ const EDGE_TUNE = {
 };
 const EDGE_DEFAULTS = { slopeWeaken: EDGES.slope.weaken, slopePush: EDGES.slope.push, waterWeaken: EDGES.water.weaken, waterPush: EDGES.water.push };
 
-// Each zone has its own objects: from halfLvl on, the plains' objects give the storm only half their growth (a dust devil
-// and an EF0 get it all). maxLvl is how big a zone ever lets the storm get.
-const ZONE = { name: 'THE GREAT PLAINS', maxLvl: MAX_LVL, halfLvl: 2 };
+// Each zone has its own objects, and they're worth less as the storm outgrows it: in the plains a dust devil and an
+// EF0 get an object's full growth, an EF1 half, EF2 and up a quarter (yield: [from level, share], biggest first).
+// maxLvl is how big a zone ever lets the storm get.
+const ZONE = { name: 'THE GREAT PLAINS', maxLvl: MAX_LVL, yield: [[3, 0.25], [2, 0.5]] };
 document.getElementById('zonebar').textContent = 'ZONE 1 · ' + ZONE.name.replace(/^THE /, '');   // the bar under the compass
 const MASS_CAP = tbl(MASS, ZONE.maxLvl);
 
@@ -2343,7 +2344,7 @@ function shatter(g, center, power) {
 }
 function grow(g) {
   if (TUNE.lockSize) return;
-  if (st.lvl >= ZONE.halfLvl) g *= 0.5;   // (outgrowing this zone: its things give half)
+  g *= (ZONE.yield.find(([l]) => st.lvl >= l) ?? [0, 1])[1];   // (outgrowing this zone: its things give less)
   st.mass = Math.max(st.mass, Math.min(MASS_CAP, st.mass + g * TUNE.growth));   // (never shrinks a storm set above the zone cap)
   st.lvl = massToLvl(st.mass);
 }
