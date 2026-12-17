@@ -769,6 +769,7 @@ function buildBarn(x, z, ry) {
   barnSpots.push({ x, z, ry });   // (its doors face (sin ry, cos ry): the farmhouses are set to face the same yard)
 }
 const barnSpots = [];
+const chimneys = [];   // lived-in cabins: their capstones, which puff smoke while they stand (updateSmoke)
 
 const things = [], placed = [];
 const WORLD_SEED = seed;   // the world is built from here, so a rebuild comes out the same
@@ -855,7 +856,9 @@ function buildTall(type, x, z, ry, opt) {
   const gy = opt.y ?? Math.max(0, heightAt(x, z));   // (0 on the plains)
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, gy, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
   const brng = seeded(1 + (Math.floor(Math.abs(x * 7919.3 + z * 104729.7)) % 2147483640));
-  D.add(STRUCT[T.structure](brng, opt.decay ?? 0.3, opt), m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, salvType: T.salvType, whole: T.whole, origin: new THREE.Vector3(x, gy, z) });
+  const defs = STRUCT[T.structure](brng, opt.decay ?? 0.3, opt);
+  const S = D.add(defs, m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, salvType: T.salvType, whole: T.whole, origin: new THREE.Vector3(x, gy, z) });
+  if (opt.smoke) { const k = defs.findIndex((d) => d.name === 'chimTop'); if (k >= 0) chimneys.push({ pc: S.pieces[k], next: Math.random() }); }
   placed.push({ x, z, r: T.r });
 }
 let centre = { x: 0, z: 0 };   // the middle of the tile being filled
@@ -1017,7 +1020,8 @@ function populateEdges() {
     const { x, z } = hillSpot(4, 14);
     if (!onHill(x, z, 3, 16, 0.3) || !free(x, z, 4, 8) || farAt.some(([fx, fz]) => Math.hypot(fx - x, fz - z) < 120)) continue;
     farAt.push([x, z]);
-    spawn('cabin', x, z, z < HILL - 2 ? rr(-0.3, 0.3) : Math.PI / 2 + rr(-0.3, 0.3), { decay: rr(0.1, 0.5) }); i++;
+    const north = z < HILL - 2, ry = north ? rr(-0.3, 0.3) : Math.PI / 2 + rr(-0.3, 0.3), dc = rr(0.1, 0.5);
+    spawn('cabin', x, z, ry, north ? { decay: 0, smoke: true } : { decay: dc }); i++;   // the ones up north are lived in
   }
   mineSpots.length = 0;
   for (let i = 0, tries = 0; i < 2 && tries < 500; tries++) {
@@ -1060,7 +1064,7 @@ function oilField(n) {
 // Build every object in the world. Runs again (same seeds) to reset it.
 const SOUTH_SEED = 777001;
 function buildWorld() {
-  things.length = placed.length = barnSpots.length = 0;
+  things.length = placed.length = barnSpots.length = chimneys.length = 0;
   seed = WORLD_SEED; area = PLAINS; centre = { x: 0, z: 0 };
   populatePlains();
   buildPaddocks();   // (in the north tile, from the numbers they always had)
@@ -1217,7 +1221,8 @@ function northWoods() {
     const cx = x(), cz = HILL - rr(2, 12);
     if (!onHill(cx, cz, 0.5, 14, 0.35) || !free(cx, cz, 5, 6)) continue;
     if (shacks.some((S) => Math.hypot(S.origin.x - cx, S.origin.z - cz) < 80)) continue;
-    spawn('cabin', cx, cz, rr(-0.3, 0.3), { decay: rr(0.15, 0.6) });
+    const ry = rr(-0.3, 0.3); rr(0.15, 0.6);
+    spawn('cabin', cx, cz, ry, { decay: 0, smoke: true });   // lived in: kept up, a fire going
     shacks.push({ origin: { x: cx, z: cz } });
     i++;
   }
@@ -2541,6 +2546,41 @@ function impactBurst(p, size) {
   };
   bursts.push({ ring: mk(ringGeo, 0xfff3dc), ring2: mk(ringGeo, 0xffe6a0), flash: mk(flashGeo, 0xfff3dc), size, t: 0 });
 }
+// Chimney smoke: small pale puffs rise from every lived-in cabin's capstone, swell, drift downwind and fade.
+// A shared pool of faceted puffs (the game's chunky look); a chimney stops smoking once its capstone is knocked off.
+const SMOKE_POOL = 48, SMOKE_LIFE = 3.6, SMOKE_RANGE = 320;
+const smokeGeo = new THREE.IcosahedronGeometry(1, 0), puffs = [];
+for (let i = 0; i < SMOKE_POOL; i++) {
+  const m = new THREE.Mesh(smokeGeo, new THREE.MeshBasicMaterial({ color: 0xdcd8d0, transparent: true, opacity: 0, depthWrite: false }));
+  m.visible = false; m.userData.life = 0;
+  scene.add(m); puffs.push(m);
+}
+function updateSmoke(dt) {
+  for (const c of chimneys) {
+    if (c.pc.state !== 0 || c.pc.p.distanceTo(camera.position) > SMOKE_RANGE) continue;
+    c.next -= dt;
+    if (c.next > 0) continue;
+    c.next = 0.55 + Math.random() * 0.4;
+    const m = puffs.find((p) => !p.visible);
+    if (!m) continue;
+    m.position.set(c.pc.p.x + (Math.random() - 0.5) * 0.2, c.pc.p.y + 0.2, c.pc.p.z + (Math.random() - 0.5) * 0.2);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+    m.userData.life = SMOKE_LIFE * (0.85 + Math.random() * 0.3); m.userData.age = 0;
+    m.visible = true;
+  }
+  for (const m of puffs) {
+    if (!m.visible) continue;
+    const u = m.userData;
+    u.age += dt;
+    const k = u.age / u.life;
+    if (k >= 1) { m.visible = false; continue; }
+    m.position.y += dt * (1.1 - k * 0.5);
+    m.position.addScaledVector(WIND, dt * (0.3 + k * 0.9));
+    m.scale.setScalar(0.22 + k * 0.85);
+    m.rotation.y += dt * 0.4;
+    m.material.opacity = 0.6 * Math.min(1, u.age * 4) * (1 - k);
+  }
+}
 function updateBursts(dt) {
   for (let i = bursts.length - 1; i >= 0; i--) {
     const b = bursts[i];
@@ -2882,6 +2922,7 @@ function step(dt, t) {
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
+  updateSmoke(dt);
   updateTossed(dt);
   updateAfloat(dt, t);
 }
