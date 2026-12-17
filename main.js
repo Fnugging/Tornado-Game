@@ -1764,7 +1764,7 @@ const weightOf = (type) => PHYS.weight[type] ?? 1;
 const classOf = (type) => { const w = weightOf(type); return PHYS.classes.find((c) => w < c.max) || PHYS.classes.at(-1); };
 const liftLevel = (type) => (PHYS.lift[type] ?? 0) * PHYS.liftMult;
 const pulled = [];                    // being dragged along the ground toward the funnel
-const CATCH_AFTER = 0.25, DRAG_MAX = 2;   // s after lift-off it counts; most s a heavy thing is dragged before it lifts
+const CATCH_AFTER = 0.5, DRAG_MAX = 2;   // s after lift-off it counts; most s a heavy thing is dragged before it lifts
 const held = [], HELD_SHOWN = 60;     // swirling; past this many light ones, the oldest fade out (they stay in the inventory)
 // large storage spoken for: stored, swirling, or on the way in
 const bigAboard = () => big.length + pulled.filter((g) => g.userData.large).length + held.filter((g) => g.userData.large && !g.userData.caught).length;
