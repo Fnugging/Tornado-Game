@@ -1764,6 +1764,7 @@ const weightOf = (type) => PHYS.weight[type] ?? 1;
 const classOf = (type) => { const w = weightOf(type); return PHYS.classes.find((c) => w < c.max) || PHYS.classes.at(-1); };
 const liftLevel = (type) => (PHYS.lift[type] ?? 0) * PHYS.liftMult;
 const pulled = [];                    // being dragged along the ground toward the funnel
+const CATCH_AFTER = 0.25, DRAG_MAX = 2;   // s after lift-off it counts; most s a heavy thing is dragged before it lifts
 const held = [], HELD_SHOWN = 60;     // swirling; past this many light ones, the oldest fade out (they stay in the inventory)
 // large storage spoken for: stored, swirling, or on the way in
 const bigAboard = () => big.length + pulled.filter((g) => g.userData.large).length + held.filter((g) => g.userData.large && !g.userData.caught).length;
@@ -1806,7 +1807,7 @@ function updatePulled(dt, t) {
     g.quaternion.copy(u.rot0).premultiply(_qt);
     g.position.y = u.y0 + Math.abs(Math.sin(t * (6 + 6 * c.drag) + u.ph)) * 0.25 * c.drag * ramp;
     // at the core (or after being dragged long enough) it lifts off and starts to swirl
-    if (d < funnelR(0) * 0.9 + 0.3 + u.r * 0.5 || p.t > 1.6 / c.drag) {
+    if (d < funnelR(0) * 0.9 + 0.3 + u.r * 0.5 || p.t > Math.min(1.6 / c.drag, DRAG_MAX)) {
       pulled.splice(i, 1);
       hold(g, true);
     }
@@ -1930,7 +1931,9 @@ function updateHeld(dt, t) {
     axisAt(hf, t, _o);
     g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H + st.base, _o.z + Math.sin(q.a) * q.r);
     g.rotation.x += q.spin.x * dt; g.rotation.y += q.spin.y * dt; g.rotation.z += q.spin.z * dt;
-    if (!u.caught && q.t >= q.rise + PHYS.catchTime) caught(g);
+    // it counts (growth, pickup list, ready to Fling or Hurl) a moment after it leaves the ground, not once it has
+    // finished climbing the funnel
+    if (!u.caught && q.t >= CATCH_AFTER) caught(g);
     if (u.fading) {   // one too many to draw: it fades out, still in the inventory
       u.fading -= dt;
       if (u.fading > 0) { g.scale.setScalar(u.fading / PHYS.fadeTime); continue; }
