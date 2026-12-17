@@ -113,33 +113,84 @@ const CUT_IN = PORTAL_DEPTH - 1;                // the cutting goes on under it,
 let RAIL_N = -Infinity, RAIL_S = -Infinity;     // the two tunnel mouths: z of the north one, x of the west one
 for (let z = HILL_Z; z > HILL_Z - 400; z -= 0.5) if (landHeight(RAIL_X, z) >= PORTAL_H) { RAIL_N = z; break; }
 for (let x = RAIL_CX; x > HILL_X - 400; x -= 0.5) if (landHeight(x, RAIL_WEST_Z) >= PORTAL_H) { RAIL_S = x; break; }
-export const RAIL = { depth: PORTAL_DEPTH, x: RAIL_X, north: RAIL_N, west: RAIL_S, turnZ: RAIL_TURN_Z, r: RAIL_R, cx: RAIL_CX, westZ: RAIL_WEST_Z };
-// how far (x, z) is from the middle of the track, between the two tunnel mouths (and a little way in; Infinity beyond)
-export function railDist(x, z) {
-  let d = Infinity;
-  if (z >= RAIL_N - CUT_IN && z <= RAIL_TURN_Z) d = Math.abs(x - RAIL_X);
-  if (z > RAIL_TURN_Z && x >= RAIL_CX) d = Math.min(d, Math.abs(Math.hypot(x - RAIL_CX, z - RAIL_TURN_Z) - RAIL_R));
-  if (x < RAIL_CX && x >= RAIL_S - CUT_IN) d = Math.min(d, Math.abs(z - RAIL_WEST_Z));
-  return d;
+// The line wanders: straight out of each tunnel, then winding gently east and back across the plains on the way south
+// (never west of the straight line, so it stays off the foothills), straight again into the bend.
+function meander(z) {
+  const w = smooth(z, HILL_Z + 20, HILL_Z + 110) * (1 - smooth(z, RAIL_TURN_Z - 150, RAIL_TURN_Z - 30));
+  return w * Math.max(0, 16 + 11 * Math.sin(z / 110 + 0.9) + 6 * Math.sin(z / 47 + 2.1));
 }
-// points along the track every `step` metres, from the north tunnel to the west one, with the way it runs
+// The middle of the track, a point every RAIL_STEP metres from the north tunnel mouth (s = 0) to the west one
+// (s = RAIL_LEN), each with the way the line runs there.
+const RAIL_STEP = 0.5, RAIL_PTS = [];
+let RAIL_LEN = 0;
+{
+  const raw = [];
+  for (let z = RAIL_N; z < RAIL_TURN_Z; z += 0.25) raw.push([RAIL_X + meander(z), z]);
+  const n = Math.ceil(RAIL_R * Math.PI / 2 / 0.25);
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI / 2; raw.push([RAIL_CX + Math.cos(a) * RAIL_R, RAIL_TURN_Z + Math.sin(a) * RAIL_R]); }
+  for (let x = RAIL_CX; x >= RAIL_S - 1e-6; x -= 0.25) raw.push([x, RAIL_WEST_Z]);
+  // spaced evenly along the line
+  let s = 0, next = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (i) s += Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]);
+    while (s >= next && i) {
+      const [x0, z0] = raw[i - 1], [x1, z1] = raw[i], seg = Math.hypot(x1 - x0, z1 - z0) || 1, f = 1 - (s - next) / seg;
+      RAIL_PTS.push({ x: x0 + (x1 - x0) * f, z: z0 + (z1 - z0) * f, dx: (x1 - x0) / seg, dz: (z1 - z0) / seg, s: next });
+      next += RAIL_STEP;
+    }
+    if (!i) { RAIL_PTS.push({ x: raw[0][0], z: raw[0][1], dx: 0, dz: 1, s: 0 }); next = RAIL_STEP; }
+  }
+  RAIL_LEN = RAIL_PTS[RAIL_PTS.length - 1].s;
+}
+export const RAIL = { depth: PORTAL_DEPTH, x: RAIL_X, north: RAIL_N, west: RAIL_S, westZ: RAIL_WEST_Z, len: RAIL_LEN };
+// the middle of the track at s metres along it (past either end, straight on into the tunnel), and the way it runs
+export function railAt(s, out = {}) {
+  const last = RAIL_PTS.length - 1;
+  if (s <= 0 || s >= RAIL_LEN) {
+    const P = s <= 0 ? RAIL_PTS[0] : RAIL_PTS[last], k = s <= 0 ? s : s - RAIL_LEN;
+    out.x = P.x + P.dx * k; out.z = P.z + P.dz * k; out.dx = P.dx; out.dz = P.dz;
+    return out;
+  }
+  const i = Math.min(last - 1, Math.floor(s / RAIL_STEP)), f = (s - RAIL_PTS[i].s) / RAIL_STEP, a = RAIL_PTS[i], b = RAIL_PTS[i + 1];
+  out.x = a.x + (b.x - a.x) * f; out.z = a.z + (b.z - a.z) * f;
+  const dx = a.dx + (b.dx - a.dx) * f, dz = a.dz + (b.dz - a.dz) * f, l = Math.hypot(dx, dz) || 1;
+  out.dx = dx / l; out.dz = dz / l;
+  return out;
+}
+// points along the track every `step` metres, from the north tunnel to the west one
 export function railPath(step = 1) {
   const pts = [];
-  for (let z = RAIL_N; z < RAIL_TURN_Z; z += step) pts.push({ x: RAIL_X, z, dx: 0, dz: 1 });
-  const n = Math.ceil(RAIL_R * Math.PI / 2 / step);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI / 2;
-    pts.push({ x: RAIL_CX + Math.cos(a) * RAIL_R, z: RAIL_TURN_Z + Math.sin(a) * RAIL_R, dx: -Math.sin(a), dz: Math.cos(a) });
-  }
-  for (let x = RAIL_CX; x >= RAIL_S; x -= step) pts.push({ x, z: RAIL_WEST_Z, dx: -1, dz: 0 });
+  for (let s = 0; s <= RAIL_LEN; s += step) pts.push(railAt(s));
   return pts;
+}
+// How far (x, z) is from the middle of the track, between the two tunnel mouths and a little way into each (for the
+// cutting); Infinity past that, or more than RAIL_FAR metres off. Found from the nearby points in an 8 m grid.
+const RAIL_FAR = 32, RG = 8, railGrid = new Map();
+const RAIL_BOX = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+for (let s = -CUT_IN; s <= RAIL_LEN + CUT_IN; s += RAIL_STEP) {
+  const p = railAt(s), key = Math.floor(p.x / RG) * 4096 + Math.floor(p.z / RG);
+  if (!railGrid.has(key)) railGrid.set(key, []);
+  railGrid.get(key).push(p.x, p.z);
+  RAIL_BOX.x0 = Math.min(RAIL_BOX.x0, p.x); RAIL_BOX.x1 = Math.max(RAIL_BOX.x1, p.x);
+  RAIL_BOX.z0 = Math.min(RAIL_BOX.z0, p.z); RAIL_BOX.z1 = Math.max(RAIL_BOX.z1, p.z);
+}
+export function railDist(x, z) {
+  if (x < RAIL_BOX.x0 - RAIL_FAR || x > RAIL_BOX.x1 + RAIL_FAR || z < RAIL_BOX.z0 - RAIL_FAR || z > RAIL_BOX.z1 + RAIL_FAR) return Infinity;
+  const cx = Math.floor(x / RG), cz = Math.floor(z / RG), r = Math.ceil(RAIL_FAR / RG);
+  let best = RAIL_FAR * RAIL_FAR;
+  for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) {
+    const pts = railGrid.get(i * 4096 + j);
+    if (!pts) continue;
+    for (let k = 0; k < pts.length; k += 2) { const d = (pts[k] - x) ** 2 + (pts[k + 1] - z) ** 2; if (d < best) best = d; }
+  }
+  return best < RAIL_FAR * RAIL_FAR ? Math.sqrt(best) : Infinity;
 }
 // Ground height anywhere in the world (with the cutting dug where the railway runs into the hills).
 export function heightAt(x, z) {
   const h = landHeight(x, z);
   if (h <= 0) return h;
   const d = railDist(x, z);
-  if (d > CUT_FLAT + h / CUT_SLOPE) return h;
+  if (!(d < CUT_FLAT + h / CUT_SLOPE)) return h;
   return Math.min(h, Math.max(0, d - CUT_FLAT) * CUT_SLOPE);
 }
 const _g = { x: 0, z: 0 };
