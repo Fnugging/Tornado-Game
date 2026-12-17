@@ -2282,11 +2282,12 @@ function updateTossed(dt) {
     things.push(m);
   }
 }
-// Thrown things get a white outline only while they're in the air: the same mesh drawn again from its back
-// faces, pushed out a couple of screen pixels, in plain white. Off again the moment they land.
-const outlineMat = new THREE.ShaderMaterial({
-  uniforms: { res: { value: new THREE.Vector2(1, 1) }, px: { value: 1.6 } },
-  side: THREE.BackSide,
+// Thrown things get a soft glow only while they're in the air: the same mesh drawn again from its back faces,
+// pushed out a little in screen space, in a warm translucent white: a thin core and a fainter, wider halo,
+// so it reads as a bloom rather than a hard line. Off again the moment they land.
+const glowMat = (px, opacity) => new THREE.ShaderMaterial({
+  uniforms: { res: { value: new THREE.Vector2(1, 1) }, px: { value: px }, col: { value: new THREE.Color(0xfff3dc) }, a: { value: opacity } },
+  side: THREE.BackSide, transparent: true, depthWrite: false,
   vertexShader: `uniform vec2 res; uniform float px;
     void main() {
       vec4 c = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -2294,21 +2295,27 @@ const outlineMat = new THREE.ShaderMaterial({
       c.xy += normalize(n + 1e-6) * px * 2.0 / res * c.w;
       gl_Position = c;
     }`,
-  fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+  fragmentShader: 'uniform vec3 col; uniform float a; void main() { gl_FragColor = vec4(col, a); }',
 });
+const glowCore = glowMat(1.0, 0.55), glowHalo = glowMat(2.2, 0.16);
 function addOutline(m) {
-  outlineMat.uniforms.res.value.set(rt.width, rt.height);
-  const o = new THREE.Mesh(m.geometry, outlineMat);
-  o.raycast = () => {};
-  m.add(o);
-  m.userData.outline = o;
+  const glow = new THREE.Group();
+  for (const mat of [glowHalo, glowCore]) {
+    mat.uniforms.res.value.set(rt.width, rt.height);
+    const o = new THREE.Mesh(m.geometry, mat);
+    o.raycast = () => {};
+    o.renderOrder = 1;
+    glow.add(o);
+  }
+  m.add(glow);
+  m.userData.outline = glow;
 }
 function dropOutline(m) {
   if (m.userData.outline) { m.remove(m.userData.outline); m.userData.outline = null; }
 }
-// ...and where one lands, a quick white flash and a ring of shock spreading over the ground
+// ...and where one lands, a soft flash and two thin rings of shock spreading over the ground
 const bursts = [];
-const ringGeo = new THREE.RingGeometry(0.76, 1, 24).rotateX(-Math.PI / 2), flashGeo = new THREE.IcosahedronGeometry(1, 0);
+const ringGeo = new THREE.RingGeometry(0.9, 1, 32).rotateX(-Math.PI / 2), flashGeo = new THREE.IcosahedronGeometry(1, 0);
 function impactBurst(p, size) {
   const y = Math.max(landTop(p.x, p.z), p.y - 1) + 0.08;
   const mk = (geo, color) => {
@@ -2318,7 +2325,7 @@ function impactBurst(p, size) {
     scene.add(m);
     return m;
   };
-  bursts.push({ ring: mk(ringGeo, 0xffffff), ring2: mk(ringGeo, 0xffe27a), flash: mk(flashGeo, 0xffffff), size, t: 0 });
+  bursts.push({ ring: mk(ringGeo, 0xfff3dc), ring2: mk(ringGeo, 0xffe6a0), flash: mk(flashGeo, 0xfff3dc), size, t: 0 });
 }
 function updateBursts(dt) {
   for (let i = bursts.length - 1; i >= 0; i--) {
@@ -2332,11 +2339,11 @@ function updateBursts(dt) {
     }
     const e = 1 - (1 - k) ** 3;   // fast out, easing to a stop
     b.ring.scale.setScalar(b.size * (0.3 + 1.7 * e));
-    b.ring.material.opacity = 1 - k;
+    b.ring.material.opacity = 0.5 * (1 - k);
     b.ring2.scale.setScalar(b.size * (0.2 + 1.1 * e));
-    b.ring2.material.opacity = 0.9 * (1 - k) ** 2;
-    b.flash.scale.setScalar(b.size * 0.55 * (1 - k) * (0.6 + 0.4 * Math.min(1, k * 6)));
-    b.flash.material.opacity = Math.max(0, 1 - k * 2.2);
+    b.ring2.material.opacity = 0.35 * (1 - k) ** 2;
+    b.flash.scale.setScalar(b.size * 0.5 * (1 - k) * (0.6 + 0.4 * Math.min(1, k * 6)));
+    b.flash.material.opacity = Math.max(0, 0.4 - k * 0.9);
   }
 }
 function updateShots(dt) {
