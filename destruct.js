@@ -46,6 +46,20 @@ export function wedgeGeometry() {
   g.computeVertexNormals();
   return g;
 }
+// a flat triangular plate in the unit box: its base edge across +z (x from -0.5 to 0.5), narrowing to a point at -z. A cone roof is made of these, one per facet, meeting at the peak without overlapping.
+export function triGeometry() {
+  const A = [-0.5, 0.5], B = [0.5, 0.5], C = [0, -0.5], v = (p, y) => [p[0], y, p[1]];
+  const t = 0.5, b = -0.5, tris = [
+    [v(A, t), v(B, t), v(C, t)], [v(A, b), v(C, b), v(B, b)],                          // top and underside
+    [v(A, b), v(B, b), v(B, t)], [v(A, b), v(B, t), v(A, t)],                          // the base edge
+    [v(B, b), v(C, b), v(C, t)], [v(B, b), v(C, t), v(B, t)],                          // the two sloping edges
+    [v(C, b), v(A, b), v(A, t)], [v(C, b), v(A, t), v(C, t)],
+  ];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris.flat(2)), 3));
+  g.computeVertexNormals();
+  return g;
+}
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).
@@ -65,7 +79,7 @@ export function placeDefs(defs, matrix) {
 export function createDestruction(ctx) {
   const { scene } = ctx;
   const structures = [], all = [], active = [], events = [];
-  const GEO = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(), wedgeGeometry()];   // pc.g: 0 box, 1 cylinder, 2 wedge
+  const GEO = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(), wedgeGeometry(), triGeometry()];   // pc.g: 0 box, 1 cylinder, 2 wedge, 3 plate
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   let meshes = [], built = false;
   let now = 0;
@@ -87,7 +101,7 @@ export function createDestruction(ctx) {
   function body(pc) {
     const d = pc.dims, K = pc.kind;
     pc.he.copy(d).multiplyScalar(0.5);
-    if (!pc.mass) pc.mass = d.x * d.y * d.z * K.dens * [1, 0.785, 0.5][pc.g];
+    if (!pc.mass) pc.mass = d.x * d.y * d.z * K.dens * [1, 0.785, 0.5, 0.5][pc.g];
     const m = pc.mass, a = Math.max(d.x, 0.15), b = Math.max(d.y, 0.15), c = Math.max(d.z, 0.15);
     pc.im = 1 / m;
     pc.iI.set(12 / (m * (b * b + c * c)), 12 / (m * (a * a + c * c)), 12 / (m * (a * a + b * b)));
@@ -130,7 +144,7 @@ export function createDestruction(ctx) {
     defs.forEach((d, i) => {
       const K = KINDS[d.kind];
       if (!K) throw new Error('unknown piece kind ' + d.kind);
-      const g = d.geo === 'cyl' ? 1 : d.geo === 'wedge' ? 2 : 0, size = arr3(d.size).clone();
+      const g = d.geo === 'cyl' ? 1 : d.geo === 'wedge' ? 2 : d.geo === 'tri' ? 3 : 0, size = arr3(d.size).clone();
       const pc = newPiece({
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: g === 1 ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
@@ -310,7 +324,7 @@ export function createDestruction(ctx) {
     let gain = 0;
     for (const pc of S.pieces) {
       if (pc.state !== 0 || pc.str === Infinity) continue;   // footings stay in the ground
-      parts.push({ geo: ['box', 'cyl8', 'wedge'][pc.g], color: pc.color.clone(), pos: pc.p.clone().sub(pivot), quat: pc.q.clone(), scale: pc.size.clone() });
+      parts.push({ geo: ['box', 'cyl8', 'wedge', 'tri'][pc.g], color: pc.color.clone(), pos: pc.p.clone().sub(pivot), quat: pc.q.clone(), scale: pc.size.clone() });
       if (!pc.gained) { pc.gained = true; gain += pc.gain || 0; }
       S.attached--;
       remove(pc);
@@ -340,7 +354,7 @@ export function createDestruction(ctx) {
     for (const M of meshes) { scene.remove(M); M.dispose(); }
     const live = all.filter((pc) => pc.state !== 4);
     for (const pc of active) if (pc.chunk && pc.state !== 4) live.push(pc);
-    const counts = [0, 0, 0];
+    const counts = [0, 0, 0, 0];
     for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
       const cap = counts[g] + (g ? 48 : 320);

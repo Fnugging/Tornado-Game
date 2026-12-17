@@ -124,7 +124,7 @@ function plainsColour(x, z, tile) {
   return GRASS[Math.floor(small * GRASS.length)];
 }
 const GROUND_COLOUR = { plains: plainsColour };
-const _c = new THREE.Color(), _c2 = new THREE.Color();
+const _c = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
 // colour of the land at a triangle's centre, from what's there: prairie, foothills, rock, snow, dry grass, sand
 function landColour(x, z, h, steep, tile) {
   const s = hillDepth(x, z), n = hash2(Math.floor(x / 4), Math.floor(z / 4));
@@ -143,9 +143,12 @@ function landColour(x, z, h, steep, tile) {
     _c.setHex(tile && s < 25 ? GROUND_COLOUR[tile.zone](x, z, tile) : GRASS[Math.floor(n * GRASS.length)]);
     return _c.lerp(_c2.setHex(n < 0.3 ? 0x8a8a4e : 0xa09a58), t);
   }
-  if (z > BEACH_Z) return _c.setHex(h < WATER_Y + 0.12 ? 0xb8a47a : n < 0.5 ? 0xe2cfa0 : 0xd8c493);   // sand, wet at the water
+  // sand: drifting between two tones on a soft noise (never cell by cell, which left a sawtooth of light and dark
+  // triangles), darkening smoothly to wet sand as it nears the water
+  const drift = smooth(noise(x / 22, z / 22), 0.3, 0.7);
+  if (z > BEACH_Z) return _c.setHex(0xe2cfa0).lerp(_c2.setHex(0xd8c493), drift).lerp(_c2.setHex(0xb8a47a), 1 - smooth(h, WATER_Y + 0.05, WATER_Y + 0.5));
   const base = _c.setHex(tile ? GROUND_COLOUR[tile.zone](x, z, tile) : GRASS[0]);
-  if (z > DRY_Z) return base.lerp(_c2.setHex(n < 0.5 ? 0xdcc79a : 0xd4bc88), smooth(z, DRY_Z, BEACH_Z) * 0.85);   // dry grass to the sand
+  if (z > DRY_Z) return base.lerp(_c2.setHex(0xdcc79a).lerp(_c3.setHex(0xd4bc88), drift), smooth(z, DRY_Z, BEACH_Z) * 0.85);   // dry grass to the sand
   return base;
 }
 

@@ -170,12 +170,13 @@ function ringPanel(j, n, r, y) {
   const a = ((j + 0.5) / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
   return { pos: [c * r, y, s * r], rot: [0, Math.PI / 2 - a, 0], n: [c, 0, s], a };
 }
-// a sheet on a cone roof: from the rim at radius R up to the peak `h` higher, base at height y
+// a facet of a cone (really n-sided pyramid) roof: a triangle from the rim at radius R (its corners) up to the
+// peak `h` higher, base at height y. Draw it with geo: 'tri', size [wid, thickness, len]: the facets meet edge to edge.
 function coneSheet(j, n, R, h, y, tilt = 0) {
-  const a = ((j + 0.5) / n) * Math.PI * 2, slope = Math.atan2(h, R) + tilt;
+  const ap = R * Math.cos(Math.PI / n), a = ((j + 0.5) / n) * Math.PI * 2, slope = Math.atan2(h, ap) + tilt;
   const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(slope, Math.PI / 2 - a, 0, 'YXZ'));
-  const rm = R * 0.5 * Math.cos(Math.PI / n);
-  return { pos: [Math.cos(a) * rm, y + h / 2, Math.sin(a) * rm], quat, len: Math.hypot(R, h), wid: 2 * R * Math.sin(Math.PI / n) + 0.05,
+  const rm = ap * 0.5;
+  return { pos: [Math.cos(a) * rm, y + h / 2, Math.sin(a) * rm], quat, len: Math.hypot(ap, h), wid: 2 * R * Math.sin(Math.PI / n) + 0.04,
     n: [Math.sin(slope) * Math.cos(a), Math.cos(slope), Math.sin(slope) * Math.sin(a)] };
 }
 
@@ -210,7 +211,7 @@ export function silo(rng, decay = 0) {
     const dent = 0.03 + decay * 0.2;
     for (let j = 0; j < 8; j++) {
       const C = coneSheet(j, 8, 2.15, 1.1, top, rr(-1, 1) * dent * 0.5);
-      add('roofsheet', shade(metal, 0.9 + rng() * 0.08), C.pos, [C.wid, 0.08, C.len], { name: `rs${j}`, grp: 'roof', quat: C.quat, sup: [`ring${NR - 1}`], need: 3, n: C.n });
+      add('roofsheet', shade(metal, 0.9 + rng() * 0.08), C.pos, [C.wid, 0.08, C.len], { geo: 'tri', name: `rs${j}`, grp: 'roof', quat: C.quat, sup: [`ring${NR - 1}`], need: 3, n: C.n });
     }
     if (decay < 0.5) add('vent', iron, [0, top + 1.15, 0], [0.5, 0.3, 0.5], { sup: ['roof'], need: 3 });
   } else {   // roof mostly torn away: a couple of bent sheets hanging on the rim
@@ -225,8 +226,8 @@ export function silo(rng, decay = 0) {
     const o = s ? 0.25 : -0.25;
     add('rail', iron, [L.pos[0] + t[0] * o, y0 + rh * (k + 0.5), L.pos[2] + t[2] * o], [0.06, rh, 0.06], { name: `lr${k}_${s}`, sup: [`s${k}_0`] });
   }
-  for (let y = 0.6; y < h; y += 0.6) {
-    if (rng() < 0.05 + decay * 0.5) continue;
+  for (let y = 0.5; y < h; y += 0.4) {
+    if (rng() < 0.02 + decay * 0.12) continue;
     const k = Math.min(NR - 1, Math.floor((y - y0) / rh));
     add('rung', iron, [L.pos[0], y, L.pos[2]], [0.5, 0.05, 0.05], { rot: L.rot, sup: [`lr${k}_0`, `lr${k}_1`] });
   }
@@ -299,11 +300,12 @@ export function waterTower(rng, decay = 0) {
   const slump = decay * 0.15;
   for (let j = 0; j < 6; j++) {
     const C = coneSheet(j, 6, 1.95, 0.9, 8.7, rr(-1, 1) * slump);
-    add('roofsheet', shade(tankC, 0.92 + rng() * 0.08), C.pos, [C.wid, 0.08, C.len], { name: `rs${j}`, grp: 'roof', quat: C.quat, sup: ['tring1'], need: 3, n: C.n });
+    add('roofsheet', shade(tankC, 0.92 + rng() * 0.08), C.pos, [C.wid, 0.08, C.len], { geo: 'tri', name: `rs${j}`, grp: 'roof', quat: C.quat, sup: ['tring1'], need: 3, n: C.n });
   }
   for (let k = Math.round(decay * 3); k > 0; k--) {   // holes in the roof
-    const j = Math.floor(rng() * 6), C = coneSheet(j, 6, 1.95, 0.9, 8.73, 0);
-    add('trim', 0x2a2420, C.pos, [0.55, 0.09, 0.45], { quat: C.quat, sup: [`rs${j}`] });
+    const j = Math.floor(rng() * 6), C = coneSheet(j, 6, 1.95, 0.9, 8.7, 0);
+    const out_ = new THREE.Vector3(0, 0.05, 0.3).applyQuaternion(C.quat);   // a little towards the rim, on top of the sheet
+    add('trim', 0x2a2420, [C.pos[0] + out_.x, C.pos[1] + out_.y, C.pos[2] + out_.z], [0.45, 0.03, 0.4], { quat: C.quat, sup: [`rs${j}`] });
   }
   // ladder: two rails in two lengths, rungs between them
   for (const s of [0, 1]) {
@@ -311,12 +313,22 @@ export function waterTower(rng, decay = 0) {
     add('rail', iron, [x, 1.5, 1.45], [0.06, 3, 0.06], { name: `rl${s}`, ground: true });
     add('rail', iron, [x, 4.5, 1.45], [0.06, 3, 0.06], { name: `ru${s}`, sup: [`rl${s}`] });
   }
-  for (let y = 0.5; y < 6; y += 0.6) {
-    if (rng() < 0.05 + decay * 0.5) continue;
+  for (let y = 0.4; y < 6; y += 0.4) {
+    if (rng() < 0.02 + decay * 0.12) continue;
     add('rung', iron, [0, y, 1.45], [0.5, 0.05, 0.05], { sup: y < 3 ? ['rl0', 'rl1'] : ['ru0', 'ru1'] });
   }
   for (const d of out) if (d.kind === 'leg' || d.kind === 'tbrace' || d.kind === 'deck') d.salvage = 1;
   return out;
+}
+
+// The top of a chimney: a corbelled band, four walls round an open flue, and the soot-dark flue going down inside,
+// so it reads as a hollow stack. It stands on `sup`; the walls go to yTop. o.name names the flue (main.js puffs smoke there).
+function chimneyTop(add, x, z, w, d, yTop, hex, sup, o = {}) {
+  const t = 0.11, rh = 0.36, y = yTop - rh / 2, on = { sup, n: [0, 1, 0] };
+  add('trim', shade(hex, 0.92), [x, yTop - rh - 0.06, z], [w + 0.14, 0.12, d + 0.14], on);
+  for (const sx of [-1, 1]) add('trim', hex, [x + sx * (w / 2 - t / 2), y, z], [t, rh, d], on);
+  for (const sz of [-1, 1]) add('trim', hex, [x, y, z + sz * (d / 2 - t / 2)], [w - 2 * t, rh, t], on);
+  add('trim', 0x1a1614, [x, yTop - rh + 0.02, z], [w - 2 * t, 0.04, d - 2 * t], { ...on, name: o.name });
 }
 
 // ---------- Coast and foothill buildings ----------
@@ -410,7 +422,8 @@ export function farmhouse(rng, decay = 0.4) {
   const pAng = Math.atan2(top - 2.95, pz - hd);
   add('panel', 0x5a4a44, [0, (top + 2.95) / 2 + 0.1, (hd + pz) / 2], [w + 0.3, 0.1, Math.hypot(pz - hd, top - 2.95) + 0.3], { rot: [pAng, 0, 0], sup: ['pbeam', 'tie1'], n: [0, 1, 0] });
   // brick chimney up the west wall, above the roof: knocked off whole, like a crate
-  add('crate', 0x7a4636, [-hw - 0.42, 2.9, -0.9], [0.8, 5.8, 0.9], { sup: ['base'], n: [-1, 0, 0], str: 6 });
+  add('crate', 0x7a4636, [-hw - 0.42, 2.72, -0.9], [0.8, 5.44, 0.9], { name: 'chim', sup: ['base'], n: [-1, 0, 0], str: 6 });
+  chimneyTop(add, -hw - 0.42, -0.9, 0.8, 0.9, 5.8, 0x7a4636, ['chim']);
   // a shutter hanging off by one hinge, and an old chair on the porch
   add('loose', pick(PAINT), [2.95, 1.7, hd + 0.2], [0.45, 1.1, 0.05], { rot: [0, 0, 0.5], sup: ['tie1'], n: [0, 0, 1] });
   add('crate', 0x6e5a44, [-2.4, 0.75, hd + 1.1], [0.6, 0.9, 0.6], { sup: ['base'] });
@@ -457,7 +470,8 @@ export function farmhouse2(rng, decay = 0.4) {
   // porch railing: two short runs either side of the steps
   for (const s of [-1, 1]) add('trim', pick(PAINT), [s * (hw * 0.55 + 0.2), 0.95, pz], [hw - 0.5, 0.08, 0.08], { sup: ['pp0'] });
   // a brick chimney through the ridge, toward the back: knocked off whole
-  add('crate', 0x7a4636, [0, top + rise - 0.2, -hd + 1.4], [0.7, 2.2, 0.7], { sup: ['ridge'], n: [0, 1, 0], str: 5 });
+  add('crate', 0x7a4636, [0, top + rise - 0.38, -hd + 1.4], [0.7, 1.84, 0.7], { name: 'chim', sup: ['ridge'], n: [0, 1, 0], str: 5 });
+  chimneyTop(add, 0, -hd + 1.4, 0.7, 0.7, top + rise + 0.9, 0x7a4636, ['chim']);
   // a shutter hanging askew, and a porch swing come down at one end
   add('loose', TRIM, [-2.05, low, hd + 0.24], [0.35, 1.2, 0.05], { rot: [0, 0, -0.35], sup: ['tie1'], n: [0, 0, 1] });
   add('crate', 0x6e5a44, [2.0, 0.55, hd + 1.4], [1.2, 0.5, 0.5], { rot: [0, 0, 0.3], sup: ['base'] });
@@ -487,7 +501,7 @@ export function cabin(rng, decay = 0.3) {
       for (const sz of [1, -1]) across(cw, Math.max(2, Math.round(cw / 0.36)), (u, yy, s, t) => ({ pos: [CX + u, yy, CZ + sz * (cd / 2 + 0.03)], size: [s, t, 0.1], n: [0, 0, sz] }));
     }
   });
-  out.push({ kind: 'crate', hex: 0x5e5a52, pos: [CX, 5.38, CZ], size: [0.84, 0.16, 0.94], name: 'chimTop', sup: ['chim2'], n: [0, 1, 0], str: 4 });
+  chimneyTop((kind, hex, pos, size, o) => out.push({ kind, hex, pos, size, ...o }), CX, CZ, 0.8, 0.9, 5.66, 0x6a6458, ['chim2'], { name: 'chimTop' });
   // a stack of firewood against the east wall: rows of split logs, each row resting on the one below, and a chopping block
   const LOG = [0x8a6a48, 0x7a5a3e, 0x94744e];
   for (let row = 0; row < 4; row++) for (let i = 0; i < 4 - row; i++) {
@@ -527,6 +541,13 @@ export function dock(rng, decay = 0.4, opt = {}) {
     const z = 0.25 + k * 0.5, i = Math.min(piles.length - 2, Math.floor(z / step));
     if (rng() < decay * 0.15) continue;   // boards missing
     add('plank', age(pick(W), decay), [0, deck + 0.18, z], [2.3, 0.06, 0.45], { sup: [`s${i}-1`, `s${i}1`], n: [0, 1, 0] });
+  }
+  // a ramp down from the deck to the beach (opt.land: the sand's height where it lands, 3.5 m back)
+  const land = (opt.land ?? 0) + 0.06, rl = 3.5, ang = Math.atan2(deck + 0.21 - land, rl), slen = Math.hypot(rl, deck + 0.21 - land);
+  for (const sx of [-1, 1]) add('beam', age(0x5e4c3c, decay), [sx * 0.9, (deck + land) / 2, -rl / 2], [0.2, 0.18, slen], { name: `rs${sx}`, rot: [-ang, 0, 0], ground: true });
+  for (let k = 0; k < 7; k++) {
+    const f = (k + 0.5) / 7;
+    add('plank', age(pick(W), decay), [0, land + 0.12 + (deck + 0.21 - land) * (1 - f) - 0.06, -rl * f], [2.3, 0.06, 0.48], { rot: [-ang, 0, 0], sup: ['rs-1', 'rs1'], n: [0, 1, 0] });
   }
   const e = piles.length - 1;
   for (const sx of [-1, 1]) add('rail', age(0x5e4c3c, decay), [sx * 0.9, deck + 0.75, e * step], [0.14, 1.1, 0.14], { sup: [`p${e}${sx}`] });
