@@ -133,6 +133,7 @@ const BASE = {
   box: new THREE.BoxGeometry(1, 1, 1).toNonIndexed(),
   cyl6: new THREE.CylinderGeometry(1, 1, 1, 6).toNonIndexed(),
   cyl8: new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(),
+  taper: new THREE.CylinderGeometry(0.8, 1, 1, 7).toNonIndexed(),   // wood that narrows as it grows: x/z scale is the thick end
   cone6: new THREE.ConeGeometry(1, 1, 6).toNonIndexed(),
   ico: new THREE.IcosahedronGeometry(1, 0),
   torus: new THREE.TorusGeometry(1, 0.1, 4, 12).toNonIndexed(),
@@ -407,7 +408,7 @@ const TYPES = {
     let into = parts;
     const limbPart = (base, a, tilt, len, rad) => {
       const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
-      const p = P('cyl6', c, 0, 0, 0, rad, len, rad);
+      const p = P('taper', c, 0, 0, 0, rad, len, rad);
       p.pos.copy(base).addScaledVector(dir, len / 2);
       p.quat.setFromUnitVectors(UP, dir);
       return { p, tip: base.clone().addScaledVector(dir, len * 0.95) };
@@ -429,13 +430,37 @@ const TYPES = {
       into = was;
       return tip;
     };
+    // the trunk: three tapering lengths with a slight crook at each joint, rising from roots that splay into the
+    // ground (no flat base); returns its top, where limb() would have put it
+    const trunk = (a, tilt, h, rad) => {
+      const jr = seeded(1 + Math.floor(h * 1e6) % 2147483000);   // its own random numbers, so the rest of the map comes out the same
+      jr(); jr();
+      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      const top = dir.clone().multiplyScalar(h * 0.95), pts = [dir.clone().multiplyScalar(-0.15)];
+      for (const f of [0.34, 0.67]) pts.push(dir.clone().multiplyScalar(h * f).add(new THREE.Vector3((jr() - 0.5) * h * 0.06, 0, (jr() - 0.5) * h * 0.06)));
+      pts.push(dir.clone().multiplyScalar(h));
+      let r = rad * 1.35;
+      for (let k = 0; k < 3; k++) {
+        const d = pts[k + 1].clone().sub(pts[k]), len = d.length() * 1.04;
+        const p = P('taper', c, 0, 0, 0, r, len, r);
+        p.pos.copy(pts[k]).addScaledVector(d.normalize(), len / 2);
+        p.quat.setFromUnitVectors(UP, d);
+        parts.push(p);
+        r *= 0.8;
+      }
+      const n = 4 + (jr() < 0.5 ? 1 : 0), a0 = jr() * Math.PI * 2;
+      for (let i = 0; i < n; i++) {   // roots: thick at the trunk, thinning as they dive into the ground
+        const ra = a0 + (i / n) * Math.PI * 2 + (jr() - 0.5) * 0.8, rt = 1.95 + jr() * 0.35, rl = 0.75 + jr() * 0.4;
+        parts.push(limbPart(dir.clone().multiplyScalar(0.3 + jr() * 0.12), ra, rt, rl, rad * (0.62 + jr() * 0.2)).p);
+      }
+      return top;
+    };
     // twigs at a branch's tip belong to that branch
     const twig = (tip, a, tilt, len, rad) => { const g = groups[groups.length - 1]; g.parts.push(limbPart(tip, a, tilt, len, rad).p); };
     if (style === 0) {
       // forked: a short trunk that splits into two leaning leaders, twigs at the ends
       const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
-      parts.push(P('cyl6', c, 0, 0.15, 0, 0.44, 0.3, 0.44));
-      const top = limb(new THREE.Vector3(), 0, 0, h, 0.24);
+      const top = trunk(0, 0, h, 0.24);
       for (const side of [a, a + Math.PI + rr(-0.4, 0.4)]) {
         const len = rr(1.6, 2.3), tilt = rr(0.35, 0.55);
         const tip = branch(top, side, tilt, len, 0.15, 2 + Math.floor(rand() * 2));
@@ -445,8 +470,7 @@ const TYPES = {
     } else if (style === 1) {
       // leaning snag: tall, tilted, snapped-off top, stubby branches and one hanging limb
       const a = rand() * Math.PI * 2, h = rr(3.2, 4.2);
-      parts.push(P('cyl6', c, 0, 0.15, 0, 0.42, 0.3, 0.42));
-      const top = limb(new THREE.Vector3(), a, rr(0.18, 0.3), h, 0.24);
+      const top = trunk(a, rr(0.18, 0.3), h, 0.24);
       limb(top, a + rr(-0.5, 0.5), rr(0.5, 0.7), rr(0.4, 0.6), 0.14);   // jagged broken tip
       for (let i = 0; i < 3; i++) {
         const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
@@ -457,8 +481,7 @@ const TYPES = {
     } else {
       // spreading: short thick trunk, long near-flat limbs all round with upturned tips
       const h = rr(1.7, 2.1), n = 5 + Math.floor(rand() * 2), a0 = rand() * Math.PI * 2;
-      parts.push(P('cyl6', c, 0, 0.18, 0, 0.55, 0.36, 0.55));
-      const top = limb(new THREE.Vector3(), 0, 0, h, 0.3);
+      const top = trunk(0, 0, h, 0.3);
       for (let i = 0; i < n; i++) {
         const a = a0 + (i / n) * Math.PI * 2 + rr(-0.25, 0.25);
         const tip = branch(top.clone().setY(top.y - rr(0, 0.35)), a, rr(1.0, 1.25), rr(1.6, 2.4), 0.1, 2 + Math.floor(rand() * 2));
