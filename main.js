@@ -3,7 +3,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, ROAD_HALF, ROADS } from './world.js';
+import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
 
@@ -1132,6 +1132,7 @@ const D = createDestruction({
 });
 const ONE = new THREE.Vector3(1, 1, 1);
 function buildBarn(x, z, ry) {
+  if (building) [x, z] = offRoad(x, z, 10);
   let s = 0;
   for (let k = 0; k < 15; k++) s = rand();   // the same draws the old one-piece barn made, so the rest of the world stays where it was
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
@@ -1149,12 +1150,12 @@ const WORLD_SEED = seed;   // the world is built from here, so a rebuild comes o
 let area = PLAINS;
 function free(x, z, r, gap = 2) {
   if (x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 || Math.hypot(x, z) < 5 + r) return false;
-  if (roadDist(x, z) < ROAD_HALF + r + Math.min(gap, 4)) return false;   // nothing on the roads
   for (const o of placed) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + gap) ** 2) return false;
   return true;
 }
 function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   const T = TYPES[type];
+  if (building) [x, z] = offRoad(x, z, T.r ?? 0.5);
   if (T.structure) return buildTall(type, x, z, ry, opt);
   const parts = T.build(opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
@@ -1489,8 +1490,23 @@ function oilField(n) {
 }
 // Build every object in the world. Runs again (same seeds) to reset it.
 const SOUTH_SEED = 777001;
+// While the world is laid out, anything that would stand on the road is slid straight out from it until it's clear
+// (a little more than its own radius from the edge), so the rest of the layout stays where it always was.
+let building = false;
+function offRoad(x, z, r) {
+  const need = ROAD_HALF + r + 1.5;
+  for (let k = 0; k < 8; k++) {   // (again if that lands it on another stretch, inside a bend)
+    const { d, p } = roadNear(x, z);
+    if (!p || d >= need - 0.01) break;
+    let nx = x - p.x, nz = z - p.z, l = Math.hypot(nx, nz);
+    if (l < 0.01) { nx = -p.dz; nz = p.dx; l = 1; }
+    x = p.x + (nx / l) * need; z = p.z + (nz / l) * need;
+  }
+  return [x, z];
+}
 function buildWorld() {
   things.length = placed.length = barnSpots.length = chimneys.length = 0;
+  building = true;   // (things placed on the road are slid off it: offRoad)
   seed = WORLD_SEED; area = PLAINS; centre = { x: 0, z: 0 };
   populatePlains();
   buildPaddocks();   // (in the north tile, from the numbers they always had)
@@ -1508,6 +1524,7 @@ function buildWorld() {
   clearRailway();
   buildTrain();   // (after everything else, from its own numbers)
   area = PLAINS; centre = { x: 0, z: 0 };
+  building = false;
   D.finalize();
 }
 
@@ -1728,6 +1745,7 @@ function clearTrailersFromFarms() {
   const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
   const tooNear = (x, z, gap = TRAILER_GAP) => farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
   const ok = (x, z, self) => Math.abs(x) < LIMIT - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
+    && roadDist(x, z) > ROAD_HALF + TYPES.mobilehome.r + 1.5   // (nor onto the road)
     && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
   for (const g of things) {
     if (g.userData.type !== 'mobilehome' || !tooNear(g.position.x, g.position.z)) continue;
@@ -1981,7 +1999,8 @@ function inPond(p, x, z, margin = 0) {
     const R = Math.sqrt(want / waterArea(unit));
     const blobs = unit.map(([bx, bz, sx, sz]) => [bx * R, bz * R, sx * R, sz * R]);
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))) + 1.4;   // to the edge of the mud bank
-    const x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = oz + prr(-LIMIT + 20 + ext, LIMIT - south - ext);
+    let x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = oz + prr(-LIMIT + 20 + ext, LIMIT - south - ext);
+    [x, z] = offRoad(x, z, ext);   // a pond on the road slides off it
     if (Math.hypot(x, z - oz) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 20)) continue;
     const k = Math.sqrt(SIZES[size]);   // how much wider than a small pond: more scum and reeds to go round
     const water = ppick([0x585c3a, 0x51563a, 0x5e5a3c, 0x4e5434]);   // murky olive-brown, not blue
@@ -3772,9 +3791,9 @@ function drawZoneMap(dt) {
     }
     zm.restore();
   }
-  for (const R of ROADS) {   // the roads: grey blacktop with a yellow dashed line
+  {   // the road: grey blacktop with a yellow dashed line
     zm.beginPath();
-    for (let x = BOUNDS.x0; x <= BOUNDS.x1; x += 4) x === BOUNDS.x0 ? zm.moveTo(x, R.z(x)) : zm.lineTo(x, R.z(x));
+    ROAD_PTS.forEach((p, i) => (i ? zm.lineTo(p.x, p.z) : zm.moveTo(p.x, p.z)));
     zm.strokeStyle = '#46423e'; zm.lineWidth = ROAD_HALF * 2.4; zm.setLineDash([]); zm.stroke();
     zm.strokeStyle = '#d8b43a'; zm.lineWidth = 1.2; zm.setLineDash([6, 8]); zm.stroke();
   }
