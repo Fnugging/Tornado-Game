@@ -401,6 +401,59 @@ export function farmhouse(rng, decay = 0.4) {
   for (const dd of out) if (BOARDS.has(dd.kind)) dd.salvage = 1;
   return decayBarn(out, rng, decay);
 }
+// The other kind: a tall, narrow Midwestern farmhouse, two storeys under a steep front gable. Peeling white
+// clapboard, dark trim, stacked windows front and side, an attic window up in the gable, a porch across the
+// front with a shed roof, and a brick chimney through the ridge. Weathered and salvaged like the first kind.
+export function farmhouse2(rng, decay = 0.4) {
+  const w = 5.6, d = 7.4, h = 5.6, hw = w / 2, hd = d / 2, top = 0.3 + h, rise = w * 0.32;
+  const PAINT = [0xd8d2c4, 0xccc6b6, 0xe0dacb, 0xbfb8a8];
+  const pick = (a) => a[Math.floor(rng() * a.length)];
+  const out = hut(rng, 0, { w, d, h, logs: false, WOOD: PAINT, roofHex: 0x4a4a4e, sheet: false });
+  const add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
+  const TRIM = 0x3e4a44, FRAME = 0x5e4c3c;
+  // the wall over the front door, up to the eaves
+  add('plank', pick(PAINT), [0, (2.25 + top) / 2, hd + 0.08], [0.8, top - 2.25, 0.1], { grp: ['walls'], sup: ['tie1'], n: [0, 0, 1] });
+  // the front and back gables: tall boards up into the steep roof
+  for (const sz of [1, -1]) for (let i = 0; i < 7; i++) {
+    const x = -hw + (i + 0.5) * (w / 7), gh = rise * (1 - Math.abs(x) / hw) * 0.96;
+    if (gh < 0.2) continue;
+    add('gable', pick(PAINT), [x, top + 0.1 + gh / 2, sz * (hd + 0.08)], [w / 7, gh, 0.1], { name: sz > 0 ? `fg${i}` : undefined, grp: ['walls', 'gables'], sup: ['tie' + sz], n: [0, 0, sz] });
+  }
+  // windows with dark frames: a window on (x, y) of the front (+1) or back (-1) wall, or of a side (axis 'x')
+  const win = (along, a, y, s, sup) => {
+    const o = { sup, n: along === 'z' ? [0, 0, s] : [s, 0, 0] };
+    const at = (u, v, out) => (along === 'z' ? [u, v, s * (hd + out)] : [s * (hw + out), v, u]);
+    const sz3 = (u, v) => (along === 'z' ? [u, v, 0.05] : [0.05, v, u]);
+    add('glass', 0x2c2e36, at(a, y, 0.16), sz3(0.8, 1.15), o);
+    for (const yy of [y - 0.62, y + 0.62]) add('trim', TRIM, at(a, yy, 0.2), sz3(1.0, 0.1), o);
+    for (const uu of [a - 0.45, a + 0.45]) add('trim', TRIM, at(uu, y, 0.2), sz3(0.1, 1.3), o);
+  };
+  const low = 1.7, high = 4.4;
+  win('z', -1.5, low, 1, ['tie1']);                 // downstairs, beside the door (which is in the middle)
+  win('z', 1.5, low, 1, ['tie1']);
+  for (const x of [-1.3, 1.3]) win('z', x, high, 1, ['tie1']);   // upstairs
+  win('z', 0, top + rise * 0.42, 1, ['fg3']);       // up in the gable
+  for (const s of [-1, 1]) for (const z of [-2, 1.6]) win('x', z, low, s, ['plate' + s]);
+  win('z', 0.9, low, -1, ['tie-1']);
+  win('z', -0.9, high, -1, ['tie-1']);
+  // the porch: a floor of boards, three posts, a beam, a shed roof leaning back against the front wall
+  const pz = hd + 2.1, py = 2.9, wallY = 3.5;
+  add('base', 0x8a8274, [0, 0.1, hd + 1.25], [w + 0.6, 0.2, 2.5], { ground: true });
+  for (let k = 0; k < 3; k++) add('plank', pick(PAINT), [0, 0.26, hd + 0.45 + k * 0.78], [w + 0.4, 0.1, 0.76], { ground: true, n: [0, 1, 0] });
+  for (const x of [-(hw + 0.1), 0, hw + 0.1]) add('post', FRAME, [x, 1.55, pz], [0.18, 2.5, 0.18], { name: 'pp' + x, sup: ['base'] });
+  add('beam', FRAME, [0, py + 0.05, pz], [w + 0.5, 0.2, 0.2], { name: 'pbeam', sup: ['pp' + -(hw + 0.1), 'pp0', 'pp' + (hw + 0.1)] });
+  const pAng = Math.atan2(wallY - py, pz - hd);
+  add('panel', 0x4a4a4e, [0, (wallY + py) / 2 + 0.15, (hd + pz) / 2], [w + 0.8, 0.1, Math.hypot(pz - hd, wallY - py) + 0.35], { rot: [pAng, 0, 0], sup: ['pbeam', 'tie1'], n: [0, 1, 0] });
+  // porch railing: two short runs either side of the steps
+  for (const s of [-1, 1]) add('trim', pick(PAINT), [s * (hw * 0.55 + 0.2), 0.95, pz], [hw - 0.5, 0.08, 0.08], { sup: ['pp0'] });
+  // a brick chimney through the ridge, toward the back: knocked off whole
+  add('crate', 0x7a4636, [0, top + rise - 0.2, -hd + 1.4], [0.7, 2.2, 0.7], { sup: ['ridge'], n: [0, 1, 0], str: 5 });
+  // a shutter hanging askew, and a porch swing come down at one end
+  add('loose', TRIM, [-2.05, low, hd + 0.24], [0.35, 1.2, 0.05], { rot: [0, 0, -0.35], sup: ['tie1'], n: [0, 0, 1] });
+  add('crate', 0x6e5a44, [2.0, 0.55, hd + 1.4], [1.2, 0.5, 0.5], { rot: [0, 0, 0.3], sup: ['base'] });
+  for (const dd of out) if (BOARDS.has(dd.kind)) dd.salvage = 1;
+  return decayBarn(out, rng, decay);
+}
 export function cabin(rng, decay = 0.3) {
   const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42, sheet: false });
   // a stone chimney on the side: knocked off whole, like a crate

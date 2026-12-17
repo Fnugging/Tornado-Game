@@ -1037,6 +1037,7 @@ function buildPaddocks() {
 const FARM_R = 6.2, FARM_CHANCE = 0.75;
 function buildFarmhouses() {
   const hr = seeded(31337), hrr = (a, b) => a + hr() * (b - a);
+  let built = 0;
   const flat = (x, z) => [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].every(([a, b]) => {
     const px = x + a * FARM_R, pz = z + b * FARM_R;
     return Math.abs(heightAt(px, pz)) < 0.05 && seaDepth(px, pz) <= 0 && hillDepth(px, pz) <= 0;
@@ -1063,14 +1064,14 @@ function buildFarmhouses() {
         const g = things[i];
         if (CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < FARM_R + 1.5) { scene.remove(g); g.geometry.dispose(); things.splice(i, 1); }
       }
-      buildFarmhouse(x, z, ry, seeded(1 + Math.floor(hr() * 2147483640)), hrr(0.1, 0.9));
+      buildFarmhouse(x, z, ry, seeded(1 + Math.floor(hr() * 2147483640)), hrr(0.1, 0.9), (built++) % 2 ? 'farmhouse2' : 'farmhouse');   // every other one is the Midwestern kind
       break;
     }
   }
 }
-function buildFarmhouse(x, z, ry, hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand()) {
+function buildFarmhouse(x, z, ry, hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT.farmhouse(hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15 });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15 });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
