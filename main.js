@@ -1558,7 +1558,7 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
-  if (e.code === 'KeyI' && !e.repeat) setInventory(!invOpen);
+  if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);   // the Composition window
   if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
   if (e.code === 'KeyO' && !e.repeat) setInfo(!infoOpen);
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
@@ -1936,11 +1936,11 @@ function updateInventory() {
   const all = [...ammo, ...big, ...kept], total = all.length;
   $('invCount').textContent = total;
   if (!invOpen) return;
-  const cats = new Map();   // category -> { w: its weight, items: Map(type -> count) }
+  // every category is listed from the start (at 0% until something of it is caught)
+  const cats = new Map(MAKEUP.map(([cat]) => [cat, { w: 0, items: new Map() }]));   // category -> { w: its weight, items: Map(type -> count) }
   let wSum = 0;
   for (const e of all) {
     const cat = MAT_OF.get(e.type) || 'Junk', w = weightOf(e.type);
-    if (!cats.has(cat)) cats.set(cat, { w: 0, items: new Map() });
     const c = cats.get(cat);
     c.w += w; wSum += w;
     c.items.set(e.type, (c.items.get(e.type) || 0) + 1);
@@ -1950,9 +1950,9 @@ function updateInventory() {
     (next ? `<br>NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '') +
     (nextBig ? `<br>NEXT TO HURL: <em>${nameOf(nextBig).toUpperCase()}</em>` : '') : '';
   $('invEmpty').hidden = total > 0;
-  const pct = (w) => { const v = w / wSum * 100; return v > 0 && v < 1 ? '&lt;1%' : Math.round(v) + '%'; };
+  const pct = (w) => { if (!wSum) return '0%'; const v = w / wSum * 100; return v > 0 && v < 1 ? '&lt;1%' : Math.round(v) + '%'; };
   $('invGrid').innerHTML = [...cats].sort((a, b) => b[1].w - a[1].w).map(([cat, c]) =>
-    `<div class="statsec">${cat.toUpperCase()}<span>${pct(c.w)}</span></div>` +
+    `<div class="statsec${c.w ? '' : ' none'}">${cat.toUpperCase()}<span>${pct(c.w)}</span></div>` +
     [...c.items].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))
       .map(([type, n]) => `<div class="invitem${type === next || type === nextBig ? ' next' : ''}"><i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b></div>`).join('')
   ).join('');
