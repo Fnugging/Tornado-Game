@@ -148,6 +148,7 @@ export function createDestruction(ctx) {
     }
     S.salvSrc = 0; S.salvN = 0; S.planks = 0; S.plankMax = opt.planks ?? PLANKS_MAX;
     S.salvType = opt.salvType || 'plank';   // what its wood comes away as (log cabins give logs)
+    S.wreckAt = opt.wreckAt || 0.75;   // how much of it must be gone before it's announced as wrecked
     S.top = 0;
     for (const pc of S.pieces) S.top = Math.max(S.top, pc.p.y + pc.bigDim / 2);
     S.tall = !!opt.tall;   // silos and water towers topple as one, away from the storm
@@ -436,7 +437,7 @@ export function createDestruction(ctx) {
     if (pc.salvage) giveSalvage(S, pc.p);
     // it looks wrecked once three quarters of its pieces (or of its weight) are gone: announce it then, while the heavy
     // frame still stands; it counts as destroyed a little later, at 80% of its weight
-    if (!S.units && !S.wreckSaid && (S.brokenN >= 0.75 * S.breakN || S.lost >= 0.75 * S.total)) { S.wreckSaid = true; if (ctx.wrecked) ctx.wrecked(S.name); }
+    if (!S.units && !S.wreckSaid && (S.brokenN >= S.wreckAt * S.breakN || S.lost >= S.wreckAt * S.total)) { S.wreckSaid = true; if (ctx.wrecked) ctx.wrecked(S.name); }
     if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(S.name); }
   }
 
