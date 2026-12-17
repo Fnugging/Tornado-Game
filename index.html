@@ -248,7 +248,9 @@ body:not(.playing) .mapbtn{display:none}
   100%{opacity:1;transform:translateX(-110%) skewX(14deg)}}
 @keyframes annPulse{0%,46%{transform:scale(1)}53%{transform:scale(1.16)}60%{transform:scale(1)}67%{transform:scale(1.16)}74%,100%{transform:scale(1)}}
 @keyframes wind{to{background-position:-480px 6%,-380px 9%,-600px 13%,-460px 17%,-600px 21%,-680px 25%,-540px 29%,-520px 33%,-520px 38%,-660px 42%,-400px 46%,-600px 50%,-480px 54%,-440px 58%,-560px 63%,-600px 67%,-600px 72%,-720px 76%,-480px 80%,-420px 84%,-540px 88%,-600px 92%,0 0}}
-.start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand)}
+.start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand);
+  opacity:0;visibility:hidden;transition:opacity .5s}   /* (hidden while the world is built: shown once it's drawn behind it) */
+.start.ready{opacity:1;visibility:visible}
 .start > div{width:100%}
 /* the title sits on the level-up banner's band of rushing wind, held still across the middle */
 .startband{position:relative;isolation:isolate;margin:0 -4vw;padding:34px 0 30px}

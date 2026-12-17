@@ -3943,7 +3943,7 @@ function showBounds(on) {
   if (boundsLines) boundsLines.visible = on;
 }
 const hooks = { freeCam: null, frame: null };   // set by the dev menu
-let last = performance.now(), t = 0, stepOnce = false;
+let last = performance.now(), t = 0, stepOnce = false, framesDrawn = 0;
 renderer.info.autoReset = false;   // count both render passes of a frame
 renderer.setAnimationLoop(() => {
   const now = performance.now();
@@ -3964,6 +3964,8 @@ renderer.setAnimationLoop(() => {
   renderer.setRenderTarget(null);
   renderer.render(postScene, postCam);
   if (hooks.frame) hooks.frame(real, performance.now() - now);
+  // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
+  if (framesDrawn < 4 && ++framesDrawn === 4) startEl?.classList.add('ready');
 });
 
 // ---------- Dev menu hooks ----------
