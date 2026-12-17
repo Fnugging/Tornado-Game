@@ -280,8 +280,8 @@ function arc(hex, cx, cy, z, R, a0, a1, n, thick, width) {
 }
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // a lily pad (one of 4 outlines) of radius r at x, y, z, its slit turned `turn`, sometimes with a flower
-function lilyPad(rnd, x, y, z, r, turn, hex) {
-  const v = Math.floor(rnd() * 4), out = [P(shape('pad' + v, () => lilyPadGeometry(71 + v * 613)), shade(hex, 0.95 + rnd() * 0.1), x, y, z, r, r, r, 0, turn, 0)];
+function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
+  const v0 = Math.floor(rnd() * 4), v = variant ?? v0, out = [P(shape('pad' + v, () => lilyPadGeometry(71 + v * 613)), shade(hex, 0.95 + rnd() * 0.1), x, y, z, r, r, r, 0, turn, 0)];
   if (rnd() < 0.3) {   // a water-lily: a ring of petals round a yellow middle, on the pad away from the slit
     const fx = x - Math.cos(turn) * r * 0.35, fz = z + Math.sin(turn) * r * 0.35, fy = y + r * 0.03, pc = rnd() < 0.5 ? 0xe8e2d4 : 0xd8a0a8;
     for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; out.push(P('cone6', pc, fx + Math.cos(a) * 0.06, fy + 0.05, fz + Math.sin(a) * 0.06, 0.045, 0.12, 0.03, Math.sin(a) * 0.5, -a, -Math.cos(a) * 0.5)); }
@@ -291,8 +291,8 @@ function lilyPad(rnd, x, y, z, r, turn, hex) {
 }
 const TYPES = {
   // a tumbleweed: an airy ball of thin curved twigs (one of 4 shapes, models.js), any way up
-  tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
-    const s = rr(0.8, 1.2), v = Math.floor(s * 1e5) % 4, R = 0.44 * s, k = (s * 1e3) % 1;
+  tumbleweed: { req: 0, gain: 1, r: 0.5, build: ({ variant } = {}) => {
+    const s = rr(0.8, 1.2), v = variant ?? Math.floor(s * 1e5) % 4, R = 0.44 * s, k = (s * 1e3) % 1;
     return [P(shape('tw' + v, () => tumbleweedGeometry(101 + v * 977)), 0xc8a874, 0, 0, 0, R, R, R, k * 6, k * 17, k * 3)];
   } },
   bone: { req: 0, gain: 0.6, r: 0.4, build: () => {
@@ -321,9 +321,9 @@ const TYPES = {
     : [P('box', pick([0x8a8e90, 0x9a7a62, 0x7a7e80]), 0, 0.02, 0, rr(0.5, 0.8), 0.03, rr(0.4, 0.6), 0, 0, rr(-0.1, 0.1))] },
   // a slatted wooden crate: four corner posts, three slats a side with gaps between, a diagonal brace on each side,
   // a slatted lid with a stencilled mark. Closed, lid ajar, or a broken corner. Breaks into its slats and posts.
-  crate: { req: 0, gain: 2.5, r: 0.6, build: () => {
+  crate: { req: 0, gain: 2.5, r: 0.6, build: ({ variant } = {}) => {
     const s = rr(0.7, 0.95), c = pick([0x9a7a4e, 0x8a6c44]);
-    const cr = seeded(1 + Math.floor(s * 1e7) % 2147483000), kind = Math.floor(cr() * 3);   // 0 closed, 1 lid ajar, 2 broken corner
+    const cr = seeded(1 + Math.floor(s * 1e7) % 2147483000), k0 = Math.floor(cr() * 3), kind = variant ?? k0;   // 0 closed, 1 lid ajar, 2 broken corner
     const h = s, half = s / 2, ps = 0.07, t = 0.025, bt = 0.022, gap = 0.035, n = 3, sh = (h - gap * (n - 1)) / n;
     const po = half + bt - ps / 2, span = 2 * (half + bt - ps), tone = () => shade(c, 0.88 + cr() * 0.2), parts = [];
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {   // corner posts, flush with the braces
@@ -699,9 +699,9 @@ const TYPES = {
   // ----- the coast and the foothills -----
   // a bleached driftwood log half sunk in the sand: a crooked, tapering trunk, a splayed root end and snapped-off limbs
   // driftwood: one continuous bleached log (short, long, forked or curved, models.js), sunk a little in the sand
-  driftwood: { req: 0, gain: 1.5, r: 1.2, build: () => {
+  driftwood: { req: 0, gain: 1.5, r: 1.2, build: ({ variant } = {}) => {
     const c = pick([0xb8ab98, 0xa89a86, 0xc4b8a6]), L = rr(1.8, 3) * 1.35, k0 = rr(-0.05, 0.05);
-    const kind = Math.floor(((L * 1e4) % 1) * 4), k = Math.min(1.25, Math.max(0.8, L / [2.4, 3.6, 3, 3][kind]));
+    const kind = variant ?? Math.floor(((L * 1e4) % 1) * 4), k = Math.min(1.25, Math.max(0.8, L / [2.4, 3.6, 3, 3][kind]));
     return [P(shape('drift' + kind, () => driftwoodGeometry(kind, 31 + kind * 7907)), c, 0, 0, 0, k, k, k, 0, k0 * 6, 0)];
   } },
   // a rowboat pulled up on the sand, bow along +z: one continuous lofted hull with a transom (models.js), gunwale
@@ -3525,17 +3525,63 @@ function spawnAt(type, x, z) {
   spawn(type, x, z, undefined, type === 'tumbleweed' ? { y: 0.45 } : {});
 }
 
-// Model viewer (dev menu): every one-piece model, plus a lily pad, built on its own with its own random numbers
-// (variant n), so looking at models never changes the game's.
-const MODEL_LIST = [...Object.keys(TYPES).filter((k) => !TYPES[k].structure && !TYPES[k].noView), 'lilypad'];
-function modelGeometry(name, variant = 0) {
-  const s0 = seed;
-  seed = 7919 + variant * 104729;
+// ---------- Models, for the dev menu's model viewer (modelviewer.js, registry.js) ----------
+// Every model the game can draw, by id: 'thing:<type>' (one-piece objects, TYPES), 'struct:<name>' (destructible
+// structures, structures.js) and 'pad:lilypad'. Each is built on its own random numbers (from `seed`), so looking
+// at models never changes the game's.
+const STRUCTS = { barn: [STRUCT.barn, 30], farmhouse: [STRUCT.farmhouse, 20], farmhouse2: [STRUCT.farmhouse2, 20], silo: [STRUCT.silo, TYPES.silo.gain],
+  waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain],
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0] };
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence' };
+const MODEL_IDS = [
+  ...Object.keys(TYPES).filter((k) => !TYPES[k].structure || k === 'silo' || k === 'watertower').map((k) => 'thing:' + k),
+  ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad',
+];
+const DEF_GEO = ['box', 'cyl8', 'wedge', 'tri'];
+// piece definitions -> parts (the shapes bake() takes), in the structure's own space
+function defsToParts(defs) {
+  placeDefs(defs, new THREE.Matrix4());
+  return defs.map((d) => {
+    const g = d.geo === 'cyl' ? 1 : d.geo === 'wedge' ? 2 : d.geo === 'tri' ? 3 : 0;
+    return { geo: DEF_GEO[g], color: new THREE.Color(d.hex), pos: d.pos.clone(), quat: d.quat.clone(), scale: new THREE.Vector3(...(d.size.isVector3 ? d.size.toArray() : d.size)) };
+  });
+}
+// build a model: { parts, defs (structures: their piece definitions, for support lines), drawCalls }
+function modelBuild(id, { variant, seed: sd = 1 } = {}) {
+  const [kind, name] = id.split(':'), s0 = seed;
+  seed = 7919 + Math.abs(Math.floor(sd)) * 104729 % 2147483000;
   try {
-    if (name === 'lilypad') return bake(lilyPad(seeded(5 + variant * 31), 0, 0, 0, 0.6, 0, 0x6a7240));
-    const parts = TYPES[name].build({ wire: true, span: 2.4 });
-    return bake(parts.tree ? treeParts(parts.tree) : parts);
+    if (kind === 'pad') return { parts: lilyPad(seeded(5 + sd * 31), 0, 0, 0, 0.6, 0, 0x6a7240, variant), drawCalls: 1 };
+    if (kind === 'struct') {
+      const rng = seeded(sd * 7907 + 13), decay = (variant ?? 1) * 0.3;
+      let defs;
+      if (name === 'fence') {   // a short run of posts with their wire, as the game lays them
+        defs = [];
+        for (let i = 0; i < 4; i++) defs.push(...placeDefs(STRUCT.fencePost(i, pick(WOOD), i < 3 ? [0.45, 0.8, 1.12] : [], 3.2), new THREE.Matrix4().makeTranslation(i * 3.2 - 4.8, 0, 0)));
+      } else defs = STRUCTS[name][0](rng, decay, { land: 0 });
+      return { defs, parts: defsToParts(defs), drawCalls: 0 };
+    }
+    const T = TYPES[name], parts = T.build({ wire: true, span: 2.4, variant });
+    const all = parts.tree ? treeParts(parts.tree) : parts;
+    return { parts: all, drawCalls: 1 + (all.some((p) => p.leg) ? 4 : 0) + (T.pivots ? Object.keys(T.pivots).length : 0) };
   } finally { seed = s0; }
+}
+const lvlName = (l) => (l < 1 ? 'Dust devil' : CATS[Math.min(CATS.length - 1, Math.floor(l))].name);
+// what the game knows about a model: growth, weight, the size of storm that lifts it
+function modelInfo(id) {
+  const [kind, name] = id.split(':'), type = kind === 'struct' ? STRUCT_SPAWN[name] : name, T = TYPES[type] || {};
+  const lift = PHYS.lift[type] ?? T.req;
+  return {
+    growth: kind === 'struct' ? STRUCTS[name][1] : T.gain, weight: PHYS.weight[type], pickupRadius: kind === 'thing' ? T.r : null,
+    lift: lift == null ? null : `${lvlName(lift)} (level ${(+lift).toFixed(1)})`, material: PHYS.metal.includes(type) ? 'metal' : 'wood',
+    spawnable: kind !== 'pad',
+  };
+}
+// put one in the game just ahead of the storm
+function modelSpawn(id, { variant } = {}) {
+  const [kind, name] = id.split(':'), a = camYaw, x = st.p.x - Math.sin(a) * 14, z = st.p.z - Math.cos(a) * 14;
+  if (kind === 'struct') return spawnAt(STRUCT_SPAWN[name], x, z);
+  if (kind === 'thing') return spawn(name, x, z, undefined, { variant, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
 }
 // The dev menu lives in dev.js and only loads when enabled. For a release build set DEV_MENU = false;
 // ?dev=0 hides it, ?dev=1 forces it on.
@@ -3544,7 +3590,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    THREE, MODEL_LIST, modelGeometry, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    THREE, models: { ids: MODEL_IDS, build: modelBuild, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),

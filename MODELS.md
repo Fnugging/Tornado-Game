@@ -29,11 +29,30 @@ can break apart into them.
 - **Share repeated shapes.** `shape(key, make)` builds a shape once and shares it, which is how the
   tumbleweeds, logs and lily pads come in 4 variations each.
 
+## Registering a model
+
+Every model goes in `registry.js`, the model viewer's list. Each entry gives:
+- its id: `thing:<type>`, `struct:<name>` or `pad:lilypad`;
+- a name, a category (one of `CATEGORIES`), and optionally a subcategory;
+- its variations, one of:
+  - `variants: N` for fixed styles, which the builder takes as `opt.variant` (with names in `labels`);
+  - `seeds: N` for procedural models.
+
+A model the game has but the registry doesn't list shows under **Uncategorised**. A registry entry
+the game doesn't have is listed in red at the bottom of the viewer's list.
+
 ## Checking a model
 
-Open the dev menu (P), then **Model viewer**, pick the model, and **View**.
-- Drag to turn it, and use the wheel to zoom.
-- ◀ ▶ step through its variations.
-- **Wireframe** shows its faces.
-- **Normals** draws a line out of each face, the way it really faces.
-- **Back faces (red)** paints anything seen from behind in red: a gap, or an inside-out face.
+Open the dev menu (P), then **Model viewer** → **Open model viewer** (the game pauses; Esc closes it).
+- **Find a model:** pick it from the folders, or search. ↑ ↓ step through the list.
+- **Move the view:** drag to orbit, right-drag or two fingers to pan, wheel or pinch to zoom.
+- **Variations:** the strip underneath shows every one; ← → step through them. **Show all variations**
+  puts them side by side, and **Random seed** makes a new one for procedural models.
+- **Wireframe** shows its faces. **Normals** draws a line out of each face, the way it really faces.
+  **Back faces** paints in red anything seen from behind: a gap, or an inside-out face.
+- **Collision** shows the physics boxes, or the pickup radius for one-piece things.
+- **Exploded** spreads out the pieces it breaks into. **Supports** draws what holds each piece up.
+- **Person** stands a 1.8 m figure beside it for scale (the grid is 1 m).
+- **Compare** pins the current model; pick another to see them side by side.
+- The right-hand panel shows size, triangles, pieces and gameplay numbers, with **Spawn at tornado**
+  and **Screenshot** buttons.

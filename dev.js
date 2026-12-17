@@ -45,14 +45,6 @@ const CSS = `
 .dev textarea{width:100%;box-sizing:border-box;height:110px;background:rgba(0,0,0,.4);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:4px;font:10px/1.4 ui-monospace,Menlo,monospace}
 .dev .cats button{padding:3px 5px}
 body.dev-pick canvas{cursor:crosshair}
-.mv{position:fixed;inset:8px 312px 8px 8px;z-index:29;background:#d9d3c6;border-radius:6px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.35)}
-@media (max-width:720px){.mv{inset:8px 8px 45% 8px}}
-.mv[hidden]{display:none}
-.mv canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
-.mv .bar{position:absolute;left:8px;top:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#2a2238}
-.mv .bar button,.mv .bar select{font:inherit;background:rgba(255,255,255,.75);border:1px solid rgba(0,0,0,.25);border-radius:4px;padding:3px 7px;cursor:pointer;color:#2a2238}
-.mv .bar label{display:flex;gap:4px;align-items:center;background:rgba(255,255,255,.55);padding:2px 6px;border-radius:4px;cursor:pointer}
-.mv .info{position:absolute;left:8px;bottom:8px;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#2a2238;background:rgba(255,255,255,.6);padding:2px 6px;border-radius:4px}
 `;
 
 export function initDev(G) {
@@ -357,91 +349,20 @@ export function initDev(G) {
     toolMsg,
   );
 
-  // MODEL VIEWER: one model alone on a plain background; drag to turn it, wheel or pinch to zoom. Wireframe shows
-  // its faces, normals show which way each face points (a line from its middle), back faces paints in red any
-  // face seen from behind: through a gap, or one drawn inside-out.
-  const viewer = modelViewer();
-  const modelSel = h('select', { 'aria-label': 'Model' }, ...G.MODEL_LIST.map((m) => h('option', { value: m }, m)));
-  const models = section('models', 'Model viewer',
-    h('div', { class: 'btns' }, modelSel, btn('View', () => viewer.open(modelSel.value))),
-    h('div', { class: 'note' }, 'Drag to turn, wheel to zoom. Check for gaps, clipping and red (inside-out) faces.'),
-  );
-  function modelViewer() {
-    const THREE = G.THREE;
-    let renderer = null, scene, cam, mesh, wire, back, norms, name = '', variant = 0, yaw = 0.7, pitch = 0.45, dist = 4, ctr = new THREE.Vector3(), running = false, drag = null;
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    const sel = h('select', { 'aria-label': 'Model' }, ...G.MODEL_LIST.map((m) => h('option', { value: m }, m)));
-    const box = (label, fn) => { const i = h('input', { type: 'checkbox' }); i.addEventListener('change', () => fn(i.checked)); return [h('label', {}, i, label), i]; };
-    const [wl, wi] = box('Wireframe', (v) => { if (wire) wire.visible = v; });
-    const [nl, ni] = box('Normals', (v) => { if (norms) norms.visible = v; });
-    const [bl, bi] = box('Back faces (red)', (v) => { if (back) back.visible = v; });
-    const info = h('div', { class: 'info' });
-    const canvas = h('canvas', {});
-    const el = h('div', { class: 'mv', hidden: true }, canvas,
-      h('div', { class: 'bar' }, sel, btn('◀', () => show(name, variant - 1), { title: 'Previous variation' }), btn('▶', () => show(name, variant + 1), { title: 'Next variation' }), wl, nl, bl, btn('Close', () => close())),
-      info);
-    sel.addEventListener('change', () => show(sel.value, 0));
-    for (const ev of ['pointerdown', 'wheel', 'contextmenu', 'keydown']) el.addEventListener(ev, (e) => e.stopPropagation());
-    canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      yaw -= (e.clientX - drag.x) * 0.01; pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - drag.y) * 0.01));
-      drag = { x: e.clientX, y: e.clientY };
-    });
-    canvas.addEventListener('pointerup', () => { drag = null; });
-    canvas.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(0.2, dist * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
-    function setup() {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-      scene = new THREE.Scene();
-      scene.background = new THREE.Color(0xd9d3c6);
-      scene.add(new THREE.HemisphereLight(0xdfe6f4, 0x8a7448, 1.5));
-      const sun = new THREE.DirectionalLight(0xfff2d6, 2.3); sun.position.set(3, 5, 2); scene.add(sun);
-      const grid = new THREE.GridHelper(10, 20, 0x8a8070, 0xb8b0a0); scene.add(grid);
-      cam = new THREE.PerspectiveCamera(40, 1, 0.01, 200);
-    }
-    function show(n, v) {
-      if (n !== name) { yaw = 0.7; pitch = 0.45; }   // a new model: start from the usual view
-      name = n; variant = v; sel.value = n;
-      for (const o of [mesh, wire, back, norms]) if (o) { scene.remove(o); o.geometry.dispose(); }
-      let geo;
-      try { geo = G.modelGeometry(n, v); } catch (e) { info.textContent = n + ': could not build (' + e.message + ')'; return; }
-      mesh = new THREE.Mesh(geo, mat);
-      wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x1a1428, wireframe: true }));
-      back = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff2020, side: THREE.BackSide }));
-      const p = geo.attributes.position, pts = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3(), nn = new THREE.Vector3();
-      geo.computeBoundingBox();
-      const size = geo.boundingBox.getSize(new THREE.Vector3()), len = Math.max(size.x, size.y, size.z) * 0.04;
-      for (let i = 0; i < p.count; i += 3) {   // each face's normal from its own corner order (the way it's really drawn)
-        a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
-        m.copy(a).add(b).add(c).multiplyScalar(1 / 3);
-        nn.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
-        pts.push(m.x, m.y, m.z, m.x + nn.x * len, m.y + nn.y * len, m.z + nn.z * len);
-      }
-      const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      norms = new THREE.LineSegments(ng, new THREE.LineBasicMaterial({ color: 0x1060ff }));
-      wire.visible = wi.checked; back.visible = bi.checked; norms.visible = ni.checked;
-      scene.add(back, mesh, wire, norms);
-      geo.boundingBox.getCenter(ctr);
-      dist = Math.max(size.x, size.y, size.z) * 1.9 + 0.3;
-      info.textContent = `${n} · variation ${v} · ${p.count / 3} triangles · ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m`;
-    }
-    function frame() {
-      if (!running) return;
-      requestAnimationFrame(frame);
-      const w = canvas.clientWidth, hh = canvas.clientHeight;
-      if (canvas.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, hh, false); cam.aspect = w / hh; cam.updateProjectionMatrix(); }
-      cam.position.set(ctr.x + Math.cos(pitch) * Math.sin(yaw) * dist, ctr.y + Math.sin(pitch) * dist, ctr.z + Math.cos(pitch) * Math.cos(yaw) * dist);
-      cam.lookAt(ctr);
-      renderer.render(scene, cam);
-    }
-    function close() { el.hidden = true; running = false; }
-    return {
-      el,
-      open(n) { if (!renderer) setup(); el.hidden = false; show(n, 0); if (!running) { running = true; frame(); } },
-      close, get open_() { return !el.hidden; }, show: (n, v) => show(n, v),
-    };
+  // MODEL VIEWER: a full-screen browser of every model (modelviewer.js), loaded the first time it's opened
+  let viewer = null;
+  const modelsMsg = h('div', { class: 'msg' });
+  async function openViewer() {
+    try {
+      if (!viewer) viewer = (await import('./modelviewer.js')).createModelViewer(G);
+      viewer.open();
+    } catch (e) { msg(modelsMsg, 'Model viewer failed to load.'); console.warn(e); }
   }
+  const models = section('models', 'Model viewer',
+    h('div', { class: 'btns' }, btn('Open model viewer', openViewer)),
+    h('div', { class: 'note' }, 'Every model by folder, with its variations, sizes and gameplay numbers. The game pauses while it’s open; Esc closes it.'),
+    modelsMsg,
+  );
 
   // ---- the panel ----
   const style = h('style', {}, CSS);
@@ -452,7 +373,7 @@ export function initDev(G) {
     h('div', { class: 'body' }, tornado, world, destruction, time, camera, models, tools),
   );
   document.head.append(style);
-  document.body.append(panel, viewer.el);
+  document.body.append(panel);
   // clicks and wheel in the panel never reach the game (no steering, no flinging)
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
 
@@ -466,7 +387,7 @@ export function initDev(G) {
     } else {
       if (panel.contains(document.activeElement)) document.activeElement.blur();
       cancelPick();
-      viewer.close();
+      viewer?.close();
     }
     persist();
   }
@@ -477,11 +398,11 @@ export function initDev(G) {
     const typing = e.target instanceof Element && e.target.closest(TYPING);
     if (e.code === 'Escape') {
       if (pending) { cancelPick(); msg(worldMsg, 'Cancelled.'); return; }
-      if (viewer.open_) { viewer.close(); return; }
+      if (viewer?.isOpen) return;   // the viewer handles its own keys
       if (!panel.hidden) { setOpen(false); }
       return;
     }
-    if (typing || e.code !== 'KeyP' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (viewer?.isOpen || typing || e.code !== 'KeyP' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // P is the menu's, not the game's
     setOpen(panel.hidden);
@@ -550,5 +471,5 @@ export function initDev(G) {
   }
 
   if (saved.open) setOpen(true);
-  window.__dev = { viewer, open: () => setOpen(true), close: () => setOpen(false), panel, values, flags, applyJSON, settingsJSON };
+  window.__dev = { get viewer() { return viewer; }, openViewer, open: () => setOpen(true), close: () => setOpen(false), panel, values, flags, applyJSON, settingsJSON };
 }
