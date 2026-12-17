@@ -149,6 +149,8 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .fmhead{padding:5px 8px;color:#ffe27a;border-bottom:2px solid rgba(255,255,255,.25);white-space:nowrap}
 .fmtitle{padding:6px 8px;color:#fff;border-bottom:2px solid rgba(255,255,255,.25);line-height:1.5}
 .fmtitle em{font-style:normal;color:#ffe27a}
+#flingMenu .fmtitle em{color:#3ee05a}   /* the same green as the Fling alerts */
+#hurlMenu .fmtitle em{color:#1e5bff}    /* and the same blue as the Hurl ones */
 .fmlist{max-height:118px;overflow-y:auto;padding:4px}
 .fmitem{display:flex;align-items:center;gap:6px;width:100%;padding:4px;background:none;border:2px solid transparent;color:#fff;font:inherit;text-align:left;cursor:pointer}
 .fmitem:hover{background:rgba(255,255,255,.1)}
@@ -157,7 +159,10 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .fmitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmitem b{font-weight:400;color:#ffe27a}
 .fmempty{padding:6px;opacity:.7}
-.fmchamber{padding:4px;border-bottom:2px solid rgba(255,255,255,.25)}
+/* the chamber: a darker inset block, set apart from the list below; an empty one is a dashed slot */
+.fmchead{border-bottom:none;background:rgba(0,0,0,.35);padding-bottom:2px}
+.fmchamber{padding:3px 6px 7px;background:rgba(0,0,0,.35);border-bottom:2px solid rgba(255,255,255,.25)}
+.fmchamber .fmempty{padding:6px 8px;border:2px dashed rgba(255,255,255,.45);opacity:.8;text-align:center}
 .fmchamber .fmitem{cursor:default}
 .fmchamber .fmitem:hover{background:none}
 /* Composition: colour-coded category headers that fold their lists, and plain rows (no boxes) under them */
@@ -292,13 +297,13 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
   <!-- hovering Fling or Hurl pops up its list: what's loaded, and a click picks what goes next -->
   <div class="flingmenu" id="flingMenu" hidden>
     <div class="fmtitle"><em>Fling:</em> Fire small objects at a target</div>
-    <div class="fmhead">CHAMBERED</div>
+    <div class="fmhead fmchead">CHAMBERED:</div>
     <div class="fmchamber" id="flingChamber"></div>
     <div class="fmlist" id="flingList"></div>
   </div>
   <div class="flingmenu" id="hurlMenu" hidden>
     <div class="fmtitle"><em>Hurl:</em> Launch heavy objects at a target</div>
-    <div class="fmhead">CHAMBERED</div>
+    <div class="fmhead fmchead">CHAMBERED:</div>
     <div class="fmchamber" id="hurlChamber"></div>
     <div class="fmlist" id="hurlList"></div>
   </div>
