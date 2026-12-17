@@ -1991,7 +1991,9 @@ function updateHurlCd(dt) {
 // It stays 3 s, then fades (updateModes shows it, so it never overlaps the other lines).
 const ARMED_SHOW = 3;
 let armedReadyShown = false, armedReadyAt = -1;
-const modeReady = $('modeReady');
+const modeReady = $('modeReady'), modeHurlReady = $('modeHurlReady');
+// the same for Hurl, in blue, each time its storage goes from empty to one
+let hurlReadyAt = -1, bigWas = 0;
 function announceArmed() {
   armedReadyShown = true;
   armedReadyAt = clockNow();
@@ -2069,6 +2071,8 @@ chamberMenus.push(flingMenu, hurlMenu);
 const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); };
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();
+  if (big.length && !bigWas) hurlReadyAt = clockNow();   // Hurl went from empty to holding something: say so, every time
+  bigWas = big.length;
   ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
@@ -2120,12 +2124,16 @@ function updateModes(surgeOn) {
   const arm = !armed || age >= ARM_SHOW + ARM_FADE ? '' : age >= ARM_SHOW ? armed + '-fading' : armed;
   const rAge = now - armedReadyAt;
   const ready = armedReadyAt < 0 || rAge >= ARMED_SHOW + 1 ? '' : rAge >= ARMED_SHOW ? 'R-fading' : 'R';
-  const key = (surgeOn ? 'S' : '') + ready + arm;
+  const hAge = now - hurlReadyAt;
+  const hready = hurlReadyAt < 0 || hAge >= ARMED_SHOW + 1 ? '' : hAge >= ARMED_SHOW ? 'H-fading' : 'H';
+  const key = (surgeOn ? 'S' : '') + ready + hready + arm;
   if (key === modesKey) return;
   modesKey = key;
   modeSurge.hidden = !surgeOn;
   modeReady.hidden = !ready;
   modeReady.classList.toggle('fading', ready === 'R-fading');
+  modeHurlReady.hidden = !hready;
+  modeHurlReady.classList.toggle('fading', hready === 'H-fading');
   modeArm.hidden = !arm;
   modeArm.classList.toggle('fading', arm.endsWith('-fading'));
   if (arm) { modeArm.textContent = armed.toUpperCase(); modeArm.className = 'arm-' + armed + (arm.endsWith('-fading') ? ' fading' : ''); }
@@ -3193,7 +3201,7 @@ function resetAll() {
   ammo.length = 0;
   kept.length = 0;
   flingMenu.kind = hurlMenu.kind = '';
-  armedReadyShown = false; armedReadyAt = -1;
+  armedReadyShown = false; armedReadyAt = -1; hurlReadyAt = -1; bigWas = 0;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
