@@ -3,7 +3,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, TUNE_DEFAULTS
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, ROAD_HALF } from './world.js';
+import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, ROAD_HALF, ROADS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
 
@@ -2253,8 +2253,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);   // the Composition window
   if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
   if (e.code === 'KeyO' && !e.repeat) setInfo(!infoOpen);
+  if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
-  if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); setInfo(false); }
+  if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); setInfo(false); setMap(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -2661,6 +2662,20 @@ infoBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.butt
 infoBtn.addEventListener('click', (e) => { if (e.detail === 0) setInfo(!infoOpen); });   // keyboard
 $('infoClose').addEventListener('click', () => { setInfo(false); infoBtn.focus(); });
 infoEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+// ---------- Map window (M): the whole zone from above, in the middle of the screen ----------
+const zoneMapEl = $('zoneMap'), mapBtn = $('mapBtn');
+let mapOpen = false;
+function setMap(open) {
+  mapOpen = open;
+  zoneMapEl.hidden = !open;
+  mapBtn.setAttribute('aria-expanded', open);
+  mapBtn.classList.toggle('armed', open);
+  if (open) { $('zoneMapTitle').textContent = 'MAP · ZONE 1 · ' + ZONE.name; drawZoneMap(1); }
+}
+mapBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setMap(!mapOpen); });
+mapBtn.addEventListener('click', (e) => { if (e.detail === 0) setMap(!mapOpen); });   // keyboard
+$('zoneMapClose').addEventListener('click', () => { setMap(false); mapBtn.focus(); });
+zoneMapEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
 function setStats(open) {
   statsOpen = open;
@@ -3621,6 +3636,63 @@ function drawMinimap(dt) {
   mm.fillStyle = '#fff'; mm.fillRect(MM / 2 - 1, MM / 2 - 1, 2, 2);
 }
 
+// The zone map (M): every tile of the zone, north up, at half a pixel a metre, redrawn a few times a second while open.
+const zmc = $('zmc'), zm = zmc.getContext('2d');
+const ZM = { x0: BOUNDS.x0, z0: BOUNDS.z0, w: BOUNDS.x1 - BOUNDS.x0, h: BOUNDS.z1 - BOUNDS.z0 };
+let zmT = 0;
+function drawZoneMap(dt) {
+  if (!mapOpen || (zmT -= dt) > 0) return;
+  zmT = 0.25;
+  const k = zmc.width / ZM.w;
+  zm.setTransform(1, 0, 0, 1, 0, 0);
+  zm.imageSmoothingEnabled = false;
+  zm.drawImage(mmBg, (ZM.x0 - MMB.x0) / MMB.m, (ZM.z0 - MMB.z0) / MMB.m, ZM.w / MMB.m, ZM.h / MMB.m, 0, 0, zmc.width, zmc.height);
+  zm.setTransform(k, 0, 0, k, -ZM.x0 * k, -ZM.z0 * k);   // world metres from here on
+  for (const p of ponds) {   // ponds in their own shape: a mud bank, then the murky water
+    const e = p.g.matrixWorld.elements;
+    zm.save();
+    zm.transform(e[0], e[2], e[8], e[10], e[12], e[14]);
+    for (const [col, pad] of [['#6a5234', 1.4], ['#4e5434', 0]]) {
+      zm.fillStyle = col; zm.beginPath();
+      for (const [bx, bz, ax, az] of p.blobs) { zm.moveTo(bx + ax + pad, bz); zm.ellipse(bx, bz, ax + pad, az + pad, 0, 0, Math.PI * 2); }
+      zm.fill();
+    }
+    zm.restore();
+  }
+  for (const R of ROADS) {   // the roads: grey blacktop with a yellow dashed line
+    zm.beginPath();
+    for (let x = BOUNDS.x0; x <= BOUNDS.x1; x += 4) x === BOUNDS.x0 ? zm.moveTo(x, R.z(x)) : zm.lineTo(x, R.z(x));
+    zm.strokeStyle = '#46423e'; zm.lineWidth = ROAD_HALF * 2.4; zm.setLineDash([]); zm.stroke();
+    zm.strokeStyle = '#d8b43a'; zm.lineWidth = 1.2; zm.setLineDash([6, 8]); zm.stroke();
+  }
+  zm.setLineDash([]);
+  if (MM_RAIL.length) {   // the railway
+    zm.beginPath(); zm.moveTo(MM_RAIL[0].x, MM_RAIL[0].z);
+    for (const p of MM_RAIL) zm.lineTo(p.x, p.z);
+    zm.strokeStyle = '#8a7a66'; zm.lineWidth = 6; zm.setLineDash([2.5, 2.5]); zm.stroke();
+    zm.strokeStyle = '#3a2e26'; zm.lineWidth = 2.6; zm.setLineDash([]); zm.stroke();
+  }
+  const dot = (x, z, s, col) => { zm.fillStyle = col; zm.fillRect(x - s / 2, z - s / 2, s, s); };
+  for (const S of D.structures) {   // buildings and fences, as much of each as still stands
+    if (S.done) continue;
+    const col = MM_COL[S.name] || '#8a6a4a', s = S.name === 'fence' ? 2.4 : 3.6;
+    for (const pc of S.pieces) if (pc.state === 0) dot(pc.p.x, pc.p.z, s, col);
+  }
+  for (const g of things) {   // the bigger things lying about (not the small stuff, which would only be noise)
+    const u = g.userData, col = MM_COL[u.type];
+    if (!g.visible || !(col || u.large)) continue;
+    dot(g.position.x, g.position.z, u.large ? 7 : u.type === 'deadtree' ? 4.5 : 3.6, col || '#f4ecd0');
+  }
+  // you: the storm, a red dot with a dark ring, and a pale wedge for where the camera looks
+  zm.setTransform(1, 0, 0, 1, 0, 0);
+  const px = (st.p.x - ZM.x0) * k, pz = (st.p.z - ZM.z0) * k, a = Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw));
+  zm.fillStyle = 'rgba(255,255,255,0.22)';
+  zm.beginPath(); zm.moveTo(px, pz); zm.arc(px, pz, 28, a - 0.55, a + 0.55); zm.closePath(); zm.fill();
+  const r = Math.max(4, W * 1.3 * k), pulse = 1 + 0.25 * Math.sin(clockNow() * 6);
+  zm.fillStyle = '#2a2238'; zm.beginPath(); zm.arc(px, pz, r * pulse + 2, 0, Math.PI * 2); zm.fill();
+  zm.fillStyle = '#ff3b3b'; zm.beginPath(); zm.arc(px, pz, r * pulse, 0, Math.PI * 2); zm.fill();
+}
+
 // ---------- Loop ----------
 // Dev view of the layout: tile borders (white), where the plains end and the edges begin (yellow), how far into
 // the hills and the sea the storm can go (red), and the waterline (blue). Built the first time it's shown.
@@ -3668,6 +3740,7 @@ renderer.setAnimationLoop(() => {
   updateCamera(real);
   placePickups();
   drawMinimap(real);
+  drawZoneMap(real);
   if (impactNums.list.length) placeImpacts(real);
   renderer.setRenderTarget(rt);
   renderer.render(scene, camera);
