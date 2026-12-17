@@ -1759,6 +1759,8 @@ const BIG_BY_LVL = [3, 3, 3, 5, 7, 9, 12];
 const bigMax = () => BIG_BY_LVL[Math.min(6, Math.floor(st.lvl))];
 let bigShown = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
+// a mouse click on a button never leaves keyboard focus on it (so no focus box, and Space/Enter don't re-press it)
+for (const b of document.querySelectorAll('.slot')) b.addEventListener('mousedown', (e) => e.preventDefault());
 let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
 // Hurl recharges for 3 s after each throw: a shade drains off the button with the seconds left on it
 const HURL_COOLDOWN = 3;

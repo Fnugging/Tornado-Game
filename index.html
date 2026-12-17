@@ -41,7 +41,7 @@ body:not(.playing) .wrecks{display:none}
 .actionbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
 .slot{position:relative;width:62px;height:62px;padding:0;display:grid;place-items:center;background:rgba(42,34,56,.72);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;color:#fff;font:inherit;cursor:pointer}
 .slot:hover{background:rgba(74,62,96,.82)}
-.slot:focus-visible{outline:3px solid #ffe27a;outline-offset:3px}
+.slot:focus,.slot:focus-visible{outline:none}   /* only the red .armed highlight shows an ability or window is on, however it was switched */
 .slot svg{width:48px;height:48px;shape-rendering:crispEdges}
 .slot .key{position:absolute;left:4px;top:3px;font-size:8px;opacity:.85}
 .slot .count{position:absolute;right:3px;bottom:3px;font-size:9px;color:#ffe27a;text-shadow:1px 1px 0 #2a2238}
