@@ -2587,13 +2587,14 @@ function updateSurgeUI() {
   surgeBtn.classList.toggle('active', on);
   surgeBtn.classList.toggle('cooling', left > 0 && !on);
   surgeDur.style.width = on ? ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) + '%' : '0';
+  if (on) surgeBar.style.width = ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) + '%';   // the bar under SURGE!
   surgeCd.style.height = left > 0 && !on ? (left / (SURGE_COOLDOWN - SURGE_TIME) * 100).toFixed(1) + '%' : '0';
   surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';
   updateModes(on);
 }
 // SURGE! for as long as it runs, and FLING or HURL for 3 seconds after arming (then it fades out), stacked in
 // the middle of the screen; other messages move down below them so nothing overlaps
-const modeSurge = $('modeSurge'), modeArm = $('modeArm'), modesEl = $('modes');
+const modeSurge = $('modeSurge'), modeArm = $('modeArm'), modesEl = $('modes'), surgeBar = $('surgeBar');
 const ARM_SHOW = 3, ARM_FADE = 1;
 let modesKey = '', armedWas = '', armedAt = 0;
 function updateModes(surgeOn) {
