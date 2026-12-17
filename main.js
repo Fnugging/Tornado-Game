@@ -24,7 +24,7 @@ const CATS = [
   { name: 'EF4', lo: 166, hi: 200 },
   { name: 'EF5', lo: 201, hi: 260 },
 ];
-const MASS = [0, 35, 130, 360, 800, 1500, 2600, 4000];   // mass where each category starts
+const MASS = [0, 70, 270, 360, 800, 1500, 2600, 4000];   // mass where each category starts (EF0 at 70, EF1 200 after that)
 const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level
 const WIDTH = [0.35, 0.9, 2.0, 3.2, 4.4, 5.8, 7.5, 9];   // funnel width factor at each level
 const MAX_LVL = 6.999;
