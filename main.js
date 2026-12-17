@@ -33,7 +33,7 @@ const massToLvl = (m) => { for (let i = 0; i < MASS.length - 1; i++) if (m < MAS
 const mph = (l) => { l = Math.min(l, MAX_LVL); const c = CATS[Math.floor(l)]; return c.lo + (c.hi - c.lo) * (l - Math.floor(l)); };
 
 // Tuning knobs the game reads; the dev menu (dev.js) changes them. zoom 0 = automatic.
-const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true };
+const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true, pixel: true };   // pixel: the chunky 16-bit look (off = full resolution)
 const TUNE_DEFAULTS = { ...TUNE };
 const PHYS_DEFAULTS = { impactMult: PHYS.impactMult, liftMult: PHYS.liftMult };   // the two the dev menu changes
 // the edges' four dials as one flat set, for the dev menu
@@ -59,19 +59,20 @@ document.body.prepend(renderer.domElement);
 
 const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType });
 const postScene = new THREE.Scene();
-postScene.add(new THREE.Mesh(
+let postQuad;
+postScene.add(postQuad = new THREE.Mesh(
   new THREE.PlaneGeometry(2, 2),
   new THREE.ShaderMaterial({
-    uniforms: { tex: { value: rt.texture } },
+    uniforms: { tex: { value: rt.texture }, dither: { value: 1 } },
     vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: `
-      uniform sampler2D tex; varying vec2 vUv;
+      uniform sampler2D tex; uniform float dither; varying vec2 vUv;
       float b2(vec2 v){ return fract(v.x*.5 + v.y*v.y*.75); }
       float bayer(vec2 p){ p=floor(p); return b2(mod(floor(p*.5),2.))*.25 + b2(mod(p,2.)); }
       void main(){
         vec3 c = pow(max(texture2D(tex, vUv).rgb, 0.), vec3(1./2.2));
         float L = 15.;                                   // 16 shades per channel
-        c = floor(c*L + bayer(gl_FragCoord.xy)*.9 + .05) / L;
+        if (dither > .5) c = floor(c*L + bayer(gl_FragCoord.xy)*.9 + .05) / L;
         gl_FragColor = vec4(c, 1.);
       }`,
     depthTest: false, depthWrite: false,
@@ -90,7 +91,8 @@ function pixFor(d) {
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
-  const s = Math.max(1, Math.min(w, h) / pixShort);
+  // the pixel filter off (dev menu): the screen's own resolution (up to 2x on sharp screens), no dither
+  const s = TUNE.pixel ? Math.max(1, Math.min(w, h) / pixShort) : 1 / Math.min(2, devicePixelRatio || 1);
   renderer.setSize(Math.round(w / s), Math.round(h / s), false);
   rt.setSize(Math.round(w / s), Math.round(h / s));
   camera.aspect = w / h;
@@ -98,6 +100,12 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+function setPixel(on) {
+  TUNE.pixel = !!on;
+  postQuad.material.uniforms.dither.value = on ? 1 : 0;
+  rt.texture.minFilter = rt.texture.magFilter = on ? THREE.NearestFilter : THREE.LinearFilter; rt.texture.needsUpdate = true;
+  resize();
+}
 
 // ---------- Scene: big open sky ----------
 const scene = new THREE.Scene();
@@ -3493,7 +3501,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    setLevel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
