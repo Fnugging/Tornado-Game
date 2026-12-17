@@ -20,7 +20,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .bar i{display:block;height:100%;width:0;background:#ffe27a}
 #toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}   /* messages stack, newest below */
 .toast{font-size:11px;text-shadow:2px 2px 0 #2a2238;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
-.toast.cooldown{color:#ffe600;font-size:13.75px}   /* the same size as the "now armed" notes */
+.toast.cooldown{color:#ffe600;font-size:12.4px}   /* the warnings: 10% under the "now armed" notes */
 /* destruction announcements: hot pink, left of the funnel, the same size as the pickup list and pulsing like it */
 .wrecks{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff2a9d;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none;text-align:right}
 .wrecks div{width:max-content;margin-left:auto;transform-origin:right center;transition:opacity 1.5s}
@@ -38,7 +38,7 @@ body:not(.playing) .wrecks{display:none}
 /* the Fling / Hurl "now armed" notes: one line in the middle stack, 25% larger than the warning messages */
 #modeReady,#modeHurlReady{font-size:13.75px;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
 #modeHurlReady{color:#1e5bff}
-#modeArm{font-size:13.75px;text-shadow:2px 2px 0 #2a2238}   /* FLING / HURL ENGAGED: the warning size */
+#modeArm{font-size:12.4px;text-shadow:2px 2px 0 #2a2238}   /* FLING / HURL ENGAGED: the warning size */
 /* under SURGE!: an electric-blue bar exactly as wide as the word, running down over the boost */
 #modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;margin-bottom:.45em;color:#2ee8ff}   /* electric blue */
 .surgebar{height:5px;margin-top:1px;background:rgba(42,34,56,.75);box-shadow:2px 2px 0 #2a2238;line-height:0}
