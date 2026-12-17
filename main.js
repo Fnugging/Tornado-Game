@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock } from './world.js';
 
@@ -133,6 +134,7 @@ const sky = (() => {
 scene.add(new THREE.HemisphereLight(0xdfe6f4, 0x8a7448, 1.5));
 const sun = new THREE.DirectionalLight(0xfff2d6, 2.3);
 sun.castShadow = true;
+sun.shadow.normalBias = 0.04;   // no self-shadow speckle (acne) on flat sides
 sun.shadow.mapSize.set(1024, 1024);
 scene.add(sun, sun.target);
 
@@ -151,6 +153,15 @@ const BASE = {
   torus: new THREE.TorusGeometry(1, 0.1, 4, 12).toNonIndexed(),
 };
 const objMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// hand-built shapes (models.js), made the first time they're needed and shared by every copy after that
+const shape = (key, make) => { if (!BASE[key]) BASE[key] = make(); return key; };
+let HULL = null;
+const hull = () => HULL || (HULL = hullGeometry(), BASE.hull = HULL.geometry, HULL);
+// a straight round rod from a to b (radius r)
+function rod(geo, hex, a, b, r) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  return { geo, color: new THREE.Color(hex), pos: a.clone().addScaledVector(d, 0.5), quat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), scale: new THREE.Vector3(r, len, r) };
+}
 const _e = new THREE.Euler();
 function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
   return { geo, color: new THREE.Color(hex), pos: new THREE.Vector3(x, y, z),
@@ -172,7 +183,7 @@ function bake(parts) {
   const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
   let o = 0;
   for (const p of parts) {
-    const g = BASE[p.geo], A = g.attributes.position, N = g.attributes.normal;
+    const g = BASE[p.geo], A = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;   // C: the shape's own tones (models.js)
     m.compose(p.pos, p.quat, p.scale);
     nm.getNormalMatrix(m);
     for (let i = 0; i < A.count; i++, o += 3) {
@@ -180,7 +191,8 @@ function bake(parts) {
       pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
       nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
-      col[o] = p.color.r; col[o + 1] = p.color.g; col[o + 2] = p.color.b;
+      if (C) { col[o] = p.color.r * C.getX(i); col[o + 1] = p.color.g * C.getY(i); col[o + 2] = p.color.b * C.getZ(i); }
+      else { col[o] = p.color.r; col[o + 1] = p.color.g; col[o + 2] = p.color.b; }
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -267,21 +279,21 @@ function arc(hex, cx, cy, z, R, a0, a1, n, thick, width) {
   return out;
 }
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+// a lily pad (one of 4 outlines) of radius r at x, y, z, its slit turned `turn`, sometimes with a flower
+function lilyPad(rnd, x, y, z, r, turn, hex) {
+  const v = Math.floor(rnd() * 4), out = [P(shape('pad' + v, () => lilyPadGeometry(71 + v * 613)), shade(hex, 0.95 + rnd() * 0.1), x, y, z, r, r, r, 0, turn, 0)];
+  if (rnd() < 0.3) {   // a water-lily: a ring of petals round a yellow middle, on the pad away from the slit
+    const fx = x - Math.cos(turn) * r * 0.35, fz = z + Math.sin(turn) * r * 0.35, fy = y + r * 0.03, pc = rnd() < 0.5 ? 0xe8e2d4 : 0xd8a0a8;
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; out.push(P('cone6', pc, fx + Math.cos(a) * 0.06, fy + 0.05, fz + Math.sin(a) * 0.06, 0.045, 0.12, 0.03, Math.sin(a) * 0.5, -a, -Math.cos(a) * 0.5)); }
+    out.push(P('ico', 0xd8b040, fx, fy + 0.05, fz, 0.035, 0.03, 0.035));
+  }
+  return out;
+}
 const TYPES = {
-  // a tumbleweed: a loose ball of dry, tangled twigs round a darker, sparser heart (its own random numbers for the twigs)
+  // a tumbleweed: an airy ball of thin curved twigs (one of 4 shapes, models.js), any way up
   tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
-    const s = rr(0.8, 1.2), tr = seeded(1 + Math.floor(s * 1e7) % 2147483000), R = 0.44 * s;
-    const TW = [0xb08a52, 0x9a7646, 0xc4a064, 0x8f6c3e], parts = [P('ico', 0x6e5434, 0, 0, 0, R * 0.55, R * 0.5, R * 0.55)];
-    const dir = () => { const u = tr() * 2 - 1, a = tr() * Math.PI * 2, q = Math.sqrt(1 - u * u); return V3(q * Math.cos(a), u, q * Math.sin(a)); };
-    for (let k = 0; k < 44; k++) {   // twigs lying round the outside, every which way
-      const n = dir(), p = n.clone().multiplyScalar(R * (0.72 + tr() * 0.3)), t = dir().cross(n).normalize(), half = (0.14 + tr() * 0.14) * s;
-      parts.push(strut(TW[Math.floor(tr() * 4)], p.x - t.x * half, p.y - t.y * half, p.z - t.z * half, p.x + t.x * half, p.y + t.y * half, p.z + t.z * half, 0.03 + tr() * 0.02));
-    }
-    for (let k = 0; k < 12; k++) {   // and a few running in towards the heart, for depth
-      const n = dir(), a = n.clone().multiplyScalar(R * 0.25), b = n.clone().multiplyScalar(R * (0.85 + tr() * 0.2));
-      parts.push(strut(TW[Math.floor(tr() * 4)], a.x, a.y, a.z, b.x, b.y, b.z, 0.035));
-    }
-    return parts;
+    const s = rr(0.8, 1.2), v = Math.floor(s * 1e5) % 4, R = 0.44 * s, k = (s * 1e3) % 1;
+    return [P(shape('tw' + v, () => tumbleweedGeometry(101 + v * 977)), 0xc8a874, 0, 0, 0, R, R, R, k * 6, k * 17, k * 3)];
   } },
   bone: { req: 0, gain: 0.6, r: 0.4, build: () => {
     const c = pick(BONE), l = rr(0.4, 0.8);
@@ -307,10 +319,44 @@ const TYPES = {
   debris: { req: 0, gain: 0.5, r: 0.5, build: () => rand() < 0.6
     ? [P('box', pick(WOOD), 0, 0.03, 0, rr(0.8, 1.4), 0.05, 0.18)]
     : [P('box', pick([0x8a8e90, 0x9a7a62, 0x7a7e80]), 0, 0.02, 0, rr(0.5, 0.8), 0.03, rr(0.4, 0.6), 0, 0, rr(-0.1, 0.1))] },
+  // a slatted wooden crate: four corner posts, three slats a side with gaps between, a diagonal brace on each side,
+  // a slatted lid with a stencilled mark. Closed, lid ajar, or a broken corner. Breaks into its slats and posts.
   crate: { req: 0, gain: 2.5, r: 0.6, build: () => {
     const s = rr(0.7, 0.95), c = pick([0x9a7a4e, 0x8a6c44]);
-    return [P('box', c, 0, s / 2, 0, s, s, s), P('box', 0x6e563a, 0, s / 2, s / 2 + 0.01, s, 0.1, 0.02), P('box', 0x6e563a, 0, s / 2, -s / 2 - 0.01, s, 0.1, 0.02),
-      P('box', 0x6e563a, s / 2 + 0.01, s / 2, 0, 0.02, 0.1, s)];
+    const cr = seeded(1 + Math.floor(s * 1e7) % 2147483000), kind = Math.floor(cr() * 3);   // 0 closed, 1 lid ajar, 2 broken corner
+    const h = s, half = s / 2, ps = 0.07, t = 0.025, bt = 0.022, gap = 0.035, n = 3, sh = (h - gap * (n - 1)) / n;
+    const po = half + bt - ps / 2, span = 2 * (half + bt - ps), tone = () => shade(c, 0.88 + cr() * 0.2), parts = [];
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {   // corner posts, flush with the braces
+      const ph = kind === 2 && sx > 0 && sz > 0 ? h * 0.55 : h;
+      parts.push(P('box', shade(c, 0.8), sx * po, ph / 2, sz * po, ps, ph, ps));
+    }
+    for (let k = 0; k < n; k++) {   // slats, butted against the posts' inner faces
+      const y = k * (sh + gap) + sh / 2;
+      for (const sd of [1, -1]) {
+        if (!(kind === 2 && k === n - 1 && sd > 0)) {
+          parts.push(P('box', tone(), 0, y, sd * (half - t / 2), span, sh, t));
+          parts.push(P('box', tone(), sd * (half - t / 2), y, 0, t, sh, span));
+        }
+      }
+    }
+    // a diagonal brace on each side, as long as fits exactly corner to corner between the posts
+    const bw = 0.07; let th = Math.atan2(h, span);
+    for (let k = 0; k < 8; k++) th = Math.atan2(h - bw * Math.cos(th), span - bw * Math.sin(th));
+    const bl = (span - bw * Math.sin(th)) / Math.cos(th), bc = shade(c, 0.72);
+    for (const sd of [1, -1]) {
+      if (!(kind === 2 && sd > 0)) parts.push(P('box', bc, 0, h / 2, sd * (half + bt / 2), bl, bw, bt, 0, 0, sd * th));
+      parts.push(P('box', bc, sd * (half + bt / 2), h / 2, 0, bt, bw, bl, sd * th, 0, 0));
+    }
+    // the lid: four slats across, two battens on top, a stencilled mark; ajar, it's lifted on its back edge
+    const lt = 0.025, W = s + 2 * bt, lw = (W - 3 * 0.02) / 4, lid = [];
+    for (let k = 0; k < 4; k++) if (!(kind === 2 && k === 3)) lid.push(P('box', tone(), 0, h + lt / 2, -W / 2 + lw / 2 + k * (lw + 0.02), W, lt, lw));
+    for (const sx of [1, -1]) lid.push(P('box', shade(c, 0.74), sx * (half - 0.1), h + lt + 0.011, 0, 0.07, 0.022, W - 0.04));
+    lid.push(P('box', 0x3e3428, 0, h + lt + 0.001, -W / 2 + lw * 1.5 + 0.02, s * 0.36, 0.002, lw * 0.5));   // stencil
+    if (kind === 1) {
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.32), hingeAt = new THREE.Vector3(0, h, -W / 2);
+      for (const p of lid) { p.pos.sub(hingeAt).applyQuaternion(q).add(hingeAt); p.quat.premultiply(q); }
+    }
+    return parts.concat(lid);
   } },
   wheel: { req: 0, gain: 2, r: 0.7, build: () => {
     const lean = rand() < 0.5, c = 0x6e5238;
@@ -652,44 +698,43 @@ const TYPES = {
   } },
   // ----- the coast and the foothills -----
   // a bleached driftwood log half sunk in the sand: a crooked, tapering trunk, a splayed root end and snapped-off limbs
+  // driftwood: one continuous bleached log (short, long, forked or curved, models.js), sunk a little in the sand
   driftwood: { req: 0, gain: 1.5, r: 1.2, build: () => {
     const c = pick([0xb8ab98, 0xa89a86, 0xc4b8a6]), L = rr(1.8, 3) * 1.35, k0 = rr(-0.05, 0.05);
-    const dr = seeded(1 + Math.floor((L * 1e6 + k0 * 1e7 + 5e5)) % 2147483000), r0 = 0.24 + dr() * 0.06;
-    const tone = (k) => shade(c, k % 2 ? 0.92 : 1), parts = [];
-    const pts = [0, 1, 2, 3].map((i) => V3(-L / 2 + (L * i) / 3, r0 * (0.72 - i * 0.08), i && i < 3 ? (dr() - 0.5) * 0.3 : 0));
-    for (let i = 0; i < 3; i++) parts.push(limbFrom(tone(i), pts[i], pts[i + 1], r0 * (1 - i * 0.2)));
-    for (let k = 0; k < 4; k++) {   // root end: stubs splaying back and out, into the sand
-      const a = (k / 4) * Math.PI * 2 + dr(), e = V3(-L / 2 - 0.25 - dr() * 0.35, r0 * 0.6 + Math.sin(a) * 0.4, Math.cos(a) * 0.45);
-      parts.push(limbFrom(tone(k + 1), pts[0], e, r0 * 0.55));
-    }
-    for (let k = 0; k < 2; k++) {   // snapped-off limbs
-      const at = pts[1 + k].clone(), up = V3(0.25, 0.35 + dr() * 0.25, (dr() - 0.5) * 0.5);
-      parts.push(limbFrom(tone(k), at, at.clone().add(up), r0 * 0.4));
-    }
-    return parts;
+    const kind = Math.floor(((L * 1e4) % 1) * 4), k = Math.min(1.25, Math.max(0.8, L / [2.4, 3.6, 3, 3][kind]));
+    return [P(shape('drift' + kind, () => driftwoodGeometry(kind, 31 + kind * 7907)), c, 0, 0, 0, k, k, k, 0, k0 * 6, 0)];
   } },
-  // a clinker rowboat pulled up on the sand, bow along +z: flared planked sides that sweep in to a pointed stem and
-  // rise towards the bow, a flat transom at the stern, a keel, gunwales, floorboards, two thwarts and a pair of oars
+  // a rowboat pulled up on the sand, bow along +z: one continuous lofted hull with a transom (models.js), gunwale
+  // rails along its top edge, a keel and stem, ribs, two thwarts that fit wall to wall, and the oars lying on them
   rowboat: { req: 0.5, gain: 4, r: 1.6, build: () => {
-    const hull = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862, rail = 0x5e4c3c, inside = 0x7a6a56;
-    const Z0 = -1.55, Z1 = 1.55, wid = (z) => (z < -0.4 ? 0.62 - 0.07 * ((-0.4 - z) / 1.15) : 0.62 * (1 - ((z + 0.4) / 1.95) ** 2));
-    const sheer = (z) => 0.62 + 0.2 * Math.max(0, z / Z1) ** 2;
-    const parts = [], N = 7, YZ = (p, y, z) => { p.quat.setFromEuler(new THREE.Euler(0, y, z, 'YZX')); return p; };
-    for (let i = 0; i < N; i++) {
-      const za = Z0 + ((Z1 - Z0) * i) / N, zb = Z0 + ((Z1 - Z0) * (i + 1)) / N, zm = (za + zb) / 2;
-      const wa = wid(za), wb = Math.max(0.02, wid(zb)), len = Math.hypot(zb - za, wb - wa) + 0.05, top = sheer(zm), h = top - 0.1;
-      for (const s of [1, -1]) {
-        const ry = Math.atan2(s * (wb - wa), zb - za);
-        parts.push(YZ(P('box', i % 2 ? hull : shade(hull, 0.94), s * (wa + wb) / 2, 0.1 + h / 2, zm, 0.05, h, len), ry, -s * 0.28));   // planking
-        parts.push(YZ(P('box', rail, s * ((wa + wb) / 2 + 0.07), top, zm, 0.09, 0.05, len), ry, 0));                                    // gunwale
+    const paint = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862, rail = 0x5e4c3c, H = hull();
+    shape('boatFit', () => {   // the rails, keel, stem and ribs, all following the hull exactly
+      const b = new Builder(), zs = [];
+      for (let i = 0; i <= 20; i++) zs.push(H.Z0 + 0.01 + ((H.Z1 - 0.05 - H.Z0) * i) / 20);
+      for (const sx of [1, -1]) tube(b, zs.map((z) => new THREE.Vector3(sx * (H.wid(z) - H.th / 2), H.top(z) + 0.02, z)), { sides: 6, radius: () => 0.042 });
+      tube(b, zs.map((z) => new THREE.Vector3(0, H.bot(z) - 0.01, z)), { sides: 6, radius: () => 0.04, tone: () => 0.9 });   // keel
+      const sz = H.Z1 - 0.01;
+      tube(b, [0, 0.25, 0.5, 0.75, 1].map((f) => new THREE.Vector3(0, H.bot(sz) + (H.top(sz) + 0.1 - H.bot(sz)) * f, sz + 0.01)), { sides: 6, radius: () => 0.045, tone: () => 0.9 });   // stem
+      for (const z of [-1.1, -0.15, 0.85]) {   // ribs, lying on the inside of the hull
+        const pts = [];
+        for (let j = -H.M + 1; j <= H.M - 1; j++) { const p = H.innerAt(z, j); pts.push(new THREE.Vector3(p.x * 0.96, p.y + 0.016, z)); }
+        tube(b, pts, { sides: 4, radius: () => 0.018, tone: () => 1.1 });
       }
-      const bw = Math.max(0.04, Math.min(wa, wb) * 1.5);
-      parts.push(P('box', shade(hull, 0.7), 0, 0.1, zm, bw, 0.06, zb - za + 0.02), P('box', inside, 0, 0.15, zm, bw * 0.85, 0.03, zb - za));   // bottom, floorboards
+      return b.geometry();
+    });
+    const parts = [P('hull', paint, 0, 0, 0, 1, 1, 1), P('boatFit', rail, 0, 0, 0, 1, 1, 1)];
+    const seat = [];
+    for (const z of [-0.65, 0.45]) {   // thwarts: wall to wall, measured where their underside meets the hull
+      const y = H.top(z) - 0.16, half = H.innerX(z, y - 0.04) - 0.005;
+      parts.push(P('box', wood, 0, y - 0.02, z, half * 2, 0.04, 0.24));
+      seat.push([z, y]);
     }
-    parts.push(P('box', shade(hull, 0.85), 0, 0.37, Z0 - 0.02, 1.1, 0.5, 0.06, -0.2, 0, 0),   // transom
-      P('box', rail, 0, 0.05, 0, 0.08, 0.08, 3.0), P('box', rail, 0, 0.5, Z1 - 0.02, 0.08, 0.8, 0.08, 0.25, 0, 0));   // keel, stem
-    for (const z of [-0.65, 0.45]) parts.push(P('box', wood, 0, 0.46, z, 2 * wid(z) - 0.06, 0.05, 0.26));   // thwarts
-    for (const s of [1, -1]) parts.push(P('box', wood, s * 0.22, 0.5, -0.1, 0.05, 0.04, 2.2, 0, s * 0.08, 0), P('box', wood, s * 0.27, 0.5, 0.95, 0.14, 0.02, 0.5, 0, s * 0.08, 0));   // oars
+    const [[za, ya], [zb, yb]] = seat, at = (z) => ya + ((yb - ya) * (z - za)) / (zb - za);
+    for (const sx of [1, -1]) {   // oars lying on the thwarts, blades at the wide stern, clear of the hull
+      const x = sx * 0.15, z0 = -0.9, z1 = 0.9, r = 0.025;
+      parts.push(rod('cyl8', wood, V3(x, at(z0) + r, z0), V3(x, at(z1) + r, z1), r));
+      parts.push(P('box', shade(wood, 0.92), x, at(z0 - 0.25) + r, z0 - 0.25, 0.13, 0.016, 0.5, Math.atan2(at(z1) - at(z0), z1 - z0) * -1, 0, 0));
+    }
     return parts;
   } },
   buoy: { req: 0, gain: 1, r: 0.5, build: () => {
@@ -1616,18 +1661,17 @@ function inPond(p, x, z, margin = 0) {
       land.push(P('cyl24', 0x5a4a32, bx, 0.035, bz, sx + 0.6, 0.04, sz + 0.6));  // wet mud at the edge
       wet.push(P('cyl24', water, bx, 0.05, bz, sx, 0.04, sz));
     }
-    // lily pads: round leaves, each with its notch, never overlapping, each a hair higher than the last so none
-    // flicker into another; a few with a flower. (The same draws as before, so the ponds after this one stay put.)
-    const pads = [], lr = seeded(9001 + ponds.length * 131);
+    // lily pads: round leaves with a real slit cut in them (models.js), never overlapping, a few with a flower; they
+    // float in their own mesh so they can bob. (The same draws, in the same order, as the old algae patches, so
+    // everything placed after them stays where it was.)
+    const pads = [], padParts = [], lr = seeded(9001 + ponds.length * 131);
     for (let n = 0; n < Math.round(5 * k); n++) {
-      const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2, d = prr(0, 0.65), r = (prr(0.4, 1.2) + prr(0.3, 0.9)) * 0.42, turn = pr() * 6.28;
+      const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2, d = prr(0, 0.65), hex = ppick([0x6a7240, 0x737a44, 0x5e6a3a]);
+      const r = (prr(0.4, 1.2) + prr(0.3, 0.9)) * 0.42, turn = pr() * 6.28;
       const px = bx + Math.cos(a) * sx * d, pz = bz + Math.sin(a) * sz * d;
       if (pads.some((q) => Math.hypot(q[0] - px, q[1] - pz) < q[2] + r + 0.05)) continue;
       pads.push([px, pz, r]);
-      const y = 0.076 + pads.length * 0.003, hex = ppick([0x6a7240, 0x737a44, 0x5e6a3a]);
-      wet.push(P('cyl12', hex, px, y, pz, r, 0.012, r, 0, turn, 0));
-      wet.push(P('tri', water, px + Math.cos(turn) * r * 0.5, y + 0.002, pz - Math.sin(turn) * r * 0.5, r * 0.4, 0.012, r * 1.02, 0, turn - Math.PI / 2, 0));   // the notch
-      if (lr() < 0.3) wet.push(P('ico', lr() < 0.5 ? 0xe8e2d4 : 0xd8a0a8, px - Math.cos(turn) * r * 0.2, y + 0.06, pz + Math.sin(turn) * r * 0.2, 0.1, 0.07, 0.1));
+      padParts.push(...lilyPad(lr, px, 0.072 + r * 0.035 + pads.length * 0.002, pz, r, turn, hex));
     }
     // reeds and cattails in clumps around the edge
     for (let c = 0; c < Math.round(4 * k); c++) {
@@ -1644,13 +1688,15 @@ function inPond(p, x, z, margin = 0) {
     const lm = new THREE.Mesh(bake(land), objMat), wm = new THREE.Mesh(bake(wet), waterMat);
     lm.receiveShadow = wm.receiveShadow = true; lm.castShadow = true;
     g.add(lm, wm);
+    let padMesh = null;
+    if (padParts.length) { padMesh = new THREE.Mesh(bake(padParts), objMat); padMesh.receiveShadow = true; g.add(padMesh); }
     g.position.set(x, 0, z); g.rotation.y = ry;
     scene.add(g);
     g.updateMatrixWorld();
     // what's in it: 1-5 fish, and maybe one each of a soggy boot, a rusty bike, a rusty shopping cart
     const stock = Array(1 + Math.floor(cr() * 5)).fill('fish');
     for (const junk of ['boot', 'bike', 'cart']) if (cr() < 0.4) stock.push(junk);
-    ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0 });
+    ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0, pads: padMesh });
     i++;
   }
   }
@@ -3167,6 +3213,7 @@ function step(dt, t) {
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
   liftWhole(t, reach0);
+  for (const p of ponds) if (p.pads && p.g.visible) p.pads.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if (u.cow) wander(g, u, dt, t);
@@ -3503,6 +3550,18 @@ function spawnAt(type, x, z) {
   spawn(type, x, z, undefined, type === 'tumbleweed' ? { y: 0.45 } : {});
 }
 
+// Model viewer (dev menu): every one-piece model, plus a lily pad, built on its own with its own random numbers
+// (variant n), so looking at models never changes the game's.
+const MODEL_LIST = [...Object.keys(TYPES).filter((k) => !TYPES[k].structure && !TYPES[k].noView), 'lilypad'];
+function modelGeometry(name, variant = 0) {
+  const s0 = seed;
+  seed = 7919 + variant * 104729;
+  try {
+    if (name === 'lilypad') return bake(lilyPad(seeded(5 + variant * 31), 0, 0, 0, 0.6, 0, 0x6a7240));
+    const parts = TYPES[name].build({ wire: true, span: 2.4 });
+    return bake(parts.tree ? treeParts(parts.tree) : parts);
+  } finally { seed = s0; }
+}
 // The dev menu lives in dev.js and only loads when enabled. For a release build set DEV_MENU = false;
 // ?dev=0 hides it, ?dev=1 forces it on.
 const DEV_MENU = true;
@@ -3510,7 +3569,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    THREE, MODEL_LIST, modelGeometry, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
