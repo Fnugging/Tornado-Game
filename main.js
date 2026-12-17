@@ -2546,6 +2546,10 @@ function hud() {
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3();
 const camPos = new THREE.Vector3(0, 30, 40), look3 = new THREE.Vector3();
 let camD = 40, shadowExt = 0, snapCam = false;
+// The camera trails the storm by easing the point it circles and the angle it sits at, never its position:
+// easing the position straight towards a new angle cut across the circle and swung it over the funnel.
+const camFocus = new THREE.Vector3();
+let camYawCur = 0;
 // scroll-wheel zoom: a factor on the automatic distance, so the camera still pulls back as the storm grows
 let baseD = 40, zoomWant = 1, zoomCur = 1;
 const ZOOM_MIN = 0.45, ZOOM_MAX = 2;
@@ -2765,10 +2769,16 @@ function updateCamera(dt) {
     hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
   } else {
     const pitch = 0.42;
-    want.set(st.p.x + Math.sin(camYaw) * camD * Math.cos(pitch), camD * Math.sin(pitch) + Math.max(0, st.base), st.p.z + Math.cos(camYaw) * camD * Math.cos(pitch));
+    if (snapCam) { camFocus.set(st.p.x, Math.max(0, st.base), st.p.z); camYawCur = camYaw; }
+    else {
+      camFocus.lerp(_sv.set(st.p.x, Math.max(0, st.base), st.p.z), 1 - Math.exp(-3 * dt));
+      camYawCur += Math.atan2(Math.sin(camYaw - camYawCur), Math.cos(camYaw - camYawCur)) * (1 - Math.exp(-10 * dt));
+    }
+    const ring = camD * Math.cos(pitch);
+    want.set(camFocus.x + Math.sin(camYawCur) * ring, camFocus.y + camD * Math.sin(pitch), camFocus.z + Math.cos(camYawCur) * ring);
     want.y = Math.max(want.y, heightAt(want.x, want.z) + 8 + camD * 0.08);   // never inside the hills behind
     if (snapCam) { camPos.copy(want); snapCam = false; }
-    camPos.lerp(want, 1 - Math.exp(-3 * dt));
+    camPos.set(want.x, camPos.y + (want.y - camPos.y) * (1 - Math.exp(-6 * dt)), want.z);   // only rising over hills is eased
     camera.position.copy(camPos);
     if (TUNE.shake && st.shake > 0.01) {
       const a = st.shake * (0.25 + H * 0.02);
