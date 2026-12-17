@@ -2500,6 +2500,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   ray.setFromCamera(ndc, camera);
   return ray.ray.intersectPlane(groundPlane, out);
 }
+const FLING_REACH = 0.5, FLING_TRAIL = 1 / 60, FLING_SCATTER = 1 / 300;   // Fling: half Hurl's reach; on the move it trails and scatters
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
@@ -2512,8 +2513,10 @@ function fireAt(cx, cy, mode = 'fling') {
   let d = dir.length();
   if (d < 0.01) { dir.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); d = 0; }
   dir.normalize();
-  // it lands right under the crosshair, however near or far; aimed at the sky it goes as far as the storm can throw
-  d = sky ? 40 + H * 3 : Math.max(d, 1);
+  // it lands right under the crosshair; a Fling only out to its reach, half the 40 m + 3x the funnel's height a Hurl
+  // goes when aimed at the sky (aimed further, a Fling comes down at the end of its reach)
+  const reach = (40 + H * 3) * (hurl ? 1 : FLING_REACH);
+  d = sky ? reach : hurl ? Math.max(d, 1) : clamp(d, 1, reach);   // a Hurl still goes all the way to the crosshair
 
   // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
   { const i = (hurl ? hurlMenu : flingMenu).idx(); if (i >= 0 && i !== pool.length - 1) pool.push(pool.splice(i, 1)[0]); }
@@ -2533,6 +2536,16 @@ function fireAt(cx, cy, mode = 'fling') {
   }
   m.scale.setScalar(1);
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
+  // thrown on the move, a Fling trails behind the way you are going (the further the throw, the more), with a little
+  // scatter: lead your shots, or stand still to put one exactly where you aim
+  if (!hurl) {
+    const vx = st.v.x, vz = st.v.z, sp = Math.hypot(vx, vz);
+    if (sp > 0.3) {
+      land.x -= vx * d * FLING_TRAIL; land.z -= vz * d * FLING_TRAIL;
+      const a = rand() * Math.PI * 2, s = Math.sqrt(rand()) * sp * d * FLING_SCATTER;
+      land.x += Math.cos(a) * s; land.z += Math.sin(a) * s;
+    }
+  }
   const u = m.userData;
   u.hurl = hurl;
   u.land = land.clone();   // where the crosshair was
@@ -2658,18 +2671,21 @@ function shakeThing(g, t) {
 // Tractors the same way: wrecked by thrown things, they come apart into tires and an engine.
 // (Sucked up whole instead, they stay in one piece for Hurl.)
 const BREAKS = {
-  mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
+  // a trailer counts hits rather than force: the 5th Fling hit breaks it, and any Hurl does at once
+  mobilehome: { hp: 3, flings: 5, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
   junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
   pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
   // an oil pump knocked down by thrown things comes apart into 5 scrap metal, lying there for the storm to come and take
   pumpjack: { hp: 3, contents: ['scrap', 'scrap', 'scrap', 'scrap', 'scrap'], msg: 'OIL PUMP WRECKED!' },
+  // and an oil derrick into its 8
+  derrick: { hp: 3, contents: Array(8).fill('scrap'), msg: 'OIL DERRICK WRECKED!' },
 };
 function breakOpen(o) {
   stat(o.userData.type);   // a trailer broken open or a tractor wrecked
   const c = o.position.clone();
   shatter(o, c.clone().setY(-1), 6);
-  spill(c, o.userData.type, Math.min(4, o.userData.torn || 0));   // (less what the storm already tore off it)
+  spill(c, o.userData.type, Math.min(BREAKS[o.userData.type].contents.length - 1, o.userData.torn || 0));   // (less what the storm already tore off it)
 }
 // Everything inside bursts out, tumbles through the air and lands strewn about at odd angles.
 // Once down it's an ordinary thing on the ground for the storm to collect.
@@ -2899,7 +2915,10 @@ function smash(m, u) {
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
     if (B) {   // mobile homes and tractors: dented and knocked askew, until enough hits break them open
-      ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
+      if (B.flings) {   // counted hits: one per Fling that lands on it, a Hurl anywhere in its blast breaks it outright
+        if (!u.hurl && d > R) continue;
+        ou.hp = u.hurl ? 0 : (ou.hp ?? B.flings) - 1;
+      } else ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
       if (ou.hp > 0) {
         if (L > 0.5) { ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04); o.rotation.x = ou.rx; o.rotation.z = ou.rz; D.fx('clang', o.position, Math.min(1, L / 4)); }
         continue;
