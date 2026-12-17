@@ -109,28 +109,44 @@ export function buildRailway(scene) {
 }
 
 // ---------- The train's moose herald (the train itself is in main.js, built like the other vehicles) ----------
+// The moose herald on the freight cars: a faded cream ring round a bull moose standing tall in profile, head up,
+// facing the way the car's front is: long legs, a high hump over the shoulders, the bell under the chin and broad
+// palmate antlers.
 export function mooseTexture() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256;
   const g = cv.getContext('2d');
   g.fillStyle = g.strokeStyle = '#e6dcc0';
-  g.lineWidth = 11;
-  g.beginPath(); g.arc(128, 128, 116, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 10;
+  g.beginPath(); g.arc(128, 128, 117, 0, Math.PI * 2); g.stroke();
+  g.translate(128, 136); g.scale(0.8, 0.8); g.translate(-120, -120);
   const poly = (pts) => { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); g.fill(); };
-  const ell = (x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
-  ell(148, 142, 52, 27);     // body
-  ell(104, 124, 30, 27);     // the hump over the shoulders
-  poly([80, 112, 74, 140, 100, 150, 112, 118]);               // neck
-  poly([84, 110, 46, 126, 36, 140, 42, 150, 62, 147, 88, 134]);   // the long, drooping head
-  poly([60, 146, 68, 170, 77, 146]);                          // the bell under the chin
-  poly([86, 104, 96, 92, 98, 108]);                           // ear
-  // antlers: broad flat palms with tines along their edges, one swept back, one forward
-  poly([84, 106, 80, 86, 74, 66, 80, 62, 86, 76, 88, 58, 95, 58, 96, 76, 104, 62, 111, 66, 104, 82, 114, 76, 118, 82, 100, 98, 90, 108]);
-  poly([80, 106, 62, 96, 48, 92, 46, 84, 56, 86, 50, 76, 57, 72, 64, 86, 70, 78, 76, 82, 76, 96]);
-  // legs, and a stub of tail
-  for (const [x, y] of [[92, 148], [110, 150], [168, 150], [184, 146]]) g.fillRect(x - 5, y, 10, 58);
-  poly([198, 130, 208, 134, 200, 140]);
+  poly(MOOSE_BODY);
+  poly(MOOSE_EAR);
+  // the antlers, big and broad, spreading from the top of the head
+  g.save(); g.translate(84, 62); g.scale(1.35, 1.35); g.translate(-84, -62);
+  poly(MOOSE_ANTLER_FAR);
+  poly(MOOSE_ANTLER_NEAR);
+  g.restore();
   const t = new THREE.CanvasTexture(cv);
   t.anisotropy = 4;
   return t;
 }
-
+// the outline, clockwise from the tip of the muzzle (facing left, hooves on y = 222)
+const MOOSE_BODY = [
+  34, 98, 38, 106, 58, 104, 74, 100,                       // muzzle, jaw, throat
+  78, 118, 84, 121, 87, 106,                               // the bell
+  98, 126, 96, 140,                                        // neck and chest
+  98, 170, 97, 200, 95, 218, 104, 222, 105, 200, 106, 170, 108, 150,   // near foreleg
+  112, 150, 114, 170, 114, 200, 113, 218, 122, 222, 122, 200, 122, 168, 125, 148,   // far foreleg
+  150, 150, 172, 146,                                      // belly
+  176, 160, 178, 180, 172, 200, 170, 218, 179, 222, 181, 200, 187, 182,   // near hind leg, with its hock
+  189, 170, 191, 182, 187, 200, 186, 218, 195, 222, 197, 200, 201, 178, 203, 160,   // far hind leg
+  206, 140, 208, 118, 211, 110, 204, 104,                  // rump and tail
+  190, 96, 160, 92, 134, 86, 118, 74, 112, 68,             // back, rising to the hump
+  100, 70, 90, 64, 82, 60,                                 // withers, neck, poll
+  70, 68, 52, 80, 38, 90,                                  // the long face
+];
+const MOOSE_EAR = [82, 64, 92, 46, 97, 62];
+// broad palms with tines along their top edges: one swept back and up, one reaching forward
+const MOOSE_ANTLER_FAR = [80, 62, 82, 46, 78, 34, 84, 30, 88, 38, 90, 22, 96, 28, 100, 14, 106, 26, 113, 12, 118, 26, 126, 16, 128, 30, 137, 24, 134, 40, 122, 50, 106, 56, 94, 62, 86, 66];
+const MOOSE_ANTLER_NEAR = [82, 60, 68, 52, 56, 48, 46, 40, 54, 38, 50, 28, 58, 28, 62, 36, 64, 24, 72, 28, 72, 40, 80, 46];
