@@ -1945,18 +1945,39 @@ function updateInventory() {
     c.w += w; wSum += w;
     c.items.set(e.type, (c.items.get(e.type) || 0) + 1);
   }
-  const next = ammo.at(-1)?.type, nextBig = big.at(-1)?.type;
-  $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${bigMax()}` +
-    (next ? `<br>NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '') +
-    (nextBig ? `<br>NEXT TO HURL: <em>${nameOf(nextBig).toUpperCase()}</em>` : '') : '';
+  $('invSub').textContent = total ? `${total} ITEM${total > 1 ? 'S' : ''}` : '';
   $('invEmpty').hidden = total > 0;
-  const pct = (w) => { if (!wSum) return '0%'; const v = w / wSum * 100; return v > 0 && v < 1 ? '&lt;1%' : Math.round(v) + '%'; };
-  $('invGrid').innerHTML = [...cats].sort((a, b) => b[1].w - a[1].w).map(([cat, c]) =>
-    `<div class="statsec${c.w ? '' : ' none'}">${cat.toUpperCase()}<span>${pct(c.w)}</span></div>` +
-    [...c.items].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))
-      .map(([type, n]) => `<div class="invitem${type === next || type === nextBig ? ' next' : ''}"><i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b></div>`).join('')
-  ).join('');
+  const pct = (w) => { if (!wSum) return '0%'; const v = w / wSum * 100; return v > 0 && v < 1 ? '<1%' : Math.round(v) + '%'; };
+  const grid = $('invGrid');
+  grid.textContent = '';
+  for (const [cat, c] of [...cats].sort((a, b) => b[1].w - a[1].w)) {
+    const shut = compClosed.has(cat);
+    const head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'compsec cat-' + cat.toLowerCase() + (c.w ? '' : ' none');
+    head.dataset.cat = cat;
+    head.setAttribute('aria-expanded', String(!shut));
+    head.innerHTML = `<em>${shut ? '+' : '-'}</em>${cat.toUpperCase()}<span>${pct(c.w)}</span>`;
+    grid.append(head);
+    if (shut) continue;
+    for (const [type, n] of [...c.items].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))) {
+      const row = document.createElement('div');
+      row.className = 'compitem';
+      row.innerHTML = `<i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b>`;
+      grid.append(row);
+    }
+  }
 }
+// category headers fold and unfold their lists (and stay that way while the window is rebuilt)
+const compClosed = new Set();
+$('invGrid').addEventListener('click', (e) => {
+  const head = e.target.closest('.compsec');
+  if (!head) return;
+  const cat = head.dataset.cat;
+  if (compClosed.has(cat)) compClosed.delete(cat); else compClosed.add(cat);
+  updateInventory();
+  $('invGrid').querySelector(`.compsec[data-cat="${cat}"]`)?.focus();
+});
 invBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setInventory(!invOpen); });
 invBtn.addEventListener('click', (e) => { if (e.detail === 0) setInventory(!invOpen); });   // keyboard
 $('invClose').addEventListener('click', () => { setInventory(false); invBtn.focus(); });

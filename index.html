@@ -130,7 +130,25 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
 .statsec span{color:#fff;text-shadow:none;opacity:.85}
-.statsec.none{opacity:.5}   /* a Composition category with nothing in it yet */
+/* Composition: colour-coded category headers that fold their lists, and plain rows (no boxes) under them */
+#invGrid{gap:2px}
+.compsec{display:flex;align-items:center;gap:6px;width:100%;margin-top:8px;padding:4px 0;background:none;border:0;border-bottom:2px solid currentColor;
+  font:inherit;font-size:11px;text-align:left;cursor:pointer;text-shadow:2px 2px 0 #1a1424}
+.compsec:first-child{margin-top:0}
+.compsec em{font-style:normal;width:10px}
+.compsec span{margin-left:auto}
+.compsec.none{opacity:.5}   /* nothing of this material yet */
+.compsec:focus-visible{outline:2px dashed #fff;outline-offset:2px}
+.cat-wood{color:#b47a42}
+.cat-organic{color:#8ea57a}
+.cat-metal{color:#c9ccd4}
+.cat-bone{color:#efe6cf}
+.cat-stone{color:#7c7c86}
+.cat-junk{color:#b5532e}
+.compitem{display:flex;align-items:center;gap:8px;padding:2px 0 2px 16px}
+.compitem i{flex:none;width:12px;height:12px;box-shadow:inset -3px -3px 0 rgba(0,0,0,.3),1px 1px 0 #2a2238}
+.compitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.compitem b{font-weight:400;color:#ffe27a}
 .stats .invitem{padding:4px 6px}
 .stats .invitem.zero{opacity:.45}
 .announce{position:fixed;left:0;right:0;top:34%;text-align:center;pointer-events:none;opacity:0}
