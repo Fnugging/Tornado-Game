@@ -3,8 +3,9 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL } from './world.js';
+import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, ROAD_HALF } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
+import { buildRoads } from './roads.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -211,6 +212,7 @@ const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, 
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 const land = buildLand(scene);
 buildRailway(scene);   // the old line down the west side (railway.js)
+buildRoads(scene);     // the two-lane highways across the plains (roads.js)
 {
   const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
@@ -240,7 +242,7 @@ buildRailway(scene);   // the old line down the west side (railway.js)
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (let i = 0; i < tufts.count; i++) {
       tufts.getMatrixAt(i, m); m.decompose(p, q, s);
-      if (railDist(p.x, p.z) < 2.4) { s.setScalar(0); tufts.setMatrixAt(i, m.compose(p, q, s)); }
+      if (railDist(p.x, p.z) < 2.4 || roadDist(p.x, p.z) < ROAD_HALF + 0.4) { s.setScalar(0); tufts.setMatrixAt(i, m.compose(p, q, s)); }
     }
   }
 
@@ -868,7 +870,7 @@ const TYPES = {
     }
     return parts;
   } },
-  // The train (see buildTrain): an old steam locomotive and its boxcars. Front is +x.
+  // The train (see buildTrain): an old steam locomotive and its freight cars. Front is +x.
   locomotive: { req: 1.2, gain: 18, r: 3.4, large: true, noSpawn: true, build: () => {
     const black = 0x2c2a28, iron = 0x3a3632, red = 0x8a3a2a, brass = 0xa08848, H = Math.PI / 2;
     const parts = [
@@ -891,24 +893,34 @@ const TYPES = {
     }
     return parts;
   } },
-  boxcar: { req: 1.2, gain: 12, r: 3.2, large: true, noSpawn: true, build: (opt = {}) => {
-    const c = opt.colour ?? 0x8a5634, dark = 0x2a2420, H = Math.PI / 2;
+  // an open-top freight car, its load heaped above the sides (the heap itself is added by the train: addCargo)
+  freightcar: { req: 1.2, gain: 12, r: 3.2, large: true, noSpawn: true, build: (opt = {}) => {
+    const c = opt.colour ?? 0x8a5634, dark = 0x2a2420, H = Math.PI / 2, rim = shade(c, 0.7), rib = shade(c, 0.82);
     const parts = [
-      P('box', c, 0, 2.75, 0, 11, 3.0, 2.9),                         // body
-      P('box', shade(c, 0.7), 0, 4.36, 0, 11.2, 0.22, 3.1),           // roof
-      P('box', 0x5a4a3a, 0, 4.52, 0, 10.4, 0.12, 0.6),                // the walkway along the roof
-      P('box', dark, 0, 1.12, 0, 10.6, 0.35, 2.6),                    // frame
+      P('box', dark, 0, 1.12, 0, 10.6, 0.35, 2.6),                   // frame
+      P('box', shade(c, 0.6), 0, 1.38, 0, 10.8, 0.16, 2.8),          // the floor inside
     ];
-    for (const z of [1.48, -1.48]) {
-      parts.push(P('box', shade(c, 0.8), -0.4, 2.6, z, 2.4, 2.5, 0.08));   // sliding doors
-      for (const x of [4.9, -4.9]) parts.push(P('box', dark, x, 2.75, z * 0.995, 0.12, 2.9, 0.06));   // corner posts
+    for (const z of [1.42, -1.42]) {
+      parts.push(P('box', c, 0, 2.45, z, 11, 2.3, 0.12), P('box', rim, 0, 3.64, z * 1.01, 11.1, 0.12, 0.18));   // sides, rimmed along the top
+      for (const x of [-4.5, -3, -1.5, 0, 1.5, 4.5]) parts.push(P('box', rib, x, 2.45, z * 1.06, 0.16, 2.3, 0.08));   // ribs (none where the moose goes)
     }
+    for (const x of [5.44, -5.44]) parts.push(P('box', c, x, 2.45, 0, 0.12, 2.3, 2.84), P('box', rim, x * 1.005, 3.64, 0, 0.18, 0.12, 2.96));   // ends
     for (const x of [3.3, -3.3]) {   // two trucks of four wheels
       parts.push(P('box', dark, x, 0.95, 0, 2.4, 0.35, 2.2));
       for (const z of [0.78, -0.78]) for (const dx of [0.75, -0.75]) parts.push(P('cyl12', dark, x + dx, 0.82, z, 0.42, 0.16, 0.42, H));
     }
     for (const x of [5.75, -5.75]) parts.push(P('box', dark, x, 1.1, 0, 0.5, 0.3, 0.3));   // couplers
     return parts;
+  } },
+  // what the freight cars carry: lumps of coal and sacks of grain, sucked out of the cars by the storm from EF1
+  coal: { req: 0, gain: 1, r: 0.35, noSpawn: true, build: () => {
+    const s = rr(0.8, 1.2);
+    return [P('ico', 0x26221e, 0, 0.18 * s, 0, 0.3 * s, 0.22 * s, 0.26 * s, rr(0, 3), rr(0, 3), 0), P('ico', 0x34302a, 0.12 * s, 0.14 * s, 0.06, 0.16 * s, 0.14 * s, 0.15 * s, 1, 0.4, 0)];
+  } },
+  grain: { req: 0, gain: 1, r: 0.4, noSpawn: true, build: () => {
+    const sack = pick([0xc8a868, 0xbe9e5e, 0xd0b274]);
+    return [P('box', sack, 0, 0.22, 0, 0.62, 0.42, 0.4), P('box', shade(sack, 0.94), 0, 0.46, 0, 0.5, 0.1, 0.32),
+      P('box', shade(sack, 0.85), -0.3, 0.5, 0, 0.12, 0.16, 0.14), P('box', 0x8a6a3a, -0.25, 0.5, 0, 0.05, 0.18, 0.18)];   // tied neck, string
   } },
   mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: () => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
@@ -1027,6 +1039,7 @@ const WORLD_SEED = seed;   // the world is built from here, so a rebuild comes o
 let area = PLAINS;
 function free(x, z, r, gap = 2) {
   if (x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 || Math.hypot(x, z) < 5 + r) return false;
+  if (roadDist(x, z) < ROAD_HALF + r + Math.min(gap, 4)) return false;   // nothing on the roads
   for (const o of placed) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + gap) ** 2) return false;
   return true;
 }
@@ -1161,6 +1174,10 @@ function scatter(type, count, dMin, dMax, gap = 3, opt) {
 function fenceLine(x0, z0, ang, n, check = true) {
   const span = 3.2, dx = Math.cos(ang), dz = Math.sin(ang);
   const there = Array.from({ length: n }, () => rand() > 0.12);
+  // a fence never crosses a road: where the line meets one, keep only the longer side, ending well short of the edge
+  const onRoad = Array.from({ length: n }, (_, i) => roadDist(x0 + dx * span * i, z0 + dz * span * i) < ROAD_HALF + 2.5);
+  const first = onRoad.indexOf(true), last = onRoad.lastIndexOf(true);
+  if (first >= 0) for (let i = 0; i < n; i++) if (first >= n - 1 - last ? i >= first : i <= last) there[i] = false;
   const defs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
     if (!there[i]) continue;
@@ -1371,52 +1388,90 @@ function buildWorld() {
   D.finalize();
 }
 
-// nothing is left standing or lying on the railway: anything placed over the track goes
+// nothing is left standing or lying on the railway, nor small things on the roads (cars and trailers may stand by them)
 function clearRailway() {
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i];
-    if (railDist(g.position.x, g.position.z) > 2.4 + g.userData.r) continue;
+    const u = g.userData;
+    if (u.train || (railDist(g.position.x, g.position.z) > 2.4 + u.r && (u.large || roadDist(g.position.x, g.position.z) > ROAD_HALF + u.r))) continue;
     scene.remove(g); things.splice(i, 1);
   }
 }
-// ---------- The train: a steam locomotive pulling five boxcars along the railway ----------
+// ---------- The train: a steam locomotive pulling seven open-top freight cars of coal and grain ----------
 // It comes out of one tunnel, runs the length of the line and goes into the other; a while later it comes back the
-// other way. The engine and cars are ordinary large things: Fling breaks them (6 hits a boxcar, 10 the engine),
-// one Hurl does, and from EF1 the storm carries them off for Hurl. Hit one, take one, or set one rocking and the
-// whole train derails and stops where it is.
+// other way. Nothing breaks it: thrown things bounce off. From EF1 the storm sucks the coal and grain out of the cars
+// as it passes over them (CARGO each); from EF4 it can carry off the cars and the engine themselves, which derails
+// the rest of the train where it stands.
 const TRAIN_SPEED = 9, TRAIN_GAP = 1.2, TRAIN_WAIT = 25;   // m/s; metres between cars; seconds between runs
-const CAR_COLOURS = [0x6e8a62, 0x9a4e40, 0x8a5634, 0x5e7a58, 0x8e4638];   // faded green, faded red, rust, green, red
+const CAR_COLOURS = [0x6e8a62, 0x9a4e40, 0x8a5634, 0x5e7a58, 0x8e4638, 0x7e4e30, 0x667e5a];   // faded greens, faded reds, rust
+const CARGO = 12, CARGO_LVL = 2, CARGO_EVERY = 0.3;   // loads in a car; EF1; seconds between loads sucked out
 const MOOSE = mooseTexture();
 let train = null;
-// the moose herald on both sides of a boxcar, nearer the front, facing forward
+// the moose herald on both sides of a freight car, nearer the front, facing forward
 function addMoose(g) {
   const m = new THREE.MeshLambertMaterial({ map: MOOSE, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const z of [1.5, -1.5]) {
-    const d = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), m);
-    d.position.set(3.2, 2.8, z);
+  for (const z of [1.49, -1.49]) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 1.95), m);
+    d.position.set(3.2, 2.45, z);
     if (z < 0) d.rotation.y = Math.PI; else d.scale.x = -1;
     g.add(d);
   }
+}
+// the load, heaped up above the sides: black lumps of coal, or sacks of grain piled in rows; it sinks as it's taken
+function addCargo(g, kind) {
+  const parts = [], hr = seeded(kind === 'coal' ? 771 : 772);
+  const hrr = (a, b) => a + hr() * (b - a);
+  if (kind === 'coal') {
+    parts.push(P('box', 0x1e1a16, 0, 0.9, 0, 10.6, 1.8, 2.6));   // the bulk of it, below the sides' top
+    for (let i = 0; i < 46; i++) {   // and a rough mound of lumps above
+      const x = hrr(-5, 5), z = hrr(-1.15, 1.15), top = 1.9 + 0.5 * (1 - (x / 5.4) ** 2) * (1 - (z / 1.4) ** 2);
+      parts.push(P('ico', hr() < 0.5 ? 0x26221e : 0x34302a, x, top - 0.1, z, hrr(0.25, 0.42), hrr(0.2, 0.3), hrr(0.25, 0.4), hrr(0, 3), hrr(0, 3), 0));
+    }
+  } else {
+    parts.push(P('box', 0xb09050, 0, 0.9, 0, 10.6, 1.8, 2.6));
+    for (let x = -4.7; x <= 4.8; x += 0.68) for (const z of [-0.7, 0, 0.7]) {   // a layer of sacks on top
+      const sack = [0xc8a868, 0xbe9e5e, 0xd0b274][Math.floor(hr() * 3)];
+      parts.push(P('box', sack, x + hrr(-0.06, 0.06), 2.0, z + hrr(-0.05, 0.05), 0.62, 0.42, 0.62, 0, hrr(-0.25, 0.25), 0));
+    }
+  }
+  const heap = new THREE.Mesh(bake(parts), objMat);
+  heap.position.y = 1.46;   // on the car's floor
+  heap.castShadow = true;
+  g.add(heap);
+  Object.assign(g.userData, { cargo: CARGO, cargoKind: kind, heap });
 }
 function buildTrain() {
   train = null;
   if (!RAIL.len) return;
   const cars = [];
   let back = 0;
-  for (const [type, colour] of [['locomotive'], ...CAR_COLOURS.map((c) => ['boxcar', c])]) {
+  for (const [type, colour, k] of [['locomotive'], ...CAR_COLOURS.map((c, i) => ['freightcar', c, i])]) {
     const g = spawn(type, 0, 0, 0, { colour });
     const u = g.userData;
+    u.train = true;
+    g.receiveShadow = false;   // (its long flat sides flicker with shadow speckle otherwise)
     u.len = type === 'locomotive' ? 12.5 : 11;
     u.off = back + u.len / 2;
     back += u.len + TRAIN_GAP;
-    if (type === 'boxcar') addMoose(g);
+    if (type === 'freightcar') { addMoose(g); addCargo(g, k % 2 ? 'grain' : 'coal'); }
     cars.push(g);
   }
   // under way part of the way down the line, heading south, so there's a train to see from the start
   train = { cars, len: back - TRAIN_GAP, dir: 1, pos: RAIL.len * 0.3, wait: 0, puffT: 0, off: false };
   updateTrain(0);
 }
-// off the rails: every car still standing stays where it is, knocked askew
+// The storm over a freight car, EF1 and up: its coal or grain is sucked out a load at a time, up into the swirl
+// (and so into the pickup list, the makeup and the Fling ammo).
+function drawCargo(g, t) {
+  const u = g.userData;
+  if (!u.cargo || st.lvl < CARGO_LVL || t - (u.cargoAt || 0) < CARGO_EVERY) return;
+  u.cargoAt = t;
+  u.cargo--;
+  g.updateMatrixWorld();
+  gather(u.cargoKind, new THREE.Vector3(rr(-4, 4), 3.9, rr(-0.8, 0.8)).applyMatrix4(g.matrixWorld));
+  u.heap.scale.y = Math.max(0.02, u.cargo / CARGO);
+  u.heap.visible = u.cargo > 0;
+}
 function derail() {
   train.off = true;
   for (const g of train.cars) {
@@ -1437,8 +1492,8 @@ function updateTrain(dt) {
   if (!T) return;
   updatePuffs(dt);
   if (T.off) return;
-  // hit, taken, or set rocking by the storm: the train stops dead
-  if (T.cars.some((g) => !things.includes(g) || g.userData.hp !== undefined || g.userData.shaking)) { derail(); return; }
+  // a car (or the engine) carried off: the rest stop dead
+  if (T.cars.some((g) => !things.includes(g))) { derail(); return; }
   if (T.wait > 0) { T.wait -= dt; return; }
   T.pos += TRAIN_SPEED * dt;   // where the front of the train is, from the end it set out from
   if (T.pos > RAIL.len + T.len + RAIL.depth + 6) { T.pos = -RAIL.depth; T.dir = -T.dir; T.wait = TRAIN_WAIT; }   // gone in: back the other way later
@@ -1514,6 +1569,7 @@ function buildFarmhouses() {
     return Math.abs(heightAt(px, pz)) < 0.05 && seaDepth(px, pz) <= 0 && hillDepth(px, pz) <= 0;
   });
   const blocked = (x, z) => {
+    if (roadDist(x, z) < ROAD_HALF + FARM_R + 3) return true;   // not on (or right up against) a road
     for (const P of pens) if (Math.hypot(P.x - x, P.z - z) < Math.hypot(P.hw, P.hd) + FARM_R + 3) return true;
     for (const g of things) if (!CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < g.userData.r + FARM_R + 1) return true;
     for (const S of D.structures) {
@@ -2052,7 +2108,7 @@ function gather(type, at) {
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris', 'fish']);
+const NO_AMMO = new Set(['tumbleweed', 'bone', 'debris', 'fish']);
 const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
@@ -2289,7 +2345,7 @@ let toastTimer, tooBigAt = -99, fullAt = -99, shownCat = 0, lastMph = -1;
 function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.className = 'toast ' + cls; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 2200); }
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
-const NAMES = { locomotive: 'Locomotive', boxcar: 'Boxcar', tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
+const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal', grain: 'Grain Sack', tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn', farmhouse: 'Farmhouse',
   tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
@@ -2552,7 +2608,7 @@ function updateModes(surgeOn) {
 }
 
 // ---------- Inventory window (I): everything the storm is holding ----------
-const SWATCH = { locomotive: '#2c2a28', boxcar: '#8a5634', tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
+const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', grain: '#c8a868', tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866', farmhouse: '#b4aa98',
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
@@ -2563,11 +2619,11 @@ const SWATCH = { locomotive: '#2c2a28', boxcar: '#8a5634', tumbleweed: '#b08a52'
 const STAT_GROUPS = [
   ['Scrap', ['tumbleweed', 'bone', 'skull', 'debris', 'crate', 'wheel', 'post', 'hay', 'trough', 'plank', 'log', 'cinderblock', 'scrap',
     'deadtree', 'branch', 'fish', 'boot', 'bike', 'cart', 'tv', 'sofa', 'bed', 'fridge', 'microwave', 'tire', 'engine',
-    'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart']],
+    'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart', 'coal', 'grain']],
   ['Livestock', ['cow']],
   ['Automobiles', ['tractor', 'junkcar', 'pickup']],
   ['Structures Destroyed', ['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock']],
-  ['Rolling Stock', ['locomotive', 'boxcar']],
+  ['Rolling Stock', ['locomotive', 'freightcar']],
 ];
 const STRUCTURES = new Set(STAT_GROUPS[3][1]);
 const STAT_NAMES = { mobilehome: 'Trailer', shack: 'Fishing Shack (house)', cabin: 'Log Cabin (house)' };
@@ -2635,10 +2691,10 @@ function setInventory(open) {
 const MAKEUP = [
   ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
   ['Metal', ['scrap', 'engine', 'tire', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy',
-    'tractor', 'junkcar', 'pickup', 'mobilehome', 'watertower', 'silo', 'locomotive', 'boxcar']],
+    'tractor', 'junkcar', 'pickup', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Bone', ['bone', 'skull']],
-  ['Organic', ['tumbleweed', 'hay', 'fish', 'boot', 'cow']],
-  ['Stone', ['boulder', 'cinderblock']],
+  ['Organic', ['tumbleweed', 'hay', 'fish', 'boot', 'cow', 'grain']],
+  ['Stone', ['boulder', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
@@ -2865,8 +2921,6 @@ function shakeThing(g, t) {
 const BREAKS = {
   // a trailer counts hits rather than force: the 5th Fling hit breaks it, and any Hurl does at once
   mobilehome: { hp: 3, flings: 5, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
-  boxcar: { hp: 3, flings: 6, contents: ['scrap', 'scrap', 'plank', 'plank', 'plank', 'plank'], msg: 'BOXCAR WRECKED!' },
-  locomotive: { hp: 3, flings: 10, contents: Array(8).fill('scrap'), msg: 'LOCOMOTIVE WRECKED!' },
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
   junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
   pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
@@ -3365,6 +3419,7 @@ function step(dt, t) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
         if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
       }
+      if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       strain(g, t, dt, need, dx, dz);
       continue;
     }
@@ -3464,7 +3519,7 @@ function updateCamera(dt) {
 
 // ---------- Minimap: north-up (north is -z, the way the camera faces at the start), centred on the storm ----------
 const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
-const MM_COL = { locomotive: '#1e1c1a', boxcar: '#7a4a36',
+const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   barn: '#8a3a2a', farmhouse: '#c8bea8', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
   deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', junkcar: '#9aa4b0', pickup: '#c05040', mobilehome: '#f2eee2',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',

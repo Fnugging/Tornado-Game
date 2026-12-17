@@ -203,17 +203,28 @@ export function slopeAt(x, z, out = _g) {
 export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
 export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 
+// ---------- Roads: an old two-lane highway winding across each tile of the plains (roads.js builds them) ----------
+// Where the dirt tracks used to run: z as a wavy line of x, the whole width of the map.
+export const ROAD_HALF = 3.6;   // half the width of the blacktop
+export const ROADS = [
+  { z: (x) => Math.sin(x / 70) * 50 + 90, dz: (x) => Math.cos(x / 70) * 50 / 70 },
+  { z: (x) => TILE + Math.sin(x / 60 + 1.7) * 45 - 60, dz: (x) => Math.cos(x / 60 + 1.7) * 45 / 60 },
+];
+// how far (x, z) is from the middle of the nearest road
+export function roadDist(x, z) {
+  let d = Infinity;
+  for (const R of ROADS) { const s = R.dz(x); d = Math.min(d, Math.abs(z - R.z(x)) / Math.sqrt(1 + s * s)); }
+  return d;
+}
+
 // ---------- Colours ----------
 const C = (hex) => new THREE.Color(hex);
 const GRASS = [0xc9a85a, 0xc6a456, 0xcdac5e, 0xc3a253, 0xc9a85a];
-// The prairie, as it always was: golden grass, dirt patches, greener draws and a dirt track per tile.
+// The prairie: golden grass, dirt patches, greener draws, and worn dirt along the roads.
 function plainsColour(x, z, tile) {
   const cx = Math.floor((x + TILE / 2) / CELL), cz = Math.floor((z + TILE / 2) / CELL);
   const big = hash2(Math.floor(cx / 3), Math.floor(cz / 3)), small = hash2(cx, cz);
-  const tz = tile.iz * TILE, track = tile.iz === 0
-    ? Math.abs(z - (Math.sin(x / 70) * 50 + 90)) < CELL * 0.6
-    : Math.abs(z - (tz + Math.sin(x / 60 + 1.7) * 45 - 60)) < CELL * 0.6;
-  if (track) return (cx % 2) ? 0x9a7a52 : 0x927248;
+  if (roadDist(x, z) < ROAD_HALF + 1.8) return (cx % 2) ? 0x9a7a52 : 0x927248;   // worn dirt either side of the road
   if ((big < 0.07 && small < 0.6) || small < 0.025) return small < 0.3 ? 0x9a7850 : 0xa58458;   // dirt patch
   if (big > 0.9 && small < 0.6) return 0xbaa556;                                                // greener draw
   return GRASS[Math.floor(small * GRASS.length)];
