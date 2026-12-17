@@ -3,7 +3,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
 
@@ -217,6 +217,7 @@ function bake(parts) {
 
 // ---------- Ground: golden prairie on two tiles, mountains north and west, ocean south (world.js) ----------
 const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, where its objects are placed
+const EAST_X = LIMIT + EAST_EXTRA;   // the open ground now runs this far east (the strip added along the east edge)
 const HILL_MAX = 240, SEA_MAX = 85;   // metres into the hills / past the waterline the storm can never pass (the rock stops it first)
 const SEA_GRACE = 2, SEA_DRAIN = [1, 2, 4, 6];   // squares past the waterline before the sea drains growth; growth lost a second in each square after
 const lastFree = new THREE.Vector3();   // where the storm last stood off the rock
@@ -229,12 +230,12 @@ buildRoads(scene);     // the two-lane highways across the plains (roads.js)
   const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
   // (the north tile's are drawn from the world's random numbers as they always were; the south tile's from their own)
-  const TUFTS = 3200, TUFTS2 = 3200;
-  const tufts = new THREE.InstancedMesh(BASE.cone6, new THREE.MeshLambertMaterial({ flatShading: true }), TUFTS + TUFTS2);
+  const TUFTS = 3200, TUFTS2 = 3200, TUFTS3 = Math.round((TUFTS + TUFTS2) * EAST_EXTRA / TILE);   // (and the east strip's, its share)
+  const tufts = new THREE.InstancedMesh(BASE.cone6, new THREE.MeshLambertMaterial({ flatShading: true }), TUFTS + TUFTS2 + TUFTS3);
   const d = new THREE.Object3D(), trng = seeded(91237);
-  const tuft = (i, R, ox, oz) => {
+  const tuft = (i, R, ox, oz, w = GROUND, hgt = GROUND) => {
     const r = (a, b) => a + R() * (b - a), s = r(0.25, 0.6);
-    const x = ox + r(-GROUND / 2, GROUND / 2), z = oz + r(-GROUND / 2, GROUND / 2), h = heightAt(x, z);
+    const x = ox + r(-w / 2, w / 2), z = oz + r(-hgt / 2, hgt / 2), h = heightAt(x, z);
     d.position.set(x, h + s * 0.4, z);
     // none on the sand or in the sea, and fewer up in the hills
     const gone = z > SHORE_Z - EDGE.beach || h > 20 * MTN;
@@ -247,6 +248,8 @@ buildRoads(scene);     // the two-lane highways across the plains (roads.js)
   };
   for (let i = 0; i < TUFTS; i++) tuft(i, rand, 0, 0);
   for (let i = 0; i < TUFTS2; i++) tuft(TUFTS + i, trng, 0, TILE);
+  const erng = seeded(91239);
+  for (let i = 0; i < TUFTS3; i++) tuft(TUFTS + TUFTS2 + i, erng, TILE / 2 + EAST_EXTRA / 2, TILE / 2, EAST_EXTRA, TILE * 2);
   scene.add(tufts);
   tuftMesh = tufts;
   // none on the railway
@@ -1281,7 +1284,11 @@ function buildTall(type, x, z, ry, opt) {
   placed.push({ x, z, r: T.r });
 }
 let centre = { x: 0, z: 0 };   // the middle of the tile being filled
+let DENSITY = 1;   // a fraction of a tile being filled (the east strip) gets that fraction of each count
+const many = (n) => Math.max(1, Math.round(n * DENSITY));
+const manyTries = (n) => many(n) * (DENSITY < 1 ? 3 : 1);   // (for groups placed without retrying: most tries miss a narrow strip)
 function scatter(type, count, dMin, dMax, gap = 3, opt) {
+  count = many(count);
   for (let i = 0, tries = 0; i < count && tries < count * 40; tries++) {
     const a = rand() * Math.PI * 2, d = Math.sqrt(rr(dMin * dMin, dMax * dMax));
     const x = centre.x + Math.cos(a) * d, z = centre.z + Math.sin(a) * d;
@@ -1336,7 +1343,7 @@ function populatePlains() {
   const cx = centre.x, cz = centre.z;
   const barnsAt = [];
   // big, rare things far out
-  for (let i = 0, tries = 0; i < 8 && tries < 400; tries++) {
+  for (let i = 0, tries = 0, n = many(8); i < n && tries < 400; tries++) {
     const a = rand() * Math.PI * 2, d = rr(130, 265), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 9, 25)) continue;
     const ry = rand() * Math.PI * 2;
@@ -1346,7 +1353,7 @@ function populatePlains() {
     if (free(tx, tz, 1.4)) spawn('trough', tx, tz);
     i++;
   }
-  for (let i = 0, tries = 0; i < 16 && tries < 300; tries++) {
+  for (let i = 0, tries = 0, n = many(16); i < n && tries < 300; tries++) {
     const a = rand() * Math.PI * 2, d = rr(45, 250), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 1, 6)) continue;
     fenceLine(x, z, rand() * Math.PI, Math.floor(rr(7, 18)));
@@ -1354,7 +1361,7 @@ function populatePlains() {
   }
   // dead trees anywhere on the map; a tree never stands near another of the same style
   const TREE_SAME_GAP = 45, treesAt = [[], [], []];
-  for (let i = 0, tries = 0; i < 30 && tries < 3000; tries++) {
+  for (let i = 0, tries = 0, n = many(30); i < n && tries < 3000; tries++) {
     const x = cx + rr(-LIMIT + 8, LIMIT - 8), z = cz + rr(-LIMIT + 8, LIMIT - 8);
     if (Math.hypot(x - cx, z - cz) < 20 || !free(x, z, TYPES.deadtree.r, 10)) continue;
     const ok = [0, 1, 2].filter((s) => treesAt[s].every(([tx, tz]) => Math.hypot(tx - x, tz - z) >= TREE_SAME_GAP));
@@ -1365,13 +1372,13 @@ function populatePlains() {
     i++;
   }
   scatter('trough', 8, 60, 270, 10);
-  for (let i = 0; i < 16; i++) {               // hay bales sit in little groups
+  for (let i = 0, n = manyTries(16); i < n; i++) {               // hay bales sit in little groups
     const a = rand() * Math.PI * 2, d = rr(45, 270), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     for (let k = 0; k < 3; k++) { const hx = x + rr(-4, 4), hz = z + rr(-4, 4); if (free(hx, hz, 0.9, 0.5)) spawn('hay', hx, hz); }
   }
   scatter('crate', 34, 14, 270, 6);
   scatter('wheel', 18, 18, 270, 6);
-  for (let i = 0; i < 46; i++) {               // skulls with a few scattered bones
+  for (let i = 0, n = manyTries(46); i < n; i++) {               // skulls with a few scattered bones
     const a = rand() * Math.PI * 2, d = Math.sqrt(rr(8 * 8, 270 * 270)), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 0.5, 3)) continue;
     spawn('skull', x, z);
@@ -1498,7 +1505,7 @@ function oilField(n) {
   seed = keep;
 }
 // Build every object in the world. Runs again (same seeds) to reset it.
-const SOUTH_SEED = 777001;
+const SOUTH_SEED = 777001, EAST_SEED = 913007;
 // While the world is laid out, anything that would stand on the road is slid straight out from it until it's clear
 // (a little more than its own radius from the edge), so the rest of the layout stays where it always was.
 let building = false;
@@ -1524,6 +1531,16 @@ function buildWorld() {
   seed = SOUTH_SEED; area = { ...PLAINS, z0: LIMIT + 5 }; centre = { x: 0, z: TILE * 0.9 };
   populatePlains();
   oilField(50332);
+  // the strip along the east edge (the map 25% wider): the same kinds of things at the same density, north and
+  // south halves, from its own seed
+  seed = EAST_SEED; DENSITY = EAST_EXTRA / TILE;
+  for (const cz of [0, TILE * 0.9]) {
+    area = { ...PLAINS, x0: LIMIT + 5, ...(cz ? { z0: LIMIT + 5 } : { z1: LIMIT + 5 }) };
+    centre = { x: (LIMIT + 5 + PLAINS.x1) / 2, z: cz };
+    populatePlains();
+    oilField(seed + 7);
+  }
+  DENSITY = 1; area = PLAINS;
   buildFarmhouses();   // (from their own numbers, so the rest stays where it was)
   clearTrailersFromFarms();
   seed = SOUTH_SEED + 1;
@@ -1754,7 +1771,7 @@ const TRAILER_GAP = 45, TRAILER_CLEAR = 55;   // closer than GAP: moved, until i
 function clearTrailersFromFarms() {
   const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
   const tooNear = (x, z, gap = TRAILER_GAP) => farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
-  const ok = (x, z, self) => Math.abs(x) < LIMIT - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
+  const ok = (x, z, self) => x > -LIMIT + 8 && x < EAST_X - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
     && roadDist(x, z) > ROAD_HALF + TYPES.mobilehome.r + 1.5   // (nor onto the road)
     && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
   for (const g of things) {
@@ -1786,7 +1803,7 @@ function trailerJunk() {
     const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
     const ry = g.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
     const at = (lx, lz) => [g.position.x + lx * c + lz * s, g.position.z - lx * s + lz * c];
-    const clear = (x, z, r) => hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0 && Math.abs(x) < LIMIT - 4
+    const clear = (x, z, r) => hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0 && x > -LIMIT + 4 && x < EAST_X - 4
       && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + r + 0.6) ** 2);
     const put = (type, lx, lz, turn, opt = {}) => {
       const [x, z] = at(lx, lz);
@@ -2022,15 +2039,17 @@ function inPond(p, x, z, margin = 0) {
   for (const shape in SHAPES) for (const size in SIZES) combos.push([shape, size]);
   for (let k = combos.length - 1; k > 0; k--) { const j = Math.floor(pr() * (k + 1)); [combos[k], combos[j]] = [combos[j], combos[k]]; }
   // the north tile's ponds first (as they always were), then the south tile's from their own numbers
-  for (const [oz, south, count] of [[0, 20, POND_COUNT], [TILE, 75, 14]]) {
-  if (oz) pr = seeded(48271 + 7);
+  // ...and then the east strip's, a few in each half, from their own numbers
+  for (const [oz, south, count, xa, xb, ps] of [[0, 20, POND_COUNT, -LIMIT, LIMIT], [TILE, 75, 14, -LIMIT, LIMIT, 48271 + 7],
+    [0, 20, 4, LIMIT + 5, EAST_X, 48271 + 13], [TILE, 75, 4, LIMIT + 5, EAST_X, 48271 + 19]]) {
+  if (ps) pr = seeded(ps);
   for (let i = 0, tries = 0; i < count && tries < 4000; tries++) {
     const [shape, size] = combos[(i + (oz ? 11 : 0)) % combos.length];
     const unit = SHAPES[shape](1), want = OLD_POND_AREA * SIZES[size] * prr(0.92, 1.08);
     const R = Math.sqrt(want / waterArea(unit));
     const blobs = unit.map(([bx, bz, sx, sz]) => [bx * R, bz * R, sx * R, sz * R]);
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))) + 1.4;   // to the edge of the mud bank
-    let x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = oz + prr(-LIMIT + 20 + ext, LIMIT - south - ext);
+    let x = prr(xa + 20 + ext, xb - 20 - ext), z = oz + prr(-LIMIT + 20 + ext, LIMIT - south - ext);
     [x, z] = offRoad(x, z, ext);   // a pond on the road slides off it
     if (Math.hypot(x, z - oz) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 20)) continue;
     const k = Math.sqrt(SIZES[size]);   // how much wider than a small pond: more scum and reeds to go round

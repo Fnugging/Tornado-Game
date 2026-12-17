@@ -3,12 +3,15 @@
 // origin) and one south of it. A mountain range runs along the north side and down the whole west side, the
 // ocean along the south side, and the east side is an open edge into empty space.
 //
+// The east side reaches EAST_EXTRA past the tiles: a strip of the same plains along the whole east edge.
+//
 // To add a zone to the east later: add a tile to TILES (e.g. { ix: 1, iz: 0, zone: 'farmland' }), give the zone
 // a ground colour in GROUND_COLOUR and objects in main.js, and the bounds, mountains, coast and east edge follow.
 // (North is -z, east is +x.)
 import * as THREE from 'three';
 
 export const TILE = 680, CELLS = 170, CELL = TILE / CELLS;
+export const EAST_EXTRA = TILE * 0.25;   // the plains run this much further east than the tiles (25% wider)
 export const TILES = [
   { ix: 0, iz: 0, zone: 'plains', name: 'north' },
   { ix: 0, iz: 1, zone: 'plains', name: 'south' },
@@ -16,11 +19,12 @@ export const TILES = [
 const minOf = (k) => Math.min(...TILES.map((t) => t[k])), maxOf = (k) => Math.max(...TILES.map((t) => t[k]));
 // the outer edges of the tiles
 export const BOUNDS = {
-  x0: minOf('ix') * TILE - TILE / 2, x1: maxOf('ix') * TILE + TILE / 2,
+  x0: minOf('ix') * TILE - TILE / 2, x1: maxOf('ix') * TILE + TILE / 2 + EAST_EXTRA,
   z0: minOf('iz') * TILE - TILE / 2, z1: maxOf('iz') * TILE + TILE / 2,
 };
 export const tileCentre = (t) => ({ x: t.ix * TILE, z: t.iz * TILE });
-export const tileAt = (x, z) => TILES.find((t) => Math.abs(x - t.ix * TILE) <= TILE / 2 && Math.abs(z - t.iz * TILE) <= TILE / 2);
+const tileX1 = (t) => t.ix * TILE + TILE / 2 + (t.ix === maxOf('ix') ? EAST_EXTRA : 0);   // (the east-most tiles take in the strip)
+export const tileAt = (x, z) => TILES.find((t) => x >= t.ix * TILE - TILE / 2 && x <= tileX1(t) && Math.abs(z - t.iz * TILE) <= TILE / 2);
 
 // Where the land changes, in metres from the tile edges.
 export const EDGE = {
@@ -217,7 +221,7 @@ export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 // It comes in off the east edge, swings south through the middle of the plains and runs out west into the foothills,
 // crossing the railway on the way. A curve through these points (x, z), smoothed, sampled every ROAD_STEP metres.
 export const ROAD_HALF = 3.6;   // half the width of the blacktop
-const ROAD_CTRL = [[360, 60], [291, 70], [257, 104], [243, 154], [227, 214], [197, 264], [126, 290], [46, 304], [-24, 344],
+const ROAD_CTRL = [[EAST_EXTRA + 360, 50], [EAST_EXTRA + 270, 55], [360, 60], [291, 70], [257, 104], [243, 154], [227, 214], [197, 264], [126, 290], [46, 304], [-24, 344],
   [-75, 404], [-85, 454], [-62, 514], [-75, 564], [-115, 598], [-175, 614], [-260, 616], [-360, 614]];
 const ROAD_STEP = 1.5, ROAD_SMOOTH = 30;   // metres between points; how far either side each point is averaged over
 export const ROAD_PTS = (() => {
@@ -367,7 +371,7 @@ export function buildLand(scene) {
   const tiles = [];
   for (const t of TILES) {
     const { x, z } = tileCentre(t);
-    const m = gridMesh(range(x - TILE / 2, x + TILE / 2, CELL), range(z - TILE / 2, z + TILE / 2, CELL),
+    const m = gridMesh(range(x - TILE / 2, tileX1(t), CELL), range(z - TILE / 2, z + TILE / 2, CELL),
       (cx, cz, h, steep) => landColour(cx, cz, h, steep, t), groundMat);
     m.receiveShadow = true;
     scene.add(m);
