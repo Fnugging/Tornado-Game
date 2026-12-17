@@ -1001,6 +1001,7 @@ function buildWorld() {
   populatePlains();
   oilField(50332);
   buildFarmhouses();   // (from their own numbers, so the rest stays where it was)
+  clearTrailersFromFarms();
   seed = SOUTH_SEED + 1;
   populateEdges();
   area = PLAINS; centre = { x: 0, z: 0 };
@@ -1069,7 +1070,34 @@ function buildFarmhouses() {
     }
   }
 }
-function buildFarmhouse(x, z, ry, hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
+// Trailers are set out before the farmhouses, so one can end up in a farm's yard. Any trailer closer than
+// TRAILER_GAP to a farmhouse is moved north (-z) until it is TRAILER_CLEAR from every one, and turned a quarter turn;
+// if north is blocked (the hills, the map edge, something else) it goes straight away from the house instead.
+const TRAILER_GAP = 35, TRAILER_CLEAR = 50;   // closer than GAP: moved, until it is CLEAR
+function clearTrailersFromFarms() {
+  const houses = D.structures.filter((S) => S.name === 'farmhouse');
+  const tooNear = (x, z, gap = TRAILER_GAP) => houses.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
+  const ok = (x, z, self) => Math.abs(x) < LIMIT - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
+    && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
+  for (const g of things) {
+    if (g.userData.type !== 'mobilehome' || !tooNear(g.position.x, g.position.z)) continue;
+    const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
+    let H = houses[0], hd = Infinity;
+    for (const S of houses) { const d = Math.hypot(S.origin.x - g.position.x, S.origin.z - g.position.z); if (d < hd) { hd = d; H = S; } }
+    const ax = g.position.x - H.origin.x, az = g.position.z - H.origin.z, al = Math.hypot(ax, az) || 1;
+    let spot = null;
+    for (const [dx, dz] of [[0, -1], [ax / al, az / al]]) {
+      for (let k = 2; k <= 80 && !spot; k += 2) if (ok(g.position.x + dx * k, g.position.z + dz * k, self)) spot = [g.position.x + dx * k, g.position.z + dz * k];
+      if (spot) break;
+    }
+    if (!spot) continue;
+    g.position.x = spot[0]; g.position.z = spot[1];
+    g.rotation.y += Math.PI / 2;
+    if (self) { self.x = spot[0]; self.z = spot[1]; }
+  }
+}
+const centreOf = (z) => (z > LIMIT + 5 ? TILE * 0.9 : 0);   // which tile's middle a spot belongs to
+function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
   D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15 });
   placed.push({ x, z, r: FARM_R });
