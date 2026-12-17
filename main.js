@@ -1987,7 +1987,7 @@ function updateHurlCd(dt) {
   $('hurlCd').style.height = hurlCd > 0 ? (hurlCd / HURL_COOLDOWN * 100).toFixed(1) + '%' : '0';
   $('hurlCdTxt').textContent = hurlCd > 0 ? Math.ceil(hurlCd) : '';
 }
-// The first thing you can Fling: a green "Fling Something!" in the middle stack, right under SURGE!, once a game.
+// Each time Fling ammo goes from empty to one: a green "Fling is now armed" in the middle stack, right under SURGE!.
 // It stays 3 s, then fades (updateModes shows it, so it never overlaps the other lines).
 const ARMED_SHOW = 3;
 let armedReadyShown = false, armedReadyAt = -1;
@@ -2070,7 +2070,8 @@ const hurlMenu = chamberMenu(hurlBtn, document.getElementById('hurlMenu'), big, 
 chamberMenus.push(flingMenu, hurlMenu);
 const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); };
 function updateBar() {
-  if (ammo.length && !armedReadyShown) announceArmed();
+  if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
+  armedReadyShown = ammo.length > 0;
   if (big.length && !bigWas) hurlReadyAt = clockNow();   // Hurl went from empty to holding something: say so, every time
   bigWas = big.length;
   ammoEl.textContent = ammo.length;
