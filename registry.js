@@ -1,0 +1,80 @@
+// ---------- Model registry ----------
+// Every model in the game, for the dev menu's model viewer (modelviewer.js): its folder (category and an optional
+// subcategory) and its variations. Ids come from main.js (MODEL_IDS):
+//   thing:<type>    a one-piece object (TYPES in main.js)
+//   struct:<name>   a destructible structure (structures.js)
+//   pad:lilypad     the lily pads in the ponds
+// Variations:
+//   variants: N        N fixed styles (passed to the builder as `variant`), each with a name in `labels`
+//   seeds: N           a procedural model: N seeds to start with; "Random seed" makes more
+// Anything the game has that isn't listed here shows under "Uncategorised", so add new models here (MODELS.md).
+
+export const CATEGORIES = ['Nature', 'Structures', 'Vehicles', 'Farm props', 'Beach', 'Mountains', 'Oil field', 'Animals & bones', 'Household junk', 'Debris pieces', 'Uncategorised'];
+
+const D = 'Debris pieces', H = 'Household junk';
+const DECAY = { variants: 3, labels: ['Sound', 'Weathered', 'Falling apart'] };
+export const MODELS = [
+  // Nature
+  { id: 'thing:deadtree', name: 'Dead tree', cat: 'Nature', sub: 'Trees', variants: 3, labels: ['Forked', 'Leaning snag', 'Spreading'] },
+  { id: 'thing:tumbleweed', name: 'Tumbleweed', cat: 'Nature', sub: 'Brush', variants: 4 },
+  { id: 'pad:lilypad', name: 'Lily pad', cat: 'Nature', sub: 'Ponds', variants: 4 },
+  // Structures
+  { id: 'struct:barn', name: 'Barn', cat: 'Structures', sub: 'Farm buildings', ...DECAY },
+  { id: 'struct:farmhouse', name: 'Farmhouse', cat: 'Structures', sub: 'Farm buildings', ...DECAY },
+  { id: 'struct:farmhouse2', name: 'Farmhouse (two-storey)', cat: 'Structures', sub: 'Farm buildings', ...DECAY },
+  { id: 'struct:silo', name: 'Grain silo', cat: 'Structures', sub: 'Towers', ...DECAY },
+  { id: 'struct:waterTower', name: 'Water tower', cat: 'Structures', sub: 'Towers', ...DECAY },
+  { id: 'struct:cabin', name: 'Log cabin', cat: 'Structures', sub: 'Cabins & sheds', ...DECAY },
+  { id: 'struct:shack', name: 'Fishing shack', cat: 'Structures', sub: 'Cabins & sheds', ...DECAY },
+  { id: 'thing:barn', name: 'Barn (carried whole)', cat: 'Structures', sub: 'Carried whole', seeds: 3 },
+  { id: 'thing:silo', name: 'Silo (carried whole)', cat: 'Structures', sub: 'Carried whole', seeds: 3 },
+  { id: 'thing:watertower', name: 'Water tower (carried whole)', cat: 'Structures', sub: 'Carried whole', seeds: 3 },
+  // Vehicles
+  { id: 'thing:tractor', name: 'Rusty tractor', cat: 'Vehicles', seeds: 4 },
+  { id: 'thing:pickup', name: 'Vintage pickup', cat: 'Vehicles', seeds: 4 },
+  { id: 'thing:junkcar', name: 'Junk car', cat: 'Vehicles', seeds: 4 },
+  { id: 'thing:mobilehome', name: 'Mobile home', cat: 'Vehicles', seeds: 3 },
+  { id: 'thing:rowboat', name: 'Rowboat', cat: 'Vehicles', sub: 'Boats', seeds: 4 },
+  // Farm props
+  { id: 'struct:fence', name: 'Fence run', cat: 'Farm props', sub: 'Fences', ...DECAY },
+  { id: 'thing:hay', name: 'Hay bale', cat: 'Farm props', seeds: 3 },
+  { id: 'thing:trough', name: 'Water trough', cat: 'Farm props', seeds: 3 },
+  { id: 'thing:crate', name: 'Crate', cat: 'Farm props', variants: 3, labels: ['Closed', 'Lid ajar', 'Broken corner'] },
+  { id: 'thing:wheel', name: 'Wagon wheel', cat: 'Farm props', seeds: 4 },
+  // Beach
+  { id: 'thing:driftwood', name: 'Driftwood', cat: 'Beach', variants: 4, labels: ['Short', 'Long', 'Forked', 'Curved'] },
+  { id: 'struct:dock', name: 'Dock', cat: 'Beach', ...DECAY },
+  { id: 'thing:buoy', name: 'Buoy', cat: 'Beach', seeds: 2 },
+  // Mountains
+  { id: 'thing:pine', name: 'Pine tree', cat: 'Mountains', seeds: 4 },
+  { id: 'thing:boulder', name: 'Boulder', cat: 'Mountains', seeds: 4 },
+  { id: 'thing:orecart', name: 'Ore cart', cat: 'Mountains', sub: 'Mine', seeds: 2 },
+  { id: 'struct:mineFrame', name: 'Mine entrance', cat: 'Mountains', sub: 'Mine', ...DECAY },
+  // Oil field
+  { id: 'thing:derrick', name: 'Oil derrick', cat: 'Oil field', seeds: 3 },
+  { id: 'thing:pumpjack', name: 'Pumpjack', cat: 'Oil field', seeds: 2 },
+  // Animals & bones
+  { id: 'thing:cow', name: 'Longhorn', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
+  { id: 'thing:fish', name: 'Fish', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
+  { id: 'thing:skull', name: 'Cow skull', cat: 'Animals & bones', sub: 'Bones', seeds: 3 },
+  { id: 'thing:bone', name: 'Bone', cat: 'Animals & bones', sub: 'Bones', seeds: 3 },
+  // Household junk (pulled out of ponds and wrecked homes)
+  { id: 'thing:boot', name: 'Soggy boot', cat: H, seeds: 1 },
+  { id: 'thing:bike', name: 'Rusty bike', cat: H, seeds: 2 },
+  { id: 'thing:cart', name: 'Shopping cart', cat: H, seeds: 1 },
+  { id: 'thing:tv', name: 'TV', cat: H, seeds: 2 },
+  { id: 'thing:sofa', name: 'Sofa', cat: H, seeds: 2 },
+  { id: 'thing:bed', name: 'Bed', cat: H, seeds: 2 },
+  { id: 'thing:fridge', name: 'Fridge', cat: H, seeds: 2 },
+  { id: 'thing:microwave', name: 'Microwave', cat: H, seeds: 2 },
+  { id: 'thing:tire', name: 'Tire', cat: H, seeds: 1 },
+  { id: 'thing:engine', name: 'Engine block', cat: H, seeds: 2 },
+  // Debris pieces (what structures break into, and loose scraps)
+  { id: 'thing:plank', name: 'Plank', cat: D, seeds: 3 },
+  { id: 'thing:log', name: 'Log', cat: D, seeds: 3 },
+  { id: 'thing:post', name: 'Fence post', cat: D, seeds: 3 },
+  { id: 'thing:branch', name: 'Branch', cat: D, seeds: 3 },
+  { id: 'thing:scrap', name: 'Scrap metal', cat: D, seeds: 3 },
+  { id: 'thing:cinderblock', name: 'Cinderblock', cat: D, seeds: 2 },
+  { id: 'thing:debris', name: 'Debris', cat: D, seeds: 4 },
+];

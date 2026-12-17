@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { createDestruction, placeDefs, wedgeGeometry, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
+import { createDestruction, placeDefs, wedgeGeometry, triGeometry, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -34,7 +35,7 @@ const massToLvl = (m) => { for (let i = 0; i < MASS.length - 1; i++) if (m < MAS
 const mph = (l) => { l = Math.min(l, MAX_LVL); const c = CATS[Math.floor(l)]; return c.lo + (c.hi - c.lo) * (l - Math.floor(l)); };
 
 // Tuning knobs the game reads; the dev menu (dev.js) changes them. zoom 0 = automatic.
-const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true };
+const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true, pixel: true };   // pixel: the chunky 16-bit look (off = full resolution)
 const TUNE_DEFAULTS = { ...TUNE };
 const PHYS_DEFAULTS = { impactMult: PHYS.impactMult, liftMult: PHYS.liftMult };   // the two the dev menu changes
 // the edges' four dials as one flat set, for the dev menu
@@ -60,19 +61,20 @@ document.body.prepend(renderer.domElement);
 
 const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType });
 const postScene = new THREE.Scene();
-postScene.add(new THREE.Mesh(
+let postQuad;
+postScene.add(postQuad = new THREE.Mesh(
   new THREE.PlaneGeometry(2, 2),
   new THREE.ShaderMaterial({
-    uniforms: { tex: { value: rt.texture } },
+    uniforms: { tex: { value: rt.texture }, dither: { value: 1 } },
     vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: `
-      uniform sampler2D tex; varying vec2 vUv;
+      uniform sampler2D tex; uniform float dither; varying vec2 vUv;
       float b2(vec2 v){ return fract(v.x*.5 + v.y*v.y*.75); }
       float bayer(vec2 p){ p=floor(p); return b2(mod(floor(p*.5),2.))*.25 + b2(mod(p,2.)); }
       void main(){
         vec3 c = pow(max(texture2D(tex, vUv).rgb, 0.), vec3(1./2.2));
         float L = 15.;                                   // 16 shades per channel
-        c = floor(c*L + bayer(gl_FragCoord.xy)*.9 + .05) / L;
+        if (dither > .5) c = floor(c*L + bayer(gl_FragCoord.xy)*.9 + .05) / L;
         gl_FragColor = vec4(c, 1.);
       }`,
     depthTest: false, depthWrite: false,
@@ -91,7 +93,8 @@ function pixFor(d) {
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
-  const s = Math.max(1, Math.min(w, h) / pixShort);
+  // the pixel filter off (dev menu): the screen's own resolution (up to 2x on sharp screens), no dither
+  const s = TUNE.pixel ? Math.max(1, Math.min(w, h) / pixShort) : 1 / Math.min(2, devicePixelRatio || 1);
   renderer.setSize(Math.round(w / s), Math.round(h / s), false);
   rt.setSize(Math.round(w / s), Math.round(h / s));
   camera.aspect = w / h;
@@ -99,6 +102,12 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+function setPixel(on) {
+  TUNE.pixel = !!on;
+  postQuad.material.uniforms.dither.value = on ? 1 : 0;
+  rt.texture.minFilter = rt.texture.magFilter = on ? THREE.NearestFilter : THREE.LinearFilter; rt.texture.needsUpdate = true;
+  resize();
+}
 
 // ---------- Scene: big open sky ----------
 const scene = new THREE.Scene();
@@ -126,6 +135,7 @@ const sky = (() => {
 scene.add(new THREE.HemisphereLight(0xdfe6f4, 0x8a7448, 1.5));
 const sun = new THREE.DirectionalLight(0xfff2d6, 2.3);
 sun.castShadow = true;
+sun.shadow.normalBias = 0.04;   // no self-shadow speckle (acne) on flat sides
 sun.shadow.mapSize.set(1024, 1024);
 scene.add(sun, sun.target);
 
@@ -135,13 +145,24 @@ const BASE = {
   cyl6: new THREE.CylinderGeometry(1, 1, 1, 6).toNonIndexed(),
   cyl8: new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(),
   cyl12: new THREE.CylinderGeometry(1, 1, 1, 12).toNonIndexed(),
+  cyl24: new THREE.CylinderGeometry(1, 1, 1, 24).toNonIndexed(),   // pond shores: round enough to read as curves
   wedge: wedgeGeometry(),
+  tri: triGeometry(),
   taper: new THREE.CylinderGeometry(0.8, 1, 1, 7).toNonIndexed(),   // wood that narrows as it grows: x/z scale is the thick end
   cone6: new THREE.ConeGeometry(1, 1, 6).toNonIndexed(),
   ico: new THREE.IcosahedronGeometry(1, 0),
   torus: new THREE.TorusGeometry(1, 0.1, 4, 12).toNonIndexed(),
 };
 const objMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// hand-built shapes (models.js), made the first time they're needed and shared by every copy after that
+const shape = (key, make) => { if (!BASE[key]) BASE[key] = make(); return key; };
+let HULL = null;
+const hull = () => HULL || (HULL = hullGeometry(), BASE.hull = HULL.geometry, HULL);
+// a straight round rod from a to b (radius r)
+function rod(geo, hex, a, b, r) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  return { geo, color: new THREE.Color(hex), pos: a.clone().addScaledVector(d, 0.5), quat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), scale: new THREE.Vector3(r, len, r) };
+}
 const _e = new THREE.Euler();
 function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
   return { geo, color: new THREE.Color(hex), pos: new THREE.Vector3(x, y, z),
@@ -163,7 +184,7 @@ function bake(parts) {
   const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
   let o = 0;
   for (const p of parts) {
-    const g = BASE[p.geo], A = g.attributes.position, N = g.attributes.normal;
+    const g = BASE[p.geo], A = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;   // C: the shape's own tones (models.js)
     m.compose(p.pos, p.quat, p.scale);
     nm.getNormalMatrix(m);
     for (let i = 0; i < A.count; i++, o += 3) {
@@ -171,7 +192,8 @@ function bake(parts) {
       pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
       nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
-      col[o] = p.color.r; col[o + 1] = p.color.g; col[o + 2] = p.color.b;
+      if (C) { col[o] = p.color.r * C.getX(i); col[o + 1] = p.color.g * C.getY(i); col[o + 2] = p.color.b * C.getZ(i); }
+      else { col[o] = p.color.r; col[o + 1] = p.color.g; col[o + 2] = p.color.b; }
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -252,29 +274,99 @@ const PJ = (() => {
   return { bx, by, cx, cy, R, ex0, ey0, Rh, wx: bx + Rh, L: Math.hypot(ex0 - (cx + R), ey0 - cy), carrier: 2.2,
     tail: Math.hypot(ex0 - bx, ey0 - by), tailA: Math.atan2(ey0 - by, ex0 - bx) };
 })();
+// a tapering length of wood (or bone, or horn) from a to b, `r` thick at a
+function limbFrom(hex, a, b, r) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  return { geo: 'taper', color: new THREE.Color(hex), pos: a.clone().addScaledVector(d, 0.5), quat: new THREE.Quaternion().setFromUnitVectors(_UP, d.normalize()), scale: new THREE.Vector3(r, len, r) };
+}
+// n flat pieces round an arc in the x-y plane (a mudguard over a wheel): centre (cx, cy), radius R, from angle a0 to a1
+function arc(hex, cx, cy, z, R, a0, a1, n, thick, width) {
+  const out = [], seg = (R * (a1 - a0)) / n + 0.03;
+  for (let k = 0; k < n; k++) {
+    const a = a0 + ((k + 0.5) / n) * (a1 - a0);
+    out.push(P('box', hex, cx + Math.cos(a) * R, cy + Math.sin(a) * R, z, seg, thick, width, 0, 0, a - Math.PI / 2));
+  }
+  return out;
+}
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+// a lily pad (one of 4 outlines) of radius r at x, y, z, its slit turned `turn`, sometimes with a flower
+function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
+  const v0 = Math.floor(rnd() * 4), v = variant ?? v0, out = [P(shape('pad' + v, () => lilyPadGeometry(71 + v * 613)), shade(hex, 0.95 + rnd() * 0.1), x, y, z, r, r, r, 0, turn, 0)];
+  if (rnd() < 0.3) {   // a water-lily: a ring of petals round a yellow middle, on the pad away from the slit
+    const fx = x - Math.cos(turn) * r * 0.35, fz = z + Math.sin(turn) * r * 0.35, fy = y + r * 0.03, pc = rnd() < 0.5 ? 0xe8e2d4 : 0xd8a0a8;
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; out.push(P('cone6', pc, fx + Math.cos(a) * 0.06, fy + 0.05, fz + Math.sin(a) * 0.06, 0.045, 0.12, 0.03, Math.sin(a) * 0.5, -a, -Math.cos(a) * 0.5)); }
+    out.push(P('ico', 0xd8b040, fx, fy + 0.05, fz, 0.035, 0.03, 0.035));
+  }
+  return out;
+}
 const TYPES = {
-  tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
-    const s = rr(0.8, 1.2);
-    return [P('ico', 0xb08a52, 0, 0, 0, 0.45 * s, 0.42 * s, 0.45 * s), P('ico', 0x8f6c3e, 0, 0, 0, 0.4 * s, 0.44 * s, 0.38 * s, 0.6, 0.4, 0.2),
-      P('ico', 0xc4a064, 0.05, 0.1, 0, 0.3 * s, 0.3 * s, 0.3 * s, 1, 0, 0.7)];
+  // a tumbleweed: an airy ball of thin curved twigs (one of 4 shapes, models.js), any way up
+  tumbleweed: { req: 0, gain: 1, r: 0.5, build: ({ variant } = {}) => {
+    const s = rr(0.8, 1.2), v = variant ?? Math.floor(s * 1e5) % 4, R = 0.44 * s, k = (s * 1e3) % 1;
+    return [P(shape('tw' + v, () => tumbleweedGeometry(101 + v * 977)), 0xc8a874, 0, 0, 0, R, R, R, k * 6, k * 17, k * 3)];
   } },
   bone: { req: 0, gain: 0.6, r: 0.4, build: () => {
     const c = pick(BONE), l = rr(0.4, 0.8);
     return [P('box', c, 0, 0.04, 0, l, 0.06, 0.06), P('box', c, -l / 2, 0.06, 0, 0.1, 0.12, 0.14), P('box', c, l / 2, 0.06, 0, 0.1, 0.12, 0.14)];
   } },
+  // a sun-bleached cow skull lying in the grass, nose along +x: a rounded braincase and brow, a long tapering muzzle
+  // with dark eye sockets and nasal opening, a row of worn teeth, and horns curving out and up to dark tips
   skull: { req: 0, gain: 1.2, r: 0.5, build: () => {
-    const c = pick(BONE);
-    return [P('box', c, 0, 0.14, 0, 0.36, 0.26, 0.32), P('box', c, 0.3, 0.1, 0, 0.36, 0.16, 0.2),
-      P('box', 0x2e2622, 0.12, 0.2, 0.15, 0.08, 0.07, 0.04), P('box', 0x2e2622, 0.12, 0.2, -0.15, 0.08, 0.07, 0.04),
-      P('box', 0xd8ccb0, -0.08, 0.3, 0.28, 0.06, 0.06, 0.32, 0.5, 0, 0.3), P('box', 0xd8ccb0, -0.08, 0.3, -0.28, 0.06, 0.06, 0.32, -0.5, 0, 0.3)];
+    const c = pick(BONE), dk = 0x2e2622, horn = 0xd8ccb0, tip = 0x8a7a62;
+    const parts = [
+      P('ico', c, -0.06, 0.17, 0, 0.19, 0.16, 0.21), P('box', c, 0.04, 0.25, 0, 0.18, 0.07, 0.36),          // braincase, brow
+      P('taper', c, 0.3, 0.13, 0, 0.13, 0.5, 0.1, 0, 0, -Math.PI / 2 - 0.08),                              // muzzle
+      P('box', shade(c, 0.9), 0.32, 0.05, 0, 0.42, 0.05, 0.14),                                            // teeth
+      P('box', dk, 0.55, 0.11, 0, 0.04, 0.06, 0.08), P('box', dk, 0.42, 0.17, 0, 0.16, 0.025, 0.05),      // nasal opening
+      P('box', dk, 0.1, 0.22, 0.14, 0.1, 0.08, 0.06, 0, -0.35, 0), P('box', dk, 0.1, 0.22, -0.14, 0.1, 0.08, 0.06, 0, 0.35, 0),   // eye sockets
+    ];
+    for (const z of [1, -1]) {   // horns: out from the poll, curving forward and up
+      const pts = [V3(-0.05, 0.25, 0.15 * z), V3(-0.02, 0.29, 0.4 * z), V3(0.05, 0.36, 0.6 * z), V3(0.15, 0.5, 0.7 * z)], r = [0.06, 0.045, 0.026];
+      for (let k = 0; k < 3; k++) parts.push(limbFrom(k === 2 ? tip : horn, pts[k], pts[k + 1], r[k]));
+    }
+    return parts;
   } },
   debris: { req: 0, gain: 0.5, r: 0.5, build: () => rand() < 0.6
     ? [P('box', pick(WOOD), 0, 0.03, 0, rr(0.8, 1.4), 0.05, 0.18)]
     : [P('box', pick([0x8a8e90, 0x9a7a62, 0x7a7e80]), 0, 0.02, 0, rr(0.5, 0.8), 0.03, rr(0.4, 0.6), 0, 0, rr(-0.1, 0.1))] },
-  crate: { req: 0, gain: 2.5, r: 0.6, build: () => {
+  // a slatted wooden crate: four corner posts, three slats a side with gaps between, a diagonal brace on each side,
+  // a slatted lid with a stencilled mark. Closed, lid ajar, or a broken corner. Breaks into its slats and posts.
+  crate: { req: 0, gain: 2.5, r: 0.6, build: ({ variant } = {}) => {
     const s = rr(0.7, 0.95), c = pick([0x9a7a4e, 0x8a6c44]);
-    return [P('box', c, 0, s / 2, 0, s, s, s), P('box', 0x6e563a, 0, s / 2, s / 2 + 0.01, s, 0.1, 0.02), P('box', 0x6e563a, 0, s / 2, -s / 2 - 0.01, s, 0.1, 0.02),
-      P('box', 0x6e563a, s / 2 + 0.01, s / 2, 0, 0.02, 0.1, s)];
+    const cr = seeded(1 + Math.floor(s * 1e7) % 2147483000), k0 = Math.floor(cr() * 3), kind = variant ?? k0;   // 0 closed, 1 lid ajar, 2 broken corner
+    const h = s, half = s / 2, ps = 0.07, t = 0.025, bt = 0.022, gap = 0.035, n = 3, sh = (h - gap * (n - 1)) / n;
+    const po = half + bt - ps / 2, span = 2 * (half + bt - ps), tone = () => shade(c, 0.88 + cr() * 0.2), parts = [];
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {   // corner posts, flush with the braces
+      const ph = kind === 2 && sx > 0 && sz > 0 ? h * 0.55 : h;
+      parts.push(P('box', shade(c, 0.8), sx * po, ph / 2, sz * po, ps, ph, ps));
+    }
+    for (let k = 0; k < n; k++) {   // slats, butted against the posts' inner faces
+      const y = k * (sh + gap) + sh / 2;
+      for (const sd of [1, -1]) {
+        if (!(kind === 2 && k === n - 1 && sd > 0)) {
+          parts.push(P('box', tone(), 0, y, sd * (half - t / 2), span, sh, t));
+          parts.push(P('box', tone(), sd * (half - t / 2), y, 0, t, sh, span));
+        }
+      }
+    }
+    // a diagonal brace on each side, as long as fits exactly corner to corner between the posts
+    const bw = 0.07; let th = Math.atan2(h, span);
+    for (let k = 0; k < 8; k++) th = Math.atan2(h - bw * Math.cos(th), span - bw * Math.sin(th));
+    const bl = (span - bw * Math.sin(th)) / Math.cos(th), bc = shade(c, 0.72);
+    for (const sd of [1, -1]) {
+      if (!(kind === 2 && sd > 0)) parts.push(P('box', bc, 0, h / 2, sd * (half + bt / 2), bl, bw, bt, 0, 0, sd * th));
+      parts.push(P('box', bc, sd * (half + bt / 2), h / 2, 0, bt, bw, bl, sd * th, 0, 0));
+    }
+    // the lid: four slats across, two battens on top, a stencilled mark; ajar, it's lifted on its back edge
+    const lt = 0.025, W = s + 2 * bt, lw = (W - 3 * 0.02) / 4, lid = [];
+    for (let k = 0; k < 4; k++) if (!(kind === 2 && k === 3)) lid.push(P('box', tone(), 0, h + lt / 2, -W / 2 + lw / 2 + k * (lw + 0.02), W, lt, lw));
+    for (const sx of [1, -1]) lid.push(P('box', shade(c, 0.74), sx * (half - 0.1), h + lt + 0.011, 0, 0.07, 0.022, W - 0.04));
+    lid.push(P('box', 0x3e3428, 0, h + lt + 0.001, -W / 2 + lw * 1.5 + 0.02, s * 0.36, 0.002, lw * 0.5));   // stencil
+    if (kind === 1) {
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.32), hingeAt = new THREE.Vector3(0, h, -W / 2);
+      for (const p of lid) { p.pos.sub(hingeAt).applyQuaternion(q).add(hingeAt); p.quat.premultiply(q); }
+    }
+    return parts.concat(lid);
   } },
   wheel: { req: 0, gain: 2, r: 0.7, build: () => {
     const lean = rand() < 0.5, c = 0x6e5238;
@@ -615,17 +707,45 @@ const TYPES = {
     return parts;
   } },
   // ----- the coast and the foothills -----
-  driftwood: { req: 0, gain: 1.5, r: 1.2, build: () => {
-    const c = pick([0xb8ab98, 0xa89a86, 0xc4b8a6]), L = rr(1.8, 3);
-    return [P('cyl6', c, 0, 0.14, 0, 0.14, L, 0.14, 0, 0, Math.PI / 2 + rr(-0.05, 0.05)),
-      P('cyl6', shade(c, 0.9), L * 0.3, 0.2, 0.2, 0.06, 0.8, 0.06, 0.3, 0.6, 1.1)];
+  // a bleached driftwood log half sunk in the sand: a crooked, tapering trunk, a splayed root end and snapped-off limbs
+  // driftwood: one continuous bleached log (short, long, forked or curved, models.js), sunk a little in the sand
+  driftwood: { req: 0, gain: 1.5, r: 1.2, build: ({ variant } = {}) => {
+    const c = pick([0xb8ab98, 0xa89a86, 0xc4b8a6]), L = rr(1.8, 3) * 1.35, k0 = rr(-0.05, 0.05);
+    const kind = variant ?? Math.floor(((L * 1e4) % 1) * 4), k = Math.min(1.25, Math.max(0.8, L / [2.4, 3.6, 3, 3][kind]));
+    return [P(shape('drift' + kind, () => driftwoodGeometry(kind, 31 + kind * 7907)), c, 0, 0, 0, k, k, k, 0, k0 * 6, 0)];
   } },
+  // a rowboat pulled up on the sand, bow along +z: one continuous lofted hull with a transom (models.js), gunwale
+  // rails along its top edge, a keel and stem, ribs, two thwarts that fit wall to wall, and the oars lying on them
   rowboat: { req: 0.5, gain: 4, r: 1.6, build: () => {
-    const hull = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862;
-    return [P('box', hull, 0, 0.28, 0, 1.1, 0.5, 2.8), P('box', hull, 0, 0.3, 1.55, 0.7, 0.42, 0.5, 0.25, 0, 0),
-      P('box', shade(hull, 0.7), 0, 0.12, 0, 0.9, 0.22, 2.7), P('box', 0x4a3e34, 0, 0.5, 0, 0.95, 0.04, 2.5),
-      P('box', wood, 0, 0.52, 0.3, 1.0, 0.06, 0.26), P('box', wood, 0, 0.52, -0.7, 1.0, 0.06, 0.26),
-      P('box', wood, 0.35, 0.58, -0.1, 0.06, 0.04, 2.0, 0, 0.2, 0)];
+    const paint = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862, rail = 0x5e4c3c, H = hull();
+    shape('boatFit', () => {   // the rails, keel, stem and ribs, all following the hull exactly
+      const b = new Builder(), zs = [];
+      for (let i = 0; i <= 20; i++) zs.push(H.Z0 + 0.01 + ((H.Z1 - 0.05 - H.Z0) * i) / 20);
+      for (const sx of [1, -1]) tube(b, zs.map((z) => new THREE.Vector3(sx * (H.wid(z) - H.th / 2), H.top(z) + 0.02, z)), { sides: 6, radius: () => 0.042 });
+      tube(b, zs.map((z) => new THREE.Vector3(0, H.bot(z) - 0.01, z)), { sides: 6, radius: () => 0.04, tone: () => 0.9 });   // keel
+      const sz = H.Z1 - 0.01;
+      tube(b, [0, 0.25, 0.5, 0.75, 1].map((f) => new THREE.Vector3(0, H.bot(sz) + (H.top(sz) + 0.1 - H.bot(sz)) * f, sz + 0.01)), { sides: 6, radius: () => 0.045, tone: () => 0.9 });   // stem
+      for (const z of [-1.1, -0.15, 0.85]) {   // ribs, lying on the inside of the hull
+        const pts = [];
+        for (let j = -H.M + 1; j <= H.M - 1; j++) { const p = H.innerAt(z, j); pts.push(new THREE.Vector3(p.x * 0.96, p.y + 0.016, z)); }
+        tube(b, pts, { sides: 4, radius: () => 0.018, tone: () => 1.1 });
+      }
+      return b.geometry();
+    });
+    const parts = [P('hull', paint, 0, 0, 0, 1, 1, 1), P('boatFit', rail, 0, 0, 0, 1, 1, 1)];
+    const seat = [];
+    for (const z of [-0.65, 0.45]) {   // thwarts: wall to wall, measured where their underside meets the hull
+      const y = H.top(z) - 0.16, half = H.innerX(z, y - 0.04) - 0.005;
+      parts.push(P('box', wood, 0, y - 0.02, z, half * 2, 0.04, 0.24));
+      seat.push([z, y]);
+    }
+    const [[za, ya], [zb, yb]] = seat, at = (z) => ya + ((yb - ya) * (z - za)) / (zb - za);
+    for (const sx of [1, -1]) {   // oars lying on the thwarts, blades at the wide stern, clear of the hull
+      const x = sx * 0.15, z0 = -0.9, z1 = 0.9, r = 0.025;
+      parts.push(rod('cyl8', wood, V3(x, at(z0) + r, z0), V3(x, at(z1) + r, z1), r));
+      parts.push(P('box', shade(wood, 0.92), x, at(z0 - 0.25) + r, z0 - 0.25, 0.13, 0.016, 0.5, Math.atan2(at(z1) - at(z0), z1 - z0) * -1, 0, 0));
+    }
+    return parts;
   } },
   buoy: { req: 0, gain: 1, r: 0.5, build: () => {
     const c = pick([0xc0482d, 0xd8a030]);
@@ -864,33 +984,49 @@ const TYPES = {
   // a rounded cab and a short wooden bed. Faded red or green, with rust coming through. Front is +x.
   pickup: { req: 0.8, gain: 8, r: 2.1, large: true, build: ({ tone }) => {
     const paint = tone === 'green' ? pick([0x5a6a4a, 0x4e6048, 0x56664e]) : pick([0x8a3e34, 0x7a3a30, 0x84443a]);
-    const rust = 0x6e3a22, iron = 0x2e2a26, tyre = 0x2a2622, chrome = 0x8a867a, glass = 0x2e3640, cream = 0xcfc6a8;
-    const parts = [P('box', iron, 0, 0.42, 0, 4.2, 0.16, 0.9)];   // frame
-    for (const [x, z] of [[1.5, 0.72], [1.5, -0.72], [-1.45, 0.72], [-1.45, -0.72]]) {
-      parts.push(P('cyl8', tyre, x, 0.38, z, 0.38, 0.22, 0.38, Math.PI / 2), P('cyl8', cream, x, 0.38, z * 1.17, 0.16, 0.02, 0.16, Math.PI / 2));   // wheel, hubcap
+    const rust = 0x6e3a22, iron = 0x2e2a26, tyre = 0x2a2622, chrome = 0x8a867a, glass = 0x2e3640, cream = 0xcfc6a8, dark = shade(paint, 0.7);
+    const ZX = Math.PI / 2, FX = 1.45, RX = -1.45, WR = 0.4;
+    const parts = [P('box', iron, -0.05, 0.45, 0, 4.3, 0.16, 0.9)];   // frame
+    for (const [x, z] of [[FX, 0.74], [FX, -0.74], [RX, 0.74], [RX, -0.74]]) {   // wheels: tyre, rim, hubcap
+      parts.push(P('cyl12', tyre, x, WR, z, WR, 0.24, WR, ZX), P('cyl12', dark, x, WR, z * 1.15, 0.24, 0.03, 0.24, ZX), P('cyl8', cream, x, WR, z * 1.18, 0.12, 0.03, 0.12, ZX));
     }
     parts.push(
-      P('box', paint, 1.45, 1.0, 0, 1.4, 0.42, 0.86),                // hood
-      P('box', paint, 0.15, 1.28, 0, 1.2, 1.0, 1.5),                 // cab
-      P('box', paint, 0.15, 1.82, 0, 1.0, 0.1, 1.36),                // rounded roof
-      P('box', glass, 0.76, 1.5, 0, 0.04, 0.36, 1.2),                // flat windshield
-      P('box', glass, -0.46, 1.5, 0, 0.04, 0.3, 0.9),                // little back window
-      P('box', chrome, 2.16, 0.92, 0, 0.06, 0.5, 0.5),               // upright grille
-      P('box', chrome, 2.32, 0.45, 0, 0.12, 0.14, 1.7),              // bumper
-      P('box', 0x5a4632, -1.35, 0.78, 0, 2.0, 0.1, 1.36),            // wooden bed floor
-      P('box', paint, -2.32, 1.0, 0, 0.06, 0.44, 1.36),              // tailgate
+      // hood: a narrow box with a rounded top, running back into the cowl
+      P('box', paint, 1.42, 0.98, 0, 1.4, 0.36, 0.76), P('cyl12', paint, 1.42, 1.16, 0, 0.17, 1.4, 0.38, 0, 0, ZX),
+      P('box', iron, 1.42, 1.2, 0.385, 1.2, 0.02, 0.01), P('box', iron, 1.42, 1.2, -0.385, 1.2, 0.02, 0.01),   // hood seams
+      P('box', paint, 0.72, 1.08, 0, 0.36, 0.5, 1.42),                                                       // cowl
+      // the upright grille shell, its chrome grille and bars, and the bumper on brackets
+      P('box', paint, 2.1, 0.92, 0, 0.16, 0.66, 0.62), P('cyl12', paint, 2.1, 1.25, 0, 0.08, 0.62, 0.31, ZX),
+      P('box', chrome, 2.19, 0.9, 0, 0.03, 0.52, 0.44),
+      ...[-0.15, -0.075, 0, 0.075, 0.15].map((z) => P('box', iron, 2.21, 0.9, z, 0.02, 0.48, 0.03)),
+      P('box', chrome, 2.42, 0.5, 0, 0.14, 0.14, 1.78), P('box', iron, 2.28, 0.5, 0.4, 0.26, 0.06, 0.06), P('box', iron, 2.28, 0.5, -0.4, 0.26, 0.06, 0.06),
+      // cab: a body to the belt line, a slightly narrower top with a rounded roof, the glass set into it
+      P('box', paint, 0.12, 0.98, 0, 1.0, 0.76, 1.48), P('box', paint, 0.08, 1.6, 0, 0.92, 0.5, 1.4),
+      P('cyl12', paint, 0.08, 1.85, 0, 0.47, 1.4, 0.13, ZX),
+      P('box', glass, 0.55, 1.6, 0, 0.04, 0.36, 1.22, 0, 0, -0.12),                                         // windshield
+      P('box', glass, -0.39, 1.6, 0, 0.03, 0.3, 0.9),                                                        // back window
+      // bed: floor, sides with a rail along the top, the front wall and the tailgate, two red tail lamps
+      P('box', 0x5a4632, RX, 0.8, 0, 1.95, 0.08, 1.34), P('box', paint, -0.46, 1.02, 0, 0.06, 0.44, 1.34),
+      P('box', paint, -2.42, 1.0, 0, 0.06, 0.42, 1.34), P('box', iron, -2.45, 1.0, 0, 0.02, 0.04, 1.2),
+      P('box', 0x8a2a22, -2.44, 0.9, 0.6, 0.04, 0.1, 0.08), P('box', 0x8a2a22, -2.44, 0.9, -0.6, 0.04, 0.1, 0.08),
     );
-    for (let k = 0; k < 4; k++) parts.push(P('box', iron, 2.2, 0.92, -0.18 + k * 0.12, 0.02, 0.44, 0.03));   // grille bars
     for (const s of [1, -1]) {
-      parts.push(P('box', paint, 1.55, 0.86, s * 0.74, 1.15, 0.2, 0.36));                    // front fender
-      parts.push(P('box', paint, 2.0, 0.7, s * 0.74, 0.36, 0.2, 0.34, 0, 0, -0.7));          // its rounded nose
-      parts.push(P('cyl8', cream, 1.95, 1.08, s * 0.66, 0.11, 0.08, 0.11, 0, 0, Math.PI / 2));   // headlamp
-      parts.push(P('box', paint, -1.45, 0.84, s * 0.76, 0.95, 0.2, 0.3));                    // rear fender
-      parts.push(P('box', iron, 0.05, 0.47, s * 0.82, 1.6, 0.05, 0.26));                     // running board
-      parts.push(P('box', paint, -1.35, 1.02, s * 0.68, 2.0, 0.44, 0.06));                   // bed side
-      parts.push(P('box', glass, 0.15, 1.5, s * 0.751, 0.7, 0.34, 0.02));                    // side window
+      // front fender: a curved wing over the wheel sweeping down to the running board, an apron joining it to the hood,
+      // and a headlamp on top of it
+      parts.push(...arc(paint, FX, WR, s * 0.74, 0.54, 0.25, Math.PI - 0.05, 6, 0.12, 0.38));
+      parts.push(P('box', paint, FX - 0.15, 0.7, s * 0.5, 1.1, 0.34, 0.12));
+      parts.push(P('box', paint, 0.82, 0.62, s * 0.74, 0.3, 0.12, 0.38, 0, 0, 0.25));
+      parts.push(P('cyl8', paint, 1.82, 1.0, s * 0.66, 0.13, 0.16, 0.13, 0, 0, ZX), P('cyl8', cream, 1.91, 1.0, s * 0.66, 0.1, 0.03, 0.1, 0, 0, ZX));
+      parts.push(P('box', iron, 0.05, 0.52, s * 0.84, 1.5, 0.05, 0.3));                                       // running board
+      // rear fender: a rounded wing bulging out of the bed side
+      parts.push(...arc(paint, RX, WR, s * 0.8, 0.52, 0.2, Math.PI - 0.2, 5, 0.14, 0.26));
+      parts.push(P('box', paint, RX, 1.02, s * 0.67, 1.95, 0.44, 0.06), P('box', iron, RX, 1.25, s * 0.68, 1.95, 0.04, 0.1));   // bed side, rail
+      // cab side: the window, the door's seams and its handle
+      parts.push(P('box', glass, 0.08, 1.6, s * 0.705, 0.62, 0.32, 0.02));
+      parts.push(P('box', dark, 0.6, 1.0, s * 0.745, 0.02, 0.7, 0.01), P('box', dark, -0.36, 1.0, s * 0.745, 0.02, 0.7, 0.01));
+      parts.push(P('box', chrome, -0.22, 1.25, s * 0.755, 0.12, 0.03, 0.02));
     }
-    parts.push(LOOSE(P('box', rust, 1.2, 1.22, 0.2, 0.6, 0.02, 0.4)), LOOSE(P('box', rust, 0.3, 1.0, 0.752, 0.5, 0.4, 0.02)), LOOSE(P('box', rust, -1.9, 0.9, -0.76, 0.4, 0.15, 0.02)));
+    parts.push(LOOSE(P('box', rust, 1.2, 1.335, 0.12, 0.6, 0.02, 0.4)), LOOSE(P('box', rust, 0.2, 0.95, 0.752, 0.5, 0.35, 0.02)), LOOSE(P('box', rust, -1.9, 0.95, -0.705, 0.4, 0.15, 0.02)));
     return parts;
   } },
 };
@@ -1157,7 +1293,7 @@ function populateEdges() {
     if (!free(x, z0 + 8, 4, 30) || !free(x + 5, z0 - 12, 3.5, 2)) continue;
     const piles = [];
     for (let k = 0; k < 7; k++) piles.push(1.0 - heightAt(x, z0 + k * 3) + 0.4);
-    spawn('dock', x, z0, 0, { y: 0, piles, decay: rr(0.2, 0.7) });
+    spawn('dock', x, z0, 0, { y: 0, piles, land: heightAt(x, z0 - 3.5), decay: rr(0.2, 0.7) });
     for (let k = 1; k < 8; k++) placed.push({ x, z: z0 + k * 2.6, r: 2 });
     spawn('shack', x + 5, z0 - 12, rr(-0.3, 0.3), { decay: rr(0.3, 0.8) });
     i++;
@@ -1165,12 +1301,12 @@ function populateEdges() {
   for (let i = 0, tries = 0; i < 26 && tries < 600; tries++) {
     const x = shoreX(), z = rr(SHORE_Z - 40, SHORE_Z - 2);
     if (!free(x, z, 1.2, 2)) continue;
-    spawn('driftwood', x, z); i++;
+    spawn('driftwood', x, z, undefined, { y: Math.min(0, heightAt(x, z)) }); i++;   // (spawn sets nothing below 0 itself)
   }
   for (let i = 0, tries = 0; i < 9 && tries < 300; tries++) {
     const x = shoreX(), z = rr(SHORE_Z - 30, SHORE_Z - 6);
     if (!free(x, z, 1.6, 4)) continue;
-    spawn('rowboat', x, z, undefined, { rz: rr(-0.25, 0.25) }); i++;
+    spawn('rowboat', x, z, undefined, { rz: rr(-0.25, 0.25), y: Math.min(0, heightAt(x, z)) - 0.05 }); i++;
   }
   for (let i = 0, tries = 0; i < 10 && tries < 300; tries++) {
     const x = shoreX(), z = rr(SHORE_Z + 15, SHORE_Z + 55);
@@ -1683,13 +1819,20 @@ function inPond(p, x, z, margin = 0) {
     const land = [], wet = [];
     for (const [bx, bz, sx, sz] of blobs) {
       land.push(P('cyl8', 0x6e5a3c, bx, 0.02, bz, sx + 1.4, 0.04, sz + 1.4));   // dry mud bank
-      land.push(P('cyl8', 0x5a4a32, bx, 0.035, bz, sx + 0.6, 0.04, sz + 0.6));  // wet mud at the edge
-      wet.push(P('cyl8', water, bx, 0.05, bz, sx, 0.04, sz));
+      land.push(P('cyl24', 0x5a4a32, bx, 0.035, bz, sx + 0.6, 0.04, sz + 0.6));  // wet mud at the edge
+      wet.push(P('cyl24', water, bx, 0.05, bz, sx, 0.04, sz));
     }
-    // floating scum and algae patches
+    // lily pads: round leaves with a real slit cut in them (models.js), never overlapping, a few with a flower; they
+    // float in their own mesh so they can bob. (The same draws, in the same order, as the old algae patches, so
+    // everything placed after them stays where it was.)
+    const pads = [], padParts = [], lr = seeded(9001 + ponds.length * 131);
     for (let n = 0; n < Math.round(5 * k); n++) {
-      const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2, d = prr(0, 0.65);
-      wet.push(P('cyl8', ppick([0x6a7240, 0x737a44, 0x5e6a3a]), bx + Math.cos(a) * sx * d, 0.075, bz + Math.sin(a) * sz * d, prr(0.4, 1.2), 0.01, prr(0.3, 0.9), 0, pr() * 3, 0));
+      const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2, d = prr(0, 0.65), hex = ppick([0x6a7240, 0x737a44, 0x5e6a3a]);
+      const r = (prr(0.4, 1.2) + prr(0.3, 0.9)) * 0.42, turn = pr() * 6.28;
+      const px = bx + Math.cos(a) * sx * d, pz = bz + Math.sin(a) * sz * d;
+      if (pads.some((q) => Math.hypot(q[0] - px, q[1] - pz) < q[2] + r + 0.05)) continue;
+      pads.push([px, pz, r]);
+      padParts.push(...lilyPad(lr, px, 0.072 + r * 0.035 + pads.length * 0.002, pz, r, turn, hex));
     }
     // reeds and cattails in clumps around the edge
     for (let c = 0; c < Math.round(4 * k); c++) {
@@ -1706,13 +1849,15 @@ function inPond(p, x, z, margin = 0) {
     const lm = new THREE.Mesh(bake(land), objMat), wm = new THREE.Mesh(bake(wet), waterMat);
     lm.receiveShadow = wm.receiveShadow = true; lm.castShadow = true;
     g.add(lm, wm);
+    let padMesh = null;
+    if (padParts.length) { padMesh = new THREE.Mesh(bake(padParts), objMat); padMesh.receiveShadow = true; g.add(padMesh); }
     g.position.set(x, 0, z); g.rotation.y = ry;
     scene.add(g);
     g.updateMatrixWorld();
     // what's in it: 1-5 fish, and maybe one each of a soggy boot, a rusty bike, a rusty shopping cart
     const stock = Array(1 + Math.floor(cr() * 5)).fill('fish');
     for (const junk of ['boot', 'bike', 'cart']) if (cr() < 0.4) stock.push(junk);
-    ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0 });
+    ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0, pads: padMesh });
     i++;
   }
   }
@@ -2060,7 +2205,7 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 startEl.addEventListener('pointerdown', start);
 
-// touch / mouse drag: left side moves, right side turns the camera
+// touch drag (touch screens only; a mouse moves with WASD): left side moves, right side turns the camera
 const stickEl = $('stick'), knob = stickEl.firstElementChild;
 const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, look = { id: null, x: 0 };
 // mouse: hold right button and drag to turn the camera
@@ -2087,6 +2232,7 @@ addEventListener('pointerdown', (e) => {
   rightDrag(e);
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
   if (armed) { fireAt(e.clientX, e.clientY, armed); return; }
+  if (e.pointerType === 'mouse') return;   // with a mouse: WASD moves, right-drag turns the camera
   if (e.clientX < innerWidth * 0.6 && stick.id === null) {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
     stickEl.style.display = 'block';
@@ -2110,6 +2256,7 @@ const endPointer = (e) => {
 };
 addEventListener('pointerup', endPointer);
 addEventListener('pointercancel', endPointer);
+addEventListener('blur', () => { endPointer({ pointerId: stick.id }); endPointer({ pointerId: look.id }); });   // leaving the window lets go too
 
 // ---------- Sound: category-up sting (made on the fly, no files) ----------
 let actx = null;
@@ -3207,6 +3354,7 @@ function step(dt, t) {
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
   liftWhole(t, reach0);
+  for (const p of ponds) if (p.pads && p.g.visible) p.pads.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if (u.cow) wander(g, u, dt, t);
@@ -3552,6 +3700,99 @@ function spawnAt(type, x, z) {
   spawn(type, x, z, undefined, type === 'tumbleweed' ? { y: 0.45 } : {});
 }
 
+// ---------- Models, for the dev menu's model viewer (modelviewer.js, registry.js) ----------
+// Every model the game can draw, by id: 'thing:<type>' (one-piece objects, TYPES), 'struct:<name>' (destructible
+// structures, structures.js) and 'pad:lilypad'. Each is built on its own random numbers (from `seed`), so looking
+// at models never changes the game's.
+const STRUCTS = { barn: [STRUCT.barn, 30], farmhouse: [STRUCT.farmhouse, 20], farmhouse2: [STRUCT.farmhouse2, 20], silo: [STRUCT.silo, TYPES.silo.gain],
+  waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain],
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0] };
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence' };
+const MODEL_IDS = [
+  ...Object.keys(TYPES).filter((k) => !TYPES[k].structure || k === 'silo' || k === 'watertower').map((k) => 'thing:' + k),
+  ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad',
+];
+const DEF_GEO = ['box', 'cyl8', 'wedge', 'tri'];
+// piece definitions -> parts (the shapes bake() takes), in the structure's own space
+function defsToParts(defs) {
+  placeDefs(defs, new THREE.Matrix4());
+  return defs.map((d) => {
+    const g = d.geo === 'cyl' ? 1 : d.geo === 'wedge' ? 2 : d.geo === 'tri' ? 3 : 0;
+    return { geo: DEF_GEO[g], color: new THREE.Color(d.hex), pos: d.pos.clone(), quat: d.quat.clone(), scale: new THREE.Vector3(...(d.size.isVector3 ? d.size.toArray() : d.size)) };
+  });
+}
+// build a model: { parts, defs (structures: their piece definitions, for support lines), drawCalls }
+function modelBuild(id, { variant, seed: sd = 1 } = {}) {
+  const [kind, name] = id.split(':'), s0 = seed;
+  seed = 7919 + Math.abs(Math.floor(sd)) * 104729 % 2147483000;
+  try {
+    if (kind === 'pad') return { parts: lilyPad(seeded(5 + sd * 31), 0, 0, 0, 0.6, 0, 0x6a7240, variant), drawCalls: 1 };
+    if (kind === 'struct') {
+      const rng = seeded(sd * 7907 + 13), decay = (variant ?? 1) * 0.3;
+      let defs;
+      if (name === 'fence') {   // a short run of posts with their wire, as the game lays them
+        defs = [];
+        for (let i = 0; i < 4; i++) defs.push(...placeDefs(STRUCT.fencePost(i, pick(WOOD), i < 3 ? [0.45, 0.8, 1.12] : [], 3.2), new THREE.Matrix4().makeTranslation(i * 3.2 - 4.8, 0, 0)));
+      } else defs = STRUCTS[name][0](rng, decay, { land: 0 });
+      return { defs, parts: defsToParts(defs), drawCalls: 0 };
+    }
+    const T = TYPES[name], parts = T.build({ wire: true, span: 2.4, variant });
+    const all = parts.tree ? treeParts(parts.tree) : parts;
+    return { parts: all, drawCalls: 1 + (all.some((p) => p.leg) ? 4 : 0) + (T.pivots ? Object.keys(T.pivots).length : 0) };
+  } finally { seed = s0; }
+}
+// the same model moving as the game moves it, for the viewer's Animate switch: { object, tick(dt), what, reach }, or
+// null for one that never moves. It runs the game's own pump() and stride(), and rolls the way tumbleweeds do.
+function modelRig(id, opt = {}) {
+  const [kind, name] = id.split(':'), T = TYPES[name];
+  if (kind !== 'thing' || !T) return null;
+  const { parts } = modelBuild(id, opt);
+  const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed') return null;
+  const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
+  if (hasPivots) {   // a pumpjack nodding
+    u.pivots = hinge(m, parts, T.pivots);
+    return { object: m, what: 'Nods: cranks, arms, beam and rod', tick: (dt) => pump(u, dt) };
+  }
+  if (hasLegs) {   // the paddock cattle's walk and run, on the spot: amble 5 s, stand 2 s, run 3 s, stand 2 s
+    u.legs = hangLegs(m, parts); u.cow = {};
+    let clock = 0, bob = 0;
+    return { object: m, what: 'Walks, stands, runs (loops every 12 s)', tick: (dt) => {
+      clock = (clock + dt) % 12;
+      const run = clock >= 7 && clock < 10, swing = clock < 5 ? 0.95 / COW_RUN : run ? 1 : 0;
+      stride(u, swing, dt);
+      bob += ((swing ? (run ? 0.12 : 0.03) : 0) - bob) * Math.min(1, dt * 6);   // a rolling walk, a bounding run
+      m.position.y = Math.abs(Math.sin(u.cow.gait)) * bob;
+    } };
+  }
+  // a tumbleweed bowling along in gusts: back and forth across the grid, turning exactly as far as it rolls, bouncing
+  const g = new THREE.Group(), R = 0.45, SPAN = 2.2;
+  g.add(m);
+  let t = 0;
+  return { object: g, what: 'Rolls and bounces', reach: SPAN, tick: (dt) => {
+    t += dt;
+    const x = Math.sin(t * 0.55) * SPAN, speed = Math.abs(Math.cos(t * 0.55));
+    m.position.set(x, Math.abs(Math.sin(t * 2.4)) * 0.25 * speed, 0);
+    m.rotation.set(0, 0, -x / R);
+  } };
+}
+const lvlName = (l) => (l < 1 ? 'Dust devil' : CATS[Math.min(CATS.length - 1, Math.floor(l))].name);
+// what the game knows about a model: growth, weight, the size of storm that lifts it
+function modelInfo(id) {
+  const [kind, name] = id.split(':'), type = kind === 'struct' ? STRUCT_SPAWN[name] : name, T = TYPES[type] || {};
+  const lift = PHYS.lift[type] ?? T.req;
+  return {
+    growth: kind === 'struct' ? STRUCTS[name][1] : T.gain, weight: PHYS.weight[type], pickupRadius: kind === 'thing' ? T.r : null,
+    lift: lift == null ? null : `${lvlName(lift)} (level ${(+lift).toFixed(1)})`, material: PHYS.metal.includes(type) ? 'metal' : 'wood',
+    spawnable: kind !== 'pad',
+  };
+}
+// put one in the game just ahead of the storm
+function modelSpawn(id, { variant } = {}) {
+  const [kind, name] = id.split(':'), a = camYaw, x = st.p.x - Math.sin(a) * 14, z = st.p.z - Math.cos(a) * 14;
+  if (kind === 'struct') return spawnAt(STRUCT_SPAWN[name], x, z);
+  if (kind === 'thing') return spawn(name, x, z, undefined, { variant, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
+}
 // The dev menu lives in dev.js and only loads when enabled. For a release build set DEV_MENU = false;
 // ?dev=0 hides it, ?dev=1 forces it on.
 const DEV_MENU = true;
@@ -3559,7 +3800,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    setLevel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),

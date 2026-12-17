@@ -77,6 +77,7 @@ export function initDev(G) {
   const FLAGS = {
     lockSize: { get: () => TUNE.lockSize, set: (v) => { TUNE.lockSize = v; }, dflt: G.TUNE_DEFAULTS.lockSize },
     shake: { get: () => TUNE.shake, set: (v) => { TUNE.shake = v; }, dflt: G.TUNE_DEFAULTS.shake },
+    pixel: { get: () => TUNE.pixel, set: (v) => G.setPixel(v), dflt: G.TUNE_DEFAULTS.pixel },
     stress: { get: () => D.setDebug({}).stress, set: (v) => D.setDebug({ stress: v }), dflt: false },
     support: { get: () => D.setDebug({}).support, set: (v) => D.setDebug({ support: v }), dflt: false },
     hitboxes: { get: () => D.setDebug({}).hitboxes, set: (v) => D.setDebug({ hitboxes: v }), dflt: false },
@@ -297,6 +298,7 @@ export function initDev(G) {
     h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0))),
     check('Free camera (WASD, Q/E, Shift, right-drag to look)', 'freeCam', freeCam),
     check('Camera shake', 'shake'),
+    check('Pixel filter (16-bit look)', 'pixel'),
   );
 
   // TOOLS
@@ -304,14 +306,14 @@ export function initDev(G) {
   const area = h('textarea', { spellcheck: false, 'aria-label': 'Settings JSON' });
   const applyBtn = btn('Apply pasted settings', () => applyJSON(area.value));
   const areaBox = h('div', { class: 'sec', style: 'padding:0', hidden: true }, area, h('div', { class: 'btns' }, applyBtn, btn('Close', () => { areaBox.hidden = true; })));
-  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, shake: TUNE.shake }, null, 2);
+  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, shake: TUNE.shake, pixel: TUNE.pixel }, null, 2);
   function applyJSON(text) {
     let o;
     try { o = JSON.parse(text); } catch { msg(toolMsg, 'That isn’t valid JSON.'); return; }
     let n = 0;
     for (const [k, v] of Object.entries(o || {})) {
       if (byKey[k] && typeof v === 'number') { setValue(k, v); n++; }
-      else if ((k === 'lockSize' || k === 'shake') && typeof v === 'boolean') { setFlag(k, v); n++; }
+      else if ((k === 'lockSize' || k === 'shake' || k === 'pixel') && typeof v === 'boolean') { setFlag(k, v); n++; }
     }
     msg(toolMsg, n ? `Applied ${n} settings.` : 'No known settings in that text.');
     if (n) areaBox.hidden = true;
@@ -347,13 +349,28 @@ export function initDev(G) {
     toolMsg,
   );
 
+  // MODEL VIEWER: a full-screen browser of every model (modelviewer.js), loaded the first time it's opened
+  let viewer = null;
+  const modelsMsg = h('div', { class: 'msg' });
+  async function openViewer() {
+    try {
+      if (!viewer) viewer = (await import('./modelviewer.js')).createModelViewer(G);
+      viewer.open();
+    } catch (e) { msg(modelsMsg, 'Model viewer failed to load.'); console.warn(e); }
+  }
+  const models = section('models', 'Model viewer',
+    h('div', { class: 'btns' }, btn('Open model viewer', openViewer)),
+    h('div', { class: 'note' }, 'Every model by folder, with its variations, sizes and gameplay numbers. The game pauses while it’s open; Esc closes it.'),
+    modelsMsg,
+  );
+
   // ---- the panel ----
   const style = h('style', {}, CSS);
   const closeBtn = btn('×', () => setOpen(false), { 'aria-label': 'Close dev menu', title: 'Close (P or Esc)' });
   const panel = h('div', { class: 'dev', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
     h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), closeBtn),
     statsEl,
-    h('div', { class: 'body' }, tornado, world, destruction, time, camera, tools),
+    h('div', { class: 'body' }, tornado, world, destruction, time, camera, models, tools),
   );
   document.head.append(style);
   document.body.append(panel);
@@ -370,6 +387,7 @@ export function initDev(G) {
     } else {
       if (panel.contains(document.activeElement)) document.activeElement.blur();
       cancelPick();
+      viewer?.close();
     }
     persist();
   }
@@ -380,10 +398,11 @@ export function initDev(G) {
     const typing = e.target instanceof Element && e.target.closest(TYPING);
     if (e.code === 'Escape') {
       if (pending) { cancelPick(); msg(worldMsg, 'Cancelled.'); return; }
+      if (viewer?.isOpen) return;   // the viewer handles its own keys
       if (!panel.hidden) { setOpen(false); }
       return;
     }
-    if (typing || e.code !== 'KeyP' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (viewer?.isOpen || typing || e.code !== 'KeyP' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // P is the menu's, not the game's
     setOpen(panel.hidden);
@@ -452,5 +471,5 @@ export function initDev(G) {
   }
 
   if (saved.open) setOpen(true);
-  window.__dev = { open: () => setOpen(true), close: () => setOpen(false), panel, values, flags, applyJSON, settingsJSON };
+  window.__dev = { get viewer() { return viewer; }, openViewer, open: () => setOpen(true), close: () => setOpen(false), panel, values, flags, applyJSON, settingsJSON };
 }
