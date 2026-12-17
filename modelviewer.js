@@ -87,7 +87,7 @@ export function createModelViewer(G) {
   try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
   const S = {
     open: saved.open || { Nature: true }, last: saved.last || null,
-    light: saved.light || 'game', bg: saved.bg || 'dark', spin: !!saved.spin, person: saved.person ?? true,
+    light: saved.light || 'game', bg: saved.bg || 'dark', spin: !!saved.spin, person: saved.person ?? true, anim: !!saved.anim,
   };
   const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch { /* private mode */ } };
 
@@ -113,12 +113,13 @@ export function createModelViewer(G) {
   };
   const spinBtn = h('button', { type: 'button', title: 'Turntable', onclick: () => { S.spin = !S.spin; spinBtn.classList.toggle('on', S.spin); persist(); } }, '⟳ Turntable');
   spinBtn.classList.toggle('on', S.spin);
+  const animBtn = h('button', { type: 'button', title: 'Play the model\'s movement, as in the game', onclick: () => { S.anim = !S.anim; persist(); rebuild(); } }, '▶ Animate');
   const allBtn = h('button', { type: 'button', onclick: () => { mode = mode === 'all' ? 'one' : 'all'; rebuild(true); } }, 'Show all variations');
   const cmpBtn = h('button', { type: 'button', title: 'Pin this model, then pick another to compare', onclick: () => toggleCompare() }, 'Compare');
   const personBox = h('input', { type: 'checkbox' }); personBox.checked = S.person;
   personBox.addEventListener('change', () => { S.person = personBox.checked; persist(); rebuild(); });
   const tools = h('div', { class: 'tools' },
-    allBtn, cmpBtn, spinBtn, h('button', { type: 'button', onclick: () => fit() }, 'Reset view'),
+    animBtn, allBtn, cmpBtn, spinBtn, h('button', { type: 'button', onclick: () => fit() }, 'Reset view'),
     box('Wireframe', 'wire'), box('Normals', 'normals'), box('Back faces', 'back'), box('Collision', 'collide'), box('Exploded', 'explode'), box('Supports', 'support'),
     h('label', {}, personBox, 'Person'),
     sel([['game', 'In-game light'], ['studio', 'Studio light']], 'light', () => lights()),
@@ -194,26 +195,33 @@ export function createModelViewer(G) {
     const root = new THREE.Group(), spin = new THREE.Group(), body = new THREE.Group();
     root.add(spin); spin.add(body); body.position.set(-ctr.x, 0, -ctr.z);
     const main = new THREE.Mesh(geo, mat);
+    const rig = S.anim && !T.explode && M.rig ? M.rig(e.id, v) : null;   // the moving version, when Animate is on
+    if (rig) rig.object.traverse((o) => { if (o.isMesh) o.material = mat; });
+    const shown = [];   // the meshes on show, each with its own overlays
     if (T.explode) {   // each part on its own, pushed out from the middle
       for (const p of r.parts) {
         const m = new THREE.Mesh(M.bake([{ ...p, pos: ZERO, quat: IDQ }]), mat);
         m.position.copy(p.pos).addScaledVector(p.pos.clone().sub(ctr), 0.7); m.quaternion.copy(p.quat);
         body.add(m);
       }
-    } else body.add(main);
-    if (T.wire && !T.explode) body.add(new THREE.Mesh(geo, wireMat));
-    if (T.back && !T.explode) body.add(new THREE.Mesh(geo, backMat));   // red wherever a face is seen from behind: a gap, or inside-out
-    if (T.normals && !T.explode) {   // a line out of each face, from its own corner order (the way it's really drawn)
-      const p = geo.attributes.position, pts = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
-      const len = Math.max(size.x, size.y, size.z) * 0.035;
-      for (let i = 0; i < p.count; i += 3) {
-        a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
-        n.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
-        const m = a.add(b).add(c).multiplyScalar(1 / 3);
-        pts.push(m.x, m.y, m.z, m.x + n.x * len, m.y + n.y * len, m.z + n.z * len);
+    } else if (rig) { body.add(rig.object); rig.object.traverse((o) => { if (o.isMesh) shown.push(o); }); }
+    else { body.add(main); shown.push(main); }
+    const len = Math.max(size.x, size.y, size.z) * 0.035;
+    for (const ms of shown) {
+      const g0 = ms.geometry;
+      if (T.wire) ms.add(new THREE.Mesh(g0, wireMat));
+      if (T.back) ms.add(new THREE.Mesh(g0, backMat));   // red wherever a face is seen from behind: a gap, or inside-out
+      if (T.normals) {   // a line out of each face, from its own corner order (the way it's really drawn)
+        const p = g0.attributes.position, pts = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+        for (let i = 0; i < p.count; i += 3) {
+          a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+          n.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+          const m = a.add(b).add(c).multiplyScalar(1 / 3);
+          pts.push(m.x, m.y, m.z, m.x + n.x * len, m.y + n.y * len, m.z + n.z * len);
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        ms.add(new THREE.LineSegments(g, normMat));
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      body.add(new THREE.LineSegments(g, normMat));
     }
     const inf = M.info(e.id);
     if (T.collide) {
@@ -241,7 +249,9 @@ export function createModelViewer(G) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
       const l = new THREE.LineSegments(g, supMat); l.renderOrder = 2; l.material.depthTest = false; body.add(l);
     }
-    return { e, v, root, spin, size, bb, tris: geo.attributes.position.count / 3, pieces: r.parts.length, draws: r.drawCalls, info: inf, structure: !!r.defs };
+    // room it takes in the layout: a rolling tumbleweed needs its whole run
+    const room = size.clone(); if (rig?.reach) room.x += rig.reach * 2;
+    return { e, v, root, spin, size, room, bb, tick: rig?.tick, moves: rig?.what || (S.anim ? (T.explode ? 'Paused in exploded view' : 'Doesn\'t move') : null), tris: geo.attributes.position.count / 3, pieces: r.parts.length, draws: r.drawCalls, info: inf, structure: !!r.defs };
   }
 
   // ---- what's shown ----
@@ -254,7 +264,7 @@ export function createModelViewer(G) {
     const show = mode === 'all' ? cur.vars.map((v) => [cur, v]) : pinned ? [[pinned.e, pinned.v], [cur, cur.vars[vi]]] : [[cur, cur.vars[vi]]];
     for (const [e, v] of show) { try { items.push(makeItem(e, v)); } catch (err) { console.warn('model failed', e.id, err); } }
     // lay them out in a row (or a grid), each in its own space
-    const gap = Math.max(1, ...items.map((it) => Math.max(it.size.x, it.size.z))) * 1.25, cols = items.length > 5 ? Math.ceil(Math.sqrt(items.length)) : items.length;
+    const gap = Math.max(1, ...items.map((it) => Math.max(it.room.x, it.room.z))) * 1.25, cols = items.length > 5 ? Math.ceil(Math.sqrt(items.length)) : items.length;
     items.forEach((it, i) => {
       const c = i % cols, r = Math.floor(i / cols);
       it.root.position.set((c - (cols - 1) / 2) * gap, 0, r * gap);
@@ -262,9 +272,10 @@ export function createModelViewer(G) {
       if (items.length > 1) { it.tag = h('div', { class: 'tag' }, `${it.e.name} · ${label(it.e, it.v)}`); tags.append(it.tag); }
     });
     if (S.person && items.length) {
-      const left = Math.min(...items.map((it) => it.root.position.x - it.size.x / 2));
+      const left = Math.min(...items.map((it) => it.root.position.x - it.room.x / 2));
       person.position.set(left - 0.8, 0, items[0].root.position.z); stage.add(person);
     }
+    animBtn.classList.toggle('on', S.anim);
     allBtn.classList.toggle('on', mode === 'all'); cmpBtn.classList.toggle('on', !!pinned);
     if (refit) fit();
     showInfo(); showStrip();
@@ -275,7 +286,7 @@ export function createModelViewer(G) {
   const target = new THREE.Vector3();
   function fit() {
     const b = new THREE.Box3();
-    for (const it of items) b.union(new THREE.Box3().setFromCenterAndSize(it.root.position.clone().setY(it.bb.min.y + it.size.y / 2), it.size));
+    for (const it of items) b.union(new THREE.Box3().setFromCenterAndSize(it.root.position.clone().setY(it.bb.min.y + it.size.y / 2), it.room));
     if (b.isEmpty()) return;
     b.getCenter(target); const s = b.getSize(new THREE.Vector3());
     dist = Math.max(s.x, s.y, s.z) * 1.6 + 0.6; yaw = 0.7; pitch = 0.42;
@@ -420,6 +431,7 @@ export function createModelViewer(G) {
       h('h3', {}, 'Model'),
       h('dl', {},
         ...row('Size', `${f(it.size.x)} × ${f(it.size.y)} × ${f(it.size.z)} m`),
+        ...row('Animation', it.moves),
         ...row('Triangles', it.tris.toLocaleString()),
         ...row('Draw calls', it.structure ? 'shared (pieces are instanced)' : it.draws),
         ...row(it.structure ? 'Pieces' : 'Breaks into', it.structure ? `${it.pieces} destructible pieces` : `${it.pieces} parts`),
@@ -452,6 +464,7 @@ export function createModelViewer(G) {
     const w = canvas.clientWidth, hh = canvas.clientHeight;
     if (w && (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(hh * renderer.getPixelRatio()))) { renderer.setSize(w, hh, false); cam.aspect = w / hh; cam.updateProjectionMatrix(); }
     if (S.spin) for (const it of items) it.spin.rotation.y += dt * 0.6;
+    for (const it of items) it.tick?.(dt);   // Animate: the game's own movement
     cam.position.set(target.x + Math.cos(pitch) * Math.sin(yaw) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(pitch) * Math.cos(yaw) * dist);
     cam.lookAt(target);
     renderer.render(scene, cam);
@@ -499,5 +512,5 @@ export function createModelViewer(G) {
     el.hidden = true; running = false;
     G.TUNE.paused = wasPaused;
   }
-  return { el, open, close, get isOpen() { return !el.hidden; }, entries, missing, select: (id, v) => select(byId.get(id), v), state: () => ({ cur: cur?.id, vi, mode, pinned: pinned?.e.id, items: items.length, thumbs: thumbs.size, queue: queue.length }), toggle: (k, v) => { T[k] = v; if (boxes[k]) boxes[k].checked = v; rebuild(); }, setMode: (m) => { mode = m; rebuild(true); }, toggleCompare, randomSeed };
+  return { el, open, close, get isOpen() { return !el.hidden; }, entries, missing, select: (id, v) => select(byId.get(id), v), state: () => ({ cur: cur?.id, vi, mode, pinned: pinned?.e.id, items: items.length, thumbs: thumbs.size, queue: queue.length }), animate: (on) => { S.anim = on; rebuild(); }, toggle: (k, v) => { T[k] = v; if (boxes[k]) boxes[k].checked = v; rebuild(); }, setMode: (m) => { mode = m; rebuild(true); }, toggleCompare, randomSeed };
 }

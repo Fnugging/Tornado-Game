@@ -3593,6 +3593,41 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
     return { parts: all, drawCalls: 1 + (all.some((p) => p.leg) ? 4 : 0) + (T.pivots ? Object.keys(T.pivots).length : 0) };
   } finally { seed = s0; }
 }
+// the same model moving as the game moves it, for the viewer's Animate switch: { object, tick(dt), what, reach }, or
+// null for one that never moves. It runs the game's own pump() and stride(), and rolls the way tumbleweeds do.
+function modelRig(id, opt = {}) {
+  const [kind, name] = id.split(':'), T = TYPES[name];
+  if (kind !== 'thing' || !T) return null;
+  const { parts } = modelBuild(id, opt);
+  const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed') return null;
+  const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
+  if (hasPivots) {   // a pumpjack nodding
+    u.pivots = hinge(m, parts, T.pivots);
+    return { object: m, what: 'Nods: cranks, arms, beam and rod', tick: (dt) => pump(u, dt) };
+  }
+  if (hasLegs) {   // the paddock cattle's walk and run, on the spot: amble 5 s, stand 2 s, run 3 s, stand 2 s
+    u.legs = hangLegs(m, parts); u.cow = {};
+    let clock = 0, bob = 0;
+    return { object: m, what: 'Walks, stands, runs (loops every 12 s)', tick: (dt) => {
+      clock = (clock + dt) % 12;
+      const run = clock >= 7 && clock < 10, swing = clock < 5 ? 0.95 / COW_RUN : run ? 1 : 0;
+      stride(u, swing, dt);
+      bob += ((swing ? (run ? 0.12 : 0.03) : 0) - bob) * Math.min(1, dt * 6);   // a rolling walk, a bounding run
+      m.position.y = Math.abs(Math.sin(u.cow.gait)) * bob;
+    } };
+  }
+  // a tumbleweed bowling along in gusts: back and forth across the grid, turning exactly as far as it rolls, bouncing
+  const g = new THREE.Group(), R = 0.45, SPAN = 2.2;
+  g.add(m);
+  let t = 0;
+  return { object: g, what: 'Rolls and bounces', reach: SPAN, tick: (dt) => {
+    t += dt;
+    const x = Math.sin(t * 0.55) * SPAN, speed = Math.abs(Math.cos(t * 0.55));
+    m.position.set(x, Math.abs(Math.sin(t * 2.4)) * 0.25 * speed, 0);
+    m.rotation.set(0, 0, -x / R);
+  } };
+}
 const lvlName = (l) => (l < 1 ? 'Dust devil' : CATS[Math.min(CATS.length - 1, Math.floor(l))].name);
 // what the game knows about a model: growth, weight, the size of storm that lifts it
 function modelInfo(id) {
@@ -3617,7 +3652,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    THREE, models: { ids: MODEL_IDS, build: modelBuild, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
