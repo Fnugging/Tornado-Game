@@ -11,6 +11,14 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 1 | Grain silo | 1788 → 5424 | 96 → 0 | Twelve curved panels a ring (36 facets round), a rib over every joint, a two-pitch dome with a vent, a ladder on brackets. |
 | 1 | Water tower | 944 → 3360 | 0 → 0 | Tapering legs on piers, girts and X straps that sit on the legs, a walkway with a railing, 24 curved staves under three bands, a finial, a ladder to the walkway. |
 | 1 | Silo / tower, carried whole | 652 / 424 → about 5800 / 3200 | | Now the same model as the standing one. |
+| 2 | Farmhouse | 1504 → 4452 | 21 → 0 | Clapboard siding, corner boards, a frieze, framed double-hung windows with sills and drip caps, shutters, a panelled door, gable vents, a shingled roof with fascia, barge boards and a ridge cap, a porch with turned posts, railings, steps and a rocking chair, and a brick chimney with a shoulder. Three paint schemes. |
+| 2 | Farmhouse, two-storey | 1976 → 5708 | 53 → 0 | The same parts, plus a belt band between the floors, an attic window, a glazed door, a porch swing on chains and a chimney through the ridge. |
+| 2 | Fence run (4 posts) | 204 → 272 | 0 → 0 | Three post shapes (round, chamfered, sawn at a slant), and wires that run from each post's face to the next post's face, however the posts lean. |
+| 2 | Hay bale | 64 → 448–512 | 0 → 0 | A 16-sided roll with rolled rings on each end and twine bands, in three looks (fresh, sun-bleached, old and settled). |
+
+In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
+same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still
+knocks about half of one apart.
 
 The before numbers above count some hidden contacts as flicker (wall boards standing on the slab's underside, ribs
 against the sides of panels); the after numbers come from a finer check that samples whole faces.

@@ -39,7 +39,7 @@ export const MODELS = [
   { id: 'thing:rowboat', name: 'Rowboat', cat: 'Vehicles', sub: 'Boats', seeds: 4 },
   // Farm props
   { id: 'struct:fence', name: 'Fence run', cat: 'Farm props', sub: 'Fences', ...DECAY },
-  { id: 'thing:hay', name: 'Hay bale', cat: 'Farm props', seeds: 3 },
+  { id: 'thing:hay', name: 'Hay bale', cat: 'Farm props', variants: 3, labels: ['Fresh', 'Sun-bleached', 'Old and settled'] },
   { id: 'thing:trough', name: 'Water trough', cat: 'Farm props', seeds: 3 },
   { id: 'thing:crate', name: 'Crate', cat: 'Farm props', variants: 3, labels: ['Closed', 'Lid ajar', 'Broken corner'] },
   { id: 'thing:wheel', name: 'Wagon wheel', cat: 'Farm props', seeds: 4 },

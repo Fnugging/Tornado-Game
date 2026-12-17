@@ -59,6 +59,24 @@ Things learned on the barn, silo and water tower:
 - **Anchor by position.** Give `D.add` the structure's `origin` (its spot), or other placement (the
   trailers keeping clear of farms) moves whenever the model changes.
 
+Things learned on the farmhouses, fences and hay bales:
+- **Clapboard.** `house()` in `structures.js` lays siding as courses tipped out at the bottom. Trim over
+  the boards stands off past their lips (`LIP`). Trim round an opening and the bands run the full depth
+  (`OUT`), and the boards stop against them.
+- **Openings snap to the courses.** A window's cut runs from one course's top to another's bottom, so no
+  course is cut part-way and no hole shows under a sill or over a head.
+- **Glass goes under its frame.** Tuck the glass's edges under the casing. Where glass and trim edges
+  meet exactly, their side faces share a plane and flicker.
+- **Shingle tilt follows the spacing.** `TILT = atan(thickness / step)`: steeper roofs need a different
+  tilt, or the courses bite into each other.
+- **Mind the weight balance.** A thin model can shed most of its weight early and come apart too soon.
+  Siding counts the sheathing behind it (`siding`, density 2.5); asphalt shingles are light (`shake`).
+  Compare old and new with the wind at a few sizes.
+- **Joins between separate parts are worked out from both ends.** A fence wire runs from its post's face
+  to where the next post's face actually is (`fencePosts()` in `main.js`), so leaning posts still meet.
+- **Variety without the map's random numbers.** Pick a look from something already known (a post's
+  number, a bale counter), so adding variations doesn't move anything on the map.
+
 ## Registering a model
 
 Every model goes in `registry.js`, the model viewer's list. Each entry gives:

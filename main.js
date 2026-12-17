@@ -303,6 +303,8 @@ function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
   }
   return out;
 }
+// hay bales: [roll, ends, twine] for each look, and a count to take them in turn
+const HAY = { n: 0, looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 const TYPES = {
   // a tumbleweed: an airy ball of thin curved twigs (one of 4 shapes, models.js), any way up
   tumbleweed: { req: 0, gain: 1, r: 0.5, build: ({ variant } = {}) => {
@@ -501,7 +503,17 @@ const TYPES = {
       P('box', W(), -5.2, 1.6, 1, 0.2, 3.4, 0.3, 0, 0, 0.35),
     ];
   } },
-  hay: { req: 0, gain: 3, r: 0.9, build: () => [P('cyl8', 0xc9a64e, 0, 0.75, 0, 0.75, 1.3, 0.75, 0, 0, Math.PI / 2), P('cyl8', 0xb08e3e, 0.66, 0.75, 0, 0.62, 0.02, 0.62, 0, 0, Math.PI / 2)] },
+  // A round bale lying on its side: the roll, each end showing the rolled layers as two rings stepping out to the core,
+  // and twine wrapped round it. Three looks taken in turn (no draws from the map's random numbers): fresh gold,
+  // sun-bleached straw, and an old grey one gone soft and settled. The roll is 16-sided so it reads round.
+  hay: { req: 0, gain: 3, r: 0.9, build: ({ variant } = {}) => {
+    const v = variant ?? HAY.n++ % 3, [body, end, twine] = HAY.looks[v], R = 0.75, L = 1.3, sq = v === 2 ? 0.93 : 1, y = R * sq, H = Math.PI / 2;
+    const parts = [P('cyl16', body, 0, y, 0, R * sq, L, R, 0, 0, H)];
+    for (const s of [-1, 1]) [[0.56, 0.9], [0.3, 1.06]].forEach(([r, k], j) =>
+      parts.push(P('cyl16', shade(end, k), s * (L / 2 + 0.007 + j * 0.014), y, 0, r * sq, 0.014, r, 0, 0, H)));
+    for (const x of v === 1 ? [-0.32, 0.32] : [-0.42, 0, 0.42]) parts.push(P('cyl16', twine, x, y, 0, (R + 0.006) * sq, 0.025, R + 0.006, 0, 0, H));
+    return parts;
+  } },
   trough: { req: 0, gain: 5, r: 1.4, build: () => {
     const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]);
     return [P('box', c, 0, 0.3, 0, 2.4, 0.08, 0.8), P('box', c, 0, 0.55, 0.4, 2.4, 0.5, 0.06), P('box', c, 0, 0.55, -0.4, 2.4, 0.5, 0.06),
@@ -1178,7 +1190,7 @@ function fenceLine(x0, z0, ang, n, check = true) {
   const onRoad = Array.from({ length: n }, (_, i) => roadDist(x0 + dx * span * i, z0 + dz * span * i) < ROAD_HALF + 2.5);
   const first = onRoad.indexOf(true), last = onRoad.lastIndexOf(true);
   if (first >= 0) for (let i = 0; i < n; i++) if (first >= n - 1 - last ? i >= first : i <= last) there[i] = false;
-  const defs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3();
+  const posts = [], q = new THREE.Quaternion(), p = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
     if (!there[i]) continue;
     const x = x0 + dx * span * i, z = z0 + dz * span * i;
@@ -1188,10 +1200,23 @@ function fenceLine(x0, z0, ang, n, check = true) {
     const ys = wire ? [0.45, 0.8, 1.12].map((y) => y - rr(0, 0.06)) : [];
     rand();
     placed.push({ x, z, r: 0.4 });
-    m.compose(p.set(x, Math.max(0, heightAt(x, z)), z), q.setFromEuler(_e.set(0, -ang, rz)), ONE);
-    defs.push(...placeDefs(STRUCT.fencePost(i, wood, ys, span), m));
+    posts.push({ i, wood, ys, m: new THREE.Matrix4().compose(p.set(x, Math.max(0, heightAt(x, z)), z), q.setFromEuler(_e.set(0, -ang, rz)), ONE) });
   }
+  const defs = fencePosts(posts, span);
   if (defs.length) D.add(defs, null, { units: true, name: 'fence', unitType: 'post' });
+}
+
+// The posts of a fence, placed: each one's wire runs to the face of the next post along (by number), wherever it is
+// and however it leans; with no next post (it fell to a clear-out), straight on for a span.
+function fencePosts(posts, span) {
+  const at = new Map(posts.map((P) => [P.i, P])), inv = new THREE.Matrix4(), defs = [];
+  for (const P of posts) {
+    const N = at.get(P.i + 1) || (P.loop != null ? at.get(P.loop) : null);
+    inv.copy(P.m).invert();
+    const toNext = N ? (y) => new THREE.Vector3(0, y, STRUCT.FENCE_FACE + STRUCT.FENCE_WIRE / 2).applyMatrix4(N.m).applyMatrix4(inv) : undefined;
+    defs.push(...placeDefs(STRUCT.fencePost(P.i, P.wood, P.ys, span, toNext), P.m));
+  }
+  return defs;
 }
 
 const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
@@ -1706,19 +1731,22 @@ function buildPen(P) {
   }
   // the fence: barbed wire all the way round on posts about 3.2 m apart, every post standing
   const corners = [[-P.hw, -P.hd], [P.hw, -P.hd], [P.hw, P.hd], [-P.hw, P.hd]];
-  const defs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3();
-  let i = 0;
+  const posts = [], q = new THREE.Quaternion(), v = new THREE.Vector3();
+  let i = 0, span = 3.2;
   for (let side = 0; side < 4; side++) {
     const [ax, az] = corners[side], [bx, bz] = corners[(side + 1) % 4];
-    const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / 3.2), span = len / n;
+    const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / 3.2);
+    span = len / n;
     const [wax, waz] = penToWorld(P, ax, az), [wbx, wbz] = penToWorld(P, bx, bz), ang = Math.atan2(wbz - waz, wbx - wax);
     for (let j = 0; j < n; j++, i++) {
       const x = wax + Math.cos(ang) * span * j, z = waz + Math.sin(ang) * span * j;
-      m.compose(v.set(x, 0, z), q.setFromEuler(_e.set(0, -ang, rr(-0.05, 0.05))), ONE);
-      defs.push(...placeDefs(STRUCT.fencePost(i, pick(WOOD), [0.45, 0.8, 1.12].map((y) => y - rr(0, 0.05)), span), m));
+      const m = new THREE.Matrix4().compose(v.set(x, 0, z), q.setFromEuler(_e.set(0, -ang, rr(-0.05, 0.05))), ONE);
+      posts.push({ i, m, wood: pick(WOOD), ys: [0.45, 0.8, 1.12].map((y) => y - rr(0, 0.05)) });
     }
   }
-  for (const d of defs) if (d.sup) d.sup = d.sup.map((s) => (s === `p${i}` ? 'p0' : s));   // the last span closes the loop
+  posts[posts.length - 1].loop = 0;   // the last span closes the loop
+  const defs = fencePosts(posts, span);
+  for (const d of defs) if (d.sup) d.sup = d.sup.map((s) => (s === `p${i}` ? 'p0' : s));
   D.add(defs, null, { units: true, name: 'fence', unitType: 'post' });
   placed.push({ x: P.x, z: P.z, r: Math.hypot(P.hw, P.hd) });
   // the herd, each standing somewhere inside, facing any way
@@ -3768,7 +3796,9 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
       let defs;
       if (name === 'fence') {   // a short run of posts with their wire, as the game lays them
         defs = [];
-        for (let i = 0; i < 4; i++) defs.push(...placeDefs(STRUCT.fencePost(i, pick(WOOD), i < 3 ? [0.45, 0.8, 1.12] : [], 3.2), new THREE.Matrix4().makeTranslation(i * 3.2 - 4.8, 0, 0)));
+        const posts = [];
+        for (let i = 0; i < 4; i++) posts.push({ i, wood: pick(WOOD), ys: i < 3 ? [0.45, 0.8, 1.12] : [], m: new THREE.Matrix4().makeRotationZ((i % 2 ? 1 : -1) * 0.04).setPosition(i * 3.2 - 4.8, 0, 0) });
+        defs.push(...fencePosts(posts, 3.2));
       } else defs = STRUCTS[name][0](rng, decay, { land: 0 });
       return { defs, parts: defsToParts(defs), drawCalls: 0 };
     }

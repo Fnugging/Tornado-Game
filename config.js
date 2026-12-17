@@ -69,6 +69,9 @@ export const PIECES = {
   dpost:     { str: 9, role: 'frame' },
   post:      { str: 11, role: 'frame' },
   hay:       { str: 5, dens: 0.4, snd: 'hay', mat: 'hay' },
+  // farmhouses: clapboard siding (its weight counts the sheathing behind it) and asphalt shingles
+  siding:    { str: 7, dens: 2.5, face: 'wall', role: 'wall' },
+  shake:     { str: 0.5, dens: 0.4, face: 'roof', role: 'roof' },
   crate:     { str: 3.5, dens: 0.6 },
   barrow:    { str: 3, dens: 1.2, snd: 'metal', mat: 'metal' },
   // fences
