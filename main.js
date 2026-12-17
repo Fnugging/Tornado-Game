@@ -133,6 +133,7 @@ const BASE = {
   box: new THREE.BoxGeometry(1, 1, 1).toNonIndexed(),
   cyl6: new THREE.CylinderGeometry(1, 1, 1, 6).toNonIndexed(),
   cyl8: new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(),
+  cyl12: new THREE.CylinderGeometry(1, 1, 1, 12).toNonIndexed(),
   taper: new THREE.CylinderGeometry(0.8, 1, 1, 7).toNonIndexed(),   // wood that narrows as it grows: x/z scale is the thick end
   cone6: new THREE.ConeGeometry(1, 1, 6).toNonIndexed(),
   ico: new THREE.IcosahedronGeometry(1, 0),
@@ -497,29 +498,58 @@ const TYPES = {
   } },
 
   // ---- large things: collected like the rest, but stored apart (max 3) and thrown with Hurl. Length runs along x. ----
-  // an old, rusted-out farm tractor: long hood, open seat, big rear wheels, small front ones, bent exhaust
+  // an old, rusted-out row-crop tractor, front along +x: big lugged rear tyres on a long axle, a narrow tricycle
+  // front end on a pedestal, a slim rounded hood over a side-mounted engine, a tall radiator with its grille, an air
+  // stack and a bent exhaust, a steering shaft running forward over the hood, and a pan seat on a sprung post
   tractor: { req: 0.8, gain: 9, r: 1.9, large: true, build: () => {
-    const paint = pick([0x9a4a2a, 0x8a5a32, 0x7a6a3a, 0x8e3e2a]), rust = 0x6e3a22, rust2 = 0x5a2e1c, iron = 0x3e342e, tyre = 0x2a2622;
+    const paint = pick([0x9a4a2a, 0x8a5a32, 0x7a6a3a, 0x8e3e2a]), rust = 0x6e3a22, rust2 = 0x5a2e1c, iron = 0x3e342e, tyre = 0x2a2622, dark = 0x221e1c;
+    const ZX = Math.PI / 2;   // turns a cylinder's axis from y to z (wheels, axles)
+    const turn = (p, x, z) => { p.quat.setFromEuler(new THREE.Euler(x, 0, z, 'ZYX')); return p; };   // about its own x, then z
     const parts = [
-      P('box', paint, 0.9, 1.15, 0, 2.2, 0.8, 0.9),        // hood
-      LOOSE(P('box', iron, 2.02, 1.1, 0, 0.06, 0.72, 0.8)),       // grille
-      P('box', iron, 0.9, 0.62, 0, 2.6, 0.3, 0.5),         // frame rails
-      P('box', paint, -0.6, 1.0, 0, 1.3, 0.75, 1.0),       // body under the seat
-      LOOSE(P('box', rust, 0.5, 1.56, 0.18, 0.7, 0.02, 0.45)),    // rusted hood panels
-      LOOSE(P('box', rust2, 1.4, 1.56, -0.2, 0.5, 0.02, 0.35)),
-      LOOSE(P('box', rust, -0.4, 1.38, -0.3, 0.5, 0.02, 0.35)),
-      P('box', iron, -0.9, 1.5, 0, 0.5, 0.14, 0.6),        // seat
-      LOOSE(P('box', iron, -1.15, 1.78, 0, 0.1, 0.5, 0.6)),
-      P('cyl8', iron, -0.25, 1.75, 0, 0.05, 0.8, 0.05, 0, 0, 0.55),   // steering column and wheel
-      LOOSE(P('cyl8', iron, -0.45, 2.08, 0, 0.26, 0.04, 0.26, 0, 0, 0.55)),
-      LOOSE(P('cyl8', rust2, 1.45, 1.95, 0.28, 0.07, 0.9, 0.07, 0.15, 0, 0.1)),   // bent exhaust
+      // engine and gear case, low down between the wheels
+      P('box', iron, 0.55, 0.92, 0, 1.4, 0.5, 0.52), P('cyl12', iron, 0.95, 0.95, 0, 0.3, 0.62, 0.3, ZX),   // crank case, cylinders
+      P('box', paint, -0.55, 1.0, 0, 1.0, 0.8, 0.78), P('cyl12', paint, -0.55, 1.12, 0, 0.42, 0.8, 0.42, ZX),   // gear case
+      P('cyl12', iron, -0.15, 1.0, 0.38, 0.26, 0.16, 0.26, ZX), P('cyl8', dark, -0.15, 1.0, 0.47, 0.08, 0.06, 0.08, ZX),   // belt pulley
+      // hood: slim, with a rounded top, louvres down its sides, and the fuel tank behind it
+      P('box', paint, 0.72, 1.45, 0, 1.9, 0.42, 0.54), P('cyl12', paint, 0.72, 1.66, 0, 0.27, 1.9, 0.27, 0, 0, ZX),
+      P('cyl12', paint, -0.32, 1.6, 0, 0.3, 0.42, 0.3, 0, 0, ZX),
+      LOOSE(P('box', rust, 0.35, 1.5, 0.275, 0.7, 0.3, 0.02)), LOOSE(P('box', rust2, 1.05, 1.62, -0.275, 0.5, 0.26, 0.02)),
+      LOOSE(P('box', rust, 0.6, 1.88, 0.05, 0.45, 0.02, 0.32)),
+      // radiator: a tall housing with a rounded cap and a grille of vertical bars
+      P('box', paint, 1.72, 1.3, 0, 0.32, 1.0, 0.62), P('cyl12', paint, 1.72, 1.8, 0, 0.16, 0.62, 0.2, ZX),
+      LOOSE(P('box', dark, 1.89, 1.3, 0, 0.03, 0.8, 0.46)),
+      // front end: a pedestal down to two small wheels set close together
+      P('box', iron, 1.72, 0.68, 0, 0.26, 0.6, 0.24), P('box', iron, 1.72, 0.36, 0, 0.12, 0.12, 0.6),
+      // stacks: the air intake, capped, and a rust-eaten exhaust, bent
+      P('cyl8', paint, 1.3, 2.05, -0.1, 0.07, 0.7, 0.07), P('cyl8', paint, 1.3, 2.42, -0.1, 0.1, 0.06, 0.1),
+      LOOSE(P('cyl8', rust2, 1.42, 2.12, 0.1, 0.075, 0.85, 0.075, 0.12, 0, -0.08)),
+      // steering: a wheel at the back, its shaft running forward over the hood to the front pedestal
+      LOOSE(turn(P('torus', iron, -0.55, 2.12, 0, 0.26, 0.26, 0.55), ZX, 0.45)),
+      strut(iron, -0.5, 2.08, 0, 1.55, 1.92, 0, 0.05), strut(iron, -0.48, 2.06, 0, -0.2, 1.62, 0, 0.06),
+      // seat: a pan on a sprung post, a lever or two, the drawbar and platform
+      LOOSE(P('box', iron, -1.2, 1.62, 0, 0.42, 0.08, 0.46, 0, 0, 0.12)), LOOSE(P('box', iron, -1.42, 1.82, 0, 0.06, 0.34, 0.46, 0, 0, 0.2)),
+      strut(iron, -0.85, 1.15, 0, -1.18, 1.58, 0, 0.08),
+      strut(iron, -0.65, 1.3, 0.3, -0.85, 1.95, 0.32, 0.04), strut(iron, -0.6, 1.3, -0.3, -0.75, 1.85, -0.34, 0.04),
+      P('box', iron, -1.4, 0.55, 0, 0.7, 0.08, 0.18), P('box', iron, -0.6, 0.72, 0, 0.9, 0.06, 1.2),
+      // the rear axle between the big wheels
+      P('cyl8', iron, -0.8, 0.95, 0, 0.13, 2.0, 0.13, ZX),
     ];
-    for (const z of [0.88, -0.88]) {
-      parts.push(P('cyl8', tyre, -0.8, 0.95, z, 0.95, 0.45, 0.95, Math.PI / 2));                 // big rear wheel
-      parts.push(P('cyl8', rust, -0.8, 0.95, z * 1.27, 0.42, 0.04, 0.42, Math.PI / 2));          // rusty hub
-      parts.push(LOOSE(P('box', paint, -0.8, 1.98, z, 1.3, 0.1, 0.55)));                          // fender
-      parts.push(P('cyl8', tyre, 1.5, 0.5, z * 0.7, 0.5, 0.28, 0.5, Math.PI / 2));               // small front wheel
-      parts.push(P('cyl8', rust, 1.5, 0.5, z * 0.86, 0.22, 0.04, 0.22, Math.PI / 2));
+    for (const z of [1, -1]) {
+      // rear wheel: a rounded tyre with chevron lugs, a dished rim and a hub
+      parts.push(P('cyl12', tyre, -0.8, 0.95, z * 0.9, 0.9, 0.44, 0.9, ZX), P('cyl12', rust, -0.8, 0.95, z * 1.1, 0.58, 0.05, 0.58, ZX),
+        P('cyl8', iron, -0.8, 0.95, z * 1.16, 0.16, 0.14, 0.16, ZX));
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2, side = k % 2 ? 1 : -1;
+        parts.push(turn(P('box', tyre, -0.8 + Math.cos(a) * 0.9, 0.95 + Math.sin(a) * 0.9, z * 0.9 + side * 0.1, 0.12, 0.12, 0.3), side * 0.6, a));
+      }
+      // fender: a curved plate over the top of the wheel
+      for (let k = 0; k < 4; k++) {
+        const a = 0.55 + (k + 0.5) * 0.52, x = -0.8 + Math.cos(a) * 1.05, y = 0.95 + Math.sin(a) * 1.05;
+        const f = P('box', paint, x, y, z * 0.92, 0.56, 0.05, 0.56, 0, 0, a - Math.PI / 2);
+        parts.push(k === 1 || k === 2 ? LOOSE(f) : f);
+      }
+      // front wheel: small, close in under the pedestal
+      parts.push(P('cyl12', tyre, 1.72, 0.36, z * 0.24, 0.36, 0.16, 0.36, ZX), P('cyl8', rust, 1.72, 0.36, z * 0.33, 0.16, 0.03, 0.16, ZX));
     }
     return parts;
   } },
