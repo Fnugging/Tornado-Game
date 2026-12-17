@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry } from './models.js';
-import { PHYS, EDGES } from './config.js';
+import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
@@ -730,7 +730,7 @@ const TYPES = {
   } },
   // a rowboat pulled up on the sand, bow along +z: one continuous lofted hull with a transom (models.js), gunwale
   // rails along its top edge, a keel and stem, ribs, two thwarts that fit wall to wall, and the oars lying on them
-  rowboat: { req: 0.5, gain: 4, r: 1.6, build: () => {
+  rowboat: { req: 1.0, gain: 4, r: 1.6, build: () => {
     const paint = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862, rail = 0x5e4c3c, H = hull();
     shape('boatFit', () => {   // the rails, keel, stem and ribs, all following the hull exactly
       const b = new Builder(), zs = [];
@@ -782,7 +782,7 @@ const TYPES = {
       P('ico', ore, 0, 0.95, 0.2, 0.4, 0.25, 0.4), P('ico', 0x6a6258, 0.15, 0.95, -0.35, 0.32, 0.2, 0.3), P('ico', ore, -0.2, 0.93, -0.05, 0.3, 0.2, 0.3),
       ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => P('cyl8', 0x2e2a28, sx * 0.48, 0.2, sz * 0.5, 0.18, 0.08, 0.18, 0, 0, Math.PI / 2))];
   } },
-  shack: { req: 2.0, gain: 14, r: 3, structure: 'shack', noSpawn: true, build: () => [] },
+  shack: { req: 1.0, gain: 14, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
   cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
@@ -1128,7 +1128,8 @@ const D = createDestruction({
   started: () => started, audio: () => actx,
   grow, destroyed: (type) => collected(type),
   wrecked: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); },   // at 75% gone (destruct.js)
-  salvage: (type, at) => gather(type, at),
+  // (a fishing shack broken from afar, by a throw, drops its planks on the ground to be picked up)
+  salvage: (type, at, S) => (S?.name === 'shack' && Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK ON SOMETHING YOUR OWN SIZE', 'cooldown'); } },
@@ -1270,6 +1271,7 @@ function buildTall(type, x, z, ry, opt) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, gy, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
   const brng = seeded(1 + (Math.floor(Math.abs(x * 7919.3 + z * 104729.7)) % 2147483640));
   const defs = STRUCT[T.structure](brng, opt.decay ?? 0.3, opt);
+  if (T.strMult) for (const d of defs) { const s = d.str ?? PIECES[d.kind]?.str ?? 1; if (s !== Infinity) d.str = s * T.strMult; }
   const S = D.add(defs, m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, salvType: T.salvType, whole: T.whole, origin: new THREE.Vector3(x, gy, z) });
   if (opt.smoke) { const k = defs.findIndex((d) => d.name === 'chimTop'); if (k >= 0) chimneys.push({ pc: S.pieces[k], next: Math.random() }); }
   placed.push({ x, z, r: T.r });
@@ -2571,7 +2573,7 @@ function pickup(type, large = false) {
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
-const WRECK_MSG = { barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
+const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -3137,21 +3139,23 @@ function breakOpen(o) {
 // Everything inside bursts out, tumbles through the air and lands strewn about at odd angles.
 // Once down it's an ordinary thing on the ground for the storm to collect.
 const tossed = [];
+// one thing thrown out of a wreck at `c`: it flies off and lands scattered on the ground, there to be picked up
+function toss(type, c) {
+  const T = TYPES[type], parts = T.build({});
+  const m = new THREE.Mesh(bake(parts), objMat);
+  m.castShadow = m.receiveShadow = true;
+  const a = rand() * Math.PI * 2, out = rr(3, 7);
+  m.position.set(c.x + Math.cos(a) * 1.5, Math.max(1.2, (c.y || 0) + 0.5), c.z + Math.sin(a) * 1.5);
+  m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
+    fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
+  scene.add(m);
+  tossed.push(m);
+}
 function spill(c, from, skip = 0) {
   const B = BREAKS[from];
   st.shake = Math.max(st.shake, 0.4);
-  for (const type of B.contents.slice(skip)) {
-    const T = TYPES[type], parts = T.build({});
-    const m = new THREE.Mesh(bake(parts), objMat);
-    m.castShadow = m.receiveShadow = true;
-    const a = rand() * Math.PI * 2, out = rr(3, 7);
-    m.position.set(c.x + Math.cos(a) * 1.5, 1.2, c.z + Math.sin(a) * 1.5);
-    m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
-    m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
-      fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
-    scene.add(m);
-    tossed.push(m);
-  }
+  for (const type of B.contents.slice(skip)) toss(type, c);
   wrecked(B.msg);
 }
 // the top of the land, or the sea's surface over the sea

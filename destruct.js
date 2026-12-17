@@ -814,7 +814,7 @@ export function createDestruction(ctx) {
     if (!ctx.salvage || !S || !S.salvSrc) return;
     S.salvN++;
     const due = Math.min(S.plankMax, Math.floor(S.plankMax * S.salvN / S.salvSrc + 1e-9));
-    while (S.planks < due) { S.planks++; ctx.salvage(S.salvType, at); }
+    while (S.planks < due) { S.planks++; ctx.salvage(S.salvType, at, S); }
   }
   // a big wooden piece breaks into a grid of smaller bits, each one bringing the barn's planks along
   function crumble(pc) {
