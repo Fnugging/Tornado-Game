@@ -232,6 +232,13 @@ function strut(hex, ax, ay, az, bx, by, bz, t) {
   const a = new THREE.Vector3(ax, ay, az), d = new THREE.Vector3(bx - ax, by - ay, bz - az), len = d.length();
   return { geo: 'box', color: new THREE.Color(hex), pos: a.addScaledVector(d, 0.5), quat: new THREE.Quaternion().setFromUnitVectors(_UP, d.normalize()), scale: new THREE.Vector3(t, len, t) };
 }
+// pumpjack layout (beam along x): bearing (bx, by), crankshaft (cx, cy) with crank radius R, the equaliser at the
+// beam's tail resting at (ex0, ey0), pitman arms of length L, the horse head's radius Rh, the well under it at x = wx
+const PJ = (() => {
+  const bx = 0.2, by = 4.0, cx = -2.6, cy = 1.45, R = 0.6, ex0 = -2.55, ey0 = 3.9, Rh = 3.6;
+  return { bx, by, cx, cy, R, ex0, ey0, Rh, wx: bx + Rh, L: Math.hypot(ex0 - (cx + R), ey0 - cy), carrier: 2.2,
+    tail: Math.hypot(ex0 - bx, ey0 - by), tailA: Math.atan2(ey0 - by, ex0 - bx) };
+})();
 const TYPES = {
   tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
     const s = rr(0.8, 1.2);
@@ -608,27 +615,63 @@ const TYPES = {
     parts.push(strut(0x2e2a26, 0, Ht, 0, rr(-0.6, 0.6), 2.6, rr(-0.6, 0.6), 0.05));   // a cable hanging from the crown
     return parts;
   } },
-  // a nodding-donkey pumpjack, beam along x: the beam (with its horse head) rocks on the A-frame, the cranks go round
-  pumpjack: { req: 1, gain: 3, r: 2.6, scrap: 5, pivots: { beam: [0, 3.4, 0], crank: [-2.7, 1.1, 0] }, build: () => {
-    const paint = pick([0x2e2c2a, 0x6a2a22, 0x4a4e3a, 0x5a5048]), rust = pick(RUSTS), iron = 0x4a4038;
-    const beam = (p) => { p.pivot = 'beam'; return p; }, crank = (p) => { p.pivot = 'crank'; return p; };
-    const parts = [
-      P('box', iron, 0.1, 0.15, 0, 7.4, 0.3, 1.6),                          // skid
-      P('box', 0x5a5048, 0, 3.28, 0, 0.45, 0.3, 0.5),                       // saddle bearing
-      P('box', paint, -2.7, 1.0, 0, 1.1, 1.1, 0.8), P('box', rust, -2.7, 1.3, 0.41, 0.6, 0.4, 0.02),   // gearbox, rusted
-      P('box', 0x3a3a3a, -3.6, 0.6, 0, 0.8, 0.6, 0.6),                       // motor
-      P('cyl8', 0x5a5048, 3.35, 0.6, 0, 0.16, 1.0, 0.16), P('box', 0x5a5048, 3.35, 0.15, 0, 0.8, 0.3, 0.8),   // wellhead
-      P('box', iron, 3.9, 0.3, 0, 1.2, 0.1, 0.1),                            // flowline
-      beam(P('box', paint, 0.3, 3.55, 0, 5.4, 0.4, 0.3)),                    // walking beam
-      beam(P('box', rust, 1.1, 3.56, 0, 1.2, 0.41, 0.31)),
-      beam(P('box', paint, 3.15, 3.1, 0, 0.45, 1.5, 0.45)), beam(P('box', paint, 2.98, 3.62, 0, 0.7, 0.45, 0.42)),   // horse head
-      beam(P('box', 0x9a9a9a, 3.35, 1.75, 0, 0.06, 1.4, 0.06)),              // polished rod
-      beam(P('box', paint, -2.4, 3.3, 0, 0.35, 0.3, 1.3)),                   // equalizer
-      beam(strut(paint, -2.4, 3.2, 0.6, -2.75, 1.7, 0.6, 0.12)), beam(strut(paint, -2.4, 3.2, -0.6, -2.75, 1.7, -0.6, 0.12)),   // pitman arms
-    ];
-    for (const [x, z] of [[0.9, 0.7], [0.9, -0.7], [-0.9, 0.7], [-0.9, -0.7]]) parts.push(strut(paint, x, 0.3, z, 0, 3.2, 0, 0.22));   // A-frame
-    for (const z of [0.55, -0.55]) {
-      parts.push(crank(P('box', paint, -2.7, 0.65, z, 0.3, 1.2, 0.14)), crank(P('box', 0x3a3a3a, -2.7, 0.3, z * 1.05, 0.9, 0.5, 0.2)));   // crank arm and counterweight
+  // a nodding-donkey pumpjack, beam along x: the walking beam rocks on the samson post, the cranks and their
+  // weights go round, the pitman arms link the two, and the horse head lifts the bridle and rod straight up and down
+  pumpjack: { req: 1, gain: 3, r: 2.6, scrap: 5, pivots: { beam: [PJ.bx, PJ.by, 0], crank: [PJ.cx, PJ.cy, 0], pitman: [PJ.ex0, PJ.ey0, 0], rod: [PJ.wx, 0, 0], bridle: [PJ.wx, PJ.by, 0] }, build: () => {
+    const paint = pick([0x2e2c2a, 0x6a2a22, 0x4a4e3a, 0x5a5048]), rust = pick(RUSTS), iron = 0x4a4038, steel = 0x5a5048, dark = 0x34302c;
+    const on = (name) => (p) => { p.pivot = name; return p; };
+    const beam = on('beam'), crank = on('crank'), pitman = on('pitman'), rod = on('rod'), bridle = on('bridle');
+    const { bx, by, cx, cy, R, ex0, ey0, L, Rh, wx } = PJ;
+    const parts = [];
+    // base: two rails and cross members, a riser under the gearbox
+    for (const z of [0.78, -0.78]) parts.push(P('box', iron, -0.55, 0.14, z, 6.9, 0.28, 0.22));
+    for (const x of [-3.8, -2.6, -1.0, 0.7, 2.6]) parts.push(P('box', iron, x, 0.12, 0, 0.24, 0.22, 1.7));
+    parts.push(P('box', iron, -2.6, 0.42, 0, 1.5, 0.3, 1.1));
+    // samson post: an A-frame of four legs, braced, with a ladder up the front
+    const top = by - 0.18;
+    for (const z of [1, -1]) {
+      parts.push(strut(paint, 1.35, 0.28, 0.7 * z, bx + 0.08, top, 0.14 * z, 0.18), strut(paint, -1.0, 0.28, 0.7 * z, bx - 0.08, top, 0.14 * z, 0.18));
+      parts.push(strut(paint, 1.0, 1.25, 0.58 * z, -0.72, 1.25, 0.58 * z, 0.1), strut(paint, 1.0, 1.25, 0.58 * z, -0.4, 2.5, 0.38 * z, 0.08));
+    }
+    for (let y = 0.75; y < top - 0.3; y += 0.42) {   // rungs between the front legs, narrowing towards the top
+      const f = (y - 0.28) / (top - 0.28);
+      parts.push(P('box', steel, 1.35 + (bx + 0.08 - 1.35) * f + 0.05, y, 0, 0.05, 0.05, 2 * (0.7 + (0.14 - 0.7) * f)));
+    }
+    parts.push(P('box', steel, bx, top + 0.06, 0, 0.5, 0.24, 0.5), P('cyl8', dark, bx, by, 0, 0.14, 0.62, 0.14, Math.PI / 2));   // saddle bearing
+    // walking beam: an I-beam on the bearing, the equaliser across its tail
+    parts.push(beam(P('box', paint, 0.2, by + 0.34, 0, 6.2, 0.44, 0.09)),
+      beam(P('box', paint, 0.2, by + 0.58, 0, 6.2, 0.07, 0.34)), beam(P('box', paint, 0.2, by + 0.11, 0, 6.2, 0.07, 0.34)),
+      beam(P('box', rust, 1.3, by + 0.35, 0.05, 1.3, 0.3, 0.02)),
+      beam(P('box', steel, bx, by + 0.16, 0, 0.5, 0.12, 0.5)),
+      beam(P('box', paint, ex0, ey0 + 0.04, 0, 0.32, 0.26, 1.62)), beam(P('box', paint, ex0 + 0.2, (ey0 + by + 0.11) / 2, 0, 0.16, by + 0.11 - ey0, 0.3)));
+    // horse head: a curved plate on an arc round the bearing, so the bridle always hangs plumb over the well
+    const a0 = -0.38, a1 = 0.32, n = 6, seg = (Rh * (a1 - a0)) / n;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (a1 - a0) * (k + 0.5) / n, c = Math.cos(a), sn = Math.sin(a);
+      parts.push(beam(P('box', paint, bx + (Rh - 0.32) * c, by + (Rh - 0.32) * sn, 0, 0.56, seg + 0.04, 0.5, 0, 0, a)),
+        beam(P('box', 0x7a7468, bx + (Rh - 0.02) * c, by + (Rh - 0.02) * sn, 0, 0.06, seg + 0.04, 0.56, 0, 0, a)));
+    }
+    parts.push(beam(strut(paint, 3.0, by + 0.34, 0, bx + (Rh - 0.5) * Math.cos(a0), by + (Rh - 0.5) * Math.sin(a0), 0, 0.22)));
+    // bridle: two cables from the head down to the carrier bar (stretched each frame), then the polished rod
+    for (const z of [0.13, -0.13]) parts.push(bridle(P('box', dark, wx, by - 0.5, z, 0.04, 1, 0.04)));
+    parts.push(rod(P('box', dark, wx, PJ.carrier, 0, 0.16, 0.1, 0.5)), rod(P('box', 0xb0b0aa, wx, (PJ.carrier - 0.3) / 2, 0, 0.06, PJ.carrier + 0.3, 0.06)),
+      rod(P('box', steel, wx, PJ.carrier + 0.12, 0, 0.12, 0.14, 0.12)));
+    // wellhead: casing, stuffing box, a tee with its flowline and a hand wheel
+    parts.push(P('cyl8', steel, wx, 0.3, 0, 0.28, 0.6, 0.28), P('cyl8', 0x6a3a26, wx, 0.65, 0, 0.16, 0.5, 0.16), P('cyl8', steel, wx, 0.92, 0, 0.12, 0.12, 0.12),
+      P('box', 0x6a3a26, wx + 0.7, 0.5, 0, 1.2, 0.14, 0.14), P('cyl8', 0x6a3a26, wx + 1.3, 0.28, 0, 0.09, 0.5, 0.09),
+      P('torus', 0x6a3a26, wx, 0.55, 0.36, 0.22, 0.22, 0.6, Math.PI / 2), P('box', 0x5a5048, wx, 0.08, 0, 0.9, 0.16, 0.9));
+    // gearbox with a rounded top, the crankshaft through it, and the motor driving it by a belt
+    parts.push(P('box', paint, cx, 1.0, 0, 1.2, 0.9, 0.86), P('cyl8', paint, cx, cy, 0, 0.6, 0.86, 0.6, Math.PI / 2),
+      P('box', rust, cx - 0.2, 0.95, 0.44, 0.5, 0.35, 0.02), P('cyl8', dark, cx, cy, 0, 0.12, 1.5, 0.12, Math.PI / 2),
+      P('box', dark, -3.75, 0.85, 0, 0.75, 0.55, 0.6), P('cyl8', dark, -3.75, 0.85, 0, 0.26, 0.9, 0.26, 0, 0, Math.PI / 2),
+      P('box', steel, -3.2, 0.95, 0.5, 1.4, 0.55, 0.12, 0, 0, -0.35));
+    // cranks: an arm each side with the pin at radius R and a round counterweight beyond it
+    for (const z of [0.6, -0.6]) {
+      parts.push(crank(P('box', paint, cx + R * 0.6, cy, z, R * 1.9, 0.3, 0.12)),
+        crank(P('cyl8', dark, cx + R + 0.55, cy, z, 0.62, 0.2, 0.62, Math.PI / 2)), crank(P('box', paint, cx + R + 0.55, cy, z * 1.06, 0.36, 0.12, 0.02)),
+        crank(P('cyl8', steel, cx + R, cy, z * 1.25, 0.08, 0.3, 0.08, Math.PI / 2)));
+      // pitman arm, hanging from the equaliser to the crank pin
+      parts.push(pitman(P('box', paint, ex0, ey0 - L / 2, z * 1.35, 0.12, L, 0.12)));
     }
     return parts;
   } },
@@ -831,11 +874,23 @@ function hinge(m, parts, pivots) {
   }
   return out;
 }
-// a pumpjack nods: the beam rocks on the A-frame while the cranks and their weights go round, about one stroke in 4 s
+// a pumpjack nods, about one stroke in 4 s: the cranks go round, the pitman arms pull the beam's tail after the
+// crank pins (where the circle the tail swings on meets the circle the arm can reach), and the rod rides the head
 function pump(u, dt) {
+  const { pivots: v } = u, { bx, by, cx, cy, R, L, Rh, tail, tailA } = PJ;
   u.stroke = (u.stroke ?? u.ph) + dt * 1.6;
-  u.pivots.beam.rotation.z = Math.sin(u.stroke) * 0.3;
-  u.pivots.crank.rotation.z = u.stroke + Math.PI / 2;
+  const th = u.stroke, px = cx + R * Math.cos(th), py = cy + R * Math.sin(th);
+  const dx = px - bx, dy = py - by, d = Math.hypot(dx, dy);
+  const a = (tail * tail - L * L + d * d) / (2 * d), h = Math.sqrt(Math.max(0, tail * tail - a * a));
+  const mx = bx + (a * dx) / d, my = by + (a * dy) / d;
+  const ex = mx + (h * dy) / d, ey = my - (h * dx) / d;   // the meeting point on the beam's tail side
+  const raw = Math.atan2(ey - by, ex - bx) - tailA, phi = Math.atan2(Math.sin(raw), Math.cos(raw));   // (the tail points back past ±180°)
+  v.beam.rotation.z = phi;
+  v.crank.rotation.z = th;
+  v.pitman.position.set(ex, ey, 0);
+  v.pitman.rotation.z = Math.atan2(px - ex, ey - py);
+  v.rod.position.y = Rh * phi;
+  v.bridle.scale.y = by - (PJ.carrier + Rh * phi);
 }
 // legs swing about the hips, front left with back right and front right with back left; `swing` 0 = standing
 function stride(u, swing, dt) {
