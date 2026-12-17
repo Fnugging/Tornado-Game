@@ -203,47 +203,56 @@ body:not(.playing) .mapbtn{display:none}
 .compitem b{font-weight:400;color:#ffe27a}
 .stats .invitem{padding:4px 6px}
 .stats .invitem.zero{opacity:.45}
-/* A new category: a band of rushing wind sweeps in from the right, holds across the middle of the screen with
-   the category in bold red, then rushes off to the left. The band is layers of dark streaks (blacks, greys,
-   browns) sliding left at different speeds, feathered at the top, bottom and ends. */
-.announce{position:fixed;left:0;right:0;top:30%;padding:30px 0 26px;text-align:center;pointer-events:none;opacity:0;transform:translateX(110%)}
+/* A new category: a band of rushing wind sweeps in from the right, spans the whole screen with the category in
+   bold red (which pulses before it goes), then rushes off to the left. The band is many streaks of every
+   thickness (blacks, greys, browns, pale dust) racing left at different speeds over a dark core. */
+.announce{position:fixed;left:-4vw;right:-4vw;top:30%;padding:30px 0 26px;text-align:center;pointer-events:none;opacity:0;transform:translateX(110%)}
 .announce::before{content:"";position:absolute;inset:-14px 0;z-index:-1;
   background:
-    linear-gradient(90deg,transparent 0 30px,rgba(190,172,150,.6) 30px 70px,transparent 70px 120px,rgba(235,225,210,.45) 120px 132px,transparent 132px) 0 12%/260px 3px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(60,52,46,.95) 40px 330px,transparent 330px) 0 17%/400px 7px repeat-x,
-    linear-gradient(90deg,transparent 0 90px,rgba(12,10,9,.95) 90px 300px,transparent 300px) 0 23%/420px 10px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(138,113,88,.85) 40px 230px,transparent 230px) 0 30%/330px 7px repeat-x,
-    linear-gradient(90deg,transparent 0 10px,rgba(210,198,180,.5) 10px 50px,transparent 50px 110px,rgba(210,198,180,.35) 110px 125px,transparent 125px) 0 35%/190px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 120px,rgba(107,101,96,.9) 120px 400px,transparent 400px) 0 40%/520px 12px repeat-x,
-    linear-gradient(90deg,transparent 0 30px,rgba(74,58,42,.95) 30px 250px,transparent 250px) 0 47%/350px 9px repeat-x,
-    linear-gradient(90deg,transparent 0 20px,rgba(200,188,170,.45) 20px 60px,transparent 60px 140px,rgba(200,188,170,.35) 140px 160px,transparent 160px) 0 53%/220px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 60px,rgba(90,70,50,.95) 60px 290px,transparent 290px) 0 58%/380px 10px repeat-x,
-    linear-gradient(90deg,transparent 0 150px,rgba(10,9,8,.95) 150px 460px,transparent 460px) 0 65%/600px 13px repeat-x,
-    linear-gradient(90deg,transparent 0 50px,rgba(150,140,130,.75) 50px 170px,transparent 170px) 0 72%/280px 5px repeat-x,
-    linear-gradient(90deg,transparent 0 80px,rgba(110,88,64,.9) 80px 310px,transparent 310px) 0 78%/460px 8px repeat-x,
-    linear-gradient(90deg,transparent 0 25px,rgba(48,42,38,.95) 25px 200px,transparent 200px) 0 84%/300px 6px repeat-x,
-    linear-gradient(90deg,transparent 0 15px,rgba(190,172,150,.5) 15px 45px,transparent 45px) 0 89%/170px 2px repeat-x,
-    linear-gradient(180deg,rgba(22,19,17,.7),rgba(46,40,36,.97) 24%,rgba(34,29,25,.98) 50%,rgba(62,50,38,.97) 76%,rgba(22,19,17,.7));
-  -webkit-mask:linear-gradient(180deg,transparent,#000 16%,#000 84%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
-  -webkit-mask-composite:source-in;
-  mask:linear-gradient(180deg,transparent,#000 16%,#000 84%,transparent) intersect,linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+    linear-gradient(90deg,transparent 0 20px,rgba(225,214,198,.55) 20px 90px,transparent 90px) 0 6%/240px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 40px,rgba(40,34,30,.95) 40px 300px,transparent 300px) 0 9%/380px 4px repeat-x,
+    linear-gradient(90deg,transparent 0 30px,rgba(160,140,118,.7) 30px 140px,transparent 140px) 0 13%/200px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 80px,rgba(12,10,9,.95) 80px 360px,transparent 360px) 0 17%/460px 9px repeat-x,
+    linear-gradient(90deg,transparent 0 10px,rgba(205,192,174,.5) 10px 120px,transparent 120px) 0 21%/300px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 40px,rgba(138,113,88,.9) 40px 250px,transparent 250px) 0 25%/340px 6px repeat-x,
+    linear-gradient(90deg,transparent 0 20px,rgba(235,225,210,.45) 20px 70px,transparent 70px) 0 29%/180px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 110px,rgba(96,90,85,.92) 110px 420px,transparent 420px) 0 33%/520px 12px repeat-x,
+    linear-gradient(90deg,transparent 0 30px,rgba(74,58,42,.95) 30px 200px,transparent 200px) 0 38%/260px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 10px,rgba(200,188,170,.55) 10px 110px,transparent 110px) 0 42%/220px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 60px,rgba(52,45,40,.96) 60px 330px,transparent 330px) 0 46%/400px 8px repeat-x,
+    linear-gradient(90deg,transparent 0 50px,rgba(150,130,108,.75) 50px 220px,transparent 220px) 0 50%/300px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 20px,rgba(225,214,198,.5) 20px 60px,transparent 60px) 0 54%/160px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 70px,rgba(90,70,50,.95) 70px 360px,transparent 360px) 0 58%/440px 10px repeat-x,
+    linear-gradient(90deg,transparent 0 30px,rgba(120,112,104,.85) 30px 210px,transparent 210px) 0 63%/280px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 150px,rgba(10,9,8,.95) 150px 470px,transparent 470px) 0 67%/600px 14px repeat-x,
+    linear-gradient(90deg,transparent 0 15px,rgba(190,172,150,.6) 15px 100px,transparent 100px) 0 72%/200px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 60px,rgba(110,88,64,.9) 60px 290px,transparent 290px) 0 76%/360px 5px repeat-x,
+    linear-gradient(90deg,transparent 0 40px,rgba(160,150,140,.65) 40px 170px,transparent 170px) 0 80%/240px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 40px,rgba(44,38,34,.95) 40px 330px,transparent 330px) 0 84%/420px 7px repeat-x,
+    linear-gradient(90deg,transparent 0 15px,rgba(225,214,198,.45) 15px 55px,transparent 55px) 0 88%/180px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 50px,rgba(80,64,48,.9) 50px 230px,transparent 230px) 0 92%/300px 3px repeat-x,
+    linear-gradient(180deg,rgba(22,19,17,.85),rgba(46,40,36,.97) 18%,rgba(34,29,25,.98) 50%,rgba(62,50,38,.97) 82%,rgba(22,19,17,.85));
+  -webkit-mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
+  mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent)}
 .announce b{position:relative;display:block;font-weight:700;font-size:clamp(44px,12vw,96px);color:#ff1414;text-shadow:3px 3px 0 #4a0606,6px 6px 0 rgba(0,0,0,.55)}
 .announce span{position:relative;display:block;margin-top:16px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
 .announce.go{animation:ann 2.8s both}
-.announce.go::before{animation:wind .5s linear infinite}
+.announce.go::before{animation:wind .32s linear infinite}
+.announce.go b{animation:annPulse 2.8s both}
 @keyframes ann{
   0%{opacity:1;transform:translateX(110%) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
   16%{transform:translateX(0) skewX(0)}
-  76%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
+  78%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
   100%{opacity:1;transform:translateX(-110%) skewX(14deg)}}
-@keyframes wind{to{background-position:-520px 12%,-400px 17%,-420px 23%,-660px 30%,-760px 35%,-520px 40%,-700px 47%,-880px 53%,-760px 58%,-600px 65%,-840px 72%,-460px 78%,-600px 84%,-850px 89%,0 0}}
+@keyframes annPulse{0%,46%{transform:scale(1)}53%{transform:scale(1.16)}60%{transform:scale(1)}67%{transform:scale(1.16)}74%,100%{transform:scale(1)}}
+@keyframes wind{to{background-position:-480px 6%,-380px 9%,-600px 13%,-460px 17%,-600px 21%,-680px 25%,-540px 29%,-520px 33%,-520px 38%,-660px 42%,-400px 46%,-600px 50%,-480px 54%,-440px 58%,-560px 63%,-600px 67%,-600px 72%,-720px 76%,-480px 80%,-420px 84%,-540px 88%,-600px 92%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:pointer}
 .start h1{font-size:clamp(28px,8vw,64px);margin:0 0 22px;color:#ffe27a;text-shadow:4px 4px 0 #8a3a2a,8px 8px 0 #2a2238;font-weight:400}
 .start p{font-size:11px;line-height:2.1;margin:0 16px;text-shadow:2px 2px 0 #2a2238}
 .blink{animation:b 1s steps(2) infinite}@keyframes b{50%{opacity:0}}
 .stick{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border:3px solid rgba(255,255,255,.6);border-radius:50%;pointer-events:none;display:none}
 .stick i{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;background:rgba(255,255,255,.75);border-radius:50%}
-@media (prefers-reduced-motion:reduce){.blink{animation:none}.announce.go{animation-name:annr}.announce.go::before{animation:none}@keyframes annr{0%,100%{opacity:0;transform:none}10%,85%{opacity:1;transform:none}}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}.announce.go{animation-name:annr}.announce.go::before,.announce.go b{animation:none}@keyframes annr{0%,100%{opacity:0;transform:none}10%,85%{opacity:1;transform:none}}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
