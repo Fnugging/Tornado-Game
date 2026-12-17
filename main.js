@@ -2417,7 +2417,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
   return out.copy(o).addScaledVector(d, b);
 }
-const FLING_REACH = 0.6;   // Fling: 60% of Hurl's sky reach
+const FLING_REACH = 0.75;   // Fling: 75% of Hurl's sky reach
 function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
@@ -2791,7 +2791,7 @@ function updateShots(dt) {
         u.gone += move / n;
         const s = Math.min(1, u.gone / u.len);
         m.position.lerpVectors(u.from, u.to, s);
-        m.position.y = u.to.y + (u.from.y - u.to.y) * (1 - Math.pow(s, 5));
+        m.position.y = u.to.y + (u.from.y - u.to.y) * (1 - Math.pow(s, 9));   // level until the last stretch
       }
       // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
       if (m.position.y < 3) for (const o of things) {
