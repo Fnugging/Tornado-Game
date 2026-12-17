@@ -268,7 +268,7 @@ const TYPES = {
   } },
   // Fence posts and barns in the world are destructible structures (structures.js);
   // these one-piece shapes are what you throw when you Fling one.
-  post: { req: 0, gain: 1.8, r: 0.4, noSpawn: true, build: ({ wire, span }) => {
+  post: { req: 0, gain: 1, r: 0.4, noSpawn: true, build: ({ wire, span }) => {
     const parts = [P('box', pick(WOOD), 0, 0.65, 0, 0.16, 1.3, 0.16), P('box', 0x5a4a3a, 0, 1.31, 0, 0.18, 0.04, 0.18)];
     if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
     return parts;
