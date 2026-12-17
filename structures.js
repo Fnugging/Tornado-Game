@@ -360,6 +360,47 @@ export function shack(rng, decay = 0.5) {
   out.push({ kind: 'loose', hex: 0x4e5a4a, pos: [-1.0, 1.1, 2.16], size: [1.0, 1.4, 0.05], sup: ['base'] });
   return out;
 }
+// An old farmhouse by a barn: a timber house with faded paint, gable ends, front windows, a porch on posts
+// across the front (+z, where the door is) and a brick chimney up one side. Weathered like a barn (decayBarn),
+// and its boards and timbers come away as planks.
+export function farmhouse(rng, decay = 0.4) {
+  const w = 7.4, d = 6, h = 3.2, hw = w / 2, hd = d / 2, top = 0.3 + h, rise = w * 0.32;
+  const PAINT = [0xc2b8a6, 0xb4aa98, 0xcabfaa, 0xa89e8c];
+  const pick = (a) => a[Math.floor(rng() * a.length)];
+  const out = hut(rng, 0, { w, d, h, logs: false, WOOD: PAINT, roofHex: 0x5a4a44, sheet: false });
+  const add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
+  const TRIM = 0xe0d8c8, FRAME = 0x5e4c3c;
+  // gable ends: boards stepping up under the roof, front and back
+  for (const sz of [1, -1]) for (let i = 0; i < 9; i++) {
+    const x = -hw + (i + 0.5) * (w / 9), gh = rise * (1 - Math.abs(x) / hw) * 0.96;
+    if (gh < 0.2) continue;
+    add('gable', pick(PAINT), [x, top + 0.1 + gh / 2, sz * (hd + 0.08)], [w / 9, gh, 0.1], { grp: ['walls', 'gables'], sup: ['tie' + sz], n: [0, 0, sz] });
+  }
+  // windows: two either side of the door, one round the back, each with a painted frame
+  const win = (x, y, z, sz) => {
+    const o = { sup: ['tie' + sz], n: [0, 0, sz] };
+    add('glass', 0x2c2e36, [x, y, z], [0.9, 1.05, 0.04], o);
+    for (const yy of [y - 0.58, y + 0.58]) add('trim', TRIM, [x, yy, z + sz * 0.03], [1.1, 0.1, 0.06], o);
+    for (const xx of [x - 0.5, x + 0.5]) add('trim', TRIM, [xx, y, z + sz * 0.03], [0.1, 1.2, 0.06], o);
+  };
+  for (const x of [-2.2, 2.2]) win(x, 0.2 + h * 0.56, hd + 0.16, 1);
+  win(1.2, 0.2 + h * 0.56, -hd - 0.16, -1);
+  // the porch: a floor of boards, two posts, a beam, a shallow roof leaning off the front wall
+  const pz = hd + 1.9;
+  add('base', 0x8a8274, [0, 0.1, hd + 1.15], [w + 0.4, 0.2, 2.3], { ground: true });
+  for (let k = 0; k < 3; k++) add('plank', pick(PAINT), [0, 0.26, hd + 0.45 + k * 0.72], [w, 0.1, 0.7], { ground: true, n: [0, 1, 0] });
+  for (const sx of [-1, 1]) add('post', FRAME, [sx * (hw - 0.3), 1.6, pz], [0.2, 2.6, 0.2], { name: 'pp' + sx, sup: ['base'] });
+  add('beam', FRAME, [0, 2.95, pz], [w, 0.2, 0.2], { name: 'pbeam', sup: ['pp-1', 'pp1'] });
+  const pAng = Math.atan2(top - 2.95, pz - hd);
+  add('panel', 0x5a4a44, [0, (top + 2.95) / 2 + 0.1, (hd + pz) / 2], [w + 0.3, 0.1, Math.hypot(pz - hd, top - 2.95) + 0.3], { rot: [pAng, 0, 0], sup: ['pbeam', 'tie1'], n: [0, 1, 0] });
+  // brick chimney up the west wall, above the roof: knocked off whole, like a crate
+  add('crate', 0x7a4636, [-hw - 0.42, 2.9, -0.9], [0.8, 5.8, 0.9], { sup: ['base'], n: [-1, 0, 0], str: 6 });
+  // a shutter hanging off by one hinge, and an old chair on the porch
+  add('loose', pick(PAINT), [2.95, 1.7, hd + 0.2], [0.45, 1.1, 0.05], { rot: [0, 0, 0.5], sup: ['tie1'], n: [0, 0, 1] });
+  add('crate', 0x6e5a44, [-2.4, 0.75, hd + 1.1], [0.6, 0.9, 0.6], { sup: ['base'] });
+  for (const dd of out) if (BOARDS.has(dd.kind)) dd.salvage = 1;
+  return decayBarn(out, rng, decay);
+}
 export function cabin(rng, decay = 0.3) {
   const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42, sheet: false });
   // a stone chimney on the side: knocked off whole, like a crate

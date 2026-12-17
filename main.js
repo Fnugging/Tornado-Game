@@ -697,7 +697,9 @@ function buildBarn(x, z, ry) {
   const brng = seeded(Math.floor(s * 2147483645) + 1), decay = brng();   // each barn gets its own level of decay
   D.add(STRUCT.barn(brng, decay), m, { gain: 30, name: 'barn', decay });
   placed.push({ x, z, r: 7.5 });
+  barnSpots.push({ x, z, ry });   // (its doors face (sin ry, cos ry): the farmhouses are set to face the same yard)
 }
+const barnSpots = [];
 
 const things = [], placed = [];
 const WORLD_SEED = seed;   // the world is built from here, so a rebuild comes out the same
@@ -989,7 +991,7 @@ function oilField(n) {
 // Build every object in the world. Runs again (same seeds) to reset it.
 const SOUTH_SEED = 777001;
 function buildWorld() {
-  things.length = placed.length = 0;
+  things.length = placed.length = barnSpots.length = 0;
   seed = WORLD_SEED; area = PLAINS; centre = { x: 0, z: 0 };
   populatePlains();
   buildPaddocks();   // (in the north tile, from the numbers they always had)
@@ -998,6 +1000,7 @@ function buildWorld() {
   seed = SOUTH_SEED; area = { ...PLAINS, z0: LIMIT + 5 }; centre = { x: 0, z: TILE * 0.9 };
   populatePlains();
   oilField(50332);
+  buildFarmhouses();   // (from their own numbers, so the rest stays where it was)
   seed = SOUTH_SEED + 1;
   populateEdges();
   area = PLAINS; centre = { x: 0, z: 0 };
@@ -1026,6 +1029,49 @@ function buildPaddocks() {
       break;
     }
   }
+}
+// ---------- Farmhouses: most barns have an old house across the yard from them ----------
+// The house stands off to one side of the barn's doors, 22-30 m away, turned to look at the yard in front of them,
+// so the two front doors look out over the same ground (and a house never has its back to its barn).
+// Small loose things where it goes are cleared; anything bigger keeps it off.
+const FARM_R = 6.2, FARM_CHANCE = 0.75;
+function buildFarmhouses() {
+  const hr = seeded(31337), hrr = (a, b) => a + hr() * (b - a);
+  const flat = (x, z) => [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].every(([a, b]) => {
+    const px = x + a * FARM_R, pz = z + b * FARM_R;
+    return Math.abs(heightAt(px, pz)) < 0.05 && seaDepth(px, pz) <= 0 && hillDepth(px, pz) <= 0;
+  });
+  const blocked = (x, z) => {
+    for (const P of pens) if (Math.hypot(P.x - x, P.z - z) < Math.hypot(P.hw, P.hd) + FARM_R + 3) return true;
+    for (const g of things) if (!CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < g.userData.r + FARM_R + 1) return true;
+    for (const S of D.structures) {
+      if (Math.hypot(S.center.x - x, S.center.z - z) > S.radius + FARM_R + 2) continue;
+      for (const pc of S.pieces) if (Math.hypot(pc.p.x - x, pc.p.z - z) < FARM_R + 1.5) return true;
+    }
+    return false;
+  };
+  for (const B of barnSpots.slice()) {
+    if (hr() > FARM_CHANCE) continue;
+    const fx = Math.sin(B.ry), fz = Math.cos(B.ry), yx = B.x + fx * 13, yz = B.z + fz * 13;   // the yard, in front of the doors
+    for (let tries = 0; tries < 60; tries++) {
+      const th = (hr() < 0.5 ? -1 : 1) * hrr(0.6, 1.3), d = hrr(22, 30), c = Math.cos(th), s = Math.sin(th);
+      const x = B.x + (fx * c + fz * s) * d, z = B.z + (-fx * s + fz * c) * d;
+      const ry = Math.atan2(yx - x, yz - z);   // its door looks at the yard
+      if ((Math.sin(ry) * (B.x - x) + Math.cos(ry) * (B.z - z)) / Math.hypot(B.x - x, B.z - z) < 0.3) continue;   // never its back to the barn
+      if (!flat(x, z) || blocked(x, z)) continue;
+      for (let i = things.length - 1; i >= 0; i--) {   // clear the small stuff off its plot
+        const g = things[i];
+        if (CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < FARM_R + 1.5) { scene.remove(g); g.geometry.dispose(); things.splice(i, 1); }
+      }
+      buildFarmhouse(x, z, ry, seeded(1 + Math.floor(hr() * 2147483640)), hrr(0.1, 0.9));
+      break;
+    }
+  }
+}
+function buildFarmhouse(x, z, ry, hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand()) {
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
+  D.add(STRUCT.farmhouse(hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15 });
+  placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
 function buildPen(P) {
@@ -1427,7 +1473,7 @@ function gather(type, at) {
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
-const NOT_HELD = new Set(['barn', 'derrick', 'pumpjack']);
+const NOT_HELD = new Set(['barn', 'farmhouse', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris', 'fish']);
@@ -1664,7 +1710,7 @@ function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
-  post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn',
+  post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn', farmhouse: 'Farmhouse',
   tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
@@ -1705,7 +1751,7 @@ function pickup(type, large = false) {
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
-const WRECK_MSG = { barn: 'BARN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
+const WRECK_MSG = { barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -1892,7 +1938,7 @@ function updateModes(surgeOn) {
 
 // ---------- Inventory window (I): everything the storm is holding ----------
 const SWATCH = { tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
-  post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866',
+  post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866', farmhouse: '#b4aa98',
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
@@ -1905,7 +1951,7 @@ const STAT_GROUPS = [
     'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart']],
   ['Livestock', ['cow']],
   ['Automobiles', ['tractor']],
-  ['Structures Destroyed', ['barn', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock']],
+  ['Structures Destroyed', ['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock']],
 ];
 const STRUCTURES = new Set(STAT_GROUPS[3][1]);
 const STAT_NAMES = { mobilehome: 'Trailer', shack: 'Fishing Shack (house)', cabin: 'Log Cabin (house)' };
@@ -2736,7 +2782,7 @@ function updateCamera(dt) {
 // ---------- Minimap: north-up (north is -z, the way the camera faces at the start), centred on the storm ----------
 const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = {
-  barn: '#8a3a2a', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
+  barn: '#8a3a2a', farmhouse: '#c8bea8', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
   deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', mobilehome: '#f2eee2',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
@@ -2931,7 +2977,7 @@ function nearestBarn() {
 }
 // things the dev menu can drop into the world
 const SPAWNABLE = {
-  barn: 'Barn', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
+  barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   tractor: 'Rusty tractor', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Pine tree', boulder: 'Boulder', orecart: 'Ore cart',
@@ -2940,6 +2986,7 @@ const SPAWNABLE = {
 };
 function spawnAt(type, x, z) {
   if (type === 'barn') return buildBarn(x, z, rand() * Math.PI * 2);
+  if (type === 'farmhouse') return buildFarmhouse(x, z, rand() * Math.PI * 2);
   if (type === 'fence') return fenceLine(x, z, rand() * Math.PI, 6, false);
   if (type === 'bones') {
     spawn('skull', x, z);
