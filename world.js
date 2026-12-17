@@ -203,19 +203,56 @@ export function slopeAt(x, z, out = _g) {
 export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
 export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 
-// ---------- Roads: an old two-lane highway winding across each tile of the plains (roads.js builds them) ----------
-// Where the dirt tracks used to run: z as a wavy line of x, the whole width of the map.
+// ---------- The road: one old two-lane highway across the zone (roads.js builds it) ----------
+// It comes in off the east edge, swings south through the middle of the plains and runs out west into the foothills,
+// crossing the railway on the way. A smooth curve through these points (x, z), sampled every ROAD_STEP metres.
 export const ROAD_HALF = 3.6;   // half the width of the blacktop
-export const ROADS = [
-  { z: (x) => Math.sin(x / 70) * 50 + 90, dz: (x) => Math.cos(x / 70) * 50 / 70 },
-  { z: (x) => TILE + Math.sin(x / 60 + 1.7) * 45 - 60, dz: (x) => Math.cos(x / 60 + 1.7) * 45 / 60 },
-];
-// how far (x, z) is from the middle of the nearest road
-export function roadDist(x, z) {
-  let d = Infinity;
-  for (const R of ROADS) { const s = R.dz(x); d = Math.min(d, Math.abs(z - R.z(x)) / Math.sqrt(1 + s * s)); }
-  return d;
+const ROAD_CTRL = [[360, 60], [291, 70], [257, 104], [243, 154], [227, 214], [197, 264], [126, 290], [46, 304], [-24, 344],
+  [-75, 404], [-85, 454], [-62, 514], [-75, 564], [-115, 598], [-175, 614], [-260, 616], [-360, 614]];
+const ROAD_STEP = 1.5;
+export const ROAD_PTS = (() => {
+  // Catmull-Rom through the points, finely, then re-spaced evenly along its length
+  const fine = [], P = ROAD_CTRL, n = P.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n - 1, i + 2)];
+    for (let t = 0; t < 1; t += 0.02) {
+      const t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+      fine.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  fine.push(P[n - 1]);
+  const pts = [{ x: fine[0][0], z: fine[0][1], s: 0 }];
+  let s = 0, next = ROAD_STEP;
+  for (let i = 1; i < fine.length; i++) {
+    const [ax, az] = fine[i - 1], [bx, bz] = fine[i], l = Math.hypot(bx - ax, bz - az);
+    while (s + l >= next) { const f = (next - s) / l; pts.push({ x: ax + (bx - ax) * f, z: az + (bz - az) * f, s: next }); next += ROAD_STEP; }
+    s += l;
+  }
+  pts.forEach((p, i) => {   // the way along the road at each point
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    p.dx = (b.x - a.x) / l; p.dz = (b.z - a.z) / l;
+  });
+  return pts;
+})();
+// The nearest point of the road to (x, z) and how far it is (Infinity if more than ROAD_FAR off), from an 8 m grid.
+const ROAD_FAR = 40, RDG = 8, roadGrid = new Map();
+ROAD_PTS.forEach((p, i) => {
+  const key = Math.floor(p.x / RDG) * 4096 + Math.floor(p.z / RDG);
+  if (!roadGrid.has(key)) roadGrid.set(key, []);
+  roadGrid.get(key).push(i);
+});
+export function roadNear(x, z) {
+  const cx = Math.floor(x / RDG), cz = Math.floor(z / RDG), r = Math.ceil(ROAD_FAR / RDG);
+  let best = ROAD_FAR * ROAD_FAR, bi = -1;
+  for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) {
+    const ids = roadGrid.get(i * 4096 + j);
+    if (!ids) continue;
+    for (const k of ids) { const p = ROAD_PTS[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = k; } }
+  }
+  return bi < 0 ? { d: Infinity, p: null } : { d: Math.sqrt(best), p: ROAD_PTS[bi] };
 }
+export const roadDist = (x, z) => roadNear(x, z).d;
 
 // ---------- Colours ----------
 const C = (hex) => new THREE.Color(hex);
