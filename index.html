@@ -19,7 +19,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .bar{width:180px;height:10px;border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;margin:6px 0 2px}
 .bar i{display:block;height:100%;width:0;background:#ffe27a}
 .toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:11px;text-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
-.toast.cooldown{color:#ffe600}
+.toast.cooldown{color:#ffe600;font-size:13.75px}   /* the same size as the "now armed" notes */
 /* destruction announcements: hot pink, left of the funnel, the same size as the pickup list and pulsing like it */
 .wrecks{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff2a9d;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none;text-align:right}
 .wrecks div{width:max-content;margin-left:auto;transform-origin:right center;transition:opacity 1.5s}
@@ -37,10 +37,11 @@ body:not(.playing) .wrecks{display:none}
 /* the Fling / Hurl "now armed" notes: one line in the middle stack, 25% larger than the warning messages */
 #modeReady,#modeHurlReady{font-size:13.75px;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
 #modeHurlReady{color:#1e5bff}
-/* under SURGE!: a red bar exactly as wide as the word, running down over the boost */
-#modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;margin-bottom:.45em}
+#modeArm{font-size:13.75px;text-shadow:2px 2px 0 #2a2238}   /* FLING / HURL ENGAGED: the warning size */
+/* under SURGE!: an electric-blue bar exactly as wide as the word, running down over the boost */
+#modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;margin-bottom:.45em;color:#2ee8ff}   /* electric blue */
 .surgebar{height:5px;margin-top:1px;background:rgba(42,34,56,.75);box-shadow:2px 2px 0 #2a2238;line-height:0}
-.surgebar i{display:block;height:100%;width:100%;background:#ff1414}
+.surgebar i{display:block;height:100%;width:100%;background:#2ee8ff}
 #modeArm.arm-hurl{color:#1e5bff}
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
 .actionbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
@@ -132,6 +133,17 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .infogrid em{font-style:normal;color:#ffe27a}
 .infogrid .g{color:#3ee05a}.infogrid .b{color:#1e5bff}.infogrid .r{color:#ff1414}
 .stats{max-height:min(70vh,520px)}
+/* the right-hand column's buttons: a small label to their left on hover */
+.sidebtn::after{content:attr(data-tip);position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:10px;padding:5px 7px 4px;font-size:8px;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s}
+.sidebtn:hover::after{opacity:1}
+/* map: a globe above the info button; its window, in the middle of the screen, shows the whole zone from above */
+.mapbtn{position:fixed;right:16px;bottom:250px;z-index:2}
+body:not(.playing) .mapbtn{display:none}
+.zonemap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;display:flex;flex-direction:column;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px}
+.zonemap[hidden]{display:none}
+.zmwrap{position:relative;display:flex;justify-content:center;padding:10px 12px 12px}
+.zonemap canvas{position:static;display:block;width:auto;height:min(76vh,680px);aspect-ratio:1/2;border:2px solid rgba(255,255,255,.35);image-rendering:pixelated}
+.zmn{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:10px;color:#ff3b3b;text-shadow:1px 1px 0 #2a2238}
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
 .statsec span{color:#fff;text-shadow:none;opacity:.85}
@@ -310,7 +322,7 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
     <div class="fmlist" id="hurlList"></div>
   </div>
 </div>
-<button class="slot invbtn" id="invBtn" type="button" aria-label="Composition (C)" aria-expanded="false" aria-controls="inv" title="Composition (C)">
+<button class="slot invbtn sidebtn" id="invBtn" type="button" aria-label="Composition (C)" aria-expanded="false" aria-controls="inv" data-tip="Composition">
   <span class="key">C</span>
   <!-- a tornado: grey funnel, wide at the top, curling down to a thin tip, darker swirl bands, dust at its foot (16x16 pixel grid) -->
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -327,7 +339,27 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
     <g fill="#b08a52"><rect x="5" y="13" width="2" height="1"/><rect x="9" y="13" width="2" height="1"/><rect x="7" y="14" width="3" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/></g>
   </svg>
 </button>
-<button class="slot infobtn" id="infoBtn" type="button" aria-label="Info (O)" aria-expanded="false" aria-controls="info" title="Info (O)">
+<button class="slot mapbtn sidebtn" id="mapBtn" type="button" aria-label="Map (M)" aria-expanded="false" aria-controls="zoneMap" data-tip="Map">
+  <span class="key">M</span>
+  <!-- a globe: blue sea, green land, a pale shine, a dark rim (16x16 pixel grid) -->
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path fill="#2a2238" transform="translate(1 1)" d="M5 1h5v1h2v1h1v2h1v5h-1v2h-1v1h-2v1h-5v-1h-2v-1h-1v-2h-1v-5h1v-2h1v-1h2z"/>
+    <path fill="#1d4f9e" d="M5 1h5v1h2v1h1v2h1v5h-1v2h-1v1h-2v1h-5v-1h-2v-1h-1v-2h-1v-5h1v-2h1v-1h2z"/>
+    <path fill="#3a7ad0" d="M5 2h5v1h2v2h1v5h-1v2h-2v1h-5v-1h-2v-2h-1v-5h1v-2h2z"/>
+    <g fill="#3ea64e">
+      <path d="M5 3h3v1h1v1h-1v2h-1v1h-1v2h-1v-2h-1v-3h1z"/>
+      <path d="M10 5h2v2h1v2h-1v1h-1v1h-1v-2h-1v-2h1z"/>
+      <path d="M6 11h2v1h-2z"/>
+    </g>
+    <g fill="#7ad06a"><rect x="5" y="3" width="2" height="1"/><rect x="10" y="5" width="1" height="1"/></g>
+    <g fill="#bfe0ff"><rect x="4" y="3" width="1" height="1"/><rect x="3" y="4" width="1" height="2"/></g>
+  </svg>
+</button>
+<div class="zonemap" id="zoneMap" role="dialog" aria-label="Map of the zone" hidden>
+  <div class="invhead"><b id="zoneMapTitle">MAP</b><button class="invclose" id="zoneMapClose" type="button" aria-label="Close map">X</button></div>
+  <div class="zmwrap"><canvas id="zmc" width="340" height="680"></canvas><span class="zmn">N</span></div>
+</div>
+<button class="slot infobtn sidebtn" id="infoBtn" type="button" aria-label="Info (O)" aria-expanded="false" aria-controls="info" data-tip="Information">
   <span class="key">O</span>
   <!-- a magnifying glass: silver rim round a pale blue lens, wooden handle down to the right (16x16 pixel grid) -->
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -344,30 +376,26 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 <div class="inv info" id="info" role="dialog" aria-label="Info" hidden>
   <div class="invhead"><b>INFO</b><button class="invclose" id="infoClose" type="button" aria-label="Close info">X</button></div>
   <div class="invgrid infogrid">
-    <div class="statsec">MOVING</div>
-    <div class="invitem"><kbd>W A S D</kbd><span>Move the tornado (arrow keys work too)</span></div>
-    <div class="invitem"><kbd>SHIFT</kbd><span>Surge (see below)</span></div>
-    <div class="statsec">MOUSE</div>
-    <div class="invitem"><kbd>RIGHT-DRAG</kbd><span>Turn the camera</span></div>
-    <div class="invitem"><kbd>WHEEL</kbd><span>Zoom in and out</span></div>
-    <div class="invitem"><kbd>LEFT-CLICK</kbd><span>With Fling or Hurl armed: throw toward the red crosshair</span></div>
-    <div class="statsec">TOUCH SCREENS</div>
-    <div class="invitem"><kbd>DRAG</kbd><span>On the left of the screen: steer like a joystick. On the right: turn the camera</span></div>
+    <div class="statsec">MOVEMENT</div>
+    <div class="invitem"><kbd>W A S D</kbd><span>Use WASD to move around the map</span></div>
+    <div class="statsec">CAMERA</div>
+    <div class="invitem"><kbd>RIGHT-CLICK</kbd><span>Right-Click drag to turn the camera.</span></div>
     <div class="statsec">ABILITIES</div>
-    <div class="invitem"><kbd>SHIFT</kbd><span><em>Surge</em>: 40% faster for 5 seconds. Ready again 10 seconds after you use it</span></div>
+    <div class="invitem"><kbd>SHIFT</kbd><span><em>Surge</em>: Increase your movement speed by 40% for 5 seconds. Surge has a 10 second cooldown.</span></div>
     <div class="invitem"><kbd>1</kbd><span><em>Fling</em>: arm, then click to throw a small thing you've collected. Hover the button to pick what's chambered (otherwise the newest goes first). It smashes what it hits</span></div>
     <div class="invitem"><kbd>2</kbd><span><em>Hurl</em>: arm, then click to throw a large object (tractor, trailer, water tower, silo). Hover the button to pick what's chambered (otherwise the newest goes first). Holds 3, up to 12 at EF5. 3-second cooldown</span></div>
     <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: what the storm is made of, by material, with each one's share</span></div>
     <div class="invitem"><kbd>K</kbd><span>Statistics: totals for the game</span></div>
+    <div class="invitem"><kbd>M</kbd><span>Map: the whole zone from above, and where you are</span></div>
     <div class="invitem"><kbd>O</kbd><span>Info: this window</span></div>
     <div class="invitem"><kbd>ESC</kbd><span>Disarm Fling or Hurl and close windows</span></div>
     <div class="statsec">PICKUP COLOURS</div>
     <div class="invitem"><span><b class="g">GREEN</b> can be flung · <b class="b">BLUE</b> can be hurled · <b class="r">RED</b> only feeds the storm</span></div>
   </div>
 </div>
-<button class="slot statsbtn" id="statsBtn" type="button" aria-label="Statistics (K)" aria-expanded="false" aria-controls="stats" title="Statistics (K)">
+<button class="slot statsbtn sidebtn" id="statsBtn" type="button" aria-label="Statistics (K)" aria-expanded="false" aria-controls="stats" data-tip="Statistics">
   <span class="key">K</span>
   <!-- a percent sign: two rings and a slash (16x16 pixel grid) -->
   <svg viewBox="0 0 16 16" aria-hidden="true">
