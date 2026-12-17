@@ -1395,7 +1395,8 @@ function caught(g) {
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type, !!u.large);
-  if (!u.large && !NO_AMMO.has(u.type)) ammo.push(entry);
+  if (NO_AMMO.has(u.type)) kept.push(entry);
+  else if (!u.large) ammo.push(entry);
   updateBar();
 }
 // While the storm is over a pond it has a chance, every half second, of sucking up one thing still in it.
@@ -1427,16 +1428,18 @@ function gather(type, at) {
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
 const NOT_HELD = new Set(['barn', 'derrick', 'pumpjack']);
-// small stuff that only feeds the storm: it grows you, swirls and is counted in the statistics,
-// but isn't kept in the inventory and can't be flung
+// small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
+// the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris', 'fish']);
+const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
   $('score').textContent = 'DESTROYED ' + st.destroyed;
   if (NOT_HELD.has(type)) return;
   pickup(type, !!entry?.large);
-  if (!entry?.large && !NO_AMMO.has(type)) ammo.push(entry || { type, mesh: null });
+  if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
+  else if (!entry?.large) ammo.push(entry || { type, mesh: null });
   updateBar();
 }
 function updateHeld(dt, t) {
@@ -1917,19 +1920,42 @@ function setInventory(open) {
   invBtn.classList.toggle('armed', open);
   updateInventory();
 }
+// The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
+// share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
+const MAKEUP = [
+  ['Wood', ['crate', 'wheel', 'post', 'plank', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
+  ['Metal', ['scrap', 'engine', 'tire', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy',
+    'tractor', 'mobilehome', 'watertower', 'silo']],
+  ['Bone', ['bone', 'skull']],
+  ['Organic', ['tumbleweed', 'hay', 'fish', 'boot', 'cow']],
+  ['Stone', ['boulder']],
+  ['Junk', ['debris', 'sofa', 'bed']],
+];
+const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
 function updateInventory() {
-  const total = ammo.length + big.length;
+  const all = [...ammo, ...big, ...kept], total = all.length;
   $('invCount').textContent = total;
   if (!invOpen) return;
-  const counts = new Map();
-  for (const e of [...ammo, ...big]) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+  const cats = new Map();   // category -> { w: its weight, items: Map(type -> count) }
+  let wSum = 0;
+  for (const e of all) {
+    const cat = MAT_OF.get(e.type) || 'Junk', w = weightOf(e.type);
+    if (!cats.has(cat)) cats.set(cat, { w: 0, items: new Map() });
+    const c = cats.get(cat);
+    c.w += w; wSum += w;
+    c.items.set(e.type, (c.items.get(e.type) || 0) + 1);
+  }
   const next = ammo.at(-1)?.type, nextBig = big.at(-1)?.type;
   $('invSub').innerHTML = total ? `${total} ITEM${total > 1 ? 'S' : ''} · LARGE ${big.length}/${bigMax()}` +
     (next ? `<br>NEXT TO FLING: <em>${nameOf(next).toUpperCase()}</em>` : '') +
     (nextBig ? `<br>NEXT TO HURL: <em>${nameOf(nextBig).toUpperCase()}</em>` : '') : '';
   $('invEmpty').hidden = total > 0;
-  $('invGrid').innerHTML = [...counts].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))
-    .map(([type, n]) => `<div class="invitem${type === next || type === nextBig ? ' next' : ''}"><i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b></div>`).join('');
+  const pct = (w) => { const v = w / wSum * 100; return v > 0 && v < 1 ? '&lt;1%' : Math.round(v) + '%'; };
+  $('invGrid').innerHTML = [...cats].sort((a, b) => b[1].w - a[1].w).map(([cat, c]) =>
+    `<div class="statsec">${cat.toUpperCase()}<span>${pct(c.w)}</span></div>` +
+    [...c.items].sort((a, b) => b[1] - a[1] || nameOf(a[0]).localeCompare(nameOf(b[0])))
+      .map(([type, n]) => `<div class="invitem${type === next || type === nextBig ? ' next' : ''}"><i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b></div>`).join('')
+  ).join('');
 }
 invBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setInventory(!invOpen); });
 invBtn.addEventListener('click', (e) => { if (e.detail === 0) setInventory(!invOpen); });   // keyboard
@@ -2739,6 +2765,7 @@ function resetAll() {
   st.destroyed = 0;
   $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
+  kept.length = 0;
   armedReadyShown = false; armedReadyAt = -1;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
