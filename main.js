@@ -3,8 +3,9 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, TUNE_DEFAULTS
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL } from './world.js';
+import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, ROAD_HALF } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
+import { buildRoads } from './roads.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -209,6 +210,7 @@ const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, 
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 const land = buildLand(scene);
 buildRailway(scene);   // the old line down the west side (railway.js)
+buildRoads(scene);     // the two-lane highways across the plains (roads.js)
 {
   const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
@@ -238,7 +240,7 @@ buildRailway(scene);   // the old line down the west side (railway.js)
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (let i = 0; i < tufts.count; i++) {
       tufts.getMatrixAt(i, m); m.decompose(p, q, s);
-      if (railDist(p.x, p.z) < 2.4) { s.setScalar(0); tufts.setMatrixAt(i, m.compose(p, q, s)); }
+      if (railDist(p.x, p.z) < 2.4 || roadDist(p.x, p.z) < ROAD_HALF + 0.4) { s.setScalar(0); tufts.setMatrixAt(i, m.compose(p, q, s)); }
     }
   }
 
@@ -1074,6 +1076,7 @@ const WORLD_SEED = seed;   // the world is built from here, so a rebuild comes o
 let area = PLAINS;
 function free(x, z, r, gap = 2) {
   if (x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 || Math.hypot(x, z) < 5 + r) return false;
+  if (roadDist(x, z) < ROAD_HALF + r + Math.min(gap, 4)) return false;   // nothing on the roads
   for (const o of placed) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + gap) ** 2) return false;
   return true;
 }
@@ -1394,11 +1397,12 @@ function buildWorld() {
   D.finalize();
 }
 
-// nothing is left standing or lying on the railway: anything placed over the track goes
+// nothing is left standing or lying on the railway, nor small things on the roads (cars and trailers may stand by them)
 function clearRailway() {
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i];
-    if (railDist(g.position.x, g.position.z) > 2.4 + g.userData.r) continue;
+    const u = g.userData;
+    if (u.train || (railDist(g.position.x, g.position.z) > 2.4 + u.r && (u.large || roadDist(g.position.x, g.position.z) > ROAD_HALF + u.r))) continue;
     scene.remove(g); things.splice(i, 1);
   }
 }
@@ -2112,7 +2116,7 @@ function gather(type, at) {
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set(['tumbleweed', 'bone', 'skull', 'debris', 'fish']);
+const NO_AMMO = new Set(['tumbleweed', 'bone', 'debris', 'fish']);
 const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
