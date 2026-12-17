@@ -50,6 +50,8 @@ Open the dev menu (P), then **Model viewer** → **Open model viewer** (the game
   puts them side by side, and **Random seed** makes a new one for procedural models.
 - **Wireframe** shows its faces. **Normals** draws a line out of each face, the way it really faces.
   **Back faces** paints in red anything seen from behind: a gap, or an inside-out face.
+- **▶ Animate** plays a model's movement as the game moves it (the pumpjack nodding, the longhorn walking
+  and running, the tumbleweed rolling). A model with moving parts gets them from `modelRig()` in main.js.
 - **Collision** shows the physics boxes, or the pickup radius for one-piece things.
 - **Exploded** spreads out the pieces it breaks into. **Supports** draws what holds each piece up.
 - **Person** stands a 1.8 m figure beside it for scale (the grid is 1 m).
