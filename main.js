@@ -2486,8 +2486,22 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let toastTimer, tooBigAt = -99, fullAt = -99, shownCat = 0, lastMph = -1;
-function toast(msg, cls = '') { const el = $('toast'); el.textContent = msg; el.className = 'toast ' + cls; el.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.opacity = 0), 2200); }
+let tooBigAt = -99, fullAt = -99, shownCat = 0, lastMph = -1;
+// On-screen messages stack, newest beneath; each fades on its own. The same message again (its numbers aside)
+// refreshes its own line where it is rather than adding another.
+function toast(msg, cls = '') {
+  const box = $('toast'), key = cls + '|' + msg.replace(/[0-9]+/g, '#');
+  let el = [...box.children].find((e) => e.dataset.key === key);
+  if (!el) {
+    el = document.createElement('div'); el.dataset.key = key; el.className = 'toast ' + cls;
+    box.appendChild(el);
+    while (box.children.length > 4) box.firstChild.remove();
+    void el.offsetWidth;   // (so it fades in)
+  }
+  el.textContent = msg; el.style.opacity = 1;
+  clearTimeout(el.fadeT); clearTimeout(el.goneT);
+  el.fadeT = setTimeout(() => { el.style.opacity = 0; el.goneT = setTimeout(() => el.remove(), 450); }, 2200);
+}
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
 const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal', grain: 'Grain Sack', tumbleweed: 'Tumbleweed', bone: 'Bone', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
