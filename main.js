@@ -2318,7 +2318,10 @@ function fireAt(cx, cy, mode = 'fling') {
   u.arc = weightOf(type) >= PHYS.heavyShot.min;
   if (u.arc) {   // heavy: a slower launch on a big arc that comes down where you aimed
     const g = PHYS.heavyShot.gravity, T2 = Math.max(0.8, Math.hypot(land.x - m.position.x, land.z - m.position.z) / PHYS.heavyShot.speed);
-    u.vel = new THREE.Vector3((land.x - m.position.x) / T2, (0.5 * g * T2 * T2 - m.position.y) / T2, (land.z - m.position.z) / T2);
+    // it counts as landed half its size above the ground (updateShots), so aim the arc to reach that height right over
+    // the target, or a low, flat throw touches down metres short
+    const touchY = landTop(land.x, land.z) + Math.max(0.3, u.r * 0.6) * 0.5;
+    u.vel = new THREE.Vector3((land.x - m.position.x) / T2, (touchY + 0.5 * g * T2 * T2 - m.position.y) / T2, (land.z - m.position.z) / T2);
   } else {       // light: constant speed, straight line
     const path = land.sub(m.position);
     u.len = path.length();
@@ -2628,7 +2631,8 @@ function updateShots(dt) {
     m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
     // this frame's flight, in steps no longer than half a metre so it can't skip through a thin wall
     let move;
-    if (u.arc) { u.vel.y -= PHYS.heavyShot.gravity * dt; move = u.vel.length() * dt; }
+    // gravity half before the move and half after, so the arc follows the exact curve fireAt aimed (else it dips early)
+    if (u.arc) { u.vel.y -= PHYS.heavyShot.gravity * dt / 2; move = u.vel.length() * dt; }
     else move = Math.min(SHOT_SPEED * dt, u.len - u.gone);
     const n = Math.max(1, Math.ceil(move / 0.5)), rad = Math.max(0.3, u.r * 0.6);
     let hit = false;
@@ -2643,6 +2647,7 @@ function updateShots(dt) {
       if (!hit && D.blocks(m.position, rad)) hit = true;
       if (!hit) hit = u.arc ? m.position.y <= landTop(m.position.x, m.position.z) + rad * 0.5 && u.vel.y < 0 : u.gone >= u.len - 1e-3;
     }
+    if (u.arc) u.vel.y -= PHYS.heavyShot.gravity * dt / 2;
     if (!hit) continue;
     smash(m, u);
     shots.splice(i, 1);
