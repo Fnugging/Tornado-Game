@@ -34,7 +34,7 @@ export const MODELS = [
   { id: 'thing:pickup', name: 'Vintage pickup', cat: 'Vehicles', seeds: 4 },
   { id: 'thing:junkcar', name: 'Junk car', cat: 'Vehicles', seeds: 4 },
   { id: 'thing:locomotive', name: 'Steam locomotive', cat: 'Vehicles' },
-  { id: 'thing:boxcar', name: 'Boxcar', cat: 'Vehicles', seeds: 4 },
+  { id: 'thing:freightcar', name: 'Freight car', cat: 'Vehicles', seeds: 4 },
   { id: 'thing:mobilehome', name: 'Mobile home', cat: 'Vehicles', seeds: 3 },
   { id: 'thing:rowboat', name: 'Rowboat', cat: 'Vehicles', sub: 'Boats', seeds: 4 },
   // Farm props
@@ -79,4 +79,6 @@ export const MODELS = [
   { id: 'thing:scrap', name: 'Scrap metal', cat: D, seeds: 3 },
   { id: 'thing:cinderblock', name: 'Cinderblock', cat: D, seeds: 2 },
   { id: 'thing:debris', name: 'Debris', cat: D, seeds: 4 },
+  { id: 'thing:coal', name: 'Lump of coal', cat: D, sub: 'Train cargo' },
+  { id: 'thing:grain', name: 'Sack of grain', cat: D, sub: 'Train cargo' },
 ];
