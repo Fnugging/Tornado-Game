@@ -146,6 +146,8 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .flingmenu{position:absolute;bottom:calc(100% + 12px);transform:translateX(-50%);width:176px;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;font-size:8px;line-height:1.6;z-index:4}
 .flingmenu::after{content:'';position:absolute;left:0;right:0;top:100%;height:15px}   /* bridge so the mouse can cross the gap */
 .fmhead{padding:5px 8px;color:#ffe27a;border-bottom:2px solid rgba(255,255,255,.25);white-space:nowrap}
+.fmtitle{padding:6px 8px;color:#fff;border-bottom:2px solid rgba(255,255,255,.25);line-height:1.5}
+.fmtitle em{font-style:normal;color:#ffe27a}
 .fmlist{max-height:118px;overflow-y:auto;padding:4px}
 .fmitem{display:flex;align-items:center;gap:6px;width:100%;padding:4px;background:none;border:2px solid transparent;color:#fff;font:inherit;text-align:left;cursor:pointer}
 .fmitem:hover{background:rgba(255,255,255,.1)}
@@ -286,11 +288,18 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
     </svg>
     <span class="label">SPECIAL</span>
   </button>
-  <!-- hovering Fling pops this up: what's loaded, and a click picks what goes next -->
+  <!-- hovering Fling or Hurl pops up its list: what's loaded, and a click picks what goes next -->
   <div class="flingmenu" id="flingMenu" hidden>
+    <div class="fmtitle"><em>Fling:</em> Fire small objects at a target</div>
     <div class="fmhead">CHAMBERED</div>
     <div class="fmchamber" id="flingChamber"></div>
     <div class="fmlist" id="flingList"></div>
+  </div>
+  <div class="flingmenu" id="hurlMenu" hidden>
+    <div class="fmtitle"><em>Hurl:</em> Launch heavy objects at a target</div>
+    <div class="fmhead">CHAMBERED</div>
+    <div class="fmchamber" id="hurlChamber"></div>
+    <div class="fmlist" id="hurlList"></div>
   </div>
 </div>
 <button class="slot invbtn" id="invBtn" type="button" aria-label="Composition (C)" aria-expanded="false" aria-controls="inv" title="Composition (C)">
@@ -338,7 +347,7 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
     <div class="statsec">ABILITIES</div>
     <div class="invitem"><kbd>SHIFT</kbd><span><em>Surge</em>: 40% faster for 5 seconds. Ready again 10 seconds after you use it</span></div>
     <div class="invitem"><kbd>1</kbd><span><em>Fling</em>: arm, then click to throw a small thing you've collected. Hover the button to pick what's chambered (otherwise the newest goes first). It smashes what it hits</span></div>
-    <div class="invitem"><kbd>2</kbd><span><em>Hurl</em>: arm, then click to throw a large object (tractor, trailer, water tower, silo). Holds 3, up to 12 at EF5. 3-second cooldown</span></div>
+    <div class="invitem"><kbd>2</kbd><span><em>Hurl</em>: arm, then click to throw a large object (tractor, trailer, water tower, silo). Hover the button to pick what's chambered (otherwise the newest goes first). Holds 3, up to 12 at EF5. 3-second cooldown</span></div>
     <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: what the storm is made of, by material, with each one's share</span></div>

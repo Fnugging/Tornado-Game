@@ -1996,29 +1996,24 @@ function announceArmed() {
   armedReadyShown = true;
   armedReadyAt = clockNow();
 }
-// The chamber: the kind of thing Fling throws next, picked from the list that pops up over the Fling button.
-// Until something is picked it's the newest thing collected; when the chambered kind runs out, the next kind in the
-// (alphabetical) list below it moves up, wrapping round to the top.
-let chamber = '';
-const chamberIdx = () => {
-  if (!ammo.length) return -1;
-  const last = (t) => { for (let i = ammo.length - 1; i >= 0; i--) if (ammo[i].type === t) return i; return -1; };
-  if (!chamber) chamber = ammo[ammo.length - 1].type;
-  let i = last(chamber);
-  if (i < 0) {
-    const kinds = [...new Set(ammo.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
-    chamber = kinds.find((t) => nameOf(t).localeCompare(nameOf(chamber)) > 0) || kinds[0];
-    i = last(chamber);
-  }
-  return i;
-};
-const flingMenu = document.getElementById('flingMenu'), flingList = document.getElementById('flingList'), flingChamber = document.getElementById('flingChamber');
-let flingMenuOpen = false, flingMenuHide = 0;
-function updateFlingMenu() {
-  if (!flingMenuOpen) return;
-  const counts = new Map();
-  for (const e of ammo) counts.set(e.type, (counts.get(e.type) || 0) + 1);
-  const next = ammo.length ? ammo[chamberIdx()].type : '';
+// The hover lists over the Fling and Hurl buttons: what each holds, with the kind it throws next in its own
+// "Chambered" slot on top. A click on a kind in the list chambers it. Until something is picked it's the newest thing
+// collected; when the chambered kind runs out, the next kind in the (alphabetical) list below it moves up, wrapping.
+function chamberMenu(btn, menu, pool, emptyText) {
+  const list = menu.querySelector('.fmlist'), slot = menu.querySelector('.fmchamber');
+  const C = { kind: '', open: false, hide: 0 };
+  C.idx = () => {
+    if (!pool.length) return -1;
+    const last = (t) => { for (let i = pool.length - 1; i >= 0; i--) if (pool[i].type === t) return i; return -1; };
+    if (!C.kind) C.kind = pool[pool.length - 1].type;
+    let i = last(C.kind);
+    if (i < 0) {
+      const kinds = [...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+      C.kind = kinds.find((t) => nameOf(t).localeCompare(nameOf(C.kind)) > 0) || kinds[0];
+      i = last(C.kind);
+    }
+    return i;
+  };
   const row = (type, n, on) => {
     const b = document.createElement(on ? 'div' : 'button');
     if (!on) b.type = 'button';
@@ -2027,39 +2022,51 @@ function updateFlingMenu() {
     b.innerHTML = `<i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b>`;
     return b;
   };
-  // what goes next sits in its own slot on top; everything else stays in the list below, to pick from
-  flingChamber.textContent = '';
-  flingList.textContent = '';
-  if (!counts.size) {
-    flingChamber.innerHTML = '<div class="fmempty">Empty</div>';
-    flingList.innerHTML = '<div class="fmempty">Nothing to fling yet</div>';
-    return;
+  C.update = () => {
+    if (!C.open) return;
+    const counts = new Map();
+    for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+    slot.textContent = ''; list.textContent = '';
+    if (!counts.size) {
+      slot.innerHTML = '<div class="fmempty">Empty</div>';
+      list.innerHTML = `<div class="fmempty">${emptyText}</div>`;
+      return;
+    }
+    const next = pool[C.idx()].type;
+    slot.append(row(next, counts.get(next), true));
+    const rest = [...counts].filter(([type]) => type !== next).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])));
+    if (!rest.length) list.innerHTML = '<div class="fmempty">Nothing else loaded</div>';
+    for (const [type, n] of rest) list.append(row(type, n, false));
+  };
+  const show = (open) => {
+    clearTimeout(C.hide);
+    if (!open) { C.hide = setTimeout(() => { C.open = false; menu.hidden = true; }, 180); return; }
+    if (!started) return;
+    for (const other of chamberMenus) if (other !== C && other.open) other.close();   // one list at a time
+    C.open = true;
+    menu.hidden = false;
+    menu.style.left = (btn.offsetLeft + btn.offsetWidth / 2) + 'px';
+    C.update();
+  };
+  C.close = () => { clearTimeout(C.hide); C.open = false; menu.hidden = true; };
+  for (const el of [btn, menu]) {
+    el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(true); });
+    el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(false); });
   }
-  flingChamber.append(row(next, counts.get(next), true));
-  const rest = [...counts].filter(([type]) => type !== next).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])));
-  if (!rest.length) flingList.innerHTML = '<div class="fmempty">Nothing else loaded</div>';
-  for (const [type, n] of rest) flingList.append(row(type, n, false));
+  menu.addEventListener('pointerdown', (e) => e.stopPropagation());   // picking never steers or throws
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('.fmitem');
+    if (!b) return;
+    C.kind = b.dataset.type;
+    updateBar();
+  });
+  return C;
 }
-function showFlingMenu(open) {
-  clearTimeout(flingMenuHide);
-  if (!open) { flingMenuHide = setTimeout(() => { flingMenuOpen = false; flingMenu.hidden = true; }, 180); return; }
-  if (!started) return;
-  flingMenuOpen = true;
-  flingMenu.hidden = false;
-  flingMenu.style.left = (flingBtn.offsetLeft + flingBtn.offsetWidth / 2) + 'px';
-  updateFlingMenu();
-}
-for (const el of [flingBtn, flingMenu]) {
-  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') showFlingMenu(true); });
-  el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') showFlingMenu(false); });
-}
-flingMenu.addEventListener('pointerdown', (e) => e.stopPropagation());   // picking never steers or throws
-flingList.addEventListener('click', (e) => {
-  const b = e.target.closest('.fmitem');
-  if (!b) return;
-  chamber = b.dataset.type;
-  updateBar();
-});
+const chamberMenus = [];
+const flingMenu = chamberMenu(flingBtn, document.getElementById('flingMenu'), ammo, 'Nothing to fling yet');
+const hurlMenu = chamberMenu(hurlBtn, document.getElementById('hurlMenu'), big, 'Nothing to hurl yet');
+chamberMenus.push(flingMenu, hurlMenu);
+const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); };
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();
   ammoEl.textContent = ammo.length;
@@ -2296,7 +2303,7 @@ function fireAt(cx, cy, mode = 'fling') {
   d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
 
   // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
-  if (!hurl) { const i = chamberIdx(); if (i !== ammo.length - 1) ammo.push(ammo.splice(i, 1)[0]); }
+  { const i = (hurl ? hurlMenu : flingMenu).idx(); if (i >= 0 && i !== pool.length - 1) pool.push(pool.splice(i, 1)[0]); }
   const entry = pool.pop(), type = entry.type, T = TYPES[type];
   let m = entry.mesh;
   if (m) {   // straight out of the swirl, from where it is
@@ -3185,7 +3192,7 @@ function resetAll() {
   $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
   kept.length = 0;
-  chamber = '';
+  flingMenu.kind = hurlMenu.kind = '';
   armedReadyShown = false; armedReadyAt = -1;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
