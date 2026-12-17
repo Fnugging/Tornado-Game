@@ -139,6 +139,7 @@ export function createDestruction(ctx) {
       S.center.add(pc.p);
     }
     S.total = massSum;
+    S.breakN = S.pieces.filter((pc) => pc.str !== Infinity).length; S.brokenN = 0;   // pieces that can come off, and how many have
     S.attached = S.pieces.length;
     S.center.divideScalar(S.pieces.length);
     for (const pc of S.pieces) {
@@ -426,13 +427,16 @@ export function createDestruction(ctx) {
     if (!S) return;
     S.attached--;
     S.lastBreak = t;
-    if (pc.str !== Infinity) S.lost += pc.mass;
+    if (pc.str !== Infinity) { S.lost += pc.mass; S.brokenN++; }
     for (const c of pc.covers) S.pieces[c].covLeft--;
     // a unit (a fence post) only counts as collected once the funnel actually catches it (see capture),
     // so one knocked down by a throw far away waits on the ground for the storm to come by
     if (pc.unit) pc.unitType = S.unitType;
     // salvage: boards and timbers torn loose move the barn along toward its planks
     if (pc.salvage) giveSalvage(S, pc.p);
+    // it looks wrecked once three quarters of its pieces (or of its weight) are gone: announce it then, while the heavy
+    // frame still stands; it counts as destroyed a little later, at 80% of its weight
+    if (!S.units && !S.wreckSaid && (S.brokenN >= 0.75 * S.breakN || S.lost >= 0.75 * S.total)) { S.wreckSaid = true; if (ctx.wrecked) ctx.wrecked(S.name); }
     if (!S.units && !S.done && S.lost >= 0.8 * S.total) { S.done = true; ctx.destroyed(S.name); }
   }
 
