@@ -79,7 +79,7 @@ briefly in the swirl.
 | **Mine entrance** (destructible) | 144 | 12 | 100 | 0 | 8 | **Shape:** square timbers with the cap beam clipping the posts.<br>**Rails:** the rail ties float on the ground plate. |
 | **Ore cart** | 212 | 9 | 22 | 0 | 0 | **Ground:** floats 2 cm above the ground.<br>**Shape:** a box body with 20-sided rocks; it needs a flared bucket and visible axles. |
 | **Wagon wheel** | 188 | 7 | 71 | 0 | 0 | **Shape:** the rim is a 12-sided ring with a square tube, and the hub is a plain box. Fine, but blocky up close. |
-| **Locomotive / boxcar** | – | – | – | – | – | **Registry:** added by fnugging in the last few hours, and not in the viewer's registry yet (they land in Uncategorised under lowercase names). They look good in the viewer. Suggest leaving them to fnugging unless you want them in this pass. |
+| **Locomotive / freight cars** | – | – | – | – | – | **Added to the pass at your request (batch 4).** The steam locomotive, all four freight car kinds and the coal and grain cargo get the same treatment: round boiler, smokebox and cab, proper spoked driving wheels with rods, a cleaner tender, freight car bodies with planking, doors and trucks, and checks for flicker and clipping. The train's route, speed, wrecking and cargo spill stay as they are. |
 
 ## Low priority
 
@@ -129,8 +129,9 @@ matching.
 1. **Barn, silo, water tower** (destructible, plus the carried-whole silo and tower to match).
 2. **Farmhouse, two-storey farmhouse, fence run, hay bale.**
 3. **Longhorn, mobile home, junk car, water trough**, plus flicker and clip clean-up on the tractor, pickup and pumpjack.
-4. **Log cabin, fishing shack, dock, mine entrance, oil derrick.**
-5. **Pine, boulder, ore cart, wagon wheel, buoy.**
-6. **Household junk:** tire, sofa, bed, boot, TV, fridge, microwave, engine, shopping cart, bike.
-7. **Small things:** bone, fish, skull clips, debris pieces.
-8. **Step 3:** "Show all models" grid in the viewer, consistency check, and MODELS.md updates.
+4. **Train:** steam locomotive, all four freight car kinds, coal and grain cargo.
+5. **Log cabin, fishing shack, dock, mine entrance, oil derrick.**
+6. **Pine, boulder, ore cart, wagon wheel, buoy.**
+7. **Household junk:** tire, sofa, bed, boot, TV, fridge, microwave, engine, shopping cart, bike.
+8. **Small things:** bone, fish, skull clips, debris pieces.
+9. **Step 3:** "Show all models" grid in the viewer, consistency check, and MODELS.md updates.
