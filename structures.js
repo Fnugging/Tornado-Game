@@ -321,7 +321,7 @@ function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
         const seg = inDoor ? [[-len / 2, -0.55], [0.55, len / 2]] : [[-len / 2, len / 2]];
         for (const [a, b] of seg) {
           const c = (a + b) / 2, L = b - a + (inDoor ? 0 : 0.5);
-          const pos = along === 'x' ? [c, y, fixed] : [fixed, y, c], size = along === 'x' ? [L, 0.36, 0.34] : [0.34, 0.36, L];
+          const pos = along === 'x' ? [c, y, fixed] : [fixed, y, c], size = [0.18, L, 0.18];   // a cylinder: radius, length, radius (rot lays it along the wall)
           add('plank', W(), pos, size, { geo: 'cyl', rot: along === 'x' ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0], grp: ['walls'], sup, n: normal });
         }
       }
@@ -456,9 +456,37 @@ export function farmhouse2(rng, decay = 0.4) {
 }
 export function cabin(rng, decay = 0.3) {
   const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42, sheet: false });
-  // a stone chimney on the side: knocked off whole, like a crate
-  out.push({ kind: 'crate', hex: 0x7a746c, pos: [-2.6, 2.1, -1], size: [0.7, 4.2, 0.9], sup: ['base'], n: [-1, 0, 0], str: 6 });
-  out.push({ kind: 'hay', hex: 0x8a6a48, pos: [2.9, 0.4, 1.2], size: [0.4, 1.4, 0.4], geo: 'cyl', rot: [Math.PI / 2, 0, 0], sup: ['base'] });   // firewood
+  // a river-rock chimney up the west wall: three tapering courses of mortar, each resting on the one below, faced with
+  // rounded stones of mixed greys and browns, and a flat capstone on top (main.js puffs smoke from 'chimTop')
+  const ROCK = [0x8a8478, 0x9a9282, 0x7a7468, 0xa8a090, 0x6e6a62, 0x8e7e6a, 0x9a8a74];
+  const CX = -2.75, CZ = -1;
+  const courses = [[1.0, 1.8, 1.2, 1.0], [0.85, 1.7, 1.0, 2.75], [0.7, 1.7, 0.8, 4.45]];   // width, height, depth, centre y
+  courses.forEach(([cw, ch, cd, cy], k) => {
+    out.push({ kind: 'crate', hex: 0x6a6458, pos: [CX, cy, CZ], size: [cw, ch, cd], name: `chim${k}`, sup: [k ? `chim${k - 1}` : 'base'], n: [-1, 0, 0], str: 6 });
+    // stones on the three faces that show: the outer (west) face, and the front and back
+    const rows = Math.round(ch / 0.32);
+    for (let r = 0; r < rows; r++) {
+      const y = cy - ch / 2 + (r + 0.5) * (ch / rows);
+      const across = (span, n, place) => { for (let i = 0; i < n; i++) {
+        const u = -span / 2 + (i + 0.5 + (r % 2 ? 0.35 : -0.15)) * (span / n);
+        if (Math.abs(u) > span / 2 - 0.1) continue;
+        const s = 0.22 + rng() * 0.14, t = 0.2 + rng() * 0.1;
+        out.push({ kind: 'trim', hex: ROCK[Math.floor(rng() * ROCK.length)], ...place(u, y + (rng() - 0.5) * 0.06, s, t), sup: [`chim${k}`] });
+      } };
+      across(cd, Math.max(2, Math.round(cd / 0.34)), (u, yy, s, t) => ({ pos: [CX - cw / 2 - 0.03, yy, CZ + u], size: [0.1, t, s], n: [-1, 0, 0] }));
+      for (const sz of [1, -1]) across(cw, Math.max(2, Math.round(cw / 0.36)), (u, yy, s, t) => ({ pos: [CX + u, yy, CZ + sz * (cd / 2 + 0.03)], size: [s, t, 0.1], n: [0, 0, sz] }));
+    }
+  });
+  out.push({ kind: 'crate', hex: 0x5e5a52, pos: [CX, 5.38, CZ], size: [0.84, 0.16, 0.94], name: 'chimTop', sup: ['chim2'], n: [0, 1, 0], str: 4 });
+  // a stack of firewood against the east wall: rows of split logs, each row resting on the one below, and a chopping block
+  const LOG = [0x8a6a48, 0x7a5a3e, 0x94744e];
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 4 - row; i++) {
+    const x = 2.75 + (i - (3 - row) / 2) * 0.34;
+    out.push({ kind: 'plank', hex: LOG[(row + i) % 3], pos: [x, 0.17 + row * 0.3, 0.8], size: [0.16, 1.5, 0.16], geo: 'cyl', rot: [Math.PI / 2, 0, 0],
+      name: `fw${row}_${i}`, sup: row ? [`fw${row - 1}_${i}`, `fw${row - 1}_${i + 1}`] : ['base'], str: 2.5, n: [1, 0, 0] });
+  }
+  out.push({ kind: 'crate', hex: 0x6e5236, pos: [2.9, 0.3, 2.3], size: [0.28, 0.6, 0.28], geo: 'cyl', sup: ['base'], str: 3 });
+  for (const d of out) if (BOARDS.has(d.kind)) d.salvage = 1;   // its logs (walls, frame, firewood) come away as logs
   return out;
 }
 // the timber frame at a mine's mouth (the rock face around it is scenery): two legs, a lintel, braces, a sign
