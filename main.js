@@ -1131,8 +1131,9 @@ const D = createDestruction({
   started: () => started, audio: () => actx,
   grow, destroyed: (type) => collected(type),
   wrecked: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); },   // at 75% gone (destruct.js)
-  // (a fishing shack broken from afar, by a throw, drops its planks on the ground to be picked up)
-  salvage: (type, at, S) => (S?.name === 'shack' && Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
+  // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
+  // (by a throw) they land on the ground by the building, to be picked up by going there
+  salvage: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK ON SOMETHING YOUR OWN SIZE', 'cooldown'); } },
@@ -1144,7 +1145,7 @@ function buildBarn(x, z, ry) {
   for (let k = 0; k < 15; k++) s = rand();   // the same draws the old one-piece barn made, so the rest of the world stays where it was
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
   const brng = seeded(Math.floor(s * 2147483645) + 1), decay = brng();   // each barn gets its own level of decay
-  D.add(STRUCT.barn(brng, decay), m, { gain: 20, name: 'barn', decay, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
+  D.add(STRUCT.barn(brng, decay), m, { gain: 20, name: 'barn', decay, planks: 15, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
   placed.push({ x, z, r: 7.5 });
   barnSpots.push({ x, z, ry });   // (its doors face (sin ry, cos ry): the farmhouses are set to face the same yard)
 }
