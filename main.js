@@ -2414,12 +2414,14 @@ function fireAt(cx, cy, mode = 'fling') {
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
   if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A LARGE OBJECT' : 'NOTHING TO FLING — COLLECT SOMETHING', 'cooldown'); return; }
   const tgt = new THREE.Vector3();
-  if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
+  const sky = !groundAt(cx, cy, tgt);
+  if (sky) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
   let d = dir.length();
   if (d < 0.01) { dir.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); d = 0; }
   dir.normalize();
-  d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
+  // it lands right under the crosshair, however near or far; aimed at the sky it goes as far as the storm can throw
+  d = sky ? 40 + H * 3 : Math.max(d, 1);
 
   // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
   { const i = (hurl ? hurlMenu : flingMenu).idx(); if (i >= 0 && i !== pool.length - 1) pool.push(pool.splice(i, 1)[0]); }
@@ -2441,6 +2443,7 @@ function fireAt(cx, cy, mode = 'fling') {
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
   const u = m.userData;
   u.hurl = hurl;
+  u.land = land.clone();   // where the crosshair was
   u.arc = weightOf(type) >= PHYS.heavyShot.min;
   if (u.arc) {   // heavy: a slower launch on a big arc that comes down where you aimed
     const g = PHYS.heavyShot.gravity, T2 = Math.max(0.8, Math.hypot(land.x - m.position.x, land.z - m.position.z) / PHYS.heavyShot.speed);
@@ -2768,6 +2771,9 @@ function updateShots(dt) {
       // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
       if (m.position.y < 3) for (const o of things) {
         if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
+        // small loose things lying on the ground don't stop it on the way: it skims over them to the crosshair (big ones
+        // and buildings still do: it slams into a tractor or a barn wall standing in its path)
+        if (!o.userData.large && !BREAKS[o.userData.type] && o.userData.r < 1.2 && Math.hypot(m.position.x - u.land.x, m.position.z - u.land.z) > o.userData.r + 1) continue;
         if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { hit = true; break; }
       }
       if (!hit && D.blocks(m.position, rad)) hit = true;
