@@ -130,6 +130,18 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
 .statsec span{color:#fff;text-shadow:none;opacity:.85}
+/* the Fling hover list: small, scrolls, the chambered kind outlined in green */
+.flingmenu{position:absolute;bottom:calc(100% + 12px);transform:translateX(-50%);width:176px;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;font-size:8px;line-height:1.6;z-index:4}
+.flingmenu::after{content:'';position:absolute;left:0;right:0;top:100%;height:15px}   /* bridge so the mouse can cross the gap */
+.fmhead{padding:5px 8px;color:#ffe27a;border-bottom:2px solid rgba(255,255,255,.25);white-space:nowrap}
+.fmlist{max-height:118px;overflow-y:auto;padding:4px}
+.fmitem{display:flex;align-items:center;gap:6px;width:100%;padding:4px;background:none;border:2px solid transparent;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.fmitem:hover{background:rgba(255,255,255,.1)}
+.fmitem.on{border-color:#3ee05a;color:#3ee05a}
+.fmitem i{flex:none;width:10px;height:10px;box-shadow:inset -2px -2px 0 rgba(0,0,0,.3)}
+.fmitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmitem b{font-weight:400;color:#ffe27a}
+.fmempty{padding:6px;opacity:.7}
 /* Composition: colour-coded category headers that fold their lists, and plain rows (no boxes) under them */
 #invGrid{gap:2px}
 .compsec{display:flex;align-items:center;gap:6px;width:100%;margin-top:8px;padding:4px 0;background:none;border:0;border-bottom:2px solid currentColor;
@@ -199,20 +211,24 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
   </button>
   <button class="slot empty" id="fling" type="button" aria-label="Fling: throw what you have collected toward the mouse (key 1)" title="Fling (1): throw what you've collected toward the mouse">
     <span class="key">1</span>
-    <!-- an upside-down cow, legs in the air, hurled right over grass with motion lines behind (16x16 pixel grid) -->
+    <!-- an upside-down cow, two stubby legs in the air, hurled right over grass with motion lines behind (16x16 pixel grid) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <rect width="16" height="16" fill="#6aa84f"/>
       <rect y="14" width="16" height="2" fill="#5a9442"/>
-      <g fill="#fff" opacity=".85"><rect x="0" y="8" width="2" height="1"/><rect x="1" y="10" width="2" height="1"/></g>
+      <g fill="#fff" opacity=".85"><rect x="0" y="7" width="2" height="1"/><rect x="0" y="10" width="2" height="1"/></g>
       <g fill="#fff">
-        <rect x="4" y="7" width="8" height="4"/>
-        <rect x="12" y="9" width="3" height="3"/>
-        <rect x="5" y="4" width="1" height="3"/><rect x="7" y="4" width="1" height="3"/><rect x="9" y="4" width="1" height="3"/><rect x="11" y="4" width="1" height="3"/>
-        <rect x="3" y="6" width="1" height="1"/>
+        <rect x="3" y="7" width="8" height="4"/>
+        <rect x="11" y="8" width="3" height="3"/>
+        <rect x="4" y="4" width="2" height="3"/><rect x="8" y="4" width="2" height="3"/>
       </g>
-      <g fill="#2a2238"><rect x="5" y="4" width="1" height="1"/><rect x="7" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/></g>
-      <g fill="#2a2238"><rect x="5" y="8" width="2" height="2"/><rect x="9" y="9" width="2" height="2"/><rect x="13" y="10" width="1" height="1"/></g>
-      <rect x="14" y="11" width="1" height="1" fill="#f2a0a8"/>
+      <g fill="#2a2238">
+        <rect x="4" y="3" width="2" height="1"/><rect x="8" y="3" width="2" height="1"/>
+        <rect x="5" y="8" width="2" height="2"/><rect x="8" y="9" width="2" height="1"/>
+        <rect x="12" y="9" width="1" height="1"/>
+        <rect x="2" y="7" width="1" height="2"/>
+      </g>
+      <rect x="11" y="11" width="3" height="2" fill="#f28aa0"/>
+      <rect x="12" y="12" width="1" height="1" fill="#c45a72"/>
     </svg>
     <span class="count" id="ammo">0</span>
     <span class="label">FLING</span>
@@ -253,6 +269,11 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
     </svg>
     <span class="label">SPECIAL</span>
   </button>
+  <!-- hovering Fling pops this up: what's loaded, and a click picks what goes next -->
+  <div class="flingmenu" id="flingMenu" hidden>
+    <div class="fmhead">CLICK TO CHAMBER</div>
+    <div class="fmlist" id="flingList"></div>
+  </div>
 </div>
 <button class="slot invbtn" id="invBtn" type="button" aria-label="Composition (C)" aria-expanded="false" aria-controls="inv" title="Composition (C)">
   <span class="key">C</span>

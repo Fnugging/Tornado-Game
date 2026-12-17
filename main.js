@@ -1584,7 +1584,7 @@ addEventListener('pointerup', rightDrag);
 addEventListener('contextmenu', (e) => e.preventDefault());
 // mouse wheel (and trackpad scroll or pinch): zoom in and out; panels on top keep their own scrolling
 addEventListener('wheel', (e) => {
-  if (e.target.closest && e.target.closest('.dev, .inv')) return;
+  if (e.target.closest && e.target.closest('.dev, .inv, .flingmenu')) return;
   e.preventDefault();   // no page scroll, and no browser zoom on a trackpad pinch
   if (!started || TUNE.freeCam) return;
   const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 4 : 1);
@@ -1777,12 +1777,58 @@ function announceArmed() {
   armedReadyShown = true;
   armedReadyAt = clockNow();
 }
+// The chamber: the kind of thing Fling throws next, picked from the list that pops up over the Fling button.
+// With nothing picked (or none of the picked kind left) it throws the newest thing collected.
+let chamber = '';
+const chamberIdx = () => {
+  if (chamber) { for (let i = ammo.length - 1; i >= 0; i--) if (ammo[i].type === chamber) return i; chamber = ''; }
+  return ammo.length - 1;
+};
+const flingMenu = document.getElementById('flingMenu'), flingList = document.getElementById('flingList');
+let flingMenuOpen = false, flingMenuHide = 0;
+function updateFlingMenu() {
+  if (!flingMenuOpen) return;
+  const counts = new Map();
+  for (const e of ammo) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+  const next = ammo.length ? ammo[chamberIdx()].type : '';
+  flingList.textContent = '';
+  if (!counts.size) { flingList.innerHTML = '<div class="fmempty">Nothing to fling yet</div>'; return; }
+  for (const [type, n] of [...counts].sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])))) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fmitem' + (type === next ? ' on' : '');
+    b.dataset.type = type;
+    b.innerHTML = `<i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b>`;
+    flingList.append(b);
+  }
+}
+function showFlingMenu(open) {
+  clearTimeout(flingMenuHide);
+  if (!open) { flingMenuHide = setTimeout(() => { flingMenuOpen = false; flingMenu.hidden = true; }, 180); return; }
+  if (!started) return;
+  flingMenuOpen = true;
+  flingMenu.hidden = false;
+  flingMenu.style.left = (flingBtn.offsetLeft + flingBtn.offsetWidth / 2) + 'px';
+  updateFlingMenu();
+}
+for (const el of [flingBtn, flingMenu]) {
+  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') showFlingMenu(true); });
+  el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') showFlingMenu(false); });
+}
+flingMenu.addEventListener('pointerdown', (e) => e.stopPropagation());   // picking never steers or throws
+flingList.addEventListener('click', (e) => {
+  const b = e.target.closest('.fmitem');
+  if (!b) return;
+  chamber = b.dataset.type;
+  updateBar();
+});
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();
   ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
-  flingBtn.title = ammo.length ? `Fling (1): next up is ${nameOf(ammo.at(-1).type)}` : 'Fling (1): collect something first';
+  flingBtn.title = '';   // (the hover list shows what's loaded instead)
+  updateFlingMenu();
   bigEl.textContent = `${big.length}/${bigMax()}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
@@ -2011,7 +2057,8 @@ function fireAt(cx, cy, mode = 'fling') {
   dir.normalize();
   d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
 
-  // the newest thing in the storm goes first, straight out of the funnel where it was swirling
+  // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
+  if (!hurl) { const i = chamberIdx(); if (i !== ammo.length - 1) ammo.push(ammo.splice(i, 1)[0]); }
   const entry = pool.pop(), type = entry.type, T = TYPES[type];
   let m = entry.mesh;
   if (m) {   // straight out of the swirl, from where it is
@@ -2787,6 +2834,7 @@ function resetAll() {
   $('score').textContent = 'DESTROYED 0';
   ammo.length = 0;
   kept.length = 0;
+  chamber = '';
   armedReadyShown = false; armedReadyAt = -1;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
