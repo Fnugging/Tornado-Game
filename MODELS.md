@@ -29,6 +29,70 @@ can break apart into them.
 - **Share repeated shapes.** `shape(key, make)` builds a shape once and shares it, which is how the
   tumbleweeds, logs and lily pads come in 4 variations each.
 
+## Structure pieces
+
+Structures (`structures.js`) are lists of pieces, and every piece is one of the shapes in `SHAPES`
+(`destruct.js`), named by its `geo`:
+- `box` (the default), `cyl` (8 sides) and `cyl16` (16 sides, for anything big and round), `wedge`,
+  `tri` (a flat triangle, a facet of a cone roof);
+- `arc`, `stave` and `hoop`: one of twelve curved pieces round a ring (a silo panel; a tank stave that
+  bulges a little; a band round the outside). Place them with `ringAt()`, and put a band round a ring
+  of radius R at `hoopOver(R)` so its inside just touches;
+- `trap`: a cone facet cut off half way (a two-pitch roof), with `facetSheet()`, which also does `tri`.
+  The facet is the plate's outer face, so neighbouring sheets meet edge to edge outside;
+- `taper`: a post narrowing to 0.8 of its width at the top. Two stacked halves meet exactly when the
+  upper one is 0.8 as wide as the lower;
+- `vcap`: a ridge cap bent over the peak.
+
+Every shape is drawn by one instanced mesh, whatever the number of structures. To add a shape, add it
+to `SHAPES`: the destruction system, `bake()` and the viewer pick it up from there.
+
+Things learned on the barn, silo and water tower:
+- **Work out sloping parts on the slope.** The barn's roof is measured in (u, v): along the slope and out
+  of it. Rafters, panels, shingles, the cap and barge boards then line up by construction.
+- **Lapped sheets.** Sheets that overlap (shingle courses) can't lie in the same plane. Tip each one up
+  a little so its lower edge rests on the course below.
+- **Things on a face.** A board that sits on a face that leans (the tower's legs) is placed with
+  `strut(A, B, face)`, from end to end, lying flat on that face.
+- **Thin over thick.** Where a brace's end tucks under a frame board, make it thinner than the board, and
+  the brace crossing it thinner still, so no two faces lie in one plane.
+- **Anchor by position.** Give `D.add` the structure's `origin` (its spot), or other placement (the
+  trailers keeping clear of farms) moves whenever the model changes.
+
+Things learned on the farmhouses, fences and hay bales:
+- **Clapboard.** `house()` in `structures.js` lays siding as courses tipped out at the bottom. Trim over
+  the boards stands off past their lips (`LIP`). Trim round an opening and the bands run the full depth
+  (`OUT`), and the boards stop against them.
+- **Openings snap to the courses.** A window's cut runs from one course's top to another's bottom, so no
+  course is cut part-way and no hole shows under a sill or over a head.
+- **Glass goes under its frame.** Tuck the glass's edges under the casing. Where glass and trim edges
+  meet exactly, their side faces share a plane and flicker.
+- **Shingle tilt follows the spacing.** `TILT = atan(thickness / step)`: steeper roofs need a different
+  tilt, or the courses bite into each other.
+- **Mind the weight balance.** A thin model can shed most of its weight early and come apart too soon.
+  Siding counts the sheathing behind it (`siding`, density 2.5); asphalt shingles are light (`shake`).
+  Compare old and new with the wind at a few sizes.
+- **Joins between separate parts are worked out from both ends.** A fence wire runs from its post's face
+  to where the next post's face actually is (`fencePosts()` in `main.js`), so leaning posts still meet.
+- **Variety without the map's random numbers.** Pick a look from something already known (a post's
+  number, a bale counter), so adding variations doesn't move anything on the map.
+
+Things learned on the longhorn, vehicles and troughs:
+- **Use a real shape, not a stack of boxes.** `models.js` has `roundTopGeometry` (a hood, a cab roof,
+  a gearbox), `sectorGeometry` (a curved band: mudguards, a horse head, a tank's round end, a wheel
+  arch with `inner` near 0) and `prismGeometry` (any convex outline pushed through a width: a car
+  body seen from the side). In `main.js` they are `RTOP(f)`, `SECTOR(inner, a0, a1, n)` and
+  `PRISM(key, outline)`. Boxes laid round a curve always overlap at their sides and flicker.
+- **2 mm is not enough.** The check counts faces closer than 2 mm as one plane, and they can flicker
+  at a distance. Keep parallel faces of touching parts at least 3–5 mm apart.
+- **Animals are tubes.** `tube()` takes `faceTone(point, t)` to colour each face by where it is, so
+  white patches, socks and a blaze are painted on one body instead of being boxes stuck on it.
+  Colours baked into a shape this way are stored as linear RGB (`new THREE.Color(hex)`), and the
+  part's own colour is white.
+- **Legs that swing reach up into the body,** so no gap opens at the hip at any angle.
+- **Named looks.** A model with set looks takes `variant` and lists them in `registry.js` as
+  `variants` with `labels`; in the game it takes them in turn from a counter (`LOOKS`).
+
 ## Registering a model
 
 Every model goes in `registry.js`, the model viewer's list. Each entry gives:

@@ -60,6 +60,107 @@ export function triGeometry() {
   g.computeVertexNormals();
   return g;
 }
+// A closed shape from its faces (each 3 or 4 corners, any order, with the way it faces), squeezed into the unit box.
+// Returns the geometry and the box it had before squeezing (where to put it, for the builders in structures.js).
+function solid(faces) {
+  const pos = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+  const tri = (p, q, r, out) => {
+    n.crossVectors(a.subVectors(q, p), b.subVectors(r, p));
+    if (n.dot(out) < 0) [q, r] = [r, q];
+    pos.push(p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z);
+  };
+  for (const [pts, out] of faces) { tri(pts[0], pts[1], pts[2], out); if (pts.length === 4) tri(pts[0], pts[2], pts[3], out); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeBoundingBox();
+  const box = g.boundingBox.clone(), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  g.translate(-c.x, -c.y, -c.z);
+  g.scale(1 / s.x, 1 / s.y, 1 / s.z);
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return { geometry: g, box };
+}
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+// One of twelve curved pieces round a ring (a silo's wall panels, a tank's staves, the hoops round them): outer radius
+// 1 at its top and bottom edges, `inner` inside, three flat facets round (so a ring reads as 36-sided), and
+// optionally bulging out by `bulge` at mid-height like a barrel stave. Neighbours meet edge to edge exactly.
+function ringPiece({ inner, bulge = 0 }) {
+  const span = Math.PI / 6, th = 1 - inner, ys = bulge ? [-0.5, 0, 0.5] : [-0.5, 0.5];
+  const r = (y) => 1 + (y === 0 ? bulge : 0), P = (t, rad, y) => V3(rad * Math.sin(t), y, rad * Math.cos(t));
+  const faces = [];
+  for (let i = 0; i < 3; i++) {
+    const t0 = -span / 2 + (span * i) / 3, t1 = t0 + span / 3, tm = (t0 + t1) / 2, out = V3(Math.sin(tm), 0, Math.cos(tm));
+    for (let j = 0; j < ys.length - 1; j++) {
+      const y0 = ys[j], y1 = ys[j + 1];
+      faces.push([[P(t0, r(y0), y0), P(t1, r(y0), y0), P(t1, r(y1), y1), P(t0, r(y1), y1)], out]);
+      faces.push([[P(t0, r(y0) - th, y0), P(t1, r(y0) - th, y0), P(t1, r(y1) - th, y1), P(t0, r(y1) - th, y1)], out.clone().negate()]);
+    }
+    for (const [y, s] of [[0.5, 1], [-0.5, -1]]) faces.push([[P(t0, 1, y), P(t1, 1, y), P(t1, inner, y), P(t0, inner, y)], V3(0, s, 0)]);
+  }
+  for (const s of [-1, 1]) {   // the two ends
+    const t = (s * span) / 2, out = V3(Math.cos(t) * s, 0, -Math.sin(t) * s);
+    for (let j = 0; j < ys.length - 1; j++) {
+      const y0 = ys[j], y1 = ys[j + 1];
+      faces.push([[P(t, r(y0), y0), P(t, r(y1), y1), P(t, r(y1) - th, y1), P(t, r(y0) - th, y0)], out]);
+    }
+  }
+  return solid(faces);
+}
+// a flat plate in the unit box like the triangle above, cut off short: its base edge across +z, its top edge (k as
+// wide) across -z. One facet of a cone with its point cut off; neighbours meet edge to edge.
+function trapPiece(k) {
+  const A = [-0.5, 0.5], B = [0.5, 0.5], C = [k / 2, -0.5], E = [-k / 2, -0.5], v = (p, y) => V3(p[0], y, p[1]);
+  const faces = [[[v(A, 0.5), v(B, 0.5), v(C, 0.5), v(E, 0.5)], V3(0, 1, 0)], [[v(A, -0.5), v(B, -0.5), v(C, -0.5), v(E, -0.5)], V3(0, -1, 0)]];
+  for (const [p, q] of [[A, B], [B, C], [C, E], [E, A]]) {
+    const out = V3((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2).normalize();
+    faces.push([[v(p, -0.5), v(q, -0.5), v(q, 0.5), v(p, 0.5)], out]);
+  }
+  return solid(faces);
+}
+// a post narrowing to `k` of its width at the top (a tower leg, a pier)
+function taperPiece(k) {
+  const c = (sx, sz, y) => V3(sx * (y > 0 ? k : 1) * 0.5, y, sz * (y > 0 ? k : 1) * 0.5);
+  const faces = [[[c(-1, -1, 0.5), c(1, -1, 0.5), c(1, 1, 0.5), c(-1, 1, 0.5)], V3(0, 1, 0)], [[c(-1, -1, -0.5), c(1, -1, -0.5), c(1, 1, -0.5), c(-1, 1, -0.5)], V3(0, -1, 0)]];
+  for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const q = ax ? [[ax, -1], [ax, 1]] : [[-1, az], [1, az]];
+    faces.push([[c(q[0][0], q[0][1], -0.5), c(q[1][0], q[1][1], -0.5), c(q[1][0], q[1][1], 0.5), c(q[0][0], q[0][1], 0.5)], V3(ax, 0, az)]);
+  }
+  return solid(faces);
+}
+// a ridge cap: a strip of metal bent over the ridge at a right angle, each arm `L` long and `t` thick, running
+// along z. Its box is [2·L·√½, (L + t)·√½, length]: the peak is the top of the box, the arms reach its lower corners.
+export const VCAP = { L: 0.45, t: 0.04 };
+function vcapPiece({ L, t }) {
+  const s = Math.SQRT1_2, O = [0, 0], Ro = [L * s, -L * s], Ri = [(L - t) * s, -(L + t) * s], I = [0, -t * 2 * s];
+  const Lo = [-Ro[0], Ro[1]], Li = [-Ri[0], Ri[1]], v = (p, z) => V3(p[0], p[1], z);
+  const faces = [];
+  for (const [z, d] of [[0.5, 1], [-0.5, -1]]) faces.push([[v(O, z), v(Ro, z), v(Ri, z), v(I, z)], V3(0, 0, d)], [[v(O, z), v(I, z), v(Li, z), v(Lo, z)], V3(0, 0, d)]);
+  for (const [p, q, out] of [[O, Ro, V3(s, s, 0)], [Ro, Ri, V3(s, -s, 0)], [Ri, I, V3(-s, -s, 0)], [I, Li, V3(s, -s, 0)], [Li, Lo, V3(-s, -s, 0)], [Lo, O, V3(-s, s, 0)]])
+    faces.push([[v(p, -0.5), v(q, -0.5), v(q, 0.5), v(p, 0.5)], out]);
+  return solid(faces);
+}
+// The shapes pieces are drawn with (a piece's `geo`, default box; pc.g is its place here). base: what main.js's bake()
+// calls it; fill: how much of its box it fills (for its mass); round: size x and z are radii (cylinders).
+const ARC_RING = ringPiece({ inner: 0.95 }), STAVE_RING = ringPiece({ inner: 0.95, bulge: 0.015 }), HOOP_RING = ringPiece({ inner: 0.97 }), TRAP = trapPiece(0.5), TAPER = taperPiece(0.8);
+export const SHAPES = [
+  { geo: 'box', base: 'box', fill: 1, make: () => new THREE.BoxGeometry(1, 1, 1).toNonIndexed() },
+  { geo: 'cyl', base: 'cyl8', fill: 0.785, round: true, make: () => new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed() },
+  { geo: 'wedge', base: 'wedge', fill: 0.5, make: wedgeGeometry },
+  { geo: 'tri', base: 'tri', fill: 0.5, make: triGeometry },
+  { geo: 'cyl16', base: 'cyl16', fill: 0.785, round: true, make: () => new THREE.CylinderGeometry(1, 1, 1, 16).toNonIndexed() },
+  { geo: 'arc', base: 'arc12', fill: 0.6, make: () => ARC_RING.geometry },        // a curved wall panel
+  { geo: 'stave', base: 'stave12', fill: 0.6, make: () => STAVE_RING.geometry },  // a tank stave, bulging a little at mid-height
+  { geo: 'hoop', base: 'hoop12', fill: 0.4, make: () => HOOP_RING.geometry },    // a thin band round the outside
+  { geo: 'trap', base: 'trap', fill: 0.75, make: () => TRAP.geometry },                             // a cone facet, cut off short
+  { geo: 'taper', base: 'tbox', fill: 0.82, make: () => TAPER.geometry },                           // a leg narrowing to the top
+  { geo: 'vcap', base: 'vcap', fill: 0.25, make: () => vcapPiece(VCAP).geometry },                    // a ridge cap bent over the peak
+];
+export const shapeIndex = (geo) => Math.max(0, SHAPES.findIndex((s) => s.geo === (geo || 'box')));
+// where the curved pieces sit, for the builders: half their width, how far in and out they reach, at radius 1
+// (their outer radius at the top and bottom edges), and their inner radius
+const ringFit = (r, inner, bulge = 0) => ({ half: r.box.max.x, zMin: r.box.min.z, zMax: r.box.max.z, inner, bulge });
+export const ARC = ringFit(ARC_RING, 0.95), STAVE = ringFit(STAVE_RING, 0.95, 0.015), HOOP = ringFit(HOOP_RING, 0.97);
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).
@@ -79,7 +180,7 @@ export function placeDefs(defs, matrix) {
 export function createDestruction(ctx) {
   const { scene } = ctx;
   const structures = [], all = [], active = [], events = [];
-  const GEO = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(), wedgeGeometry(), triGeometry()];   // pc.g: 0 box, 1 cylinder, 2 wedge, 3 plate
+  const GEO = SHAPES.map((s) => s.make());   // pc.g indexes these (0 is always the box)
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   let meshes = [], built = false;
   let now = 0;
@@ -101,7 +202,7 @@ export function createDestruction(ctx) {
   function body(pc) {
     const d = pc.dims, K = pc.kind;
     pc.he.copy(d).multiplyScalar(0.5);
-    if (!pc.mass) pc.mass = d.x * d.y * d.z * K.dens * [1, 0.785, 0.5, 0.5][pc.g];
+    if (!pc.mass) pc.mass = d.x * d.y * d.z * K.dens * SHAPES[pc.g].fill;
     const m = pc.mass, a = Math.max(d.x, 0.15), b = Math.max(d.y, 0.15), c = Math.max(d.z, 0.15);
     pc.im = 1 / m;
     pc.iI.set(12 / (m * (b * b + c * c)), 12 / (m * (a * a + c * c)), 12 / (m * (a * a + b * b)));
@@ -144,10 +245,10 @@ export function createDestruction(ctx) {
     defs.forEach((d, i) => {
       const K = KINDS[d.kind];
       if (!K) throw new Error('unknown piece kind ' + d.kind);
-      const g = d.geo === 'cyl' ? 1 : d.geo === 'wedge' ? 2 : d.geo === 'tri' ? 3 : 0, size = arr3(d.size).clone();
+      const g = shapeIndex(d.geo), size = arr3(d.size).clone();
       const pc = newPiece({
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
-        dims: g === 1 ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
+        dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? K.str,
         unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0,
       });
@@ -324,7 +425,7 @@ export function createDestruction(ctx) {
     let gain = 0;
     for (const pc of S.pieces) {
       if (pc.state !== 0 || pc.str === Infinity) continue;   // footings stay in the ground
-      parts.push({ geo: ['box', 'cyl8', 'wedge', 'tri'][pc.g], color: pc.color.clone(), pos: pc.p.clone().sub(pivot), quat: pc.q.clone(), scale: pc.size.clone() });
+      parts.push({ geo: SHAPES[pc.g].base, color: pc.color.clone(), pos: pc.p.clone().sub(pivot), quat: pc.q.clone(), scale: pc.size.clone() });
       if (!pc.gained) { pc.gained = true; gain += pc.gain || 0; }
       S.attached--;
       remove(pc);
@@ -348,13 +449,13 @@ export function createDestruction(ctx) {
     } else if (kind === 'mist') puff(pos, Math.round(v), 1.2, 1.5, color ?? 0xdfe8ec);
   }
 
-  // Once everything is added: two instanced meshes (boxes, cylinders) for every piece, with spares for chunks.
+  // Once everything is added: an instanced mesh for each shape, holding every piece, with spares for chunks.
   // Running it again (after spawning more) rebuilds the meshes, keeping loose pieces where they are.
   function finalize() {
     for (const M of meshes) { scene.remove(M); M.dispose(); }
     const live = all.filter((pc) => pc.state !== 4);
     for (const pc of active) if (pc.chunk && pc.state !== 4) live.push(pc);
-    const counts = [0, 0, 0, 0];
+    const counts = SHAPES.map(() => 0);
     for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
       const cap = counts[g] + (g ? 48 : 320);

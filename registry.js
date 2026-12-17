@@ -32,13 +32,15 @@ export const MODELS = [
   // Vehicles
   { id: 'thing:tractor', name: 'Rusty tractor', cat: 'Vehicles', seeds: 4 },
   { id: 'thing:pickup', name: 'Vintage pickup', cat: 'Vehicles', seeds: 4 },
-  { id: 'thing:junkcar', name: 'Junk car', cat: 'Vehicles', seeds: 4 },
-  { id: 'thing:mobilehome', name: 'Mobile home', cat: 'Vehicles', seeds: 3 },
+  { id: 'thing:junkcar', name: 'Junk car', cat: 'Vehicles', variants: 3, labels: ['Sedan', 'Wagon', 'Fastback'] },
+  { id: 'thing:locomotive', name: 'Steam locomotive', cat: 'Vehicles' },
+  { id: 'thing:freightcar', name: 'Freight car', cat: 'Vehicles', seeds: 4 },
+  { id: 'thing:mobilehome', name: 'Mobile home', cat: 'Vehicles', variants: 3, labels: ['With an awning', 'With a porch', 'Weathered'] },
   { id: 'thing:rowboat', name: 'Rowboat', cat: 'Vehicles', sub: 'Boats', seeds: 4 },
   // Farm props
   { id: 'struct:fence', name: 'Fence run', cat: 'Farm props', sub: 'Fences', ...DECAY },
-  { id: 'thing:hay', name: 'Hay bale', cat: 'Farm props', seeds: 3 },
-  { id: 'thing:trough', name: 'Water trough', cat: 'Farm props', seeds: 3 },
+  { id: 'thing:hay', name: 'Hay bale', cat: 'Farm props', variants: 3, labels: ['Fresh', 'Sun-bleached', 'Old and settled'] },
+  { id: 'thing:trough', name: 'Water trough', cat: 'Farm props', variants: 3, labels: ['Plank trough', 'Stock tank', 'Old trough on legs'] },
   { id: 'thing:crate', name: 'Crate', cat: 'Farm props', variants: 3, labels: ['Closed', 'Lid ajar', 'Broken corner'] },
   { id: 'thing:wheel', name: 'Wagon wheel', cat: 'Farm props', seeds: 4 },
   // Beach
@@ -77,4 +79,6 @@ export const MODELS = [
   { id: 'thing:scrap', name: 'Scrap metal', cat: D, seeds: 3 },
   { id: 'thing:cinderblock', name: 'Cinderblock', cat: D, seeds: 2 },
   { id: 'thing:debris', name: 'Debris', cat: D, seeds: 4 },
+  { id: 'thing:coal', name: 'Lump of coal', cat: D, sub: 'Train cargo' },
+  { id: 'thing:grain', name: 'Sack of grain', cat: D, sub: 'Train cargo' },
 ];
