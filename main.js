@@ -1187,6 +1187,10 @@ function scatter(type, count, dMin, dMax, gap = 3, opt) {
 function fenceLine(x0, z0, ang, n, check = true) {
   const span = 3.2, dx = Math.cos(ang), dz = Math.sin(ang);
   const there = Array.from({ length: n }, () => rand() > 0.12);
+  // a fence never crosses a road: where the line meets one, keep only the longer side, ending well short of the edge
+  const onRoad = Array.from({ length: n }, (_, i) => roadDist(x0 + dx * span * i, z0 + dz * span * i) < ROAD_HALF + 2.5);
+  const first = onRoad.indexOf(true), last = onRoad.lastIndexOf(true);
+  if (first >= 0) for (let i = 0; i < n; i++) if (first >= n - 1 - last ? i >= first : i <= last) there[i] = false;
   const defs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
     if (!there[i]) continue;
@@ -1578,6 +1582,7 @@ function buildFarmhouses() {
     return Math.abs(heightAt(px, pz)) < 0.05 && seaDepth(px, pz) <= 0 && hillDepth(px, pz) <= 0;
   });
   const blocked = (x, z) => {
+    if (roadDist(x, z) < ROAD_HALF + FARM_R + 3) return true;   // not on (or right up against) a road
     for (const P of pens) if (Math.hypot(P.x - x, P.z - z) < Math.hypot(P.hw, P.hd) + FARM_R + 3) return true;
     for (const g of things) if (!CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < g.userData.r + FARM_R + 1) return true;
     for (const S of D.structures) {
