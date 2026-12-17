@@ -216,6 +216,7 @@ function bake(parts) {
 // ---------- Ground: golden prairie on two tiles, mountains north and west, ocean south (world.js) ----------
 const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, where its objects are placed
 const HILL_MAX = 240, SEA_MAX = 85;   // metres into the hills / past the waterline the storm can never pass (the rock stops it first)
+const SEA_GRACE = 2, SEA_DRAIN = [1, 2, 4, 6];   // squares past the waterline before the sea drains growth; growth lost a second in each square after
 const lastFree = new THREE.Vector3();   // where the storm last stood off the rock
 const passable = (x, z) => hillDepth(x, z) <= HILL_MAX && rockAt(x, z) < 1;
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
@@ -2344,6 +2345,13 @@ function grow(g) {
   st.mass = Math.max(st.mass, Math.min(MASS_CAP, st.mass + g * TUNE.growth));   // (never shrinks a storm set above the zone cap)
   st.lvl = massToLvl(st.mass);
 }
+// lose growth (down to a fresh dust devil): the storm shrinks back, a category at a time if it comes to that
+function shrink(g) {
+  if (TUNE.lockSize || g <= 0) return;
+  st.mass = Math.max(0, st.mass - g);
+  st.lvl = massToLvl(st.mass);
+  shownCat = Math.min(shownCat, Math.floor(st.lvl));   // (so climbing back up announces the category again)
+}
 // jump straight to a size (0 = fresh dust devil ... 6.999 = top of EF5)
 function setLevel(l) {
   l = clamp(l, 0, MAX_LVL);
@@ -3486,6 +3494,10 @@ function edges(dt, t) {
     if (out > SEA_MAX) { p.z = SHORE_Z + SEA_MAX; if (v.z > 0) v.z *= -0.3; }
     const w = EDGES.water.weaken * 0.9 * smooth(dep, 0, 1.2);
     if (w > weak) { weak = w; why = 'OVER WATER'; }
+    // out at sea the storm wastes away: nothing for the first SEA_GRACE squares past the waterline, then SEA_DRAIN
+    // growth a second for each square further out (the last rate from there on)
+    const sq = out / CELL - SEA_GRACE;
+    if (sq >= 0 && started) shrink(SEA_DRAIN[Math.min(SEA_DRAIN.length - 1, Math.floor(sq))] * dt);
   }
   // it weakens slowly, and gets its strength back a little faster on the plains
   st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
