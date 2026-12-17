@@ -752,7 +752,8 @@ const D = createDestruction({
   mph: (l) => mph(l) * (1 - 0.5 * st.weak),   // a weakened storm's wind is softer
   base: () => st.base, groundY: heightAt, slope: slopeAt, seaDepth, waterY: WATER_Y,
   started: () => started, audio: () => actx,
-  grow, destroyed: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); collected(type); },
+  grow, destroyed: (type) => collected(type),
+  wrecked: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); },   // at 75% gone (destruct.js)
   salvage: (type, at) => gather(type, at),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
