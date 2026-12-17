@@ -4,7 +4,7 @@ import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath } from './world.js';
-import { buildRailway } from './railway.js';
+import { buildRailway, buildTrain, updateTrain } from './railway.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -209,6 +209,7 @@ const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, 
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 const land = buildLand(scene);
 buildRailway(scene);   // the old line down the west side (railway.js)
+const train = buildTrain(scene);   // and the train that runs on it
 {
   const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
@@ -3256,6 +3257,7 @@ function step(dt, t) {
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
   updateSmoke(dt);
+  updateTrain(train, dt);
   updateTossed(dt);
   updateAfloat(dt, t);
 }
