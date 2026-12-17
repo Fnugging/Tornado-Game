@@ -453,7 +453,7 @@ const TYPES = {
     P('cyl8', 0x5a2e1c, 0.2, 0.55, 0.36, 0.06, 0.4, 0.06, Math.PI / 2.4, 0, 0),                          // manifold pipe
     P('box', 0x7a4a2a, 0.3, 0.45, -0.31, 0.3, 0.2, 0.02)] },                                             // rust streak
   // salvaged from log cabins as they come apart (never placed on the map). Lies along x.
-  log: { req: 0, gain: 0, r: 0.4, noSpawn: true, build: () => {
+  log: { req: 0, gain: 1, r: 0.4, noSpawn: true, build: () => {
     const bark = pick([0x6e5236, 0x7a5a3e, 0x5e4630]);
     return [P('cyl8', bark, 0, 0.18, 0, 0.18, 1.3, 0.18, 0, 0, Math.PI / 2),
       P('cyl8', 0xc8a878, 0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2), P('cyl8', 0xc8a878, -0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2)];
@@ -464,7 +464,7 @@ const TYPES = {
     return [P('box', c, 0, 0.1, 0, 0.4, 0.2, 0.2), P('box', 0x3e3c38, 0.09, 0.201, 0, 0.13, 0.004, 0.11), P('box', 0x3e3c38, -0.09, 0.201, 0, 0.13, 0.004, 0.11)];
   } },
   // salvaged from barns as their boards tear loose (never placed on the map)
-  plank: { req: 0, gain: 0, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
+  plank: { req: 0, gain: 0.5, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
   // furniture spilled out of a mobile home broken open by thrown things (never placed on the map). Front faces +x.
   tv: { req: 0, gain: 1, r: 0.5, noSpawn: true, build: () => [
     P('box', 0x3a3a3e, 0, 0.3, 0, 0.55, 0.55, 0.7), P('box', 0x2e3a3a, 0.28, 0.32, -0.06, 0.02, 0.4, 0.5),   // cabinet, screen
@@ -490,7 +490,7 @@ const TYPES = {
   microwave: { req: 0, gain: 0.6, r: 0.35, noSpawn: true, build: () => [
     P('box', 0xd8d2c4, 0, 0.16, 0, 0.4, 0.32, 0.55), P('box', 0x2a2e30, 0.2, 0.17, -0.06, 0.01, 0.22, 0.32),   // body, window
     P('box', 0x4a4a4a, 0.2, 0.17, 0.19, 0.01, 0.24, 0.12), P('box', 0x8ad0a0, 0.205, 0.25, 0.19, 0.01, 0.04, 0.08)] },   // panel, clock
-  barn: { req: 2.4, gain: 30, r: 7.5, noSpawn: true, build: () => {
+  barn: { req: 2.4, gain: 20, r: 7.5, noSpawn: true, build: () => {
     const w = [0x8a7866, 0x7a6858, 0x968574, 0x84705c], roof = pick([0x6e5a4a, 0x7a5a44, 0x5e544e]);
     const W = () => pick(w);
     return [
@@ -520,7 +520,7 @@ const TYPES = {
   } },
   // A water trough, three looks: a plank trough on skids, a galvanised round-ended stock tank, and an old grey plank
   // trough up on legs. The water sits below the rim, its edges tucked into the walls.
-  trough: { req: 0, gain: 5, r: 1.4, build: ({ variant } = {}) => {
+  trough: { req: 0, gain: 3, r: 1.4, build: ({ variant } = {}) => {
     const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]), v = variant ?? LOOKS.trough++ % 3, water = 0x4a5a58, iron = 0x3e3a36;
     const parts = [];
     if (v === 1) {   // stock tank: two half-round ends and straight sides of ribbed steel, a rolled rim
@@ -718,7 +718,7 @@ const TYPES = {
   // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
   // an old water tower. Placed in the world as a destructible structure (structures.js); this is the same model in one
   // piece, for when it's carried off whole and thrown.
-  watertower: { req: 2.0, gain: 18, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', draws: towerDraws,
+  watertower: { req: 2.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', draws: towerDraws,
     build: ({ decay = rand() } = {}) => defsToParts(STRUCT.waterTower(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
   // an old grain silo, likewise
   silo: { req: 2.2, gain: 20, r: 2.4, structure: 'silo', draws: siloDraws,
@@ -785,7 +785,7 @@ const TYPES = {
       P('ico', ore, 0, 0.95, 0.2, 0.4, 0.25, 0.4), P('ico', 0x6a6258, 0.15, 0.95, -0.35, 0.32, 0.2, 0.3), P('ico', ore, -0.2, 0.93, -0.05, 0.3, 0.2, 0.3),
       ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => P('cyl8', 0x2e2a28, sx * 0.48, 0.2, sz * 0.5, 0.18, 0.08, 0.18, 0, 0, Math.PI / 2))];
   } },
-  shack: { req: 1.0, gain: 14, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
+  shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
   cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
@@ -968,7 +968,7 @@ const TYPES = {
   // An old single-wide trailer, length along x: skirting round the bottom, siding with a coloured band, a gently
   // crowned roof with a vent and sometimes an air conditioner, framed windows, a door with an awning or a little
   // porch, and the hitch it came on. Three looks, taken in turn. Glass, the door, the steps and the hitch come loose.
-  mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: ({ variant } = {}) => {
+  mobilehome: { req: 1.2, gain: 12, r: 3.4, large: true, build: ({ variant } = {}) => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
     const v = variant ?? LOOKS.mobilehome++ % 3, trim = shade(body, 0.86), skirt = v === 2 ? 0x8a8478 : shade(body, 0.78), roof = 0x9a9a96;
     const L = 11, W = 3.4, B = 0.5, T = 3.0, ZX = Math.PI / 2, hw = W / 2;
@@ -1144,7 +1144,7 @@ function buildBarn(x, z, ry) {
   for (let k = 0; k < 15; k++) s = rand();   // the same draws the old one-piece barn made, so the rest of the world stays where it was
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
   const brng = seeded(Math.floor(s * 2147483645) + 1), decay = brng();   // each barn gets its own level of decay
-  D.add(STRUCT.barn(brng, decay), m, { gain: 30, name: 'barn', decay, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
+  D.add(STRUCT.barn(brng, decay), m, { gain: 20, name: 'barn', decay, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
   placed.push({ x, z, r: 7.5 });
   barnSpots.push({ x, z, ry });   // (its doors face (sin ry, cos ry): the farmhouses are set to face the same yard)
 }
@@ -1863,7 +1863,7 @@ function upperWoods() {
 const centreOf = (z) => (z > LIMIT + 5 ? TILE * 0.9 : 0);   // which tile's middle a spot belongs to
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
@@ -4026,7 +4026,7 @@ function spawnAt(type, x, z) {
 // Every model the game can draw, by id: 'thing:<type>' (one-piece objects, TYPES), 'struct:<name>' (destructible
 // structures, structures.js) and 'pad:lilypad'. Each is built on its own random numbers (from `seed`), so looking
 // at models never changes the game's.
-const STRUCTS = { barn: [STRUCT.barn, 30], farmhouse: [STRUCT.farmhouse, 20], farmhouse2: [STRUCT.farmhouse2, 20], silo: [STRUCT.silo, TYPES.silo.gain],
+const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain],
   mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0] };
 const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence' };
