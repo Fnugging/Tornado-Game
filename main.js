@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createDestruction, placeDefs, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
+import { createDestruction, placeDefs, wedgeGeometry, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
 import { PHYS, EDGES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock } from './world.js';
@@ -133,6 +133,9 @@ const BASE = {
   box: new THREE.BoxGeometry(1, 1, 1).toNonIndexed(),
   cyl6: new THREE.CylinderGeometry(1, 1, 1, 6).toNonIndexed(),
   cyl8: new THREE.CylinderGeometry(1, 1, 1, 8).toNonIndexed(),
+  cyl12: new THREE.CylinderGeometry(1, 1, 1, 12).toNonIndexed(),
+  wedge: wedgeGeometry(),
+  taper: new THREE.CylinderGeometry(0.8, 1, 1, 7).toNonIndexed(),   // wood that narrows as it grows: x/z scale is the thick end
   cone6: new THREE.ConeGeometry(1, 1, 6).toNonIndexed(),
   ico: new THREE.IcosahedronGeometry(1, 0),
   torus: new THREE.TorusGeometry(1, 0.1, 4, 12).toNonIndexed(),
@@ -232,6 +235,13 @@ function strut(hex, ax, ay, az, bx, by, bz, t) {
   const a = new THREE.Vector3(ax, ay, az), d = new THREE.Vector3(bx - ax, by - ay, bz - az), len = d.length();
   return { geo: 'box', color: new THREE.Color(hex), pos: a.addScaledVector(d, 0.5), quat: new THREE.Quaternion().setFromUnitVectors(_UP, d.normalize()), scale: new THREE.Vector3(t, len, t) };
 }
+// pumpjack layout (beam along x): bearing (bx, by), crankshaft (cx, cy) with crank radius R, the equaliser at the
+// beam's tail resting at (ex0, ey0), pitman arms of length L, the horse head's radius Rh, the well under it at x = wx
+const PJ = (() => {
+  const bx = 0.2, by = 4.0, cx = -2.6, cy = 1.45, R = 0.6, ex0 = -2.55, ey0 = 3.9, Rh = 3.6;
+  return { bx, by, cx, cy, R, ex0, ey0, Rh, wx: bx + Rh, L: Math.hypot(ex0 - (cx + R), ey0 - cy), carrier: 2.2,
+    tail: Math.hypot(ex0 - bx, ey0 - by), tailA: Math.atan2(ey0 - by, ex0 - bx) };
+})();
 const TYPES = {
   tumbleweed: { req: 0, gain: 1, r: 0.5, build: () => {
     const s = rr(0.8, 1.2);
@@ -400,7 +410,7 @@ const TYPES = {
     let into = parts;
     const limbPart = (base, a, tilt, len, rad) => {
       const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
-      const p = P('cyl6', c, 0, 0, 0, rad, len, rad);
+      const p = P('taper', c, 0, 0, 0, rad, len, rad);
       p.pos.copy(base).addScaledVector(dir, len / 2);
       p.quat.setFromUnitVectors(UP, dir);
       return { p, tip: base.clone().addScaledVector(dir, len * 0.95) };
@@ -422,13 +432,37 @@ const TYPES = {
       into = was;
       return tip;
     };
+    // the trunk: three tapering lengths with a slight crook at each joint, rising from roots that splay into the
+    // ground (no flat base); returns its top, where limb() would have put it
+    const trunk = (a, tilt, h, rad) => {
+      const jr = seeded(1 + Math.floor(h * 1e6) % 2147483000);   // its own random numbers, so the rest of the map comes out the same
+      jr(); jr();
+      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      const top = dir.clone().multiplyScalar(h * 0.95), pts = [dir.clone().multiplyScalar(-0.15)];
+      for (const f of [0.34, 0.67]) pts.push(dir.clone().multiplyScalar(h * f).add(new THREE.Vector3((jr() - 0.5) * h * 0.06, 0, (jr() - 0.5) * h * 0.06)));
+      pts.push(dir.clone().multiplyScalar(h));
+      let r = rad * 1.35;
+      for (let k = 0; k < 3; k++) {
+        const d = pts[k + 1].clone().sub(pts[k]), len = d.length() * 1.04;
+        const p = P('taper', c, 0, 0, 0, r, len, r);
+        p.pos.copy(pts[k]).addScaledVector(d.normalize(), len / 2);
+        p.quat.setFromUnitVectors(UP, d);
+        parts.push(p);
+        r *= 0.8;
+      }
+      const n = 4 + (jr() < 0.5 ? 1 : 0), a0 = jr() * Math.PI * 2;
+      for (let i = 0; i < n; i++) {   // roots: thick at the trunk, thinning as they dive into the ground
+        const ra = a0 + (i / n) * Math.PI * 2 + (jr() - 0.5) * 0.8, rt = 1.95 + jr() * 0.35, rl = 0.75 + jr() * 0.4;
+        parts.push(limbPart(dir.clone().multiplyScalar(0.3 + jr() * 0.12), ra, rt, rl, rad * (0.62 + jr() * 0.2)).p);
+      }
+      return top;
+    };
     // twigs at a branch's tip belong to that branch
     const twig = (tip, a, tilt, len, rad) => { const g = groups[groups.length - 1]; g.parts.push(limbPart(tip, a, tilt, len, rad).p); };
     if (style === 0) {
       // forked: a short trunk that splits into two leaning leaders, twigs at the ends
       const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
-      parts.push(P('cyl6', c, 0, 0.15, 0, 0.44, 0.3, 0.44));
-      const top = limb(new THREE.Vector3(), 0, 0, h, 0.24);
+      const top = trunk(0, 0, h, 0.24);
       for (const side of [a, a + Math.PI + rr(-0.4, 0.4)]) {
         const len = rr(1.6, 2.3), tilt = rr(0.35, 0.55);
         const tip = branch(top, side, tilt, len, 0.15, 2 + Math.floor(rand() * 2));
@@ -438,8 +472,7 @@ const TYPES = {
     } else if (style === 1) {
       // leaning snag: tall, tilted, snapped-off top, stubby branches and one hanging limb
       const a = rand() * Math.PI * 2, h = rr(3.2, 4.2);
-      parts.push(P('cyl6', c, 0, 0.15, 0, 0.42, 0.3, 0.42));
-      const top = limb(new THREE.Vector3(), a, rr(0.18, 0.3), h, 0.24);
+      const top = trunk(a, rr(0.18, 0.3), h, 0.24);
       limb(top, a + rr(-0.5, 0.5), rr(0.5, 0.7), rr(0.4, 0.6), 0.14);   // jagged broken tip
       for (let i = 0; i < 3; i++) {
         const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
@@ -450,8 +483,7 @@ const TYPES = {
     } else {
       // spreading: short thick trunk, long near-flat limbs all round with upturned tips
       const h = rr(1.7, 2.1), n = 5 + Math.floor(rand() * 2), a0 = rand() * Math.PI * 2;
-      parts.push(P('cyl6', c, 0, 0.18, 0, 0.55, 0.36, 0.55));
-      const top = limb(new THREE.Vector3(), 0, 0, h, 0.3);
+      const top = trunk(0, 0, h, 0.3);
       for (let i = 0; i < n; i++) {
         const a = a0 + (i / n) * Math.PI * 2 + rr(-0.25, 0.25);
         const tip = branch(top.clone().setY(top.y - rr(0, 0.35)), a, rr(1.0, 1.25), rr(1.6, 2.4), 0.1, 2 + Math.floor(rand() * 2));
@@ -467,29 +499,59 @@ const TYPES = {
   } },
 
   // ---- large things: collected like the rest, but stored apart (max 3) and thrown with Hurl. Length runs along x. ----
-  // an old, rusted-out farm tractor: long hood, open seat, big rear wheels, small front ones, bent exhaust
+  // an old, rusted-out row-crop tractor, front along +x: big lugged rear tyres on a long axle, a narrow tricycle
+  // front end on a pedestal, a slim rounded hood over a side-mounted engine, a tall radiator with its grille, an air
+  // stack and a bent exhaust, a steering shaft running forward over the hood, and a pan seat on a sprung post
   tractor: { req: 0.8, gain: 9, r: 1.9, large: true, build: () => {
-    const paint = pick([0x9a4a2a, 0x8a5a32, 0x7a6a3a, 0x8e3e2a]), rust = 0x6e3a22, rust2 = 0x5a2e1c, iron = 0x3e342e, tyre = 0x2a2622;
+    const paint = pick([0x9a4a2a, 0x8a5a32, 0x7a6a3a, 0x8e3e2a]), rust = 0x6e3a22, rust2 = 0x5a2e1c, iron = 0x3e342e, tyre = 0x2a2622, dark = 0x221e1c;
+    const ZX = Math.PI / 2;   // turns a cylinder's axis from y to z (wheels, axles)
+    const turn = (p, x, z) => { p.quat.setFromEuler(new THREE.Euler(x, 0, z, 'ZYX')); return p; };   // about its own x, then z
     const parts = [
-      P('box', paint, 0.9, 1.15, 0, 2.2, 0.8, 0.9),        // hood
-      LOOSE(P('box', iron, 2.02, 1.1, 0, 0.06, 0.72, 0.8)),       // grille
-      P('box', iron, 0.9, 0.62, 0, 2.6, 0.3, 0.5),         // frame rails
-      P('box', paint, -0.6, 1.0, 0, 1.3, 0.75, 1.0),       // body under the seat
-      LOOSE(P('box', rust, 0.5, 1.56, 0.18, 0.7, 0.02, 0.45)),    // rusted hood panels
-      LOOSE(P('box', rust2, 1.4, 1.56, -0.2, 0.5, 0.02, 0.35)),
-      LOOSE(P('box', rust, -0.4, 1.38, -0.3, 0.5, 0.02, 0.35)),
-      P('box', iron, -0.9, 1.5, 0, 0.5, 0.14, 0.6),        // seat
-      LOOSE(P('box', iron, -1.15, 1.78, 0, 0.1, 0.5, 0.6)),
-      P('cyl8', iron, -0.25, 1.75, 0, 0.05, 0.8, 0.05, 0, 0, 0.55),   // steering column and wheel
-      LOOSE(P('cyl8', iron, -0.45, 2.08, 0, 0.26, 0.04, 0.26, 0, 0, 0.55)),
-      LOOSE(P('cyl8', rust2, 1.45, 1.95, 0.28, 0.07, 0.9, 0.07, 0.15, 0, 0.1)),   // bent exhaust
+      // engine and gear case, low down between the wheels
+      P('box', iron, 0.55, 0.92, 0, 1.4, 0.5, 0.52), P('cyl12', iron, 0.95, 0.95, 0, 0.3, 0.62, 0.3, ZX),   // crank case, cylinders
+      P('box', paint, -0.55, 1.0, 0, 1.0, 0.8, 0.78), P('cyl12', paint, -0.55, 1.12, 0, 0.42, 0.8, 0.42, ZX),   // gear case
+      P('cyl12', iron, -0.15, 1.0, 0.38, 0.26, 0.16, 0.26, ZX), P('cyl8', dark, -0.15, 1.0, 0.47, 0.08, 0.06, 0.08, ZX),   // belt pulley
+      // hood: slim, with a rounded top, louvres down its sides, and the fuel tank behind it
+      P('box', paint, 0.82, 1.45, 0, 2.1, 0.42, 0.54), P('cyl12', paint, 0.82, 1.66, 0, 0.27, 2.1, 0.27, 0, 0, ZX),
+      P('cyl12', paint, -0.32, 1.6, 0, 0.3, 0.42, 0.3, 0, 0, ZX),
+      LOOSE(P('box', rust, 0.35, 1.5, 0.275, 0.7, 0.3, 0.02)), LOOSE(P('box', rust2, 1.05, 1.62, -0.275, 0.5, 0.26, 0.02)),
+      LOOSE(P('box', rust, 0.6, 1.88, 0.05, 0.45, 0.02, 0.32)),
+      // radiator: the front of the hood carried down as one shell, its face an arched grille of upright bars
+      P('box', paint, 1.72, 1.2, 0, 0.3, 0.7, 0.54),
+      LOOSE(P('box', dark, 1.86, 1.18, 0, 0.04, 0.6, 0.4)), LOOSE(P('cyl12', dark, 1.86, 1.48, 0, 0.2, 0.04, 0.2, 0, 0, ZX)),
+      ...[-0.14, -0.07, 0, 0.07, 0.14].map((z) => P('box', paint, 1.885, 1.24 - Math.abs(z) * 0.4, z, 0.02, 0.7 - Math.abs(z) * 0.8, 0.025)),
+      // front end: a bolster under the radiator, narrowing into the pedestal, down to two small wheels set close together
+      P('box', iron, 1.7, 0.78, 0, 0.36, 0.16, 0.44), P('box', iron, 1.72, 0.56, 0, 0.24, 0.34, 0.22), P('box', iron, 1.72, 0.36, 0, 0.12, 0.12, 0.6),
+      // stacks: the air intake, capped, and a rust-eaten exhaust, bent
+      P('cyl8', paint, 1.3, 2.05, -0.1, 0.07, 0.7, 0.07), P('cyl8', paint, 1.3, 2.42, -0.1, 0.1, 0.06, 0.1),
+      LOOSE(P('cyl8', rust2, 1.42, 2.12, 0.1, 0.075, 0.85, 0.075, 0.12, 0, -0.08)),
+      // steering: a wheel at the back, its shaft running forward over the hood to the front pedestal
+      LOOSE(turn(P('torus', iron, -0.55, 2.12, 0, 0.26, 0.26, 0.55), ZX, 0.45)),
+      strut(iron, -0.5, 2.08, 0, 1.55, 1.92, 0, 0.05), strut(iron, -0.48, 2.06, 0, -0.2, 1.62, 0, 0.06),
+      // seat: a pan on a sprung post, a lever or two, the drawbar and platform
+      LOOSE(P('box', iron, -1.2, 1.62, 0, 0.42, 0.08, 0.46, 0, 0, 0.12)), LOOSE(P('box', iron, -1.42, 1.82, 0, 0.06, 0.34, 0.46, 0, 0, 0.2)),
+      strut(iron, -0.85, 1.15, 0, -1.18, 1.58, 0, 0.08),
+      strut(iron, -0.65, 1.3, 0.3, -0.85, 1.95, 0.32, 0.04), strut(iron, -0.6, 1.3, -0.3, -0.75, 1.85, -0.34, 0.04),
+      P('box', iron, -1.4, 0.55, 0, 0.7, 0.08, 0.18), P('box', iron, -0.6, 0.72, 0, 0.9, 0.06, 1.2),
+      // the rear axle between the big wheels
+      P('cyl8', iron, -0.8, 0.95, 0, 0.13, 2.0, 0.13, ZX),
     ];
-    for (const z of [0.88, -0.88]) {
-      parts.push(P('cyl8', tyre, -0.8, 0.95, z, 0.95, 0.45, 0.95, Math.PI / 2));                 // big rear wheel
-      parts.push(P('cyl8', rust, -0.8, 0.95, z * 1.27, 0.42, 0.04, 0.42, Math.PI / 2));          // rusty hub
-      parts.push(LOOSE(P('box', paint, -0.8, 1.98, z, 1.3, 0.1, 0.55)));                          // fender
-      parts.push(P('cyl8', tyre, 1.5, 0.5, z * 0.7, 0.5, 0.28, 0.5, Math.PI / 2));               // small front wheel
-      parts.push(P('cyl8', rust, 1.5, 0.5, z * 0.86, 0.22, 0.04, 0.22, Math.PI / 2));
+    for (const z of [1, -1]) {
+      // rear wheel: a rounded tyre with chevron lugs, a dished rim and a hub
+      parts.push(P('cyl12', tyre, -0.8, 0.95, z * 0.9, 0.9, 0.44, 0.9, ZX), P('cyl12', rust, -0.8, 0.95, z * 1.1, 0.58, 0.05, 0.58, ZX),
+        P('cyl8', iron, -0.8, 0.95, z * 1.16, 0.16, 0.14, 0.16, ZX));
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2, side = k % 2 ? 1 : -1;
+        parts.push(turn(P('box', tyre, -0.8 + Math.cos(a) * 0.9, 0.95 + Math.sin(a) * 0.9, z * 0.9 + side * 0.1, 0.12, 0.12, 0.3), side * 0.6, a));
+      }
+      // fender: a curved plate over the top of the wheel
+      for (let k = 0; k < 4; k++) {
+        const a = 0.55 + (k + 0.5) * 0.52, x = -0.8 + Math.cos(a) * 1.05, y = 0.95 + Math.sin(a) * 1.05;
+        const f = P('box', paint, x, y, z * 0.92, 0.56, 0.05, 0.56, 0, 0, a - Math.PI / 2);
+        parts.push(k === 1 || k === 2 ? LOOSE(f) : f);
+      }
+      // front wheel: small, close in under the pedestal
+      parts.push(P('cyl12', tyre, 1.72, 0.36, z * 0.24, 0.36, 0.16, 0.36, ZX), P('cyl8', rust, 1.72, 0.36, z * 0.33, 0.16, 0.03, 0.16, ZX));
     }
     return parts;
   } },
@@ -608,27 +670,63 @@ const TYPES = {
     parts.push(strut(0x2e2a26, 0, Ht, 0, rr(-0.6, 0.6), 2.6, rr(-0.6, 0.6), 0.05));   // a cable hanging from the crown
     return parts;
   } },
-  // a nodding-donkey pumpjack, beam along x: the beam (with its horse head) rocks on the A-frame, the cranks go round
-  pumpjack: { req: 1, gain: 3, r: 2.6, scrap: 5, pivots: { beam: [0, 3.4, 0], crank: [-2.7, 1.1, 0] }, build: () => {
-    const paint = pick([0x2e2c2a, 0x6a2a22, 0x4a4e3a, 0x5a5048]), rust = pick(RUSTS), iron = 0x4a4038;
-    const beam = (p) => { p.pivot = 'beam'; return p; }, crank = (p) => { p.pivot = 'crank'; return p; };
-    const parts = [
-      P('box', iron, 0.1, 0.15, 0, 7.4, 0.3, 1.6),                          // skid
-      P('box', 0x5a5048, 0, 3.28, 0, 0.45, 0.3, 0.5),                       // saddle bearing
-      P('box', paint, -2.7, 1.0, 0, 1.1, 1.1, 0.8), P('box', rust, -2.7, 1.3, 0.41, 0.6, 0.4, 0.02),   // gearbox, rusted
-      P('box', 0x3a3a3a, -3.6, 0.6, 0, 0.8, 0.6, 0.6),                       // motor
-      P('cyl8', 0x5a5048, 3.35, 0.6, 0, 0.16, 1.0, 0.16), P('box', 0x5a5048, 3.35, 0.15, 0, 0.8, 0.3, 0.8),   // wellhead
-      P('box', iron, 3.9, 0.3, 0, 1.2, 0.1, 0.1),                            // flowline
-      beam(P('box', paint, 0.3, 3.55, 0, 5.4, 0.4, 0.3)),                    // walking beam
-      beam(P('box', rust, 1.1, 3.56, 0, 1.2, 0.41, 0.31)),
-      beam(P('box', paint, 3.15, 3.1, 0, 0.45, 1.5, 0.45)), beam(P('box', paint, 2.98, 3.62, 0, 0.7, 0.45, 0.42)),   // horse head
-      beam(P('box', 0x9a9a9a, 3.35, 1.75, 0, 0.06, 1.4, 0.06)),              // polished rod
-      beam(P('box', paint, -2.4, 3.3, 0, 0.35, 0.3, 1.3)),                   // equalizer
-      beam(strut(paint, -2.4, 3.2, 0.6, -2.75, 1.7, 0.6, 0.12)), beam(strut(paint, -2.4, 3.2, -0.6, -2.75, 1.7, -0.6, 0.12)),   // pitman arms
-    ];
-    for (const [x, z] of [[0.9, 0.7], [0.9, -0.7], [-0.9, 0.7], [-0.9, -0.7]]) parts.push(strut(paint, x, 0.3, z, 0, 3.2, 0, 0.22));   // A-frame
-    for (const z of [0.55, -0.55]) {
-      parts.push(crank(P('box', paint, -2.7, 0.65, z, 0.3, 1.2, 0.14)), crank(P('box', 0x3a3a3a, -2.7, 0.3, z * 1.05, 0.9, 0.5, 0.2)));   // crank arm and counterweight
+  // a nodding-donkey pumpjack, beam along x: the walking beam rocks on the samson post, the cranks and their
+  // weights go round, the pitman arms link the two, and the horse head lifts the bridle and rod straight up and down
+  pumpjack: { req: 1, gain: 3, r: 2.6, scrap: 5, pivots: { beam: [PJ.bx, PJ.by, 0], crank: [PJ.cx, PJ.cy, 0], pitman: [PJ.ex0, PJ.ey0, 0], rod: [PJ.wx, 0, 0], bridle: [PJ.wx, PJ.by, 0] }, build: () => {
+    const paint = pick([0x2e2c2a, 0x6a2a22, 0x4a4e3a, 0x5a5048]), rust = pick(RUSTS), iron = 0x4a4038, steel = 0x5a5048, dark = 0x34302c;
+    const on = (name) => (p) => { p.pivot = name; return p; };
+    const beam = on('beam'), crank = on('crank'), pitman = on('pitman'), rod = on('rod'), bridle = on('bridle');
+    const { bx, by, cx, cy, R, ex0, ey0, L, Rh, wx } = PJ;
+    const parts = [];
+    // base: two rails and cross members, a riser under the gearbox
+    for (const z of [0.78, -0.78]) parts.push(P('box', iron, -0.55, 0.14, z, 6.9, 0.28, 0.22));
+    for (const x of [-3.8, -2.6, -1.0, 0.7, 2.6]) parts.push(P('box', iron, x, 0.12, 0, 0.24, 0.22, 1.7));
+    parts.push(P('box', iron, -2.6, 0.42, 0, 1.5, 0.3, 1.1));
+    // samson post: an A-frame of four legs, braced, with a ladder up the front
+    const top = by - 0.18;
+    for (const z of [1, -1]) {
+      parts.push(strut(paint, 1.35, 0.28, 0.7 * z, bx + 0.08, top, 0.14 * z, 0.18), strut(paint, -1.0, 0.28, 0.7 * z, bx - 0.08, top, 0.14 * z, 0.18));
+      parts.push(strut(paint, 1.0, 1.25, 0.58 * z, -0.72, 1.25, 0.58 * z, 0.1), strut(paint, 1.0, 1.25, 0.58 * z, -0.4, 2.5, 0.38 * z, 0.08));
+    }
+    for (let y = 0.75; y < top - 0.3; y += 0.42) {   // rungs between the front legs, narrowing towards the top
+      const f = (y - 0.28) / (top - 0.28);
+      parts.push(P('box', steel, 1.35 + (bx + 0.08 - 1.35) * f + 0.05, y, 0, 0.05, 0.05, 2 * (0.7 + (0.14 - 0.7) * f)));
+    }
+    parts.push(P('box', steel, bx, top + 0.06, 0, 0.5, 0.24, 0.5), P('cyl8', dark, bx, by, 0, 0.14, 0.62, 0.14, Math.PI / 2));   // saddle bearing
+    // walking beam: an I-beam on the bearing, the equaliser across its tail
+    parts.push(beam(P('box', paint, 0.2, by + 0.34, 0, 6.2, 0.44, 0.09)),
+      beam(P('box', paint, 0.2, by + 0.58, 0, 6.2, 0.07, 0.34)), beam(P('box', paint, 0.2, by + 0.11, 0, 6.2, 0.07, 0.34)),
+      beam(P('box', rust, 1.3, by + 0.35, 0.05, 1.3, 0.3, 0.02)),
+      beam(P('box', steel, bx, by + 0.16, 0, 0.5, 0.12, 0.5)),
+      beam(P('box', paint, ex0, ey0 + 0.04, 0, 0.32, 0.26, 1.62)), beam(P('box', paint, ex0 + 0.2, (ey0 + by + 0.11) / 2, 0, 0.16, by + 0.11 - ey0, 0.3)));
+    // horse head: a curved plate on an arc round the bearing, so the bridle always hangs plumb over the well
+    const a0 = -0.38, a1 = 0.32, n = 6, seg = (Rh * (a1 - a0)) / n;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (a1 - a0) * (k + 0.5) / n, c = Math.cos(a), sn = Math.sin(a);
+      parts.push(beam(P('box', paint, bx + (Rh - 0.32) * c, by + (Rh - 0.32) * sn, 0, 0.56, seg + 0.04, 0.5, 0, 0, a)),
+        beam(P('box', 0x7a7468, bx + (Rh - 0.02) * c, by + (Rh - 0.02) * sn, 0, 0.06, seg + 0.04, 0.56, 0, 0, a)));
+    }
+    parts.push(beam(strut(paint, 3.0, by + 0.34, 0, bx + (Rh - 0.5) * Math.cos(a0), by + (Rh - 0.5) * Math.sin(a0), 0, 0.22)));
+    // bridle: two cables from the head down to the carrier bar (stretched each frame), then the polished rod
+    for (const z of [0.13, -0.13]) parts.push(bridle(P('box', dark, wx, by - 0.5, z, 0.04, 1, 0.04)));
+    parts.push(rod(P('box', dark, wx, PJ.carrier, 0, 0.16, 0.1, 0.5)), rod(P('box', 0xb0b0aa, wx, (PJ.carrier - 0.3) / 2, 0, 0.06, PJ.carrier + 0.3, 0.06)),
+      rod(P('box', steel, wx, PJ.carrier + 0.12, 0, 0.12, 0.14, 0.12)));
+    // wellhead: casing, stuffing box, a tee with its flowline and a hand wheel
+    parts.push(P('cyl8', steel, wx, 0.3, 0, 0.28, 0.6, 0.28), P('cyl8', 0x6a3a26, wx, 0.65, 0, 0.16, 0.5, 0.16), P('cyl8', steel, wx, 0.92, 0, 0.12, 0.12, 0.12),
+      P('box', 0x6a3a26, wx + 0.7, 0.5, 0, 1.2, 0.14, 0.14), P('cyl8', 0x6a3a26, wx + 1.3, 0.28, 0, 0.09, 0.5, 0.09),
+      P('torus', 0x6a3a26, wx, 0.55, 0.36, 0.22, 0.22, 0.6, Math.PI / 2), P('box', 0x5a5048, wx, 0.08, 0, 0.9, 0.16, 0.9));
+    // gearbox with a rounded top, the crankshaft through it, and the motor driving it by a belt
+    parts.push(P('box', paint, cx, 1.0, 0, 1.2, 0.9, 0.86), P('cyl8', paint, cx, cy, 0, 0.6, 0.86, 0.6, Math.PI / 2),
+      P('box', rust, cx - 0.2, 0.95, 0.44, 0.5, 0.35, 0.02), P('cyl8', dark, cx, cy, 0, 0.12, 1.5, 0.12, Math.PI / 2),
+      P('box', dark, -3.75, 0.85, 0, 0.75, 0.55, 0.6), P('cyl8', dark, -3.75, 0.85, 0, 0.26, 0.9, 0.26, 0, 0, Math.PI / 2),
+      P('box', steel, -3.2, 0.95, 0.5, 1.4, 0.55, 0.12, 0, 0, -0.35));
+    // cranks: an arm each side with the pin at radius R and a round counterweight beyond it
+    for (const z of [0.6, -0.6]) {
+      parts.push(crank(P('box', paint, cx + R * 0.6, cy, z, R * 1.9, 0.3, 0.12)),
+        crank(P('cyl8', dark, cx + R + 0.55, cy, z, 0.62, 0.2, 0.62, Math.PI / 2)), crank(P('box', paint, cx + R + 0.55, cy, z * 1.06, 0.36, 0.12, 0.02)),
+        crank(P('cyl8', steel, cx + R, cy, z * 1.25, 0.08, 0.3, 0.08, Math.PI / 2)));
+      // pitman arm, hanging from the equaliser to the crank pin
+      parts.push(pitman(P('box', paint, ex0, ey0 - L / 2, z * 1.35, 0.12, L, 0.12)));
     }
     return parts;
   } },
@@ -832,11 +930,23 @@ function hinge(m, parts, pivots) {
   }
   return out;
 }
-// a pumpjack nods: the beam rocks on the A-frame while the cranks and their weights go round, about one stroke in 4 s
+// a pumpjack nods, about one stroke in 4 s: the cranks go round, the pitman arms pull the beam's tail after the
+// crank pins (where the circle the tail swings on meets the circle the arm can reach), and the rod rides the head
 function pump(u, dt) {
+  const { pivots: v } = u, { bx, by, cx, cy, R, L, Rh, tail, tailA } = PJ;
   u.stroke = (u.stroke ?? u.ph) + dt * 1.6;
-  u.pivots.beam.rotation.z = Math.sin(u.stroke) * 0.3;
-  u.pivots.crank.rotation.z = u.stroke + Math.PI / 2;
+  const th = u.stroke, px = cx + R * Math.cos(th), py = cy + R * Math.sin(th);
+  const dx = px - bx, dy = py - by, d = Math.hypot(dx, dy);
+  const a = (tail * tail - L * L + d * d) / (2 * d), h = Math.sqrt(Math.max(0, tail * tail - a * a));
+  const mx = bx + (a * dx) / d, my = by + (a * dy) / d;
+  const ex = mx + (h * dy) / d, ey = my - (h * dx) / d;   // the meeting point on the beam's tail side
+  const raw = Math.atan2(ey - by, ex - bx) - tailA, phi = Math.atan2(Math.sin(raw), Math.cos(raw));   // (the tail points back past ±180°)
+  v.beam.rotation.z = phi;
+  v.crank.rotation.z = th;
+  v.pitman.position.set(ex, ey, 0);
+  v.pitman.rotation.z = Math.atan2(px - ex, ey - py);
+  v.rod.position.y = Rh * phi;
+  v.bridle.scale.y = by - (PJ.carrier + Rh * phi);
 }
 // legs swing about the hips, front left with back right and front right with back left; `swing` 0 = standing
 function stride(u, swing, dt) {
@@ -2774,6 +2884,10 @@ function hud() {
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3();
 const camPos = new THREE.Vector3(0, 30, 40), look3 = new THREE.Vector3();
 let camD = 40, shadowExt = 0, snapCam = false;
+// The camera trails the storm by easing the point it circles and the angle it sits at, never its position:
+// easing the position straight towards a new angle cut across the circle and swung it over the funnel.
+const camFocus = new THREE.Vector3();
+let camYawCur = 0;
 // scroll-wheel zoom: a factor on the automatic distance, so the camera still pulls back as the storm grows
 let baseD = 40, zoomWant = 1, zoomCur = 1;
 const ZOOM_MIN = 0.45, ZOOM_MAX = 2;
@@ -2994,10 +3108,16 @@ function updateCamera(dt) {
     hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
   } else {
     const pitch = 0.42;
-    want.set(st.p.x + Math.sin(camYaw) * camD * Math.cos(pitch), camD * Math.sin(pitch) + Math.max(0, st.base), st.p.z + Math.cos(camYaw) * camD * Math.cos(pitch));
+    if (snapCam) { camFocus.set(st.p.x, Math.max(0, st.base), st.p.z); camYawCur = camYaw; }
+    else {
+      camFocus.lerp(_sv.set(st.p.x, Math.max(0, st.base), st.p.z), 1 - Math.exp(-3 * dt));
+      camYawCur += Math.atan2(Math.sin(camYaw - camYawCur), Math.cos(camYaw - camYawCur)) * (1 - Math.exp(-10 * dt));
+    }
+    const ring = camD * Math.cos(pitch);
+    want.set(camFocus.x + Math.sin(camYawCur) * ring, camFocus.y + camD * Math.sin(pitch), camFocus.z + Math.cos(camYawCur) * ring);
     want.y = Math.max(want.y, heightAt(want.x, want.z) + 8 + camD * 0.08);   // never inside the hills behind
     if (snapCam) { camPos.copy(want); snapCam = false; }
-    camPos.lerp(want, 1 - Math.exp(-3 * dt));
+    camPos.set(want.x, camPos.y + (want.y - camPos.y) * (1 - Math.exp(-6 * dt)), want.z);   // only rising over hills is eased
     camera.position.copy(camPos);
     if (TUNE.shake && st.shake > 0.01) {
       const a = st.shake * (0.25 + H * 0.02);
