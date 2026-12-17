@@ -2571,20 +2571,22 @@ const BREAKS = {
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
   junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
   pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
+  // an oil pump knocked down by thrown things comes apart into 5 scrap metal, lying there for the storm to come and take
+  pumpjack: { hp: 3, contents: ['scrap', 'scrap', 'scrap', 'scrap', 'scrap'], msg: 'OIL PUMP WRECKED!' },
 };
 function breakOpen(o) {
   stat(o.userData.type);   // a trailer broken open or a tractor wrecked
   const c = o.position.clone();
   shatter(o, c.clone().setY(-1), 6);
-  spill(c, o.userData.type);
+  spill(c, o.userData.type, Math.min(4, o.userData.torn || 0));   // (less what the storm already tore off it)
 }
 // Everything inside bursts out, tumbles through the air and lands strewn about at odd angles.
 // Once down it's an ordinary thing on the ground for the storm to collect.
 const tossed = [];
-function spill(c, from) {
+function spill(c, from, skip = 0) {
   const B = BREAKS[from];
   st.shake = Math.max(st.shake, 0.4);
-  for (const type of B.contents) {
+  for (const type of B.contents.slice(skip)) {
     const T = TYPES[type], parts = T.build({});
     const m = new THREE.Mesh(bake(parts), objMat);
     m.castShadow = m.receiveShadow = true;
