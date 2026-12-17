@@ -1997,11 +1997,20 @@ function announceArmed() {
   armedReadyAt = clockNow();
 }
 // The chamber: the kind of thing Fling throws next, picked from the list that pops up over the Fling button.
-// With nothing picked (or none of the picked kind left) it throws the newest thing collected.
+// Until something is picked it's the newest thing collected; when the chambered kind runs out, the next kind in the
+// (alphabetical) list below it moves up, wrapping round to the top.
 let chamber = '';
 const chamberIdx = () => {
-  if (chamber) { for (let i = ammo.length - 1; i >= 0; i--) if (ammo[i].type === chamber) return i; chamber = ''; }
-  return ammo.length - 1;
+  if (!ammo.length) return -1;
+  const last = (t) => { for (let i = ammo.length - 1; i >= 0; i--) if (ammo[i].type === t) return i; return -1; };
+  if (!chamber) chamber = ammo[ammo.length - 1].type;
+  let i = last(chamber);
+  if (i < 0) {
+    const kinds = [...new Set(ammo.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    chamber = kinds.find((t) => nameOf(t).localeCompare(nameOf(chamber)) > 0) || kinds[0];
+    i = last(chamber);
+  }
+  return i;
 };
 const flingMenu = document.getElementById('flingMenu'), flingList = document.getElementById('flingList'), flingChamber = document.getElementById('flingChamber');
 let flingMenuOpen = false, flingMenuHide = 0;
