@@ -170,10 +170,13 @@ export function createModelViewer(G) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const wireMat = new THREE.MeshBasicMaterial({ color: 0x101018, wireframe: true });
   const normMat = new THREE.LineBasicMaterial({ color: 0x3080ff });
-  const backMat = new THREE.MeshBasicMaterial({ color: 0xff2020, side: THREE.BackSide });
+  // drawn a hair behind: where two parts only touch face to face it loses to the real faces, so red shows just the faces
+  // truly seen from behind (a hole, or an inside-out face), not hidden contacts
+  const backMat = new THREE.MeshBasicMaterial({ color: 0xff2020, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
   const colMat = new THREE.LineBasicMaterial({ color: 0x40ff90 });
   const supMat = new THREE.LineBasicMaterial({ color: 0xffd040 });
   const BOX_EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), CYL_EDGES = new THREE.EdgesGeometry(new THREE.CylinderGeometry(1, 1, 1, 8));
+  const ROUND = new Set(['cyl8', 'cyl16']);   // shapes whose collision outline is drawn round
 
   // a person 1.8 m tall, for scale
   const person = (() => {
@@ -227,7 +230,7 @@ export function createModelViewer(G) {
     if (T.collide) {
       if (r.defs) {   // structures: each piece is a box (or a cylinder) to the physics
         for (const p of r.parts) {
-          const l = new THREE.LineSegments(p.geo === 'cyl8' ? CYL_EDGES : BOX_EDGES, colMat);
+          const l = new THREE.LineSegments(ROUND.has(p.geo) ? CYL_EDGES : BOX_EDGES, colMat);
           l.position.copy(p.pos); l.quaternion.copy(p.quat); l.scale.copy(p.scale);
           body.add(l);
         }
@@ -512,5 +515,6 @@ export function createModelViewer(G) {
     el.hidden = true; running = false;
     G.TUNE.paused = wasPaused;
   }
-  return { el, open, close, get isOpen() { return !el.hidden; }, entries, missing, select: (id, v) => select(byId.get(id), v), state: () => ({ cur: cur?.id, vi, mode, pinned: pinned?.e.id, items: items.length, thumbs: thumbs.size, queue: queue.length }), animate: (on) => { S.anim = on; rebuild(); }, toggle: (k, v) => { T[k] = v; if (boxes[k]) boxes[k].checked = v; rebuild(); }, setMode: (m) => { mode = m; rebuild(true); }, toggleCompare, randomSeed };
+  return { el, open, close, get isOpen() { return !el.hidden; }, entries, missing, select: (id, v) => select(byId.get(id), v), state: () => ({ cur: cur?.id, vi, mode, pinned: pinned?.e.id, items: items.length, thumbs: thumbs.size, queue: queue.length }), animate: (on) => { S.anim = on; rebuild(); }, toggle: (k, v) => { T[k] = v; if (boxes[k]) boxes[k].checked = v; rebuild(); }, setMode: (m) => { mode = m; rebuild(true); }, toggleCompare, randomSeed,
+    view: (y, p, k = 1) => { fit(); yaw = y; pitch = p; dist *= k; } };   // (tests: a set camera angle)
 }

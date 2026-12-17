@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createDestruction, placeDefs, wedgeGeometry, triGeometry, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
+import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
@@ -153,6 +153,8 @@ const BASE = {
   ico: new THREE.IcosahedronGeometry(1, 0),
   torus: new THREE.TorusGeometry(1, 0.1, 4, 12).toNonIndexed(),
 };
+// the shapes structure pieces are made of (destruct.js), so a structure baked whole looks like its pieces
+for (const s of SHAPES) if (!BASE[s.base]) BASE[s.base] = s.make();
 const objMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 // hand-built shapes (models.js), made the first time they're needed and shared by every copy after that
 const shape = (key, make) => { if (!BASE[key]) BASE[key] = make(); return key; };
@@ -660,52 +662,13 @@ const TYPES = {
   // an old water tower on four splayed legs: some braces gone, a rusty streaked tank, a holed roof, a ladder
   // decay: 0 = old but whole ... 1 = barely standing. More decay = more braces, rungs and panels gone, more rust, greyer paint.
   // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
-  watertower: { req: 2.0, gain: 18, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', build: ({ decay = rand() }) => {
-    const wood = aged(pick([0x6e5c48, 0x766452, 0x5e4e3e]), decay), tank = aged(pick([0x8a8478, 0x7e7464, 0x8a7a62]), decay), iron = 0x3e342e;
-    const parts = [];
-    for (const sx of [1, -1]) for (const sz of [1, -1]) parts.push(P('box', wood, sx * 1.25, 3, sz * 1.25, 0.26, 6.1, 0.26, -sz * 0.07, 0, sx * 0.07));   // splayed legs
-    for (const y of [1.6, 3.6]) {                                    // cross braces: the more decayed, the more are gone or hanging loose
-      const w = 2.5 - (y - 1.6) * 0.07;
-      for (const [x, z, ry] of [[0, w / 2 + 0.05, 0], [0, -w / 2 - 0.05, 0], [w / 2 + 0.05, 0, Math.PI / 2], [-w / 2 - 0.05, 0, Math.PI / 2]])
-        if (rand() > 0.05 + decay * 0.55) parts.push(P('box', wood, x, y, z, w + 0.3, 0.14, 0.1, 0, ry, rand() < decay * 0.5 ? rr(-0.4, 0.4) : 0));
-    }
-    for (const [z, rz] of [[1.32, 0.7], [-1.32, -0.7]]) if (rand() > decay * 0.8) parts.push(P('box', wood, 0.1, 2.6, z, 2.7, 0.12, 0.08, 0, 0, rz));   // diagonal braces
-    parts.push(P('box', wood, 0, 6.05, 0, 3.3, 0.16, 3.3));                    // platform
-    if (decay > 0.6) parts.push(P('box', 0x2a2420, rr(-0.8, 0.8), 6.06, 1.4, 0.9, 0.17, 0.6));   // rotted gap in the platform
-    parts.push(P('cyl8', tank, 0, 7.4, 0, 1.7, 2.6, 1.7));                     // tank
-    for (const y of [6.5, 8.2]) if (rand() > decay * 0.6) parts.push(P('cyl8', iron, 0, y, 0, 1.73, 0.1, 1.73));   // iron hoops
-    parts.push(P('cone6', tank, 0, 9.15, 0, 1.95, 0.9, 1.95, rr(-1, 1) * decay * 0.15, 0, rr(-1, 1) * decay * 0.15));   // roof, slumped when old
-    const holes = Math.round(decay * 3);
-    for (let k = 0; k < holes; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', 0x2a2420, Math.cos(a) * 0.9, 9.2, Math.sin(a) * 0.9, 0.55, 0.25, 0.45, 0.3, -a, 0.35)); }   // holes in the roof
-    if (decay > 0.75) { const a = rand() * Math.PI * 2; parts.push(P('box', 0x1e1a18, Math.cos(a) * 1.66, 7.2, Math.sin(a) * 1.66, 0.8, 1.1, 0.14, 0, -a + Math.PI / 2, 0)); }   // a rusted-through panel
-    const streaks = 2 + Math.round(decay * 8);
-    for (let k = 0; k < streaks; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', pick([0x6e3a22, 0x5a2e1c, 0x7a4a2a]), Math.cos(a) * 1.68, rr(6.6, 7.6), Math.sin(a) * 1.68, 0.2, rr(0.8, 1.8), 0.2, 0, -a, 0)); }   // rust streaks
-    for (const s of [0.25, -0.25]) parts.push(P('box', iron, s, 3, 1.45, 0.06, 6, 0.06));   // ladder
-    for (let y = 0.5; y < 6; y += 0.6) if (rand() > 0.05 + decay * 0.5) parts.push(P('box', iron, 0, y, 1.45, 0.5, 0.05, 0.05));
-    return parts;
-  } },
-  // an old grain silo: tall ribbed bin, rusty bands and streaks, missing panels, a dented roof, a ladder up the side
-  // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
-  silo: { req: 2.2, gain: 20, r: 2.4, structure: 'silo', build: ({ decay = rand() }) => {
-    const metal = aged(pick([0x9a9a94, 0x8e8c84, 0xa29c8c]), decay), band = aged(pick([0x7a7670, 0x84807a]), decay), rust = 0x6e3a22, iron = 0x3e342e;
-    const h = rr(9, 11.5), top = 0.4 + h;
-    const parts = [P('cyl8', 0x8e8678, 0, 0.2, 0, 2.3, 0.4, 2.3), P('cyl8', metal, 0, 0.4 + h / 2, 0, 2, h, 2)];
-    for (let y = 1.2; y < h; y += 1.1) parts.push(P('cyl8', rand() < 0.1 + decay * 0.6 ? rust : band, 0, y, 0, 2.03, 0.12, 2.03));   // ribs, more rusted when old
-    const streaks = 2 + Math.round(decay * 9);
-    for (let k = 0; k < streaks; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', pick([rust, 0x5a2e1c, 0x7a4a2a]), Math.cos(a) * 2.02, rr(1.5, h - 1), Math.sin(a) * 2.02, 0.3, rr(1, 3), 0.12, 0, -a + Math.PI / 2, 0)); }   // rust streaks
-    const gaps = Math.round(decay * 4);
-    for (let k = 0; k < gaps; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', 0x1e1a18, Math.cos(a) * 1.98, rr(3, h - 1.5), Math.sin(a) * 1.98, rr(0.7, 1.2), rr(0.8, 1.8), 0.14, 0, -a + Math.PI / 2, 0)); }   // missing panels
-    if (decay < 0.8) {
-      parts.push(P('cone6', metal, 0, top + 0.55, 0, 2.15, 1.1, 2.15, rr(-1, 1) * (0.03 + decay * 0.2), 0, rr(-1, 1) * (0.03 + decay * 0.2)));   // roof, dented more with age
-      if (decay < 0.5) parts.push(P('box', iron, 0, top + 1.15, 0, 0.5, 0.3, 0.5));   // roof vent
-    } else {   // roof mostly torn away: an open rim with a couple of bent sheets left
-      parts.push(P('cyl8', 0x1e1a18, 0, top + 0.02, 0, 1.9, 0.04, 1.9));
-      for (let k = 0; k < 2; k++) { const a = rand() * Math.PI * 2; parts.push(P('box', metal, Math.cos(a) * 1.3, top + 0.35, Math.sin(a) * 1.3, 1.2, 0.08, 1.4, rr(-0.6, 0.6), -a, rr(0.3, 0.8))); }
-    }
-    for (const s of [0.25, -0.25]) parts.push(P('box', iron, s, (h + 0.4) / 2, 2.12, 0.06, h, 0.06));   // ladder
-    for (let y = 0.6; y < h; y += 0.6) if (rand() > 0.05 + decay * 0.5) parts.push(P('box', iron, 0, y, 2.12, 0.5, 0.05, 0.05));
-    return parts;
-  } },
+  // an old water tower. Placed in the world as a destructible structure (structures.js); this is the same model in one
+  // piece, for when it's carried off whole and thrown.
+  watertower: { req: 2.0, gain: 18, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', draws: towerDraws,
+    build: ({ decay = rand() } = {}) => defsToParts(STRUCT.waterTower(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
+  // an old grain silo, likewise
+  silo: { req: 2.2, gain: 20, r: 2.4, structure: 'silo', draws: siloDraws,
+    build: ({ decay = rand() } = {}) => defsToParts(STRUCT.silo(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
   // ----- the coast and the foothills -----
   // a bleached driftwood log half sunk in the sand: a crooked, tapering trunk, a splayed root end and snapped-off limbs
   // driftwood: one continuous bleached log (short, long, forked or curved, models.js), sunk a little in the sand
@@ -1051,7 +1014,7 @@ function buildBarn(x, z, ry) {
   for (let k = 0; k < 15; k++) s = rand();   // the same draws the old one-piece barn made, so the rest of the world stays where it was
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
   const brng = seeded(Math.floor(s * 2147483645) + 1), decay = brng();   // each barn gets its own level of decay
-  D.add(STRUCT.barn(brng, decay), m, { gain: 30, name: 'barn', decay });
+  D.add(STRUCT.barn(brng, decay), m, { gain: 30, name: 'barn', decay, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
   placed.push({ x, z, r: 7.5 });
   barnSpots.push({ x, z, ry });   // (its doors face (sin ry, cos ry): the farmhouses are set to face the same yard)
 }
@@ -1148,9 +1111,33 @@ function stride(u, swing, dt) {
 // Silos and water towers are destructible structures, standing (and leaning) where the one-piece ones stood.
 // The one-piece model is still built and thrown away, so the random numbers, and the rest of the map, come out
 // exactly as before. Each gets its own random numbers for its pieces, from where it stands.
+// The world's random draws the old one-piece water tower and silo made when the world was laid out. The structures
+// are built from their own seeds, but these draws still happen, so everything placed after them stays where it was.
+function towerDraws({ decay = rand() }) {
+  pick(WOOD3); pick(WOOD3);
+  for (let k = 0; k < 8; k++) if (rand() > 0.05 + decay * 0.55 && rand() < decay * 0.5) rand();   // braces (kept, hanging)
+  rand(); rand();                                       // diagonals
+  if (decay > 0.6) rand();                              // rotted gap
+  rand(); rand();                                       // hoops
+  rand(); rand();                                       // roof slump
+  for (let k = Math.round(decay * 3); k > 0; k--) rand();   // holes
+  if (decay > 0.75) rand();                             // rusted-through panel
+  for (let k = 2 + Math.round(decay * 8); k > 0; k--) { rand(); rand(); rand(); rand(); }   // streaks
+  for (let y = 0.5; y < 6; y += 0.6) rand();            // rungs
+}
+function siloDraws({ decay = rand() }) {
+  pick(WOOD3); pick(WOOD3);
+  const h = rr(9, 11.5);
+  for (let y = 1.2; y < h; y += 1.1) rand();            // ribs
+  for (let k = 2 + Math.round(decay * 9); k > 0; k--) { rand(); rand(); rand(); rand(); }   // streaks
+  for (let k = Math.round(decay * 4); k > 0; k--) { rand(); rand(); rand(); rand(); }       // missing panels
+  if (decay < 0.8) { rand(); rand(); } else for (let k = 0; k < 6; k++) rand();               // roof
+  for (let y = 0.6; y < h; y += 0.6) rand();            // rungs
+}
+const WOOD3 = [0, 0, 0];   // (any three-way pick draws once)
 function buildTall(type, x, z, ry, opt) {
   const T = TYPES[type];
-  T.build(opt);
+  (T.draws || T.build)(opt);
   rand();   // (and the wobble phase it drew)
   const gy = opt.y ?? Math.max(0, heightAt(x, z));   // (0 on the plains)
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, gy, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
@@ -1649,7 +1636,7 @@ function northWoods() {
 const centreOf = (z) => (z > LIMIT + 5 ? TILE * 0.9 : 0);   // which tile's middle a spot belongs to
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6 });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
@@ -3712,14 +3699,11 @@ const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => !TYPES[k].structure || k === 'silo' || k === 'watertower').map((k) => 'thing:' + k),
   ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad',
 ];
-const DEF_GEO = ['box', 'cyl8', 'wedge', 'tri'];
 // piece definitions -> parts (the shapes bake() takes), in the structure's own space
 function defsToParts(defs) {
   placeDefs(defs, new THREE.Matrix4());
-  return defs.map((d) => {
-    const g = d.geo === 'cyl' ? 1 : d.geo === 'wedge' ? 2 : d.geo === 'tri' ? 3 : 0;
-    return { geo: DEF_GEO[g], color: new THREE.Color(d.hex), pos: d.pos.clone(), quat: d.quat.clone(), scale: new THREE.Vector3(...(d.size.isVector3 ? d.size.toArray() : d.size)) };
-  });
+  return defs.map((d) => ({ geo: SHAPES[shapeIndex(d.geo)].base, color: new THREE.Color(d.hex), pos: d.pos.clone(), quat: d.quat.clone(),
+    scale: new THREE.Vector3(...(d.size.isVector3 ? d.size.toArray() : d.size)) }));
 }
 // build a model: { parts, defs (structures: their piece definitions, for support lines), drawCalls }
 function modelBuild(id, { variant, seed: sd = 1 } = {}) {

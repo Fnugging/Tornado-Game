@@ -1,7 +1,22 @@
 # Model audit
 
 Every model in the game was checked against the style guide (MODELS.md) on Dec 17, 2026 (main at 9d8e207).
-Nothing has been changed yet: this is the list of problems and the order to fix them in.
+This is the list of problems and the order to fix them in. Fixed batches are listed under **Progress** below.
+
+## Progress
+
+| Batch | Model | Triangles before → after | Z-fight before → after | Notes |
+|---|---|---|---|---|
+| 1 | Barn | 1900 → 3104 | 55 → 0 | Lapped shingles, a bent ridge cap, barge boards and fascia, corner boards, battens, X-braced doors, framed loft and windows; about two in five painted barn red, the rest bare wood. |
+| 1 | Grain silo | 1788 → 5424 | 96 → 0 | Twelve curved panels a ring (36 facets round), a rib over every joint, a two-pitch dome with a vent, a ladder on brackets. |
+| 1 | Water tower | 944 → 3360 | 0 → 0 | Tapering legs on piers, girts and X straps that sit on the legs, a walkway with a railing, 24 curved staves under three bands, a finial, a ladder to the walkway. |
+| 1 | Silo / tower, carried whole | 652 / 424 → about 5800 / 3200 | | Now the same model as the standing one. |
+
+The before numbers above count some hidden contacts as flicker (wall boards standing on the slab's underside, ribs
+against the sides of panels); the after numbers come from a finer check that samples whole faces.
+The remaining "clips" the script reports on these models are hidden joints by design (rafters seated on the plates and
+into the ridge beam, strap ends tucked under the girts, a leg set into its pier) or the boxes round curved pieces
+overlapping, which the box test can't tell apart.
 
 **How it was checked**
 - In the dev menu's Model viewer, every variation of every model, side by side, with **Back faces** on
