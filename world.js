@@ -205,13 +205,24 @@ export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 
 // ---------- The road: one old two-lane highway across the zone (roads.js builds it) ----------
 // It comes in off the east edge, swings south through the middle of the plains and runs out west into the foothills,
-// crossing the railway on the way. A smooth curve through these points (x, z), sampled every ROAD_STEP metres.
+// crossing the railway on the way. A curve through these points (x, z), smoothed, sampled every ROAD_STEP metres.
 export const ROAD_HALF = 3.6;   // half the width of the blacktop
 const ROAD_CTRL = [[360, 60], [291, 70], [257, 104], [243, 154], [227, 214], [197, 264], [126, 290], [46, 304], [-24, 344],
   [-75, 404], [-85, 454], [-62, 514], [-75, 564], [-115, 598], [-175, 614], [-260, 616], [-360, 614]];
-const ROAD_STEP = 1.5;
+const ROAD_STEP = 1.5, ROAD_SMOOTH = 30;   // metres between points; how far either side each point is averaged over
 export const ROAD_PTS = (() => {
-  // Catmull-Rom through the points, finely, then re-spaced evenly along its length
+  // evenly spaced points along a polyline of [x, z]
+  const resample = (line) => {
+    const pts = [{ x: line[0][0], z: line[0][1], s: 0 }];
+    let s = 0, next = ROAD_STEP;
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1], [bx, bz] = line[i], l = Math.hypot(bx - ax, bz - az);
+      while (s + l >= next) { const f = (next - s) / l; pts.push({ x: ax + (bx - ax) * f, z: az + (bz - az) * f, s: next }); next += ROAD_STEP; }
+      s += l;
+    }
+    return pts;
+  };
+  // Catmull-Rom through the points, finely
   const fine = [], P = ROAD_CTRL, n = P.length;
   for (let i = 0; i < n - 1; i++) {
     const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n - 1, i + 2)];
@@ -222,13 +233,20 @@ export const ROAD_PTS = (() => {
     }
   }
   fine.push(P[n - 1]);
-  const pts = [{ x: fine[0][0], z: fine[0][1], s: 0 }];
-  let s = 0, next = ROAD_STEP;
-  for (let i = 1; i < fine.length; i++) {
-    const [ax, az] = fine[i - 1], [bx, bz] = fine[i], l = Math.hypot(bx - ax, bz - az);
-    while (s + l >= next) { const f = (next - s) / l; pts.push({ x: ax + (bx - ax) * f, z: az + (bz - az) * f, s: next }); next += ROAD_STEP; }
-    s += l;
+  // then smoothed: each point moved to the average of those up to ROAD_SMOOTH metres either side, a few times over,
+  // so the bends ease in and out instead of kinking (the two ends stay put)
+  let line = resample(fine).map((p) => [p.x, p.z]);
+  const w = Math.round(ROAD_SMOOTH / ROAD_STEP);
+  for (let pass = 0; pass < 4; pass++) {
+    const src = line.map((p) => [...p]);
+    for (let i = 1; i < line.length - 1; i++) {
+      const k = Math.min(w, i, line.length - 1 - i);
+      let sx = 0, sz = 0;
+      for (let j = -k; j <= k; j++) { sx += src[i + j][0]; sz += src[i + j][1]; }
+      line[i] = [sx / (2 * k + 1), sz / (2 * k + 1)];
+    }
   }
+  const pts = resample(line);
   pts.forEach((p, i) => {   // the way along the road at each point
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     p.dx = (b.x - a.x) / l; p.dz = (b.z - a.z) / l;

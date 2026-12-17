@@ -1384,11 +1384,15 @@ const SOUTH_SEED = 777001;
 // (a little more than its own radius from the edge), so the rest of the layout stays where it always was.
 let building = false;
 function offRoad(x, z, r) {
-  const { d, p } = roadNear(x, z), need = ROAD_HALF + r + 1.5;
-  if (!p || d >= need) return [x, z];
-  let nx = x - p.x, nz = z - p.z, l = Math.hypot(nx, nz);
-  if (l < 0.01) { nx = -p.dz; nz = p.dx; l = 1; }
-  return [p.x + (nx / l) * need, p.z + (nz / l) * need];
+  const need = ROAD_HALF + r + 1.5;
+  for (let k = 0; k < 8; k++) {   // (again if that lands it on another stretch, inside a bend)
+    const { d, p } = roadNear(x, z);
+    if (!p || d >= need - 0.01) break;
+    let nx = x - p.x, nz = z - p.z, l = Math.hypot(nx, nz);
+    if (l < 0.01) { nx = -p.dz; nz = p.dx; l = 1; }
+    x = p.x + (nx / l) * need; z = p.z + (nz / l) * need;
+  }
+  return [x, z];
 }
 function buildWorld() {
   things.length = placed.length = barnSpots.length = chimneys.length = 0;
@@ -1631,6 +1635,7 @@ function clearTrailersFromFarms() {
   const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
   const tooNear = (x, z, gap = TRAILER_GAP) => farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
   const ok = (x, z, self) => Math.abs(x) < LIMIT - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
+    && roadDist(x, z) > ROAD_HALF + TYPES.mobilehome.r + 1.5   // (nor onto the road)
     && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
   for (const g of things) {
     if (g.userData.type !== 'mobilehome' || !tooNear(g.position.x, g.position.z)) continue;
