@@ -209,7 +209,7 @@ body:not(.playing) .mapbtn{display:none}
    bold red (which pulses before it goes), then rushes off to the left. The band is many streaks of every
    thickness (blacks, greys, browns, pale dust) racing left at different speeds over a dark core. */
 .announce{position:fixed;left:-4vw;right:-4vw;top:30%;padding:30px 0 26px;text-align:center;pointer-events:none;opacity:0;transform:translateX(110%)}
-.announce::before{content:"";position:absolute;inset:-14px 0;z-index:-1;
+.announce::before,.startband::before{content:"";position:absolute;inset:-14px 0;z-index:-1;
   background:
     linear-gradient(90deg,transparent 0 20px,rgba(225,214,198,.55) 20px 90px,transparent 90px) 0 6%/240px 1px repeat-x,
     linear-gradient(90deg,transparent 0 40px,rgba(40,34,30,.95) 40px 300px,transparent 300px) 0 9%/380px 4px repeat-x,
@@ -239,7 +239,7 @@ body:not(.playing) .mapbtn{display:none}
 .announce b{position:relative;display:block;font-weight:700;font-size:clamp(44px,12vw,96px);color:#ff1414;text-shadow:3px 3px 0 #4a0606,6px 6px 0 rgba(0,0,0,.55)}
 .announce span{position:relative;display:block;margin-top:16px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
 .announce.go{animation:ann 2.8s both}
-.announce.go::before{animation:wind .32s linear infinite}
+.announce.go::before,.startband::before{animation:wind .32s linear infinite}
 .announce.go b{animation:annPulse 2.8s both}
 @keyframes ann{
   0%{opacity:1;transform:translateX(110%) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
@@ -249,12 +249,16 @@ body:not(.playing) .mapbtn{display:none}
 @keyframes annPulse{0%,46%{transform:scale(1)}53%{transform:scale(1.16)}60%{transform:scale(1)}67%{transform:scale(1.16)}74%,100%{transform:scale(1)}}
 @keyframes wind{to{background-position:-480px 6%,-380px 9%,-600px 13%,-460px 17%,-600px 21%,-680px 25%,-540px 29%,-520px 33%,-520px 38%,-660px 42%,-400px 46%,-600px 50%,-480px 54%,-440px 58%,-560px 63%,-600px 67%,-600px 72%,-720px 76%,-480px 80%,-420px 84%,-540px 88%,-600px 92%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand)}
-.start h1{font-size:clamp(28px,8vw,64px);margin:0 0 22px;color:#ffe27a;text-shadow:4px 4px 0 #8a3a2a,8px 8px 0 #2a2238;font-weight:400}
+.start > div{width:100%}
+/* the title sits on the level-up banner's band of rushing wind, held still across the middle */
+.startband{position:relative;isolation:isolate;margin:0 -4vw;padding:34px 0 30px}
+.start h1{position:relative;margin:0;font-size:clamp(28px,6.6vw,72px);font-weight:700;color:#ff1414;text-shadow:3px 3px 0 #4a0606,6px 6px 0 rgba(0,0,0,.55)}
+.start .startgo{margin-top:30px;font-size:14px;color:#ff1414;text-shadow:2px 2px 0 #2a2238}
 .start p{font-size:11px;line-height:2.1;margin:0 16px;text-shadow:2px 2px 0 #2a2238}
 .blink{animation:b 1s steps(2) infinite}@keyframes b{50%{opacity:0}}
 .stick{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border:3px solid rgba(255,255,255,.6);border-radius:50%;pointer-events:none;display:none}
 .stick i{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;background:rgba(255,255,255,.75);border-radius:50%}
-@media (prefers-reduced-motion:reduce){.blink{animation:none}.announce.go{animation-name:annr}.announce.go::before,.announce.go b{animation:none}@keyframes annr{0%,100%{opacity:0;transform:none}10%,85%{opacity:1;transform:none}}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}.announce.go{animation-name:annr}.announce.go::before,.announce.go b,.startband::before{animation:none}@keyframes annr{0%,100%{opacity:0;transform:none}10%,85%{opacity:1;transform:none}}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -461,7 +465,7 @@ body:not(.playing) .mapbtn{display:none}
 </div>
 <div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span></div>
 <div class="stick" id="stick"><i></i></div>
-<div class="start" id="start"><div><h1>TORNADO</h1><p>Zone 1: The Great Plains<br>You are a dust devil. Tear up what you can and grow.</p><p class="blink" style="margin-top:28px">PRESS ANY KEY OR TAP</p></div></div>
+<div class="start" id="start"><div><div class="startband"><h1>TORNADO GAME</h1></div><p class="blink startgo">PRESS ANY KEY TO START</p></div></div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
