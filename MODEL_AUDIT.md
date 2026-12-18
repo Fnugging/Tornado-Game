@@ -25,6 +25,16 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 4 | Steam locomotive | 860 → 6756 | 0 → 0 | A 24-sided boiler with brass bands and a handrail, a smokebox with door, headlamp and a flared stack, turned steam and sand domes, a bell and a whistle; a cab with windows, round front windows and an arched roof, a coal bunker; spoked red driving wheels with counterweights, side rods, main rods, cylinders, guide bars and crossheads; a pony truck and a slatted pilot. The wheels now stand on the rails (they sat 14 cm into them). |
 | 4 | Freight car | 696 → 4312 (with coal: 6900; with grain: 10800) | 24 → 0 | Planked sides and ends between stakes and corner posts, a top rail, grab irons, a brake wheel; trucks with cast side frames, journal boxes, bolsters and spoked-disc wheels on the rails. Four kinds in the model viewer, shown with their load. |
 | 4 | Coal / grain sack | 40 / 48 → 60 / 208 | 0 / 1 → 0 / 0 | Coal: three lumps. Grain: a plump turned sack with a tied neck and string; the same sack is used in the cars' loads. |
+| 5 | Log cabin | 3328 → 3784 | 6 → 0 | Saddle-notched corners with the logs overhanging, half logs at the sill and plate, framed door and window with a sill, shingled roof with a bent ridge cap, a stone chimney whose stones no longer share faces. |
+| 5 | Fishing shack | 660 → 1424 | 8 → 0 | Board-and-batten walls that close at the corners, a framed door with a header, a framed window with a glazing bar, a gable of boards, a ridge cap; the net hangs clear of the wall. |
+| 5 | Dock | 756 → 1164 | 0 → 0 | Round piles seated under the stringers, X braces on the deeper bents, a railing round the end on two posts. |
+| 5 | Mine entrance | 144 → 316 | 0 → 0 | Round splayed timbers with knee braces under a heavy cap, a sign board with lettering, sleepers and rails on a gravel bed. |
+| 5 | Oil derrick | 516 → about 1420 | 0–1 → 0 | A plank floor on sills, foot plates, a ladder up one face, a monkey board with a rail, a railing round the crown, a sheave, a cable to a travelling block and hook, and a cable drum. |
+| 6 | Pine tree | 60 → 248 | 0 → 0 | A trunk that flares at the root, four drooping tiers with jagged needle tips, each tier darker on its lower band and closed underneath. |
+| 6 | Boulder | 40 → 160 | 0 → 0 | A weathered rock pushed out and dented in broad lobes, flattened, sunk into the ground on a flat underside; lighter on top, a few faces tinged with lichen. Four shapes. |
+| 6 | Ore cart | 212 → 1324 | 0 → 0 | A flared plank bucket with iron corners and rim, dark inside, heaped with ore; a frame, buffer beams, two axles and four flanged wheels that stand on the ground (they floated 2 cm). |
+| 6 | Wagon wheel | 188 → 864 | 0 → 0 | A round felloe in an iron tyre, twelve tapered spokes (one snapped) into a turned hub on an axle stub. |
+| 6 | Buoy | 88 → 544 | 0 → 0 | A round 12-sided float with a white band, a mooring eye, a three-legged tower with a lamp and a cone top mark. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still

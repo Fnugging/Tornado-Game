@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
-import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
+import { createLook } from './look.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -66,27 +67,8 @@ renderer.shadowMap.type = THREE.BasicShadowMap;
 document.body.prepend(renderer.domElement);
 
 const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType });
-const postScene = new THREE.Scene();
-let postQuad;
-postScene.add(postQuad = new THREE.Mesh(
-  new THREE.PlaneGeometry(2, 2),
-  new THREE.ShaderMaterial({
-    uniforms: { tex: { value: rt.texture }, dither: { value: 1 } },
-    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: `
-      uniform sampler2D tex; uniform float dither; varying vec2 vUv;
-      float b2(vec2 v){ return fract(v.x*.5 + v.y*v.y*.75); }
-      float bayer(vec2 p){ p=floor(p); return b2(mod(floor(p*.5),2.))*.25 + b2(mod(p,2.)); }
-      void main(){
-        vec3 c = pow(max(texture2D(tex, vUv).rgb, 0.), vec3(1./2.2));
-        float L = 15.;                                   // 16 shades per channel
-        if (dither > .5) c = floor(c*L + bayer(gl_FragCoord.xy)*.9 + .05) / L;
-        gl_FragColor = vec4(c, 1.);
-      }`,
-    depthTest: false, depthWrite: false,
-  })
-));
-const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+// the last steps (16-bit dither pass, occlusion, grade) and the lighting rigs are in look.js; made once the sun is set up
+let lookFx = null;
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 3000);
 // The pixel grid: ~250 px on the short side up close. As the camera pulls back for a bigger storm it gets finer
@@ -95,7 +77,7 @@ const PIX = { base: 250, ref: 40, curve: 0.6, max: 2, step: 25 };
 let pixShort = PIX.base;
 function pixFor(d) {
   const f = Math.min(PIX.max, Math.max(1, (d / PIX.ref) ** PIX.curve));
-  return Math.round(PIX.base * f / PIX.step) * PIX.step;   // in steps, so the target isn't reallocated every frame
+  return Math.round(PIX.base * f / (lookFx ? lookFx.pixelScale() : 1) / PIX.step) * PIX.step;   // in steps, so the target isn't reallocated every frame
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -103,6 +85,7 @@ function resize() {
   const s = TUNE.pixel ? Math.max(1, Math.min(w, h) / pixShort) : 1 / Math.min(2, devicePixelRatio || 1);
   renderer.setSize(Math.round(w / s), Math.round(h / s), false);
   rt.setSize(Math.round(w / s), Math.round(h / s));
+  lookFx?.resize(Math.round(w / s), Math.round(h / s));
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -110,7 +93,7 @@ addEventListener('resize', resize);
 resize();
 function setPixel(on) {
   TUNE.pixel = !!on;
-  postQuad.material.uniforms.dither.value = on ? 1 : 0;
+  lookFx?.setDither(on);
   rt.texture.minFilter = rt.texture.magFilter = on ? THREE.NearestFilter : THREE.LinearFilter; rt.texture.needsUpdate = true;
   resize();
 }
@@ -138,7 +121,8 @@ const sky = (() => {
   return m;
 })();
 
-scene.add(new THREE.HemisphereLight(0xdfe6f4, 0x8a7448, 1.5));
+const hemi = new THREE.HemisphereLight(0xdfe6f4, 0x8a7448, 1.5);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d6, 2.3);
 sun.castShadow = true;
 sun.shadow.normalBias = 0.04;   // no self-shadow speckle (acne) on flat sides
@@ -387,13 +371,23 @@ const TYPES = {
     }
     return parts.concat(lid);
   } },
+  // an old wagon wheel: an iron tyre round a felloe, twelve tapered spokes (one snapped) into a turned hub
   wheel: { req: 0, gain: 2, r: 0.7, build: () => {
-    const lean = rand() < 0.5, c = 0x6e5238;
-    const parts = [P('torus', c, 0, 0, 0, 0.6, 0.6, 0.6), P('cyl8', 0x5a4430, 0, 0, 0, 0.1, 0.16, 0.1, Math.PI / 2)];
-    for (let i = 0; i < 6; i++) if (i !== 2) parts.push(P('box', c, 0, 0, 0, 1.1, 0.05, 0.04, 0, 0, (i * Math.PI) / 6));
+    const r0 = rand(), lean = r0 < 0.5, R = mrng(r0 * 1e9), c = [0x6e5238, 0x7a5e44, 0x5e4a36][Math.floor(R() * 3)];
+    const parts = [P(RING(0.86, 20), c, 0, 0, 0, 0.6, 0.6, 0.07), P(RING(0.9375, 20), 0x3a3430, 0, 0, 0, 0.64, 0.64, 0.076),
+      P(LATHE('nave', [[0, -0.13], [0.06, -0.13], [0.085, -0.09], [0.11, -0.02], [0.105, 0.05], [0.08, 0.1], [0.06, 0.13], [0, 0.13]], 10), shade(c, 0.85), 0, 0, 0, 1, 1, 1, Math.PI / 2),
+      P('cyl8', 0x3a3430, 0, 0, 0, 0.035, 0.3, 0.035, Math.PI / 2)];
+    const broke = Math.floor(R() * 12);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.13, d = V3(Math.cos(a), Math.sin(a), 0);
+      if (i === broke) {   // a snapped spoke: a stub on the hub, a stub on the rim
+        parts.push(rod('taper', c, d.clone().multiplyScalar(0.07), d.clone().multiplyScalar(0.2 + R() * 0.08), 0.026));
+        parts.push(rod('taper', c, d.clone().multiplyScalar(0.54), d.clone().multiplyScalar(0.44 - R() * 0.05), 0.022));
+      } else parts.push(rod('taper', c, d.clone().multiplyScalar(0.07), d.clone().multiplyScalar(0.54), 0.026));
+    }
     // stand it up leaning on its rim, or flat in the grass
     const q = new THREE.Quaternion().setFromEuler(lean ? _e.set(0, 0, 0) : _e.set(Math.PI / 2, 0, 0));
-    const lift = lean ? 0.58 : 0.07;
+    const lift = lean ? 0.62 : 0.05;
     for (const p of parts) { p.pos.applyQuaternion(q).y += lift; p.quat.premultiply(q); }
     return parts;
   } },
@@ -773,37 +767,79 @@ const TYPES = {
     }
     return parts;
   } },
+  // a channel buoy: a round float with a white band, a little three-legged tower with a lamp and a top mark,
+  // a mooring eye underneath
   buoy: { req: 0, gain: 1, r: 0.5, build: () => {
-    const c = pick([0xc0482d, 0xd8a030]);
-    return [P('cyl8', c, 0, 0.35, 0, 0.42, 0.7, 0.42), P('cyl8', 0xe8e2d0, 0, 0.55, 0, 0.44, 0.14, 0.44),
-      P('cone6', c, 0, 0.95, 0, 0.25, 0.5, 0.25), P('box', 0x3e342e, 0, 1.25, 0, 0.05, 0.2, 0.05)];
-  } },
-  pine: { req: 1.2, gain: 6, r: 1.4, build: () => {
-    const h = rr(5, 8), g = pick([0x3e5a3a, 0x4a6440, 0x36503a]);
-    const parts = [P('cyl6', 0x5a4636, 0, h * 0.2, 0, 0.22, h * 0.4, 0.22)];
-    for (let k = 0; k < 3; k++) parts.push(P('cone6', shade(g, 1 + k * 0.08), 0, h * (0.32 + k * 0.22), 0, (1.8 - k * 0.45) * rr(0.9, 1.1), h * 0.42, (1.8 - k * 0.45) * rr(0.9, 1.1), 0, rand(), 0));
+    const c = pick([0xc0482d, 0xd8a030]), iron = 0x3e342e;
+    const parts = [P(LATHE('buoy', [[0, 0], [0.24, 0], [0.4, 0.07], [0.46, 0.24], [0.45, 0.6], [0.36, 0.72], [0, 0.75]], 12), c, 0, 0, 0, 1, 1, 1),
+      P(LATHE('buoyband', [[0, 0.4], [0.472, 0.4], [0.466, 0.56], [0, 0.56]], 12), 0xe8e2d0, 0, 0, 0, 1, 1, 1),
+      P('torus', iron, 0, -0.04, 0, 0.09, 0.09, 0.18, 0, Math.PI / 2, 0)];
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; parts.push(rod('cyl8', iron, V3(Math.cos(a) * 0.22, 0.72, Math.sin(a) * 0.22), V3(Math.cos(a) * 0.06, 1.3, Math.sin(a) * 0.06), 0.022)); }
+    parts.push(P('cyl8', iron, 0, 1.31, 0, 0.1, 0.03, 0.1), P('cyl8', 0xe8d890, 0, 1.39, 0, 0.055, 0.13, 0.055), P('cyl8', iron, 0, 1.465, 0, 0.07, 0.02, 0.07),
+      P(LATHE('topmark', [[0, 0], [0.13, 0], [0, 0.22]], 10), c, 0, 1.475, 0, 1, 1, 1));
     return parts;
   } },
-  boulder: { req: 1.4, gain: 5, r: 1.3, build: () => {
-    const s = rr(0.8, 1.5), c = pick([0x8a8278, 0x7a746c, 0x968c80]);
-    return [P('ico', c, 0, s * 0.6, 0, s * 1.2, s * 0.8, s), P('ico', shade(c, 0.85), s * 0.6, s * 0.35, s * 0.2, s * 0.6, s * 0.45, s * 0.55, 0.5, 0.3, 0)];
+  // a pine: a straight trunk flaring at the root, four drooping tiers of jagged foliage, darker underneath each tier
+  pine: { req: 1.2, gain: 6, r: 1.4, build: () => {
+    const h = rr(5, 8), g = pick([0x3e5a3a, 0x4a6440, 0x36503a]);
+    const tiers = [];
+    for (let k = 0; k < 3; k++) tiers.push([rr(0.9, 1.1), rr(0.9, 1.1), rand()]);   // (drawn as before, so the woods stand where they did)
+    const R = mrng(h * 1e7);
+    tiers.push([0.9 + R() * 0.2, 0.9 + R() * 0.2, R()]);
+    const v = Math.floor(R() * 3);
+    const parts = [P(LATHE('pinetrunk', [[0, -0.06], [0.25, -0.06], [0.15, 0.05], [0.06, 0.74], [0, 0.75]], 7), 0x5a4636, 0, 0, 0, 1, h, 1)];
+    tiers.forEach(([sx, sz, ry], k) => {
+      const rad = (1.85 - k * 0.39) * 1.12, base = h * (0.15 + k * 0.19), ht = h * (0.34 - k * 0.025);
+      parts.push(P(shape('pinetier' + ((v + k) % 3), () => pineTierGeometry(71 + ((v + k) % 3) * 3301)), shade(g, 1 + k * 0.06), 0, base, 0, rad * sx, ht, rad * sz, 0, ry * Math.PI * 2, 0));
+    });
+    return parts;
   } },
+  // a weathered boulder, sunk into the ground, with a smaller rock at its foot
+  boulder: { req: 1.4, gain: 5, r: 1.3, build: () => {
+    const s = rr(0.8, 1.5), c = pick([0x8a8278, 0x7a746c, 0x968c80]), v = Math.floor(s * 997) % 4;
+    const rock = (k) => shape('boulder' + k, () => boulderGeometry(13 + k * 4441));
+    return [P(rock(v), c, 0, s * 0.2, 0, s * 1.2, s * 1.25, s, 0, s * 9, 0), P(rock((v + 2) % 4), shade(c, 0.9), s * 1.05, s * 0.06, s * 0.35, s * 0.45, s * 0.42, s * 0.4, 0, s * 23, 0)];
+  } },
+  // an ore cart: a flared plank bucket bound with iron, heaped with ore, on two axles with flanged wheels
   orecart: { req: 0.6, gain: 3, r: 0.9, build: () => {
-    const c = pick([0x6e4a32, 0x5e544e]), ore = 0x5a5650;
-    return [P('box', c, 0, 0.6, 0, 1.0, 0.6, 1.5), P('box', shade(c, 0.7), 0, 0.88, 0, 1.08, 0.06, 1.58),
-      P('ico', ore, 0, 0.95, 0.2, 0.4, 0.25, 0.4), P('ico', 0x6a6258, 0.15, 0.95, -0.35, 0.32, 0.2, 0.3), P('ico', ore, -0.2, 0.93, -0.05, 0.3, 0.2, 0.3),
-      ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => P('cyl8', 0x2e2a28, sx * 0.48, 0.2, sz * 0.5, 0.18, 0.08, 0.18, 0, 0, Math.PI / 2))];
+    const c = pick([0x6e4a32, 0x5e544e]), iron = 0x2e2a28, ore = [0x5a5650, 0x6a6258, 0x4e4a46];
+    const B = 0.42, bx = 0.42, bz = 0.66, tx = 0.54, tz = 0.8, H = 0.6, T = B + H;
+    const parts = [P(shape('hopper', () => hopperGeometry(bx, bz, tx, tz, H, 0.05)), c, 0, B, 0, 1, 1, 1)];
+    // iron at the four corners and round the rim
+    for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) parts.push(strut(iron, sx * (bx + 0.02), B, sz * (bz + 0.02), sx * (tx + 0.02), T - 0.01, sz * (tz + 0.02), 0.05));
+    parts.push(P('box', iron, 0, T + 0.025, tz - 0.025, 2 * tx + 0.034, 0.05, 0.07), P('box', iron, 0, T + 0.025, -tz + 0.025, 2 * tx + 0.034, 0.05, 0.07),
+      P('box', iron, tx - 0.025, T + 0.023, 0, 0.07, 0.036, 2 * tz - 0.1), P('box', iron, -tx + 0.025, T + 0.023, 0, 0.07, 0.036, 2 * tz - 0.1));
+    // the frame, axles and wheels (they stand on the ground)
+    parts.push(P('box', iron, 0.28, B - 0.06, 0, 0.09, 0.12, 1.5), P('box', iron, -0.28, B - 0.06, 0, 0.09, 0.12, 1.5),
+      P('box', shade(c, 0.8), 0, 0.4, 0.8, 0.66, 0.12, 0.08), P('box', shade(c, 0.8), 0, 0.4, -0.8, 0.66, 0.12, 0.08));
+    for (const z of [-0.46, 0.46]) {
+      parts.push(P('cyl8', iron, 0, 0.2, z, 0.035, 0.84, 0.035, 0, 0, Math.PI / 2));
+      for (const sx of [-1, 1]) parts.push(P('cyl12', 0x3a3632, sx * 0.37, 0.2, z, 0.2, 0.07, 0.2, 0, 0, Math.PI / 2),
+        P('cyl12', 0x3a3632, sx * 0.315, 0.2, z, 0.235, 0.025, 0.235, 0, 0, Math.PI / 2), P('cyl8', iron, sx * 0.415, 0.2, z, 0.06, 0.03, 0.06, 0, 0, Math.PI / 2));
+    }
+    // the ore, heaped up inside
+    [[0.02, 1.06, 0.18, 0.22], [0.14, 1.025, -0.34, 0.19], [-0.15, 1.035, -0.06, 0.2], [0.13, 1.015, 0.4, 0.17], [-0.16, 1.01, 0.42, 0.16], [-0.03, 1.14, -0.18, 0.17], [0.16, 1.05, 0.08, 0.15]]
+      .forEach(([x, y, z, k], i) => parts.push(P(shape('boulder' + (i % 4), () => boulderGeometry(13 + (i % 4) * 4441)), ore[i % 3], x, y, z, k, k, k, 0, i * 1.7, 0)));
+    return parts;
   } },
   shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
   cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
-  // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces, some rusted away
+  // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces (some
+  // rusted away) meeting at the legs, on a floor of planks over three sills; a ladder up one face to the monkey
+  // board, which has a rail; a railing round the crown; a cable down from the crown to a travelling block and hook;
+  // and a cable drum on the floor. (The random draws come in the same order as before, so every derrick stands where
+  // it did.)
   derrick: { req: 1, gain: 5, r: 3.2, scrap: 8, build: () => {
-    const steel = () => pick(RUSTS), Ht = rr(14, 17), B = 2.3, Tp = 0.55, w = (h) => B - (B - Tp) * h / Ht;
-    const parts = [P('box', 0x5a4a3a, 0, 0.15, 0, 5.6, 0.3, 5.6)];   // the old timber floor
+    const steel = () => pick(RUSTS), Ht = rr(14, 17), B = 2.3, Tp = 0.55, w = (h) => B - (B - Tp) * h / Ht, F = 0.3;
+    const wood = 0x5a4a3a, iron = 0x3a3632, H = Math.PI / 2;
+    const parts = [];
+    for (const z of [-2.2, 0, 2.2]) parts.push(P('box', shade(wood, 0.8), 0, 0.09, z, 5.6, 0.18, 0.2));   // sills
+    for (let i = 0; i < 11; i++) parts.push(P('box', shade(wood, i % 2 ? 1 : 0.92), -2.55 + i * 0.51, 0.24, 0, 0.48, 0.12, 5.6));   // floor planks
     const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
-    for (const [sx, sz] of C) parts.push(strut(steel(), sx * B, 0.3, sz * B, sx * Tp, Ht, sz * Tp, 0.24));
+    for (const [sx, sz] of C) parts.push(strut(steel(), sx * B, F, sz * B, sx * Tp, Ht, sz * Tp, 0.24));
+    for (const [sx, sz] of C) parts.push(P('box', iron, sx * B, F + 0.03, sz * B, 0.4, 0.06, 0.4));   // a foot plate under each leg
     const levels = [2.6, 5.6, 8.6, 11.6, Ht - 0.3];
     levels.forEach((h, l) => {
       const a = w(h);
@@ -817,13 +853,29 @@ const TYPES = {
       for (let k = 0; k < 4; k++) {   // one diagonal brace up each face, alternating
         if (rand() < 0.2) continue;
         const [x0, z0] = C[k], [x1, z1] = C[(k + 1) % 4], flip = (k + l) % 2;
-        parts.push(flip ? strut(steel(), x0 * b0, h0, z0 * b0, x1 * a, h, z1 * a, 0.09) : strut(steel(), x1 * b0, h0, z1 * b0, x0 * a, h, z0 * a, 0.09));
+        parts.push(flip ? strut(steel(), x0 * b0, h0 + 0.1, z0 * b0, x1 * a, h - 0.1, z1 * a, 0.09) : strut(steel(), x1 * b0, h0 + 0.1, z1 * b0, x0 * a, h - 0.1, z0 * a, 0.09));
       }
     });
     parts.push(P('box', steel(), 0, Ht + 0.2, 0, 1.7, 0.3, 1.7));   // crown block
-    parts.push(strut(steel(), -0.5, Ht + 0.3, 0, 0, Ht + 1.4, 0, 0.12), strut(steel(), 0.5, Ht + 0.3, 0, 0, Ht + 1.4, 0, 0.12));
-    parts.push(P('box', 0x5a4a3a, 0, Ht * 0.68, w(Ht * 0.68) * 0.6, w(Ht * 0.68) * 1.6, 0.12, 0.8));   // monkey board
-    parts.push(strut(0x2e2a26, 0, Ht, 0, rr(-0.6, 0.6), 2.6, rr(-0.6, 0.6), 0.05));   // a cable hanging from the crown
+    parts.push(strut(steel(), -0.5, Ht + 0.3, -0.04, 0, Ht + 1.4, -0.04, 0.12), strut(steel(), 0.5, Ht + 0.3, 0.04, 0, Ht + 1.4, 0.04, 0.12));   // (side by side where they meet)
+    parts.push(P('cyl12', iron, 0, Ht + 1.3, 0, 0.22, 0.14, 0.22, H, 0, 0));   // the sheave at the top of the A-frame
+    const Hm = Ht * 0.68, wm = w(Hm);
+    parts.push(P('box', wood, 0, Hm, wm * 0.6, wm * 1.6, 0.12, 0.8));   // monkey board
+    parts.push(strut(iron, -wm * 0.8, Hm + 0.9, wm * 0.6 + 0.38, wm * 0.8, Hm + 0.9, wm * 0.6 + 0.38, 0.05));   // its rail
+    for (const sx of [-1, 1]) parts.push(strut(iron, sx * wm * 0.75, Hm + 0.06, wm * 0.6 + 0.38, sx * wm * 0.75, Hm + 0.92, wm * 0.6 + 0.38, 0.05));
+    const ex = rr(-0.6, 0.6), ez = rr(-0.6, 0.6);
+    parts.push(strut(0x2e2a26, 0, Ht, 0, ex, 2.9, ez, 0.05));   // a cable hanging from the crown
+    parts.push(P('box', iron, ex, 2.75, ez, 0.36, 0.5, 0.24), P('torus', iron, ex, 2.28, ez, 0.16, 0.16, 0.5));   // the travelling block and its hook
+    // a railing round the crown, on four little posts
+    const cw = w(Ht - 0.3) + 0.05;
+    for (const [sx, sz] of C) parts.push(strut(iron, sx * cw, Ht + 0.35, sz * cw, sx * cw, Ht + 1.0, sz * cw, 0.05));
+    for (let k = 0; k < 4; k++) { const [x0, z0] = C[k], [x1, z1] = C[(k + 1) % 4]; parts.push(strut(iron, x0 * cw, Ht + 0.95, z0 * cw, x1 * cw, Ht + 0.95, z1 * cw, 0.045)); }
+    // a ladder up the +x face, just outside it, from the floor to the monkey board
+    for (const z of [0.25, -0.25]) parts.push(strut(iron, w(F) + 0.16, F + 0.06, z, w(Hm) + 0.16, Hm, z, 0.05));
+    for (let y = 0.7; y < Hm - 0.2; y += 0.45) parts.push(strut(iron, w(y) + 0.16, y, 0.25, w(y) + 0.16, y, -0.25, 0.035));
+    // a cable drum on the floor, on two stands, with its brake band
+    for (const z of [0.7, -0.7]) parts.push(P('box', iron, -1.1, 0.6, z, 0.3, 0.6, 0.12));
+    parts.push(P('cyl12', 0x4a4038, -1.1, 0.75, 0, 0.32, 1.28, 0.32, H, 0, 0), P('cyl12', iron, -1.1, 0.75, 0, 0.42, 0.08, 0.42, H, 0, 0));
     return parts;
   } },
   // a nodding-donkey pumpjack, beam along x: the walking beam rocks on the samson post, the cranks and their
@@ -3853,6 +3905,13 @@ const focus = new THREE.Vector3();
 // the sun's direction and its frame (for snapping the shadow map to texels)
 const SUN_DIR = new THREE.Vector3(0.6, 1.6, 0.4);
 const SUN_ROT = new THREE.Matrix4().lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)), SUN_INV = SUN_ROT.clone().invert();
+// the classic or the enhanced look (the dev menu switches; ?look=classic starts with the original)
+lookFx = createLook({ renderer, scene, camera, rt, sun, hemi, sky, groundMats: land.mats, prairie: PRAIRIE, SUN_DIR,
+  onSun: () => { SUN_ROT.lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); SUN_INV.copy(SUN_ROT).invert(); shadowExt = 0; } });
+if (new URLSearchParams(location.search).get('look') === 'classic') lookFx.set({ enhanced: false });
+resize();
+lookFx.setDither(TUNE.pixel);
+const setLook = (opts) => lookFx.set(opts);
 const _sv = new THREE.Vector3();
 function updateCamera(dt) {
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
@@ -4114,10 +4173,7 @@ renderer.setAnimationLoop(() => {
   drawMinimap(real);
   drawZoneMap(real);
   if (impactNums.list.length) placeImpacts(real);
-  renderer.setRenderTarget(rt);
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(null);
-  renderer.render(postScene, postCam);
+  lookFx.render(camD);
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
   if (framesDrawn < 4 && ++framesDrawn === 4) startEl?.classList.add('ready');
@@ -4298,7 +4354,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
@@ -4307,4 +4363,4 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
 }
 
 // test hook
-window.__tor = { renderer, camera, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

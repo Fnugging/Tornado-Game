@@ -340,3 +340,85 @@ export function checkGeometry(g) {
   for (const n of edges.values()) if (n !== 2) open++;
   return { tris: p.count / 3, open, volume: vol };
 }
+
+// ---- pine tier ----
+// One tier of a pine's foliage: a drooping skirt with a jagged edge (needle tips hang lowest, the notches
+// between them sit higher), apex at y = 1, rim at y = 0, unit radius. The lower band is darker than the upper
+// part, so the tiers read apart from each other; closed underneath (a dark fan) so nothing shows through.
+export function pineTierGeometry(seed) {
+  const rnd = rng(seed), bld = new Builder(), N = 6, M = N * 2;
+  const top = new THREE.Vector3((rnd() - 0.5) * 0.05, 1, (rnd() - 0.5) * 0.05), under = new THREE.Vector3(0, 0.2, 0);
+  const rim = [], mid = [];
+  for (let i = 0; i < M; i++) {
+    const tip = i % 2 === 0, a = ((i + (rnd() - 0.5) * 0.3) / M) * Math.PI * 2;
+    const r = tip ? 0.92 + rnd() * 0.12 : 0.66 + rnd() * 0.06, y = tip ? -0.02 * rnd() : 0.1;
+    rim.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+    // a ring a third of the way up, pulled in a little (the skirt droops rather than running straight)
+    mid.push(new THREE.Vector3(Math.cos(a) * r * 0.6, 0.36 + y * 0.5, Math.sin(a) * r * 0.6));
+  }
+  const out = (p) => new THREE.Vector3(p.x, 0.25, p.z);
+  for (let i = 0; i < M; i++) {
+    const j = (i + 1) % M, c = rim[i].clone().add(rim[j]).multiplyScalar(0.5);
+    const shadeLow = i % 2 ? 0.76 : 0.82, shadeHigh = i % 2 ? 0.98 : 1.06;
+    bld.quad(rim[i], rim[j], mid[j], mid[i], shadeLow, out(c));
+    bld.tri(mid[i], mid[j], top, shadeHigh, out(c).setY(0.6));
+    bld.tri(rim[i], rim[j], under, 0.58, new THREE.Vector3(0, -1, 0));
+  }
+  return bld.geometry();
+}
+
+// ---- boulder ----
+// A weathered rock: a sphere pushed out and dented in a few broad lobes, flattened, with a flat underside that
+// sits below y = 0 (sunk into the ground). Top faces lighter than the sides, a few tinged with lichen.
+export function boulderGeometry(seed) {
+  const rnd = rng(seed), bld = new Builder();
+  const ico = new THREE.IcosahedronGeometry(1, 1), P = ico.attributes.position;
+  const dir = () => { const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, q = Math.sqrt(1 - u * u); return new THREE.Vector3(q * Math.cos(a), u, q * Math.sin(a)); };
+  const lobes = Array.from({ length: 6 }, () => [dir(), (rnd() - 0.35) * 0.45]);
+  const stretch = new THREE.Vector3(1 + rnd() * 0.25, 0.66 + rnd() * 0.12, 0.85 + rnd() * 0.15);
+  const seen = new Map();
+  const vert = (i) => {
+    const v = new THREE.Vector3().fromBufferAttribute(P, i), k = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+    if (seen.has(k)) return seen.get(k);
+    let r = 1;
+    for (const [d, a] of lobes) r += a * Math.max(0, v.dot(d)) ** 2;
+    v.multiplyScalar(r * (1 + (rnd() - 0.5) * 0.1)).multiply(stretch);
+    v.y = Math.max(v.y, -0.2);
+    seen.set(k, v);
+    return v;
+  };
+  const n = new THREE.Vector3();
+  for (let i = 0; i < P.count; i += 3) {
+    const a = vert(i), b = vert(i + 1), c = vert(i + 2), ctr = a.clone().add(b).add(c).divideScalar(3);
+    n.crossVectors(_a.subVectors(b, a), _b.subVectors(c, a));
+    if (n.lengthSq() < 1e-10) continue;   // (three corners squashed onto the flat underside)
+    n.normalize(); if (n.dot(ctr) < 0) n.negate();
+    const t = 0.82 + 0.22 * Math.max(0, n.y) + (rnd() - 0.5) * 0.1, lichen = n.y > 0.3 && rnd() < 0.12;
+    bld.tri(a, b, c, lichen ? [t * 0.94, t * 1.0, t * 0.78] : [t, t, t * 0.97], ctr);
+  }
+  return bld.geometry();
+}
+
+// ---- mine cart bucket ----
+// An open-topped bucket that flares out towards the top: bottom half-sizes bx, bz at y = 0, top half-sizes tx, tz
+// at y = h, walls w thick. Plank bands on the outside, a pale rim on top, dark inside.
+export function hopperGeometry(bx, bz, tx, tz, h, w) {
+  const bld = new Builder(), V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const corner = (hx, hz, y) => [V(-hx, y, -hz), V(hx, y, -hz), V(hx, y, hz), V(-hx, y, hz)];
+  const at = (f, inset) => { const y = h * f, hx = bx + (tx - bx) * f - inset, hz = bz + (tz - bz) * f - inset; return corner(hx, hz, inset && f === 0 ? w : y); };
+  const ctr = V(0, h / 2, 0);
+  const rows = [0, 0.34, 0.67, 1];
+  for (let r = 0; r < 3; r++) {
+    const lo = at(rows[r], 0), hi = at(rows[r + 1], 0), tone = r % 2 ? 1.04 : 0.95;
+    for (let s = 0; s < 4; s++) { const s2 = (s + 1) % 4, m = lo[s].clone().add(hi[s2]).multiplyScalar(0.5); bld.quad(lo[s], lo[s2], hi[s2], hi[s], tone, m.sub(ctr)); }
+  }
+  const ob = at(0, 0), ot = at(1, 0), ib = at(0, w), it = at(1, w);
+  bld.quad(ob[0], ob[1], ob[2], ob[3], 0.7, V(0, -1, 0));
+  bld.quad(ib[0], ib[1], ib[2], ib[3], 0.55, V(0, 1, 0));
+  for (let s = 0; s < 4; s++) {
+    const s2 = (s + 1) % 4, m = ib[s].clone().add(it[s2]).multiplyScalar(0.5);
+    bld.quad(ib[s], ib[s2], it[s2], it[s], 0.62, V(0, m.y, 0).sub(m));
+    bld.quad(ot[s], ot[s2], it[s2], it[s], 1.12, V(0, 1, 0));
+  }
+  return bld.geometry();
+}

@@ -506,73 +506,122 @@ export function waterTower(rng, decay = 0) {
 // so it reads as a hollow stack. It stands on `sup`; the walls go to yTop. o.name names the flue (main.js puffs smoke there).
 function chimneyTop(add, x, z, w, d, yTop, hex, sup, o = {}) {
   const t = 0.11, rh = 0.36, y = yTop - rh / 2, on = { sup, n: [0, 1, 0] };
-  add('trim', shade(hex, 0.92), [x, yTop - rh - 0.06, z], [w + 0.14, 0.12, d + 0.14], on);
+  add('trim', shade(hex, 0.92), [x, yTop - rh - 0.05, z], [w + 0.14, 0.12, d + 0.14], on);   // (its top just above the stack's)
   for (const sx of [-1, 1]) add('trim', hex, [x + sx * (w / 2 - t / 2), y, z], [t, rh, d], on);
   for (const sz of [-1, 1]) add('trim', hex, [x, y, z + sz * (d / 2 - t / 2)], [w - 2 * t, rh, t], on);
   add('trim', 0x1a1614, [x, yTop - rh + 0.02, z], [w - 2 * t, 0.04, d - 2 * t], { ...on, name: o.name });
 }
 
 // ---------- Coast and foothill buildings ----------
-// A small timber building: corner posts on a footing, plates, walls of planks (vertical boards, or stacked logs
-// for a cabin), a door on the front (+z), and a pitched roof of two panels with sheets or shingles on them.
-function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet, boards = Math.max(5, Math.round(w / 0.8)) }) {
+// A small timber building: corner posts on a footing, plates, walls, a door on the front (+z), a window in each side,
+// and a pitched roof of two panels with sheets or shingles on them, under a bent ridge cap.
+// Board walls (the fishing shack) are narrow upright boards with battens over the seams, round a framed door with a
+// header board over it and framed windows. Log walls (the cabin) are saddle-notched: the side walls sit half a log
+// higher than the front and back, so at each corner the logs cross one over the other, with half logs at the foot of
+// the sides and the top of the front and back to square it off; the door and windows are cut through the logs and
+// lined with jambs, the windows with a sill and a glazing bar.
+function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
   const pick = (a) => a[Math.floor(rng() * a.length)];
-  const W = () => age(pick(WOOD), decay), FRAME = age(0x5e4c3c, decay);
+  const W = () => age(pick(WOOD), decay), FRAME = age(0x5e4c3c, decay), TRIM = age(logs ? 0x5a4632 : 0x8a8a80, decay);
   const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
-  const hw = w / 2, hd = d / 2;
+  const hw = w / 2, hd = d / 2, R = 0.18, C = 0.36, DOOR = logs ? 2.0 : 2.2;   // log radius and course; the door's top
   add('base', 0x8a8274, [0, 0.1, 0], [w + 0.4, 0.2, d + 0.4], { name: 'base', ground: true });
-  for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) add('post', FRAME, [sx * hw, 0.2 + h / 2, sz * hd], [0.26, h, 0.26], { name: `c${sx}${sz}`, sup: ['base'], cov: ['walls'] });
+  const ps = logs ? 0.18 : 0.24;   // (inside the wall, clear of its outer face and the plates' ends)
+  for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) add('post', FRAME, [sx * hw, 0.21 + h / 2, sz * hd], [ps, h + 0.02, ps], { name: `c${sx}${sz}`, sup: ['base'], cov: ['walls'] });
   for (const sx of [-1, 1]) add('beam', FRAME, [sx * hw, 0.3 + h, 0], [0.24, 0.22, d + 0.2], { name: 'plate' + sx, sup: [`c${sx}-1`, `c${sx}1`], cov: ['roof'] });
   for (const sz of [-1, 1]) add('beam', FRAME, [0, 0.3 + h, sz * hd], [w + 0.2, 0.22, 0.24], { name: 'tie' + sz, sup: [`c-1${sz}`, `c1${sz}`], cov: ['roof'] });
-  // walls
-  const wall = (along, len, fixed, normal, sup, door) => {
+  const WIN = { y0: logs ? 1.46 : 1.4, y1: logs ? 2.18 : 2.1, half: logs ? 0.45 : 0.4, z: logs ? 0.75 : 0 };   // (the cabin's forward, clear of its chimney)
+  // walls: along x (front and back) or z (the sides), `fixed` the wall's line, a door or a window cut in it
+  const wall = (along, len, fixed, normal, sup, door, win) => {
+    const P = (c, y) => (along === 'x' ? [c, y, fixed] : [fixed, y, c]);
     if (logs) {
-      for (let k = 0; k < Math.round(h / 0.36); k++) {
-        const y = 0.38 + k * 0.36, inDoor = door && y < 2;
-        const seg = inDoor ? [[-len / 2, -0.55], [0.55, len / 2]] : [[-len / 2, len / 2]];
-        for (const [a, b] of seg) {
-          const c = (a + b) / 2, L = b - a + (inDoor ? 0 : 0.5);
-          const pos = along === 'x' ? [c, y, fixed] : [fixed, y, c], size = [0.18, L, 0.18];   // a cylinder: radius, length, radius (rot lays it along the wall)
-          add('plank', W(), pos, size, { geo: 'cyl', rot: along === 'x' ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0], grp: ['walls'], sup, n: normal });
-        }
+      const lift = along === 'z' ? R : 0, rot = along === 'x' ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0];
+      const log = (a, b, y, rv = R) => {   // a log from a to b along the wall (rv: its height, for the half logs)
+        const size = along === 'x' ? [R, b - a, rv] : [R, b - a, rv];   // radius across, length, radius up (as laid)
+        add('plank', W(), P((a + b) / 2, y), along === 'x' ? [rv, b - a, R] : size, { geo: 'cyl', rot, grp: ['walls'], sup, n: normal });
+      };
+      const end = len / 2 + 0.25;   // past the corner, over the crossing log
+      if (along === 'z') log(-end, end, 0.2 + R / 2, R / 2);   // half log along the foot of the side
+      for (let k = 0; k < Math.round(h / C); k++) {
+        const y = 0.38 + k * C + lift;
+        if (door && y < DOOR) { log(-end, -0.55, y); log(0.55, end, y); }
+        else if (win && y > WIN.y0 && y < WIN.y1) { log(-end, WIN.z - WIN.half, y); log(WIN.z + WIN.half, end, y); }
+        else log(-end, end, y);
       }
+      if (along === 'x') log(-end, end, 0.38 + Math.round(h / C) * C - R / 2, R / 2);   // half log along the top of the front and back
     } else {
-      const n = Math.round(len / 0.8);
+      len += along === 'x' ? 0.06 : 0.26;   // the front and back reach the sides' boards, the sides cover their ends: closed corners
+      const n = Math.round(len / 0.4), bw = len / n;
       for (let i = 0; i < n; i++) {
-        const c = -len / 2 + (i + 0.5) * (len / n);
+        const c = -len / 2 + (i + 0.5) * bw;
         if (door && Math.abs(c) < 0.5) continue;
-        const pos = along === 'x' ? [c, 0.2 + h / 2, fixed] : [fixed, 0.2 + h / 2, c], size = along === 'x' ? [len / n, h, 0.1] : [0.1, h, len / n];
-        add('plank', W(), pos, size, { grp: ['walls'], sup, n: normal });
+        add('plank', W(), P(c, 0.21 + (h - 0.01) / 2), along === 'x' ? [bw, h - 0.01, 0.1] : [0.1, h - 0.01, bw], { grp: ['walls'], sup, n: normal });   // (just clear of the footing)
       }
+      for (let i = 1; i < n; i++) {   // battens over the seams
+        const c = -len / 2 + i * bw;
+        if ((door && Math.abs(c) < 0.6) || (win && Math.abs(c) < WIN.half + 0.12)) continue;
+        const o = fixed + Math.sign(fixed) * 0.065;
+        add('trim', shade(W(), 0.9), along === 'x' ? [c, 0.2 + h / 2, o] : [o, 0.2 + h / 2, c], along === 'x' ? [0.07, h, 0.03] : [0.03, h, 0.07], { grp: ['walls'], sup, n: normal });
+      }
+      if (door) add('plank', W(), [0, (DOOR + 0.1 + 0.2 + h) / 2, fixed + 0.006], [2 * bw + 0.02, 0.2 + h - DOOR - 0.1, 0.1], { grp: ['walls'], sup, n: normal });   // over the door (a hair proud of its neighbours)
     }
   };
-  wall('x', w, hd + 0.08, [0, 0, 1], ['tie1'], true);
-  wall('x', w, -hd - 0.08, [0, 0, -1], ['tie-1'], false);
-  for (const sx of [-1, 1]) wall('z', d, sx * (hw + 0.08), [sx, 0, 0], ['plate' + sx], false);
-  add('door', age(0x6e5a48, decay), [0, 1.2, hd + 0.14], [0.95, 2, 0.08], { sup: ['tie1'], n: [0, 0, 1] });
-  for (const sx of [-1, 1]) add('glass', 0x2c2e36, [sx * (hw + 0.16), 0.2 + h * 0.6, 0], [0.04, 0.7, 0.8], { sup: ['plate' + sx], n: [sx, 0, 0] });
+  wall('x', w, hd + 0.08, [0, 0, 1], ['tie1'], true, false);
+  wall('x', w, -hd - 0.08, [0, 0, -1], ['tie-1'], false, false);
+  for (const sx of [-1, 1]) wall('z', d, sx * (hw + 0.08), [sx, 0, 0], ['plate' + sx], false, true);
+  // the door, its jambs and head (log walls: jambs the depth of the logs, the log over it for a head), a handle
+  const dz = hd + 0.08, dh = DOOR - 0.2, on = { sup: ['tie1'], n: [0, 0, 1] };
+  add('door', age(0x6e5a48, decay), [0, 0.2 + dh / 2, dz + 0.06], [0.95, dh, 0.08], on);
+  add('trim', 0x2a2420, [0.33, 0.2 + dh * 0.5, dz + 0.115], [0.05, 0.14, 0.03], on);
+  if (logs) for (const sx of [-1, 1]) add('trim', TRIM, [sx * 0.5125, 0.2 + dh / 2, dz], [0.075, dh, 0.3], on);
+  else {
+    for (const sx of [-1, 1]) add('trim', TRIM, [sx * 0.525, 0.2 + dh / 2, dz + 0.08], [0.1, dh, 0.06], on);   // (the head sits on them)
+    add('trim', TRIM, [0, DOOR + 0.05, dz + 0.08], [1.15, 0.1, 0.06], on);
+  }
+  // a window in each side: glass, a glazing bar across it, and its frame (log walls: jambs and a sill in the cut)
+  for (const sx of [-1, 1]) {
+    const x = sx * (hw + 0.08), wy = (WIN.y0 + WIN.y1) / 2, wh = WIN.y1 - WIN.y0, wo = { sup: ['plate' + sx], n: [sx, 0, 0] };
+    if (logs) {
+      const gy = wy + 0.03, gh = wh - 0.06;   // above the sill
+      add('glass', 0x2c2e36, [x, gy, WIN.z], [0.04, gh, 2 * WIN.half - 0.1], wo);
+      add('trim', TRIM, [x + sx * 0.035, gy, WIN.z], [0.03, 0.05, 2 * WIN.half - 0.1], wo);
+      for (const sz of [-1, 1]) add('trim', TRIM, [x, gy, WIN.z + sz * (WIN.half - 0.025)], [0.36, gh, 0.05], wo);
+      add('trim', TRIM, [x + sx * 0.03, WIN.y0 + 0.03, WIN.z], [0.42, 0.06, 2 * WIN.half], wo);
+    } else {
+      const gx = x + sx * 0.07;
+      add('glass', 0x2c2e36, [gx, wy, 0], [0.04, wh, 2 * WIN.half], wo);
+      add('trim', TRIM, [gx + sx * 0.03, wy, 0], [0.02, 0.04, 2 * WIN.half], wo);
+      for (const sy of [-1, 1]) add('trim', TRIM, [x + sx * 0.08, wy + sy * (wh / 2 + 0.04), 0], [0.06, 0.08, 2 * WIN.half + 0.16], wo);
+      for (const sz of [-1, 1]) add('trim', TRIM, [x + sx * 0.08, wy, sz * (WIN.half + 0.04)], [0.06, wh, 0.08], wo);
+    }
+  }
   // roof: ridge, two panels, sheets or shingles on them
   const rise = w * 0.32, ang = Math.atan2(rise, hw), slope = Math.hypot(hw + 0.4, rise + 0.3);
   // gable ends, front and back, closing the triangle up to the underside of the roof panels
   const k = rise / hw, apex = 0.45 + h + rise + 0.1 * k - 0.05 / Math.cos(ang);
-  for (const sz of [1, -1]) gableEnd(add, boards, hw, sz * (hd + 0.08), 0.4 + h, apex, k, 0.1,
+  for (const sz of [1, -1]) gableEnd(add, Math.max(5, Math.round(w / 0.8)), hw, sz * (hd + 0.08), (logs ? 0.3 : 0.4) + h, apex, k, 0.1,
     { hex: W, name: (i) => `g${sz}${i}`, grp: ['walls', 'gables'], sup: ['tie' + sz], n: [0, 0, sz] });
   add('ridge', FRAME, [0, 0.4 + h + rise, 0], [0.2, 0.22, d + 0.4], { name: 'ridge', sup: ['tie-1', 'tie1'], cov: ['roof'] });
+  const cy = 0.45 + h + rise / 2, sa = Math.sin(ang), ca = Math.cos(ang);
   for (const sx of [-1, 1]) {
-    const cx = sx * (hw / 2 + 0.1), cy = 0.45 + h + rise / 2;
-    add('panel', age(0x6e5a48, decay), [cx, cy, 0], [slope, 0.1, d + 0.6], { name: 'roof' + sx, grp: ['roof'], rot: [0, 0, -sx * ang], sup: ['plate' + sx, 'ridge'], n: [sx * Math.sin(ang), Math.cos(ang), 0] });
-    const k = Math.max(2, Math.round((d + 0.6) / (sheet ? 1.1 : 0.7)));
-    for (let i = 0; i < k; i++) add(sheet ? 'roofsheet' : 'shingle', age(i % 2 ? roofHex : shade(roofHex, 0.9), decay),
-      [cx - sx * Math.sin(ang) * -0.08, cy + 0.08, -(d + 0.6) / 2 + (i + 0.5) * (d + 0.6) / k], [slope, 0.04, (d + 0.6) / k - 0.04],
-      { rot: [0, 0, -sx * ang], sup: ['roof' + sx], n: [sx * Math.sin(ang), Math.cos(ang), 0] });
+    const cx = sx * (hw / 2 + 0.1);
+    add('panel', age(0x6e5a48, decay), [cx, cy, 0], [slope, 0.1, d + 0.6], { name: 'roof' + sx, grp: ['roof'], rot: [0, 0, -sx * ang], sup: ['plate' + sx, 'ridge'], n: [sx * sa, ca, 0] });
+    const kk = Math.max(2, Math.round((d + 0.6) / (sheet ? 1.1 : 0.7)));
+    for (let i = 0; i < kk; i++) add(sheet ? 'roofsheet' : 'shingle', age(i % 2 ? roofHex : shade(roofHex, 0.9), decay),
+      [cx + sx * sa * 0.08, cy + 0.08, -(d + 0.6) / 2 + (i + 0.5) * (d + 0.6) / kk], [slope, 0.04, (d + 0.6) / kk - 0.04],
+      { rot: [0, 0, -sx * ang], sup: ['roof' + sx], n: [sx * sa, ca, 0] });
   }
+  // the ridge cap: a chevron squeezed to the pitch, its arms resting on the sheets' top where they meet
+  const top0 = cy + 0.08 + 0.02 * ca + (hw / 2 + 0.1 + 0.1 * sa) * Math.tan(ang);   // the sheets' top surface over the middle
+  const Wc = 0.5, H = (k * Wc * (VCAP.L + VCAP.t)) / (2 * VCAP.L), capTop = top0 + 0.004 + (2 * VCAP.t * H) / (VCAP.L + VCAP.t);
+  add('cap', shade(roofHex, 0.8), [0, capTop - H / 2, 0], [Wc, H, d + 0.7], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
   return out;
 }
 export function shack(rng, decay = 0.5) {
   const out = hut(rng, decay, { w: 3.2, d: 4, h: 2.4, logs: false, WOOD: [0x8a8a82, 0x7a7a72, 0x968e80], roofHex: 0x8a8c88, sheet: true });
   // nets and a crate of floats by the door
   out.push({ kind: 'crate', hex: 0x9a7a4e, pos: [1.2, 0.6, 2.8], size: [0.7, 0.7, 0.7], sup: ['base'] });
-  out.push({ kind: 'loose', hex: 0x4e5a4a, pos: [-1.0, 1.1, 2.16], size: [1.0, 1.4, 0.05], sup: ['base'] });
+  out.push({ kind: 'loose', hex: 0x4e5a4a, pos: [-1.05, 1.1, 2.205], size: [0.9, 1.4, 0.05], sup: ['base'] });
   return out;
 }
 // ---------- Farmhouses ----------
@@ -892,8 +941,10 @@ export function cabin(rng, decay = 0.3) {
       const across = (span, n, place) => { for (let i = 0; i < n; i++) {
         const u = -span / 2 + (i + 0.5 + (r % 2 ? 0.35 : -0.15)) * (span / n);
         if (Math.abs(u) > span / 2 - 0.1) continue;
-        const s = 0.22 + rng() * 0.14, t = 0.2 + rng() * 0.1;
-        out.push({ kind: 'trim', hex: ROCK[Math.floor(rng() * ROCK.length)], ...place(u, y + (rng() - 0.5) * 0.06, s, t), sup: [`chim${k}`] });
+        const t0 = 0.22 + rng() * 0.14, t = 0.2 + rng() * 0.1, s = Math.min(t0, 2 * (span / 2 - 0.02 - Math.abs(u)));   // (never flush with the course's edge)
+        const pl = place(u, y + (rng() - 0.5) * 0.06, s, t), o = ((i + 2 * r) % 4) * 0.006;   // (neighbours stand out by different amounts)
+        const ax = pl.n[0] ? 0 : 2; pl.pos[ax] += (pl.n[ax]) * o;
+        out.push({ kind: 'trim', hex: ROCK[Math.floor(rng() * ROCK.length)], ...pl, sup: [`chim${k}`] });
       } };
       across(cd, Math.max(2, Math.round(cd / 0.34)), (u, yy, s, t) => ({ pos: [CX - cw / 2 - 0.03, yy, CZ + u], size: [0.1, t, s], n: [-1, 0, 0] }));
       for (const sz of [1, -1]) across(cw, Math.max(2, Math.round(cw / 0.36)), (u, yy, s, t) => ({ pos: [CX + u, yy, CZ + sz * (cd / 2 + 0.03)], size: [s, t, 0.1], n: [0, 0, sz] }));
@@ -911,26 +962,51 @@ export function cabin(rng, decay = 0.3) {
   for (const d of out) if (BOARDS.has(d.kind)) d.salvage = 1;   // its logs (walls, frame, firewood) come away as logs
   return out;
 }
-// the timber frame at a mine's mouth (the rock face around it is scenery): two legs, a lintel, braces, a sign
+// A round timber pole from A to B (a cylinder piece: radius r): its position, turn and length.
+const _UPV = new THREE.Vector3(0, 1, 0);
+function pole(A, B) {
+  const d = new THREE.Vector3().subVectors(B, A), len = d.length();
+  return { pos: A.clone().add(B).multiplyScalar(0.5).toArray(), quat: new THREE.Quaternion().setFromUnitVectors(_UPV, d.normalize()), len };
+}
+// the timber set at a mine's mouth (the rock face around it is scenery): two round legs, splayed, under a hewn cap
+// with knee braces, a sign board on two posts above it, and a track on sleepers running out of the mouth over a
+// gravel bed
 export function mineFrame(rng, decay = 0.4) {
-  const T = age(0x6e5a44, decay), out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
-  add('base', 0x5a5048, [0, 0.1, 0], [4, 0.2, 1.2], { name: 'base', ground: true });
-  for (const sx of [-1, 1]) add('post', T, [sx * 1.4, 1.7, 0], [0.34, 3.2, 0.34], { name: 'leg' + sx, sup: ['base'], rot: [0, 0, -sx * 0.06] });
-  add('beam', T, [0, 3.4, 0], [3.6, 0.36, 0.4], { name: 'lintel', sup: ['leg-1', 'leg1'] });
-  for (const sx of [-1, 1]) add('brace', T, [sx * 1.05, 3.0, 0.1], [0.16, 0.9, 0.18], { rot: [0, 0, sx * 0.8], sup: ['lintel', 'leg' + sx], need: 1 });
-  add('plank', 0x8a7862, [0, 3.95, 0.22], [1.8, 0.55, 0.06], { sup: ['lintel'], n: [0, 0, 1], str: 1.2 });   // the sign
-  for (const z of [0.6, 1.8, 3.0]) add('rail', 0x5a4636, [0, 0.24, z], [1.4, 0.1, 0.24], { sup: ['base'] });   // sleepers
-  for (const sx of [-1, 1]) add('rail', 0x3e3a36, [sx * 0.45, 0.32, 1.8], [0.08, 0.08, 3.8], { sup: ['base'] });
+  const T = age(0x6e5a44, decay), LOG = age(0x6a5440, decay), out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
+  add('base', 0x5a5048, [0, 0.05, 0], [4, 0.1, 1.2], { name: 'base', ground: true });
+  add('base', 0x6a645a, [0, 0.05, 2.1], [1.8, 0.1, 3.0], { name: 'bed', ground: true });   // gravel under the track, out from the mouth
+  const CAP = 3.2;   // the cap's underside
+  for (const sx of [-1, 1]) {
+    const p = pole(new THREE.Vector3(sx * 1.5, 0.1, 0), new THREE.Vector3(sx * 1.3, CAP + 0.1, 0));   // (its top seated in the cap)
+    add('post', LOG, p.pos, [0.17, p.len, 0.17], { geo: 'cyl', quat: p.quat, name: 'leg' + sx, sup: ['base'] });
+  }
+  add('beam', T, [0, CAP + 0.18, 0], [3.4, 0.36, 0.42], { name: 'cap', sup: ['leg-1', 'leg1'] });
+  for (const sx of [-1, 1]) {
+    const k = strut(new THREE.Vector3(sx * 1.34, 2.45, 0), new THREE.Vector3(sx * 0.85, CAP + 0.06, 0), new THREE.Vector3(0, 0, 1));
+    add('brace', T, k.pos, [k.len, 0.14, 0.14], { quat: k.quat, sup: ['cap', 'leg' + sx], need: 1 });
+  }
+  // the sign: a board on two posts standing on the cap, with a few dark strokes for its lettering
+  for (const sx of [-1, 1]) add('trim', T, [sx * 0.7, CAP + 0.36 + 0.32, 0], [0.08, 0.64, 0.08], { name: 'sp' + sx, sup: ['cap'] });
+  add('plank', age(0x8a7862, decay), [0, CAP + 0.36 + 0.4, 0.065], [1.6, 0.4, 0.05], { name: 'sign', sup: ['sp-1', 'sp1'], n: [0, 0, 1], str: 1.2 });
+  for (let i = 0; i < 5; i++) add('trim', 0x2a2420, [-0.5 + i * 0.25, CAP + 0.76, 0.095], [0.13, 0.18, 0.01], { sup: ['sign'], n: [0, 0, 1] });
+  // the track: sleepers on the footing and the gravel, rails along them
+  for (const z of [-0.4, 0.4, 1.2, 2.0, 2.8, 3.4]) add('rail', 0x5a4636, [0, 0.15, z], [1.4, 0.1, 0.24], { sup: [z < 0.6 ? 'base' : 'bed'] });
+  for (const sx of [-1, 1]) add('rail', 0x3e3a36, [sx * 0.45, 0.24, 1.5], [0.08, 0.08, 4.2], { sup: ['base', 'bed'] });
   return out;
 }
-// a jetty from the beach out over the shallows: pairs of piles down to the bed (opt.piles: the depth of each pair
-// below the deck), stringers along them, deck boards, and a rail post or two at the end
+// a jetty from the beach out over the shallows: pairs of round piles down to the bed (opt.piles: the depth of each
+// pair below the deck), cross-braced, stringers on the piles, deck boards, and a railing across the end
 export function dock(rng, decay = 0.4, opt = {}) {
   const piles = opt.piles || [1, 1.2, 1.5, 1.8, 2.1, 2.4], step = 3, deck = 1.0;
-  const W = [0x8a7862, 0x7a6a58, 0x968a74], pick = (a) => a[Math.floor(rng() * a.length)];
+  const W = [0x8a7862, 0x7a6a58, 0x968a74], pick = (a) => a[Math.floor(rng() * a.length)], PILE = age(0x5e4c3c, decay);
   const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
-  piles.forEach((dep, i) => {
-    for (const sx of [-1, 1]) add('post', age(0x5e4c3c, decay), [sx * 0.9, deck - dep / 2, i * step], [0.26, dep + 0.2, 0.26], { name: `p${i}${sx}`, ground: true });
+  piles.forEach((dep, i) => {   // each pile's top seated under its stringer
+    for (const sx of [-1, 1]) add('post', PILE, [sx * 0.9, deck - 0.05 - (dep + 0.05) / 2, i * step], [0.14, dep + 0.05, 0.14], { geo: 'cyl', name: `p${i}${sx}`, ground: true });
+    if (dep > 0.6) for (const sz of [1, -1]) {   // an X of braces between the pair, one board on each face
+      const lo = deck - Math.min(dep, 1.6) + 0.15, z = i * step + sz * 0.17;
+      const k = strut(new THREE.Vector3(-0.9 * sz, deck - 0.2, z), new THREE.Vector3(0.9 * sz, lo, z), new THREE.Vector3(0, 0, sz));
+      add('brace', PILE, k.pos, [k.len, 0.16, 0.05], { quat: k.quat, sup: [`p${i}-1`, `p${i}1`], need: 1 });
+    }
   });
   for (let i = 0; i < piles.length - 1; i++) for (const sx of [-1, 1])
     add('beam', age(0x5e4c3c, decay), [sx * 0.9, deck + 0.05, i * step + step / 2], [0.2, 0.2, step + 0.2], { name: `s${i}${sx}`, sup: [`p${i}${sx}`, `p${i + 1}${sx}`] });
@@ -947,7 +1023,9 @@ export function dock(rng, decay = 0.4, opt = {}) {
     const f = (k + 0.5) / 7;
     add('plank', age(pick(W), decay), [0, land + 0.12 + (deck + 0.21 - land) * (1 - f) - 0.06, -rl * f], [2.3, 0.06, 0.48], { rot: [-ang, 0, 0], sup: ['rs-1', 'rs1'], n: [0, 1, 0] });
   }
-  const e = piles.length - 1;
-  for (const sx of [-1, 1]) add('rail', age(0x5e4c3c, decay), [sx * 0.9, deck + 0.75, e * step], [0.14, 1.1, 0.14], { sup: [`p${e}${sx}`] });
+  const e = piles.length - 1, RAIL = age(0x5e4c3c, decay);
+  for (const sx of [-1, 1]) add('rail', RAIL, [sx * 0.9, deck + 0.75, e * step], [0.14, 1.1, 0.14], { name: 'rp' + sx, sup: [`s${e - 1}${sx}`] });
+  add('rail', RAIL, [0, deck + 1.34, e * step], [1.98, 0.08, 0.12], { sup: ['rp-1', 'rp1'], need: 1 });   // the top rail on the posts
+  add('rail', RAIL, [0, deck + 0.8, e * step], [1.66, 0.07, 0.07], { sup: ['rp-1', 'rp1'], need: 1 });   // and a middle one between them
   return out;
 }
