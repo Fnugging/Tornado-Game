@@ -4,7 +4,7 @@ import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, pickupHoodGeometry, pickupCabGeometry, fenderGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
-import { buildRailway, mooseTexture } from './railway.js';
+import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads } from './roads.js';
 import { createLook } from './look.js';
 
@@ -4524,7 +4524,7 @@ function spawnAt(type, x, z) {
 
 // ---------- Models, for the dev menu's model viewer (modelviewer.js, registry.js) ----------
 // Every model the game can draw, by id: 'thing:<type>' (one-piece objects, TYPES), 'struct:<name>' (destructible
-// structures, structures.js) and 'pad:lilypad'. Each is built on its own random numbers (from `seed`), so looking
+// structures, structures.js), 'pad:lilypad' and 'scenery:portal' (the tunnel mouths). Each is built on its own random numbers (from `seed`), so looking
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain],
@@ -4532,7 +4532,7 @@ const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmh
 const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => !TYPES[k].structure || k === 'silo' || k === 'watertower').map((k) => 'thing:' + k),
-  ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad',
+  ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad', 'scenery:portal',
 ];
 // piece definitions -> parts (the shapes bake() takes), in the structure's own space
 function defsToParts(defs) {
@@ -4546,6 +4546,10 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
   seed = 7919 + Math.abs(Math.floor(sd)) * 104729 % 2147483000;
   try {
     if (kind === 'pad') return { parts: lilyPad(seeded(5 + sd * 31), 0, 0, 0, 0.6, 0, 0x6a7240, variant), drawCalls: 1 };
+    if (kind === 'scenery') {   // a tunnel mouth (railway.js): the railway's, or the road's wider one
+      const which = (variant ?? 0) === 1 ? 'road' : 'rail';
+      return { parts: [P(shape('portal:' + which, () => portalGeometry(PORTALS[which])), 0xffffff, 0, 0, 0, 1, 1, 1)], drawCalls: 1 };
+    }
     if (kind === 'struct') {
       const rng = seeded(sd * 7907 + 13), decay = (variant ?? 1) * 0.3;
       let defs;
@@ -4610,8 +4614,8 @@ function modelInfo(id) {
   const lift = PHYS.lift[type] ?? T.req;
   return {
     growth: kind === 'struct' ? STRUCTS[name][1] : T.gain, weight: PHYS.weight[type], pickupRadius: kind === 'thing' ? T.r : null,
-    lift: lift == null ? null : `${lvlName(lift)} (level ${(+lift).toFixed(1)})`, material: PHYS.metal.includes(type) ? 'metal' : 'wood',
-    spawnable: kind !== 'pad',
+    lift: lift == null ? null : `${lvlName(lift)} (level ${(+lift).toFixed(1)})`, material: kind === 'scenery' ? 'stone (scenery, never moves)' : PHYS.metal.includes(type) ? 'metal' : 'wood',
+    spawnable: kind !== 'pad' && kind !== 'scenery',
   };
 }
 // put one in the game just ahead of the storm

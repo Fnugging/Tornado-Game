@@ -4,6 +4,7 @@
 //   thing:<type>    a one-piece object (TYPES in main.js)
 //   struct:<name>   a destructible structure (structures.js)
 //   pad:lilypad     the lily pads in the ponds
+//   scenery:portal  the stone tunnel mouths (railway.js), on the railway and the road
 // Variations:
 //   variants: N        N fixed styles (passed to the builder as `variant`), each with a name in `labels`
 //   seeds: N           a procedural model: N seeds to start with; "Random seed" makes more
@@ -52,6 +53,7 @@ export const MODELS = [
   { id: 'thing:boulder', name: 'Boulder', cat: 'Mountains', seeds: 4 },
   { id: 'thing:orecart', name: 'Ore cart', cat: 'Mountains', sub: 'Mine', seeds: 2 },
   { id: 'struct:mineFrame', name: 'Mine entrance', cat: 'Mountains', sub: 'Mine', ...DECAY },
+  { id: 'scenery:portal', name: 'Tunnel mouth', cat: 'Mountains', sub: 'Tunnels', variants: 2, labels: ['Railway', 'Road'] },
   // Oil field
   { id: 'thing:derrick', name: 'Oil derrick', cat: 'Oil field', seeds: 3 },
   { id: 'thing:pumpjack', name: 'Pumpjack', cat: 'Oil field', seeds: 2 },

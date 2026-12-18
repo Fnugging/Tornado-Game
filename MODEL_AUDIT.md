@@ -57,6 +57,7 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 8+ | Longhorn | 1378 → 2502 | 0 → 0 | Redone from references: deep chest and brisket, withers, shoulder and thigh muscle, hip and pin bones, a spine ridge; a thick neck and dewlap; a shorter, broader head with eyes, muzzle and nostrils; wider horns going amber to dark tips; flat ears; longer legs (body lifted 14 cm) with knees, hocks, fetlocks, cloven hooves and dewclaws. |
 | 8+ | Frog | ~300 → 2140 | 0 → 0 | One smooth wide flat body and head with a pale belly, dark spots and a lip line; bulging gold eyes with dark pupils; hind legs folded thigh-forward and shin-back with barred markings and long webbed feet; small front legs with fingers. 3 colours. Now in the model viewer. |
 | 8+ | Turtle | ~300 → 1814 | 0 → 0 | One domed shell with its plates marked in colour (a row down the middle, four a side, edge plates), a lip and a pale plastron; a striped head and neck with a red patch behind the eye; flattened flipper legs with dark claws; a short tail. 3 shell colours. Now in the model viewer. |
+| 9 | Tunnel mouth (railway / road), now in the viewer | 342 → 3152 / 4638 (5 draw calls → 1) | 0 → 0 | Rebuilt to the rules: a mortared headwall faced with coursed stone blocks in relief, staggered and cut to the arch; a ring of 13 voussoirs with a raised keystone on two imposts; a jointed coping with the hillside behind; sooty lining, darkness at the back; damp at the foot, soot over the railway arch. Same size and opening. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still
@@ -155,7 +156,7 @@ These aren't models in the viewer, but they're part of the same look:
 - **Rock outcrops and mine faces:** low-poly rocks, fine.
 - **Pond shores:** 24-sided, done in an earlier pass.
 - **Grass tufts:** 6-sided cones, fine.
-- **Railway track and tunnel mouths:** fnugging's.
+- **Railway track:** fnugging's. Its gravel bed and rails faced down (invisible from above) until the rules pass fixed them; the ties now sit in the gravel. The tunnel mouths are now models in the viewer (batch 9).
 - **Chimney smoke:** fine.
 
 Not planned unless you want them included.

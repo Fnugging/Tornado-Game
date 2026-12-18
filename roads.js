@@ -2,7 +2,7 @@
 // middle. Its course is in world.js (ROAD_PTS). At its west end it goes into a stone tunnel in the foothills.
 import * as THREE from 'three';
 import { ROAD_PTS, ROAD_HALF, ROAD_TUNNEL, heightAt } from './world.js';
-import { portal } from './railway.js';
+import { portal, PORTALS } from './railway.js';
 
 const DASH = 3, GAP = 6;           // the centre line: 3 m of yellow, 6 m of gap
 const LINE_HALF = 0.09;            // half the width of the yellow
@@ -42,7 +42,7 @@ export function buildRoads(scene) {
   const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }));
   mesh.receiveShadow = true;
   // the tunnel mouth: the railway's design, wide enough for both lanes
-  portal(scene, ROAD_TUNNEL.x, ROAD_TUNNEL.z, ROAD_TUNNEL.fx, ROAD_TUNNEL.fz, { W: 13, Ht: 13.5, ow: ROAD_HALF + 0.9, os: 4.2 });
+  portal(scene, ROAD_TUNNEL.x, ROAD_TUNNEL.z, ROAD_TUNNEL.fx, ROAD_TUNNEL.fz, PORTALS.road);
   scene.add(mesh);
   return mesh;
 }
