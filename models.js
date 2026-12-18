@@ -518,3 +518,83 @@ export function bootGeometry() {
   }
   return bld.geometry();
 }
+
+// ---- scrap and debris ----
+// A sheet of corrugated metal, x from -0.5 to 0.5 and z from -0.5 to 0.5, ribs running along x (7 of them),
+// thickness 0.01; `bend` folds the end past x = 0.1 up by that many radians (0: flat). Top and underside are
+// separate faces with closed edges, so it reads as a thin sheet from either side.
+export function corrugatedGeometry(bend = 0, ribs = 7) {
+  const bld = new Builder(), nz = ribs * 6, amp = 0.012, T = 0.008;
+  const P = (x, z, up) => {
+    let y = amp * Math.sin((z + 0.5) * ribs * Math.PI * 2) + (up ? T / 2 : -T / 2), xx = x;
+    if (bend && x > 0.1) { const d = x - 0.1; xx = 0.1 + d * Math.cos(bend) - y * Math.sin(bend); y = d * Math.sin(bend) + y * Math.cos(bend); }
+    return new THREE.Vector3(xx, y, z);
+  };
+  const xs = bend ? [-0.5, 0.1, 0.5] : [-0.5, 0.5], UPV = new THREE.Vector3(0, 1, 0);
+  const up = (x) => (bend && x > 0.1 ? new THREE.Vector3(-Math.sin(bend), Math.cos(bend), 0) : UPV);
+  for (let i = 0; i < xs.length - 1; i++) for (let k = 0; k < nz; k++) {
+    const z0 = -0.5 + k / nz, z1 = -0.5 + (k + 1) / nz, xm = (xs[i] + xs[i + 1]) / 2, tn = 0.86 + 0.14 * Math.cos(((k + 0.5) / nz) * ribs * Math.PI * 2 - Math.PI / 2) ** 2;
+    bld.quad(P(xs[i], z0, 1), P(xs[i + 1], z0, 1), P(xs[i + 1], z1, 1), P(xs[i], z1, 1), tn, up(xm));
+    bld.quad(P(xs[i], z0, 0), P(xs[i + 1], z0, 0), P(xs[i + 1], z1, 0), P(xs[i], z1, 0), 0.7, up(xm).clone().negate());
+  }
+  for (const [z, s] of [[-0.5, -1], [0.5, 1]]) for (let i = 0; i < xs.length - 1; i++)   // side edges
+    bld.quad(P(xs[i], z, 1), P(xs[i + 1], z, 1), P(xs[i + 1], z, 0), P(xs[i], z, 0), 0.8, new THREE.Vector3(0, 0, s));
+  for (const [x, s] of [[-0.5, -1], [0.5, 1]]) for (let k = 0; k < nz; k++) {   // end edges
+    const z0 = -0.5 + k / nz, z1 = -0.5 + (k + 1) / nz;
+    const out = x > 0 && bend ? new THREE.Vector3(Math.cos(bend), Math.sin(bend), 0) : new THREE.Vector3(s, 0, 0);
+    bld.quad(P(x, z0, 1), P(x, z1, 1), P(x, z1, 0), P(x, z0, 0), 0.8, out);
+  }
+  return bld.geometry();
+}
+
+// A broken branch lying along x: one tapering, gently bent limb (thick end snapped, jagged) with two or three
+// twigs growing out of it. About 1.5 long; it rests on the ground (y = 0).
+export function branchGeometry(seed) {
+  const r = rng(seed), bld = new Builder();
+  const ctrl = [];
+  for (let i = 0; i <= 4; i++) ctrl.push(new THREE.Vector3(-0.75 + i * 0.375, 0, (r() - 0.5) * 0.12));
+  const path = smoothPath(ctrl, 12);
+  const rad = (t) => 0.09 - 0.055 * t;
+  for (const p of path) p.y = rad(0) * 0.9;
+  tube(bld, path, { sides: 8, radius: (t) => rad(t), tone: (t) => 0.92 + 0.08 * Math.sin(t * 9), capTone: 1.35,
+    jag: (end, k) => (end === 0 ? (k < 0 ? 0.05 : ((k * 7) % 3) * 0.018) : 0) });
+  const n = 2 + Math.floor(r() * 2);
+  for (let j = 0; j < n; j++) {
+    const t = 0.25 + (j / n) * 0.6 + r() * 0.08, i = Math.round(t * (path.length - 1)), base = path[i].clone();
+    const side = j % 2 ? 1 : -1, len = 0.25 + r() * 0.25, ang = 0.5 + r() * 0.5;
+    const dir = new THREE.Vector3(Math.cos(ang), 0.15 + r() * 0.2, side * Math.sin(ang)).normalize();
+    const pts = [base, base.clone().addScaledVector(dir, len * 0.5).add(new THREE.Vector3(0, 0, side * 0.03)), base.clone().addScaledVector(dir, len)];
+    tube(bld, smoothPath(pts, 4), { sides: 5, radius: (u) => rad(t) * 0.55 * (1 - u * 0.7), tone: () => 0.95, capTone: 1.2 });
+  }
+  return bld.geometry();
+}
+
+// A cinder block, 0.4 x 0.2 x 0.2, two square cores going right through it (dark inside), standing on the ground.
+export function cinderGeometry() {
+  const bld = new Builder(), W = 0.2, H = 0.2, D = 0.1, hw = 0.065, hd = 0.055, cx = [-0.09, 0.09];
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const rect = (x0, x1, z0, z1, y, out, tn) => bld.quad(V(x0, y, z0), V(x1, y, z0), V(x1, y, z1), V(x0, y, z1), tn, out);
+  for (const [y, out, tn] of [[H, new THREE.Vector3(0, 1, 0), 1], [0, new THREE.Vector3(0, -1, 0), 0.7]]) {   // top and bottom, round the cores
+    rect(-W, W, hd, D, y, out, tn); rect(-W, W, -D, -hd, y, out, tn);
+    rect(-W, cx[0] - hw, -hd, hd, y, out, tn); rect(cx[0] + hw, cx[1] - hw, -hd, hd, y, out, tn); rect(cx[1] + hw, W, -hd, hd, y, out, tn);
+  }
+  for (const [a, b, out] of [[V(-W, 0, D), V(W, 0, D), V(0, 0, 1)], [V(W, 0, -D), V(-W, 0, -D), V(0, 0, -1)], [V(W, 0, D), V(W, 0, -D), V(1, 0, 0)], [V(-W, 0, -D), V(-W, 0, D), V(-1, 0, 0)]])
+    bld.quad(a, b, b.clone().setY(H), a.clone().setY(H), 0.9, out);   // outer sides
+  for (const c of cx) {   // the cores' walls, facing in
+    const x0 = c - hw, x1 = c + hw;
+    for (const [a, b, out] of [[V(x0, 0, hd), V(x1, 0, hd), V(0, 0, -1)], [V(x1, 0, -hd), V(x0, 0, -hd), V(0, 0, 1)], [V(x1, 0, hd), V(x1, 0, -hd), V(-1, 0, 0)], [V(x0, 0, -hd), V(x0, 0, hd), V(1, 0, 0)]])
+      bld.quad(a, b, b.clone().setY(H), a.clone().setY(H), 0.45, out);
+  }
+  return bld.geometry();
+}
+
+// ---- cow skull horns ----
+// Both horns of the lying skull in one smooth piece each: out from the poll, curving forward and up, tapering to a
+// darker tip. Coloured per vertex; draw with a white material. z = +1 or -1 picks the side.
+export function skullHornGeometry(z = 1, horn = 0xd8ccb0, tip = 0x8a7a62) {
+  const bld = new Builder(), H = new THREE.Color(horn), T = new THREE.Color(tip);
+  const path = smoothPath([new THREE.Vector3(-0.05, 0.25, 0.12 * z), new THREE.Vector3(-0.02, 0.29, 0.4 * z),
+    new THREE.Vector3(0.05, 0.36, 0.6 * z), new THREE.Vector3(0.15, 0.5, 0.7 * z)], 4);
+  tube(bld, path, { sides: 8, radius: (t) => 0.06 * (1 - t * 0.8), tone: (t) => (t > 0.72 ? [T.r, T.g, T.b] : [H.r, H.g, H.b]), capTone: [T.r, T.g, T.b] });
+  return bld.geometry();
+}

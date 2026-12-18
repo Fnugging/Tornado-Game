@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, skullHornGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -317,9 +317,11 @@ const TYPES = {
     const s = rr(0.8, 1.2), v = variant ?? Math.floor(s * 1e5) % 4, R = 0.44 * s, k = (s * 1e3) % 1;
     return [P(shape('tw' + v, () => tumbleweedGeometry(101 + v * 977)), 0xc8a874, 0, 0, 0, R, R, R, k * 6, k * 17, k * 3)];
   } },
+  // a long bone lying along x: a turned shaft swelling into broad knobbed ends
   bone: { req: 0, gain: 0.6, r: 0.4, build: () => {
-    const c = pick(BONE), l = rr(0.4, 0.8);
-    return [P('box', c, 0, 0.04, 0, l, 0.06, 0.06), P('box', c, -l / 2, 0.06, 0, 0.1, 0.12, 0.14), P('box', c, l / 2, 0.06, 0, 0.1, 0.12, 0.14)];
+    const c = pick(BONE), l = rr(0.4, 0.8), s = 0.075, top = s * 0.62;
+    const B = LATHE('longBone', [[0, 0], [0.42, 0.005], [0.62, 0.05], [0.58, 0.12], [0.36, 0.22], [0.27, 0.4], [0.25, 0.5], [0.27, 0.6], [0.36, 0.78], [0.58, 0.88], [0.62, 0.95], [0.42, 0.995], [0, 1]], 8);
+    return [P(B, c, -l / 2, top, 0, s, l, s * 1.3, 0, 0, -Math.PI / 2)];   // ends broader across than up
   } },
   // a sun-bleached cow skull lying in the grass, nose along +x: a rounded braincase and brow, a long tapering muzzle
   // with dark eye sockets and nasal opening, a row of worn teeth, and horns curving out and up to dark tips
@@ -332,15 +334,19 @@ const TYPES = {
       P('box', dk, 0.55, 0.11, 0, 0.04, 0.06, 0.08), P('box', dk, 0.42, 0.17, 0, 0.16, 0.025, 0.05),      // nasal opening
       P('box', dk, 0.1, 0.22, 0.14, 0.1, 0.08, 0.06, 0, -0.35, 0), P('box', dk, 0.1, 0.22, -0.14, 0.1, 0.08, 0.06, 0, 0.35, 0),   // eye sockets
     ];
-    for (const z of [1, -1]) {   // horns: out from the poll, curving forward and up
-      const pts = [V3(-0.05, 0.25, 0.15 * z), V3(-0.02, 0.29, 0.4 * z), V3(0.05, 0.36, 0.6 * z), V3(0.15, 0.5, 0.7 * z)], r = [0.06, 0.045, 0.026];
-      for (let k = 0; k < 3; k++) parts.push(limbFrom(k === 2 ? tip : horn, pts[k], pts[k + 1], r[k]));
-    }
+    // horns: out from the poll, curving forward and up, each one smooth tapering piece (models.js)
+    for (const z of [1, -1]) parts.push(P(shape('skullHorn' + z, () => skullHornGeometry(z, horn, tip)), 0xffffff, 0, 0, 0, 1, 1, 1));
     return parts;
   } },
-  debris: { req: 0, gain: 0.5, r: 0.5, build: () => rand() < 0.6
-    ? [P('box', pick(WOOD), 0, 0.03, 0, rr(0.8, 1.4), 0.05, 0.18)]
-    : [P('box', pick([0x8a8e90, 0x9a7a62, 0x7a7e80]), 0, 0.02, 0, rr(0.5, 0.8), 0.03, rr(0.4, 0.6), 0, 0, rr(-0.1, 0.1))] },
+  // scattered wreckage: a broken board with a jagged end and a nail in it, or a piece of corrugated sheet
+  debris: { req: 0, gain: 0.5, r: 0.5, build: () => {
+    if (rand() < 0.6) {
+      const w = pick(WOOD), L = rr(0.8, 1.4);
+      return [P(PRISM('brokenBoard', [[-0.5, -0.5], [0.42, -0.5], [0.5, -0.1], [0.47, 0.12], [0.4, 0.5], [-0.5, 0.5]]), w, 0, 0.025, 0, L, 0.18, 0.05, -Math.PI / 2, 0, 0),
+        P('box', 0x3e342e, -L * 0.38, 0.054, 0.03, 0.025, 0.008, 0.025)];
+    }
+    return [P(shape('corrFlat', () => corrugatedGeometry(0)), pick([0x8a8e90, 0x9a7a62, 0x7a7e80]), 0, 0.03, 0, rr(0.5, 0.8), 1, rr(0.4, 0.6), 0, 0, rr(-0.1, 0.1))];
+  } },
   // a slatted wooden crate: four corner posts, three slats a side with gaps between, a diagonal brace on each side,
   // a slatted lid with a stencilled mark. Closed, lid ajar, or a broken corner. Breaks into its slats and posts.
   crate: { req: 0, gain: 2.5, r: 0.6, build: ({ variant } = {}) => {
@@ -407,13 +413,18 @@ const TYPES = {
     if (wire) for (const y of [0.45, 0.8, 1.12]) parts.push(P('box', 0x4c4848, span / 2, y - rr(0, 0.06), 0, span, 0.025, 0.025));
     return parts;
   } },
-  // pulled out of ponds when the storm passes over them (never placed on the map)
+  // pulled out of ponds when the storm passes over them (never placed on the map). Lying on its side, nose at -x:
+  // a turned spindle of a body (flattened side to side), a forked tail, dorsal and anal fins, a gold eye on top
   fish: { req: 0, gain: 0.5, r: 0.4, noSpawn: true, build: () => {
-    const c = pick([0x7a8a6a, 0x8a8a72, 0x6e7e62]);
-    return [P('ico', c, 0, 0.15, 0, 0.32, 0.12, 0.09), P('ico', 0xb4b49a, 0.02, 0.1, 0, 0.26, 0.06, 0.08),
-      P('cone6', shade(c, 0.85), -0.4, 0.15, 0, 0.13, 0.2, 0.03, 0, 0, -Math.PI / 2),   // tail
-      P('box', shade(c, 0.75), -0.02, 0.27, 0, 0.18, 0.08, 0.02),                       // dorsal fin
-      P('box', 0x1a1a1a, 0.22, 0.18, 0.07, 0.04, 0.04, 0.02), P('box', 0x1a1a1a, 0.22, 0.18, -0.07, 0.04, 0.04, 0.02)];
+    const c = pick([0x7a8a6a, 0x8a8a72, 0x6e7e62]), fin = shade(c, 0.82);
+    const BODY = LATHE('fishBody', [[0, 0], [0.2, 0.02], [0.38, 0.1], [0.5, 0.3], [0.46, 0.55], [0.3, 0.8], [0.12, 0.95], [0.1, 1], [0, 1]], 10);
+    const LOBE = PRISM('finLobe', [[0, 0], [0.16, 0.13], [0.1, 0]]), DORSAL = PRISM('finDorsal', [[-0.12, 0], [0.1, 0], [-0.06, 0.07]]);
+    return [P(BODY, c, -0.3, 0.05, 0, 0.1, 0.6, 0.24, 0, 0, -Math.PI / 2),
+      P(BODY, 0xb4b49a, -0.25, 0.05, -0.022, 0.092, 0.46, 0.2, 0, 0, -Math.PI / 2),    // pale belly
+      P(LOBE, fin, 0.26, 0.05, 0, 1.4, 1.4, 0.014, -Math.PI / 2, 0, 0), P(LOBE, fin, 0.26, 0.05, 0, 1.4, 1.4, 0.014, Math.PI / 2, 0, 0),   // tail
+      P(DORSAL, fin, -0.02, 0.05, 0.105, 1, 1, 0.012, Math.PI / 2, 0, 0),              // dorsal fin
+      P(DORSAL, fin, 0.13, 0.05, -0.085, 0.6, 0.6, 0.012, -Math.PI / 2, 0, 0),          // anal fin
+      P('ico', 0xd8b040, -0.2, 0.084, 0.03, 0.02, 0.016, 0.02), P('ico', 0x141414, -0.2, 0.095, 0.03, 0.01, 0.008, 0.01)];   // eye
   } },
   // a pond frog, squatting, nose along +x: a squat body, a wide head with bulging gold eyes, folded back legs
   frog: { req: 0, gain: 0.4, r: 0.3, noSpawn: true, build: () => {
@@ -515,12 +526,11 @@ const TYPES = {
     }
     return parts;
   } },
-  // torn off dead trees by a storm too small to take the whole tree (never placed on the map). Lies along x.
+  // torn off dead trees by a storm too small to take the whole tree (never placed on the map). Lies along x:
+  // one tapering, gently bent limb snapped at the thick end, with two or three twigs growing out of it (models.js)
   branch: { req: 0, gain: 0.4, r: 0.5, noSpawn: true, build: () => {
-    const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]);
-    return [P('cyl6', c, 0, 0, 0, 0.1, 1.5, 0.1, 0, 0, Math.PI / 2),
-      P('cyl6', c, 0.25, 0, 0.22, 0.05, 0.6, 0.05, 0, 0.9, Math.PI / 2), P('cyl6', c, -0.3, 0, -0.18, 0.05, 0.5, 0.05, 0, -0.8, Math.PI / 2),
-      P('cyl6', c, 0.72, 0, 0.12, 0.04, 0.35, 0.04, 0, 0.5, Math.PI / 2)];
+    const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), sd = 1 + Math.floor(rand() * 3);
+    return [P(shape('branch' + sd, () => branchGeometry(sd * 7919)), c, 0, 0, 0, 1, 1, 1)];
   } },
   // what a tractor breaks into when thrown things wreck it (never placed on the map)
   // a tyre lying flat (models.js): rounded sidewalls and a tread of raised blocks, with a rusty dished rim in it
@@ -549,17 +559,16 @@ const TYPES = {
     parts.push(P('box', 0x7a4a2a, 0.25, 0.3, 0.212, 0.3, 0.18, 0.004));   // rust streak
     return parts;
   } },
-  // salvaged from log cabins as they come apart (never placed on the map). Lies along x.
+  // salvaged from log cabins as they come apart (never placed on the map). Lies along x: a round barked log with
+  // sawn ends showing pale wood and a darker heart, and a knot
   log: { req: 0, gain: 1, r: 0.4, noSpawn: true, build: () => {
     const bark = pick([0x6e5236, 0x7a5a3e, 0x5e4630]);
-    return [P('cyl8', bark, 0, 0.18, 0, 0.18, 1.3, 0.18, 0, 0, Math.PI / 2),
-      P('cyl8', 0xc8a878, 0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2), P('cyl8', 0xc8a878, -0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2)];
+    const parts = [P('cyl12', bark, 0, 0.18, 0, 0.18, 1.3, 0.18, 0, 0, Math.PI / 2), P('cyl6', shade(bark, 0.8), 0.2, 0.355, 0.04, 0.035, 0.04, 0.035)];
+    for (const s of [1, -1]) parts.push(P('cyl12', 0xc8a878, s * 0.652, 0.18, 0, 0.155, 0.012, 0.155, 0, 0, Math.PI / 2), P('cyl12', 0xa88a5e, s * 0.659, 0.18, 0, 0.06, 0.004, 0.06, 0, 0, Math.PI / 2));
+    return parts;
   } },
-  // left lying about by trailers
-  cinderblock: { req: 0, gain: 0.8, r: 0.3, noSpawn: true, build: () => {
-    const c = pick([0x8a8680, 0x7e7a74, 0x948f86]);
-    return [P('box', c, 0, 0.1, 0, 0.4, 0.2, 0.2), P('box', 0x3e3c38, 0.09, 0.201, 0, 0.13, 0.004, 0.11), P('box', 0x3e3c38, -0.09, 0.201, 0, 0.13, 0.004, 0.11)];
-  } },
+  // left lying about by trailers: a cinder block with its two cores going right through (models.js)
+  cinderblock: { req: 0, gain: 0.8, r: 0.3, noSpawn: true, build: () => [P(shape('cinder', cinderGeometry), pick([0x8a8680, 0x7e7a74, 0x948f86]), 0, 0, 0, 1, 1, 1)] },
   // salvaged from barns as their boards tear loose (never placed on the map)
   plank: { req: 0, gain: 0.5, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
   // furniture spilled out of a mobile home broken open by thrown things (never placed on the map). Front faces +x.
@@ -1086,9 +1095,12 @@ const TYPES = {
   // scrap metal torn off a derrick or a pumpjack: a bent bit of rusty sheet or a length of angle iron
   scrap: { req: 0, gain: 0.8, r: 0.5, noSpawn: true, build: () => {
     const c = pick(RUSTS);
-    return rand() < 0.5
-      ? [P('box', c, 0, 0.05, 0, rr(0.6, 1.0), 0.04, rr(0.4, 0.7), 0, 0, 0.2), P('box', pick(RUSTS), rr(0.2, 0.4), 0.15, 0, 0.4, 0.04, 0.5, 0, 0, 0.9)]
-      : [P('box', c, 0, 0.06, 0, rr(1.0, 1.6), 0.08, 0.08), P('box', c, 0, 0.1, 0.05, rr(1.0, 1.6), 0.02, 0.1, 0.3, 0, 0)];
+    // a sheet of corrugated metal with one end folded up, or a length of angle iron kinked in the middle
+    if (rand() < 0.5) return [P(shape('corrBent', () => corrugatedGeometry(0.6)), c, 0, 0.03, 0, rr(0.7, 1.0), 1, rr(0.45, 0.7), 0, rand() * Math.PI, 0)];
+    const c2 = pick(RUSTS), L1 = rr(0.5, 0.8), L2 = rr(0.3, 0.6), k = rr(0.25, 0.5);
+    const at = (x, y, z) => [x * Math.cos(k) + z * Math.sin(k), y, -x * Math.sin(k) + z * Math.cos(k)];
+    return [P('box', c, -L1 / 2, 0.006, 0, L1, 0.012, 0.08), P('box', c, -L1 / 2, 0.046, -0.034, L1, 0.068, 0.012),
+      P('box', c2, ...at(L2 / 2, 0.009, 0), L2, 0.012, 0.08, 0, k, 0), P('box', c2, ...at(L2 / 2, 0.049, -0.034), L2, 0.068, 0.012, 0, k, 0)];
   } },
   // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
   cow: { req: 1, gain: 3, r: 1.3, build: () => {
