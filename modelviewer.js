@@ -115,11 +115,12 @@ export function createModelViewer(G) {
   spinBtn.classList.toggle('on', S.spin);
   const animBtn = h('button', { type: 'button', title: 'Play the model\'s movement, as in the game', onclick: () => { S.anim = !S.anim; persist(); rebuild(); } }, '▶ Animate');
   const allBtn = h('button', { type: 'button', onclick: () => { mode = mode === 'all' ? 'one' : 'all'; rebuild(true); } }, 'Show all variations');
+  const everyBtn = h('button', { type: 'button', title: 'Every model side by side, grouped by folder, for checking style and scale', onclick: () => { mode = mode === 'every' ? 'one' : 'every'; pinned = null; rebuild(true); } }, 'Show all models');
   const cmpBtn = h('button', { type: 'button', title: 'Pin this model, then pick another to compare', onclick: () => toggleCompare() }, 'Compare');
   const personBox = h('input', { type: 'checkbox' }); personBox.checked = S.person;
   personBox.addEventListener('change', () => { S.person = personBox.checked; persist(); rebuild(); });
   const tools = h('div', { class: 'tools' },
-    animBtn, allBtn, cmpBtn, spinBtn, h('button', { type: 'button', onclick: () => fit() }, 'Reset view'),
+    animBtn, allBtn, everyBtn, cmpBtn, spinBtn, h('button', { type: 'button', onclick: () => fit() }, 'Reset view'),
     box('Wireframe', 'wire'), box('Normals', 'normals'), box('Back faces', 'back'), box('Collision', 'collide'), box('Exploded', 'explode'), box('Supports', 'support'),
     h('label', {}, personBox, 'Person'),
     sel([['game', 'In-game light'], ['studio', 'Studio light']], 'light', () => lights()),
@@ -263,23 +264,37 @@ export function createModelViewer(G) {
   function rebuild(refit = false) {
     for (const it of items) it.root.traverse((o) => { if (o.geometry && o.geometry !== BOX_EDGES && o.geometry !== CYL_EDGES && !person.children.includes(o)) o.geometry.dispose(); });
     stage.clear(); tags.textContent = ''; items = [];
-    if (!cur) return;
-    const show = mode === 'all' ? cur.vars.map((v) => [cur, v]) : pinned ? [[pinned.e, pinned.v], [cur, cur.vars[vi]]] : [[cur, cur.vars[vi]]];
+    if (!cur && mode !== 'every') return;
+    const show = mode === 'every' ? entries.filter((x) => x.vars?.length).map((x) => [x, x.vars[0]]) : mode === 'all' ? cur.vars.map((v) => [cur, v]) : pinned ? [[pinned.e, pinned.v], [cur, cur.vars[vi]]] : [[cur, cur.vars[vi]]];
     for (const [e, v] of show) { try { items.push(makeItem(e, v)); } catch (err) { console.warn('model failed', e.id, err); } }
-    // lay them out in a row (or a grid), each in its own space
-    const gap = Math.max(1, ...items.map((it) => Math.max(it.room.x, it.room.z))) * 1.25, cols = items.length > 5 ? Math.ceil(Math.sqrt(items.length)) : items.length;
-    items.forEach((it, i) => {
-      const c = i % cols, r = Math.floor(i / cols);
-      it.root.position.set((c - (cols - 1) / 2) * gap, 0, r * gap);
+    // lay them out in a row (or a grid), each in its own space. The space is the footprint's diagonal: on the
+    // turntable a model sweeps a circle that wide, so neighbours never pass through each other
+    const reach = (it) => Math.hypot(it.room.x, it.room.z);
+    if (mode === 'every') {   // shelves: every model at its real size, packed left to right in folder order
+      const pad = (it) => reach(it) + 0.5, rowMax = Math.sqrt(items.reduce((a, it) => a + pad(it) ** 2, 0)) * 1.7;
+      let x = 0, z = 0, depth = 0;
+      for (const it of items) {
+        const w = pad(it);
+        if (x > 0 && x + w > rowMax) { x = 0; z += depth; depth = 0; }
+        it.root.position.set(x + w / 2, 0, z + w / 2); x += w; depth = Math.max(depth, w);
+      }
+      const b = new THREE.Box3(); for (const it of items) b.expandByPoint(it.root.position);
+      const mid = b.getCenter(new THREE.Vector3()).setY(0);
+      for (const it of items) it.root.position.sub(mid);
+    } else {
+      const gap = Math.max(1, ...items.map(reach)) * 1.1, cols = items.length > 5 ? Math.ceil(Math.sqrt(items.length)) : items.length;
+      items.forEach((it, i) => { const c = i % cols, r = Math.floor(i / cols); it.root.position.set((c - (cols - 1) / 2) * gap, 0, r * gap); });
+    }
+    items.forEach((it) => {
       stage.add(it.root);
-      if (items.length > 1) { it.tag = h('div', { class: 'tag' }, `${it.e.name} · ${label(it.e, it.v)}`); tags.append(it.tag); }
+      if (items.length > 1) { it.tag = h('div', { class: 'tag' }, mode === 'every' ? it.e.name : `${it.e.name} · ${label(it.e, it.v)}`); tags.append(it.tag); }
     });
     if (S.person && items.length) {
       const left = Math.min(...items.map((it) => it.root.position.x - it.room.x / 2));
       person.position.set(left - 0.8, 0, items[0].root.position.z); stage.add(person);
     }
     animBtn.classList.toggle('on', S.anim);
-    allBtn.classList.toggle('on', mode === 'all'); cmpBtn.classList.toggle('on', !!pinned);
+    allBtn.classList.toggle('on', mode === 'all'); everyBtn.classList.toggle('on', mode === 'every'); cmpBtn.classList.toggle('on', !!pinned);
     if (refit) fit();
     showInfo(); showStrip();
   }
@@ -385,7 +400,7 @@ export function createModelViewer(G) {
 
   function select(e, v = 0) {
     cur = e; vi = Math.max(0, Math.min(e.vars.length - 1, v));
-    if (mode === 'all' && !pinned) mode = 'all';
+    if (mode === 'every') mode = 'one';   // picking a model leaves the overview
     S.last = { id: e.id, vi }; persist();
     for (const x of entries) if (x.row) { x.row.classList.toggle('sel', x === e); x.row.setAttribute('aria-selected', x === e ? 'true' : 'false'); }
     e.row?.scrollIntoView({ block: 'nearest' });
@@ -420,6 +435,14 @@ export function createModelViewer(G) {
   const msg = h('div', { class: 'msg' });
   function showInfo() {
     info.textContent = '';
+    if (mode === 'every') {   // the overview: totals, and the heaviest models to check first
+      const tris = items.reduce((a, x) => a + x.tris, 0), top = [...items].sort((a, b) => b.tris - a.tris).slice(0, 8);
+      info.append(h('h2', {}, 'All models'), h('dl', {},
+        h('dt', {}, 'Models'), h('dd', {}, String(items.length)), h('dt', {}, 'Triangles'), h('dd', {}, tris.toLocaleString())),
+        h('h3', {}, 'Most triangles'), h('dl', {}, ...top.flatMap((x) => [h('dt', {}, x.e.name), h('dd', {}, x.tris.toLocaleString())])),
+        h('div', { class: 'btns' }, h('button', { type: 'button', onclick: () => screenshot() }, 'Screenshot')), msg);
+      return;
+    }
     const it = items[items.length - 1];
     if (!cur || !it) return;
     const v = it.v, f = (n) => n.toFixed(2), I = it.info;
@@ -452,14 +475,14 @@ export function createModelViewer(G) {
   }
   function screenshot() {
     renderer.render(scene, cam);
-    const a = h('a', { href: renderer.domElement.toDataURL('image/png'), download: `${cur.id.replace(':', '-')}-${Date.now()}.png` });
+    const a = h('a', { href: renderer.domElement.toDataURL('image/png'), download: `${mode === 'every' ? 'all-models' : cur.id.replace(':', '-')}-${Date.now()}.png` });
     document.body.append(a); a.click(); a.remove();
     msg.textContent = 'Screenshot saved.';
   }
 
   // ---- loop (only while open) ----
   let running = false, last = 0;
-  const _p = new THREE.Vector3();
+  const _p = new THREE.Vector3(), _q = new THREE.Vector3();
   function frame(t) {
     if (!running) return;
     requestAnimationFrame(frame);
@@ -471,10 +494,12 @@ export function createModelViewer(G) {
     cam.position.set(target.x + Math.cos(pitch) * Math.sin(yaw) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(pitch) * Math.cos(yaw) * dist);
     cam.lookAt(target);
     renderer.render(scene, cam);
-    for (const it of items) if (it.tag) {   // labels over each model
+    for (const it of items) if (it.tag) {   // labels over each model; in the overview only once it's big enough to see
+      _q.copy(it.root.position).setY(it.bb.min.y).project(cam);
       _p.copy(it.root.position).setY(it.bb.max.y + 0.15).project(cam);
+      const big = mode !== 'every' || Math.max(Math.abs(_p.y - _q.y) * hh, it.room.x / dist * hh * 0.6) > 26;
       it.tag.style.left = `${(_p.x * 0.5 + 0.5) * w}px`; it.tag.style.top = `${(-_p.y * 0.5 + 0.5) * hh}px`;
-      it.tag.style.display = _p.z < 1 ? '' : 'none';
+      it.tag.style.display = _p.z < 1 && big ? '' : 'none';
     }
     for (let n = 0; n < 2 && queue.length; n++) drawThumb(queue.shift());
   }
@@ -516,5 +541,5 @@ export function createModelViewer(G) {
     G.TUNE.paused = wasPaused;
   }
   return { el, open, close, get isOpen() { return !el.hidden; }, entries, missing, select: (id, v) => select(byId.get(id), v), state: () => ({ cur: cur?.id, vi, mode, pinned: pinned?.e.id, items: items.length, thumbs: thumbs.size, queue: queue.length }), animate: (on) => { S.anim = on; rebuild(); }, toggle: (k, v) => { T[k] = v; if (boxes[k]) boxes[k].checked = v; rebuild(); }, setMode: (m) => { mode = m; rebuild(true); }, toggleCompare, randomSeed,
-    view: (y, p, k = 1) => { fit(); yaw = y; pitch = p; dist *= k; } };   // (tests: a set camera angle)
+    view: (y, p, k = 1, dx = 0, dz = 0) => { fit(); yaw = y; pitch = p; dist *= k; target.x += dx; target.z += dz; } };   // (tests: a set camera angle)
 }

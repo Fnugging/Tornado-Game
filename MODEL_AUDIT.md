@@ -165,6 +165,20 @@ Not planned unless you want them included.
 In **Show all variations**, hay bales overlap each other. The layout spaces models by their size before rotation, so long
 models lying across the row collide. This will be fixed with the "show all models" grid in step 3.
 
+**Fixed in step 3:** models are now spaced by their footprint's diagonal, the circle they sweep on the turntable, so
+nothing passes through its neighbour however it turns.
+
+## Step 3: consistency check
+
+**Show all models** in the viewer lays out all 59 models at true size, grouped by folder (87,756 triangles in all;
+the heaviest is the locomotive at 6,728). Looked at side by side:
+- **Style:** every model the game draws now uses the same flat-shaded low-poly look, smooth curved shapes where
+  something is round, slight colour variation and baked tones. The frog and turtle were the last ones made of blobs
+  and boxes; they were rebuilt to match.
+- **Scale:** vehicles, animals, buildings and props read at believable sizes against each other and the 1.8 m figure.
+- **Left as is:** *Barn (carried whole)* is still a plain grey block. The game never draws it (barns are always torn
+  apart piece by piece), so it only shows in the viewer.
+
 ---
 
 ## Proposed batches (step 2)
