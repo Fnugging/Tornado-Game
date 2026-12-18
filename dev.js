@@ -408,6 +408,19 @@ export function initDev(G) {
     setOpen(panel.hidden);
   }, true);
 
+  // On phones and tablets (no P key): three quick two-finger taps toggle the menu. Counted each time a second
+  // finger lands; the three must come within 0.6 s of each other.
+  let taps = 0, lastTap = 0;
+  addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2 || viewer?.isOpen) return;
+    const now = performance.now();
+    taps = now - lastTap < 600 ? taps + 1 : 1;
+    lastTap = now;
+    if (taps < 3) return;
+    taps = 0;
+    setOpen(panel.hidden);
+  }, { capture: true, passive: true });
+
   // a click on the map when spawning or teleporting there
   addEventListener('pointerdown', (e) => {
     if (!pending || e.target !== G.renderer.domElement || e.button !== 0) return;
