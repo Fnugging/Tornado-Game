@@ -415,11 +415,13 @@ const TYPES = {
       P('box', shade(c, 0.75), -0.02, 0.27, 0, 0.18, 0.08, 0.02),                       // dorsal fin
       P('box', 0x1a1a1a, 0.22, 0.18, 0.07, 0.04, 0.04, 0.02), P('box', 0x1a1a1a, 0.22, 0.18, -0.07, 0.04, 0.04, 0.02)];
   } },
-  // an old work boot (models.js): sole and heel, the upper as one bent tube, open at the top; a strand of pond weed
+  // an old work boot (models.js): a sole, the foot lofted from toe cap to heel, an upright shaft open at the top;
+  // a pull tab and a strand of pond weed
   boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => {
-    const c = pick([0x4a3a2a, 0x5a4632, 0x3e342c]), V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const c = pick([0x7a5636, 0x8a6440, 0x5e4634]), V = (x, y, z) => new THREE.Vector3(x, y, z);
     return [P(shape('boot', bootGeometry), c, 0, 0, 0, 1, 1, 1),
-      rod('cyl6', 0x4e5e2e, V(-0.1, 0.48, 0.03), V(-0.03, 0.64, 0.07), 0.009), rod('cyl6', 0x56682e, V(-0.03, 0.64, 0.07), V(0.05, 0.57, 0.1), 0.008)];
+      P('box', shade(c, 0.8), -0.149, 0.475, 0, 0.012, 0.05, 0.03),                                   // pull tab
+      rod('cyl6', 0x4e5e2e, V(-0.07, 0.44, 0.02), V(0.0, 0.6, 0.06), 0.009), rod('cyl6', 0x56682e, V(0.0, 0.6, 0.06), V(0.07, 0.53, 0.09), 0.008)];   // pond weed
   } },
   // a rusty bicycle standing on its wheels, front along +x: round tubes in a proper diamond frame, spoked wheels,
   // fork, bars with grips, a saddle on its post, cranks, pedals and chain

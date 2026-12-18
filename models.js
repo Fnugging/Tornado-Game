@@ -449,34 +449,72 @@ export function tyreGeometry(inner = 0.62, w = 0.6, n = 24) {
 }
 
 // ---- boot ----
-// An old work boot, toe along +x, standing on the ground (y = 0): a moulded sole with a heel, and the upper as one
-// bent tube from the rounded toe back through the instep and up the shaft, open at the top (dark inside).
+// An old work boot, toe along +x, standing on the ground (y = 0). Built the way a boot is: a sole a little wider
+// than the foot, with a waist under the arch; the foot as one flat-bottomed loft from a rounded toe cap back to a
+// square heel, rising over the instep; and the shaft as an oval tube standing straight up from the heel, its back
+// in line with the heel, open at the top with a turned collar and a dark inside.
 export function bootGeometry() {
-  const bld = new Builder();
-  // sole and heel: flat-sided prisms from a foot-shaped outline (x-z), y from y0 to y1
-  const slab = (pts, y0, y1, tn) => {
-    const n = pts.length, c = pts.reduce((a, [x, z]) => [a[0] + x / n, a[1] + z / n], [0, 0]);
-    const V = ([x, z], y) => new THREE.Vector3(x, y, z), UPV = new THREE.Vector3(0, 1, 0), DN = new THREE.Vector3(0, -1, 0);
-    for (let i = 0; i < n; i++) {
-      const a = pts[i], b = pts[(i + 1) % n], out = new THREE.Vector3(b[1] - a[1], 0, a[0] - b[0]);
-      if (out.x * ((a[0] + b[0]) / 2 - c[0]) + out.z * ((a[1] + b[1]) / 2 - c[1]) < 0) out.negate();
-      bld.quad(V(a, y0), V(b, y0), V(b, y1), V(a, y1), tn * 0.9, out);
-      bld.tri(V(c, y1), V(a, y1), V(b, y1), tn, UPV);
-      bld.tri(V(c, y0), V(a, y0), V(b, y0), tn * 0.8, DN);
+  const bld = new Builder(), Y0 = 0.03, X1 = 0.28, X0 = -0.14;
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const W = (x) => (x > 0.17 ? 0.012 + 0.066 * Math.sqrt(Math.max(0, 1 - ((x - 0.17) / (X1 - 0.17)) ** 2)) : 0.078 - 0.012 * sm(0.0, X0, x));
+  const H = (x) => 0.025 + 0.06 * sm(X1, 0.15, x) + 0.05 * sm(0.12, -0.04, x);
+  const xs = [];
+  for (let i = 0; i <= 18; i++) xs.push(X1 + (X0 - X1) * (1 - Math.cos((i / 18) * Math.PI / 2)) ** 0.9);
+  const m = 10, sec = xs.map((x) => {
+    const w = W(x), h = H(x), pts = [];
+    for (let j = 0; j <= m; j++) { const th = (j / m) * Math.PI, sn = Math.sin(th); pts.push(new THREE.Vector3(x, Y0 + h * Math.pow(sn, 0.55), w * Math.cos(th))); }
+    return pts;
+  });
+  for (let i = 0; i < xs.length - 1; i++) {
+    const A = sec[i], Bs = sec[i + 1], cx = (xs[i] + xs[i + 1]) / 2, c = new THREE.Vector3(cx, Y0 + H(cx) * 0.3, 0);
+    for (let j = 0; j < m; j++) {
+      const mid = A[j].clone().add(A[j + 1]).add(Bs[j]).add(Bs[j + 1]).multiplyScalar(0.25);
+      const tn = (j === 0 || j === m - 1 ? 0.72 : 1) * (cx > 0.16 ? 0.9 : 1);   // a welt strip along the bottom, the toe cap a shade darker
+      bld.quad(A[j], A[j + 1], Bs[j + 1], Bs[j], tn, mid.clone().sub(c));
     }
-  };
-  slab([[0.31, 0], [0.29, 0.06], [0.2, 0.09], [0.04, 0.085], [-0.04, 0.075], [-0.04, -0.075], [0.04, -0.085], [0.2, -0.09], [0.29, -0.06]], 0, 0.03, 0.42);
-  slab([[-0.03, 0.078], [-0.15, 0.08], [-0.2, 0.05], [-0.21, 0], [-0.2, -0.05], [-0.15, -0.08], [-0.03, -0.078]], 0, 0.055, 0.42);
-  const path = smoothPath([new THREE.Vector3(0.21, 0.095, 0), new THREE.Vector3(0.08, 0.11, 0), new THREE.Vector3(-0.06, 0.135, 0),
-    new THREE.Vector3(-0.12, 0.24, 0), new THREE.Vector3(-0.115, 0.4, 0), new THREE.Vector3(-0.1, 0.52, 0)], 14);
-  const r = (t) => (t < 0.08 ? 0.035 + t * 0.55 : t < 0.4 ? 0.079 + (t - 0.08) * 0.03 : 0.088 - (t - 0.4) * 0.012);
-  const rings = tube(bld, path, { sides: 10, radius: (t) => r(t), tone: (t) => (t > 0.93 ? 0.82 : 1), caps: [true, false] });
-  // the opening at the top: a dark floor a little way down inside
-  const top = rings[rings.length - 1], lip = path[path.length - 1], dn = path[path.length - 2].clone().sub(lip).normalize().multiplyScalar(0.02);
-  for (let k = 0; k < top.length; k++) {
-    const a = top[k], b = top[(k + 1) % top.length], a2 = a.clone().add(dn).lerp(lip, 0.08), b2 = b.clone().add(dn).lerp(lip, 0.08);
-    bld.quad(a, b, b2, a2, 0.4, lip.clone().sub(a.clone().add(b).multiplyScalar(0.5)));
-    bld.tri(lip.clone().add(dn), a2, b2, 0.22, new THREE.Vector3(0, 1, 0));
+    bld.quad(A[0], A[m], Bs[m], Bs[0], 0.5, new THREE.Vector3(0, -1, 0));   // underside, on the sole
+  }
+  for (const [S, x, dir] of [[sec[0], X1, 1], [sec[sec.length - 1], X0, -1]]) {   // toe tip and heel back
+    const ctr = new THREE.Vector3(x, Y0 + H(x) * 0.4, 0), out = new THREE.Vector3(dir, 0, 0);
+    for (let j = 0; j < m; j++) bld.tri(ctr, S[j], S[j + 1], 0.95, out);
+    bld.tri(ctr, S[m], S[0], 0.95, out);
+  }
+  // the sole: the foot's outline, 8 mm proud of it, pinched in under the arch; flat-sided, from the ground to Y0
+  const ring = [];
+  for (const x of xs) ring.push([x, W(x) + 0.008 - 0.012 * sm(0.06, -0.01, x) * sm(-0.09, -0.03, x)]);
+  ring[0][0] += 0.008;
+  const order = [...ring.map(([x, z]) => [x, z]), [X0 - 0.008, 0], ...ring.slice().reverse().map(([x, z]) => [x, -z]), [X1 + 0.012, 0]];
+  const cz = [0.07, 0], V2 = ([x, z], y) => new THREE.Vector3(x, y, z);
+  for (let i = 0; i < order.length; i++) {
+    const p = order[i], q = order[(i + 1) % order.length], out = new THREE.Vector3(q[1] - p[1], 0, p[0] - q[0]);
+    if (out.x * ((p[0] + q[0]) / 2 - cz[0]) + out.z * ((p[1] + q[1]) / 2 - cz[1]) < 0) out.negate();
+    bld.quad(V2(p, 0), V2(q, 0), V2(q, Y0), V2(p, Y0), 0.38, out);
+    bld.tri(V2(cz, Y0), V2(p, Y0), V2(q, Y0), 0.45, new THREE.Vector3(0, 1, 0));
+    bld.tri(V2(cz, 0), V2(p, 0), V2(q, 0), 0.3, new THREE.Vector3(0, -1, 0));
+  }
+  // the shaft: oval rings straight up from inside the heel, its back in line with the heel's, flaring a little
+  const n = 14, ys = [0.07, 0.14, 0.22, 0.3, 0.38, 0.44, 0.47], CX = X0 + 0.074;
+  const rings = ys.map((y) => {
+    const f = (y - 0.07) / 0.4, ax = 0.072 + 0.008 * f, az = 0.066 + 0.012 * f, out = [];
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; out.push(new THREE.Vector3(CX + 0.004 * f + ax * Math.cos(a), y, az * Math.sin(a))); }
+    return out;
+  });
+  for (let i = 0; i < ys.length - 1; i++) {
+    const c = new THREE.Vector3(CX, (ys[i] + ys[i + 1]) / 2, 0), tn = i >= ys.length - 2 ? 0.82 : 1;
+    for (let k = 0; k < n; k++) {
+      const a = rings[i][k], b = rings[i][(k + 1) % n], cc = rings[i + 1][(k + 1) % n], d = rings[i + 1][k];
+      bld.quad(a, b, cc, d, tn, a.clone().add(cc).multiplyScalar(0.5).sub(c));
+    }
+  }
+  const bot = rings[0], bc = new THREE.Vector3(CX, ys[0], 0);
+  for (let k = 0; k < n; k++) bld.tri(bc, bot[k], bot[(k + 1) % n], 0.5, new THREE.Vector3(0, -1, 0));
+  // the opening: a lip turning in, then a dark floor a little way down inside
+  const top = rings[rings.length - 1], tc = new THREE.Vector3(CX + 0.004, ys[ys.length - 1], 0);
+  const inner = top.map((p) => p.clone().lerp(tc, 0.14).add(new THREE.Vector3(0, -0.025, 0)));
+  for (let k = 0; k < n; k++) {
+    const a = top[k], b = top[(k + 1) % n], a2 = inner[k], b2 = inner[(k + 1) % n];
+    bld.quad(a, b, b2, a2, 0.5, tc.clone().sub(a.clone().add(b).multiplyScalar(0.5)).setY(0.01));
+    bld.tri(tc.clone().setY(tc.y - 0.025), a2, b2, 0.2, new THREE.Vector3(0, 1, 0));
   }
   return bld.geometry();
 }

@@ -38,7 +38,7 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 7 | Tire | 164 → 672 | 0 → 0 | One closed tyre shape with rounded sidewalls and a tread of raised blocks, a rusty dished rim inside it. |
 | 7 | Sofa | 84 → 636 | 2 → 0 | Rounded seat base and back, rolled arms, two seat and two back cushions, tapered feet; it now stands on the ground instead of floating 10 cm. |
 | 7 | Bed | 72 → 800 | 0 → 0 | Frame on turned corner posts with knobs, head and foot boards, a mattress with rounded edges, a pillow, a blanket hanging over the sides with its top turned down (3 colours); no longer floats. |
-| 7 | Boot | 60 → 432 | 1 → 0 | A moulded sole and heel and the upper as one bent tube from the toe up the shaft, open and dark at the top; a strand of pond weed (3 leathers). |
+| 7 | Boot | 60 → 862 | 1 → 0 | A sole a little wider than the foot with a waist under the arch, the foot lofted flat-bottomed from a rounded toe cap to a square heel with a welt strip, an oval shaft straight up from the heel with a collar, dark inside and a pull tab; a strand of pond weed (3 leathers). |
 | 7 | TV | 72 → 508 | 0 → 0 | A cabinet that narrows to the tube at the back, a bulging bevelled screen in a bezel, knobs, a speaker grille, feet under the cabinet, rabbit ears on a base. |
 | 7 | Fridge | 72 → 480 | 0 → 0 | Rounded-top body, freezer and main doors standing proud of it, chrome handles on stand-offs, kick grille, feet, badge and rust. |
 | 7 | Microwave | 48 → 360 | 0 → 0 | Rounded body on feet, door with a dark window and handle, control panel with clock and keypad. |
