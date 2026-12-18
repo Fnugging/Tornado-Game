@@ -3590,10 +3590,25 @@ function placeImpacts(dt) {
   }
 }
 
+// What reaching level i gives you, listed under its name on the banner
+const WRECK_ONLY = new Set(['barn', 'derrick', 'pumpjack']);   // (torn apart rather than carried off whole)
+function levelGains(i) {
+  const out = ['MOVEMENT SPEED INCREASED', 'FUNNEL SIZE AND PULL RANGE INCREASED'];
+  if (BIG_BY_LVL[i] > BIG_BY_LVL[i - 1]) out.push(`HURL CAPACITY INCREASED (${BIG_BY_LVL[i - 1]} → ${BIG_BY_LVL[i]})`);
+  const lift = [], wreck = [];
+  for (const [k, u] of Object.entries(TYPES)) {
+    if (!NAMES[k] || k === 'locomotive' || k === 'freightcar' || !(u.req > i - 1 && u.req <= i)) continue;
+    (u.structure || WRECK_ONLY.has(k) ? wreck : lift).push(NAMES[k].toUpperCase() + 'S');
+  }
+  if (lift.length) out.push('CAN NOW LIFT: ' + lift.join(', '));
+  if (wreck.length) out.push('CAN NOW WRECK: ' + wreck.join(', '));
+  return out;
+}
 function announce(i) {
   const c = CATS[i], el = $('announce');
   $('annName').textContent = c.name;
   $('annSub').textContent = i === 6 ? 'OVER 200 MPH' : `${c.lo}–${c.hi} MPH`;
+  $('annStats').replaceChildren(...levelGains(i).map((s) => { const li = document.createElement('li'), a = document.createElement('i'); a.textContent = '▲'; li.append(a, s); return li; }));
   el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
   st.shake = 1;
   sting(i);

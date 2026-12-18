@@ -211,46 +211,72 @@ body:not(.playing) .mapbtn{display:none}
 /* A new category: a band of rushing wind sweeps in from the right, spans the whole screen with the category in
    bold red (which pulses before it goes), then rushes off to the left. The band is many streaks of every
    thickness (blacks, greys, browns, pale dust) racing left at different speeds over a dark core. */
-.announce{position:fixed;left:-4vw;right:-4vw;top:30%;padding:30px 0 26px;text-align:center;pointer-events:none;opacity:0;transform:translateX(110%)}
+.announce{position:fixed;left:-4vw;right:-4vw;top:22%;padding:30px 0 26px;text-align:center;pointer-events:none;opacity:0;transform:translateX(110%)}
 .announce::before,.startband::before{content:"";position:absolute;inset:-14px 0;z-index:-1;
   background:
-    linear-gradient(90deg,transparent 0 20px,rgba(225,214,198,.55) 20px 90px,transparent 90px) 0 6%/240px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(40,34,30,.95) 40px 300px,transparent 300px) 0 9%/380px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 30px,rgba(160,140,118,.7) 30px 140px,transparent 140px) 0 13%/200px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 80px,rgba(12,10,9,.95) 80px 360px,transparent 360px) 0 17%/460px 3px repeat-x,
-    linear-gradient(90deg,transparent 0 10px,rgba(205,192,174,.5) 10px 120px,transparent 120px) 0 21%/300px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(138,113,88,.9) 40px 250px,transparent 250px) 0 25%/340px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 20px,rgba(235,225,210,.45) 20px 70px,transparent 70px) 0 29%/180px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 110px,rgba(96,90,85,.92) 110px 420px,transparent 420px) 0 33%/520px 4px repeat-x,
-    linear-gradient(90deg,transparent 0 30px,rgba(74,58,42,.95) 30px 200px,transparent 200px) 0 38%/260px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 10px,rgba(200,188,170,.55) 10px 110px,transparent 110px) 0 42%/220px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 60px,rgba(52,45,40,.96) 60px 330px,transparent 330px) 0 46%/400px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 50px,rgba(150,130,108,.75) 50px 220px,transparent 220px) 0 50%/300px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 20px,rgba(225,214,198,.5) 20px 60px,transparent 60px) 0 54%/160px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 70px,rgba(90,70,50,.95) 70px 360px,transparent 360px) 0 58%/440px 3px repeat-x,
-    linear-gradient(90deg,transparent 0 30px,rgba(120,112,104,.85) 30px 210px,transparent 210px) 0 63%/280px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 150px,rgba(10,9,8,.95) 150px 470px,transparent 470px) 0 67%/600px 5px repeat-x,
-    linear-gradient(90deg,transparent 0 15px,rgba(190,172,150,.6) 15px 100px,transparent 100px) 0 72%/200px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 60px,rgba(110,88,64,.9) 60px 290px,transparent 290px) 0 76%/360px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(160,150,140,.65) 40px 170px,transparent 170px) 0 80%/240px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(44,38,34,.95) 40px 330px,transparent 330px) 0 84%/420px 3px repeat-x,
-    linear-gradient(90deg,transparent 0 15px,rgba(225,214,198,.45) 15px 55px,transparent 55px) 0 88%/180px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 50px,rgba(80,64,48,.9) 50px 230px,transparent 230px) 0 92%/300px 1px repeat-x,
-    linear-gradient(180deg,rgba(22,19,17,.85),rgba(46,40,36,.97) 18%,rgba(34,29,25,.98) 50%,rgba(62,50,38,.97) 82%,rgba(22,19,17,.85));
+    linear-gradient(90deg,transparent 0 58px,rgba(18,18,18,0.91) 58px 186px,transparent 186px) 0 3.0%/248px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 51px,rgba(176,176,176,0.83) 51px 345px,transparent 345px) 0 5.1%/447px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 37px,rgba(97,97,97,0.80) 37px 355px,transparent 355px) 0 7.3%/447px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 46px,rgba(44,44,44,0.71) 46px 350px,transparent 350px) 0 9.4%/430px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 24px,rgba(96,96,96,0.62) 24px 128px,transparent 128px) 0 11.5%/224px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 22px,rgba(215,215,215,0.73) 22px 120px,transparent 120px) 0 13.7%/185px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 28px,rgba(107,107,107,0.55) 28px 210px,transparent 210px) 0 15.8%/313px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 29px,rgba(126,126,126,0.53) 29px 158px,transparent 158px) 0 18.0%/279px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 37px,rgba(130,130,130,0.76) 37px 406px,transparent 406px) 0 20.1%/541px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 75px,rgba(151,151,151,0.71) 75px 276px,transparent 276px) 0 22.2%/449px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 31px,rgba(71,71,71,0.74) 31px 225px,transparent 225px) 0 24.4%/299px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 12px,rgba(41,41,41,0.86) 12px 108px,transparent 108px) 0 26.5%/331px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 47px,rgba(64,64,64,0.77) 47px 159px,transparent 159px) 0 28.6%/352px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 22px,rgba(204,204,204,0.90) 22px 145px,transparent 145px) 0 30.8%/480px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 39px,rgba(34,34,34,0.45) 39px 319px,transparent 319px) 0 32.9%/471px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 9px,rgba(203,203,203,0.57) 9px 274px,transparent 274px) 0 35.0%/536px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 15px,rgba(210,210,210,0.77) 15px 410px,transparent 410px) 0 37.2%/538px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 45px,rgba(161,161,161,0.58) 45px 113px,transparent 113px) 0 39.3%/248px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 9px,rgba(165,165,165,0.81) 9px 132px,transparent 132px) 0 41.5%/174px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 69px,rgba(162,162,162,0.90) 69px 465px,transparent 465px) 0 43.6%/531px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 71px,rgba(179,179,179,0.66) 71px 280px,transparent 280px) 0 45.7%/466px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 59px,rgba(103,103,103,0.89) 59px 235px,transparent 235px) 0 47.9%/421px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 80px,rgba(107,107,107,0.55) 80px 405px,transparent 405px) 0 50.0%/574px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 45px,rgba(211,211,211,0.55) 45px 280px,transparent 280px) 0 52.1%/369px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 53px,rgba(119,119,119,0.54) 53px 170px,transparent 170px) 0 54.3%/230px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 2px,rgba(124,124,124,0.83) 2px 192px,transparent 192px) 0 56.4%/475px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 53px,rgba(61,61,61,0.81) 53px 173px,transparent 173px) 0 58.5%/259px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 77px,rgba(180,180,180,0.86) 77px 194px,transparent 194px) 0 60.7%/446px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 6px,rgba(144,144,144,0.81) 6px 72px,transparent 72px) 0 62.8%/217px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 16px,rgba(20,20,20,0.75) 16px 143px,transparent 143px) 0 65.0%/216px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 62px,rgba(114,114,114,0.95) 62px 261px,transparent 261px) 0 67.1%/443px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 74px,rgba(31,31,31,0.57) 74px 187px,transparent 187px) 0 69.2%/224px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 22px,rgba(62,62,62,0.75) 22px 133px,transparent 133px) 0 71.4%/193px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 25px,rgba(119,119,119,0.95) 25px 109px,transparent 109px) 0 73.5%/334px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 62px,rgba(105,105,105,0.50) 62px 408px,transparent 408px) 0 75.6%/548px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 28px,rgba(198,198,198,0.93) 28px 209px,transparent 209px) 0 77.8%/400px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 58px,rgba(122,122,122,0.73) 58px 353px,transparent 353px) 0 79.9%/426px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 78px,rgba(226,226,226,0.67) 78px 319px,transparent 319px) 0 82.0%/562px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 63px,rgba(90,90,90,0.89) 63px 261px,transparent 261px) 0 84.2%/561px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 57px,rgba(186,186,186,0.50) 57px 278px,transparent 278px) 0 86.3%/427px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 35px,rgba(201,201,201,0.73) 35px 235px,transparent 235px) 0 88.5%/448px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 55px,rgba(142,142,142,0.57) 55px 263px,transparent 263px) 0 90.6%/302px 2px repeat-x,
+    linear-gradient(90deg,transparent 0 32px,rgba(83,83,83,0.91) 32px 88px,transparent 88px) 0 92.7%/215px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 56px,rgba(207,207,207,0.54) 56px 244px,transparent 244px) 0 94.9%/558px 1px repeat-x,
+    linear-gradient(180deg,rgba(20,20,20,.85),rgba(44,44,44,.97) 18%,rgba(32,32,32,.98) 50%,rgba(54,54,54,.97) 82%,rgba(20,20,20,.85));
   -webkit-mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
   mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent)}
 .announce b{position:relative;display:block;font-weight:700;font-size:clamp(44px,12vw,96px);color:#ff1414;text-shadow:3px 3px 0 #4a0606,6px 6px 0 rgba(0,0,0,.55)}
 .announce span{position:relative;display:block;margin-top:16px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
-.announce.go{animation:ann 2.8s both}
+/* what the new level gives you, listed under the name */
+.announce ul{position:relative;list-style:none;margin:18px auto 0;padding:0;max-width:min(760px,74vw);font-size:13px;line-height:2.1;text-shadow:2px 2px 0 #000}
+.announce ul:empty{display:none}
+.announce li i{font-style:normal;color:#ffe600;margin-right:10px}
+.announce.go{animation:ann 3.6s both}
 .announce.go::before,.startband::before{animation:wind .32s linear infinite}
-.announce.go b{animation:annPulse 2.8s both}
+.announce.go b{animation:annPulse 3.6s both}
 @keyframes ann{
   0%{opacity:1;transform:translateX(110%) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
   16%{transform:translateX(0) skewX(0)}
   78%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
   100%{opacity:1;transform:translateX(-110%) skewX(14deg)}}
 @keyframes annPulse{0%,46%{transform:scale(1)}55%{transform:scale(1.16)}64%,100%{transform:scale(1)}}
-@keyframes wind{to{background-position:-480px 6%,-380px 9%,-600px 13%,-460px 17%,-600px 21%,-680px 25%,-540px 29%,-520px 33%,-520px 38%,-660px 42%,-400px 46%,-600px 50%,-480px 54%,-440px 58%,-560px 63%,-600px 67%,-600px 72%,-720px 76%,-480px 80%,-420px 84%,-540px 88%,-600px 92%,0 0}}
+@keyframes wind{to{background-position:-496px 3.0%,-447px 5.1%,-1341px 7.3%,-1290px 9.4%,-448px 11.5%,-370px 13.7%,-939px 15.8%,-558px 18.0%,-1082px 20.1%,-898px 22.2%,-897px 24.4%,-993px 26.5%,-1056px 28.6%,-480px 30.8%,-471px 32.9%,-536px 35.0%,-1076px 37.2%,-744px 39.3%,-174px 41.5%,-1593px 43.6%,-466px 45.7%,-842px 47.9%,-1722px 50.0%,-1107px 52.1%,-460px 54.3%,-950px 56.4%,-259px 58.5%,-1338px 60.7%,-217px 62.8%,-216px 65.0%,-886px 67.1%,-224px 69.2%,-386px 71.4%,-334px 73.5%,-1096px 75.6%,-800px 77.8%,-1278px 79.9%,-562px 82.0%,-561px 84.2%,-854px 86.3%,-448px 88.5%,-302px 90.6%,-430px 92.7%,-558px 94.9%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand);
   opacity:0;visibility:hidden;transition:opacity .5s}   /* (hidden while the world is built: shown once it's drawn behind it) */
 .start.ready{opacity:1;visibility:visible}
@@ -468,7 +494,7 @@ body:not(.playing) .mapbtn{display:none}
   <div class="invempty" id="invEmpty">Nothing collected yet.<br>Pass over things to suck them in.</div>
   <div class="invgrid" id="invGrid"></div>
 </div>
-<div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span></div>
+<div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span><ul id="annStats"></ul></div>
 <div class="stick" id="stick"><i></i></div>
 <div class="start" id="start"><div><div class="startband"><h1>TORNADO GAME</h1></div><p class="blink startgo">PRESS ANY KEY TO START</p></div></div>
 <script type="module" src="./main.js"></script>
