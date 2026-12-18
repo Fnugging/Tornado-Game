@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry } from './models.js';
-import { PHYS, EDGES } from './config.js';
-import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
+import { PHYS, EDGES, PIECES } from './config.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
 
@@ -48,8 +48,10 @@ const EDGE_TUNE = {
 };
 const EDGE_DEFAULTS = { slopeWeaken: EDGES.slope.weaken, slopePush: EDGES.slope.push, waterWeaken: EDGES.water.weaken, waterPush: EDGES.water.push };
 
-// Zones raise the ceiling later on; the plains top out late in EF1.
-const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2.97 };
+// Each zone has its own objects, and they're worth less as the storm outgrows it: in the plains a dust devil and an
+// EF0 get an object's full growth, an EF1 half, EF2 and up a quarter (yield: [from level, share], biggest first).
+// maxLvl is how big a zone ever lets the storm get.
+const ZONE = { name: 'THE GREAT PLAINS', maxLvl: MAX_LVL, yield: [[3, 0.25], [2, 0.5]] };
 document.getElementById('zonebar').textContent = 'ZONE 1 · ' + ZONE.name.replace(/^THE /, '');   // the bar under the compass
 const MASS_CAP = tbl(MASS, ZONE.maxLvl);
 
@@ -218,6 +220,11 @@ function bake(parts) {
 
 // ---------- Ground: golden prairie on two tiles, mountains north and west, ocean south (world.js) ----------
 const GROUND = TILE, LIMIT = 285;   // LIMIT: the north tile's old open ground, where its objects are placed
+const EAST_X = LIMIT + EAST_EXTRA;   // the open ground now runs this far east (the strip added along the east edge)
+const HILL_MAX = 240, SEA_MAX = 85;   // metres into the hills / past the waterline the storm can never pass (the rock stops it first)
+const SEA_GRACE = 2, SEA_DRAIN = [1, 2, 4, 6];   // squares past the waterline before the sea drains growth; growth lost a second in each square after
+const lastFree = new THREE.Vector3();   // where the storm last stood off the rock
+const passable = (x, z) => hillDepth(x, z) <= HILL_MAX && rockAt(x, z) < 1;
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 const land = buildLand(scene);
 buildRailway(scene);   // the old line down the west side (railway.js)
@@ -226,12 +233,12 @@ buildRoads(scene);     // the two-lane highways across the plains (roads.js)
   const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
   // (the north tile's are drawn from the world's random numbers as they always were; the south tile's from their own)
-  const TUFTS = 3200, TUFTS2 = 3200;
-  const tufts = new THREE.InstancedMesh(BASE.cone6, new THREE.MeshLambertMaterial({ flatShading: true }), TUFTS + TUFTS2);
+  const TUFTS = 3200, TUFTS2 = 3200, TUFTS3 = Math.round((TUFTS + TUFTS2) * EAST_EXTRA / TILE);   // (and the east strip's, its share)
+  const tufts = new THREE.InstancedMesh(BASE.cone6, new THREE.MeshLambertMaterial({ flatShading: true }), TUFTS + TUFTS2 + TUFTS3);
   const d = new THREE.Object3D(), trng = seeded(91237);
-  const tuft = (i, R, ox, oz) => {
+  const tuft = (i, R, ox, oz, w = GROUND, hgt = GROUND) => {
     const r = (a, b) => a + R() * (b - a), s = r(0.25, 0.6);
-    const x = ox + r(-GROUND / 2, GROUND / 2), z = oz + r(-GROUND / 2, GROUND / 2), h = heightAt(x, z);
+    const x = ox + r(-w / 2, w / 2), z = oz + r(-hgt / 2, hgt / 2), h = heightAt(x, z);
     d.position.set(x, h + s * 0.4, z);
     // none on the sand or in the sea, and fewer up in the hills
     const gone = z > SHORE_Z - EDGE.beach || h > 20 * MTN;
@@ -244,6 +251,8 @@ buildRoads(scene);     // the two-lane highways across the plains (roads.js)
   };
   for (let i = 0; i < TUFTS; i++) tuft(i, rand, 0, 0);
   for (let i = 0; i < TUFTS2; i++) tuft(TUFTS + i, trng, 0, TILE);
+  const erng = seeded(91239);
+  for (let i = 0; i < TUFTS3; i++) tuft(TUFTS + TUFTS2 + i, erng, TILE / 2 + EAST_EXTRA / 2, TILE / 2, EAST_EXTRA, TILE * 2);
   scene.add(tufts);
   tuftMesh = tufts;
   // none on the railway
@@ -450,7 +459,7 @@ const TYPES = {
     P('cyl8', 0x5a2e1c, 0.2, 0.55, 0.36, 0.06, 0.4, 0.06, Math.PI / 2.4, 0, 0),                          // manifold pipe
     P('box', 0x7a4a2a, 0.3, 0.45, -0.31, 0.3, 0.2, 0.02)] },                                             // rust streak
   // salvaged from log cabins as they come apart (never placed on the map). Lies along x.
-  log: { req: 0, gain: 0, r: 0.4, noSpawn: true, build: () => {
+  log: { req: 0, gain: 1, r: 0.4, noSpawn: true, build: () => {
     const bark = pick([0x6e5236, 0x7a5a3e, 0x5e4630]);
     return [P('cyl8', bark, 0, 0.18, 0, 0.18, 1.3, 0.18, 0, 0, Math.PI / 2),
       P('cyl8', 0xc8a878, 0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2), P('cyl8', 0xc8a878, -0.655, 0.18, 0, 0.15, 0.02, 0.15, 0, 0, Math.PI / 2)];
@@ -461,7 +470,7 @@ const TYPES = {
     return [P('box', c, 0, 0.1, 0, 0.4, 0.2, 0.2), P('box', 0x3e3c38, 0.09, 0.201, 0, 0.13, 0.004, 0.11), P('box', 0x3e3c38, -0.09, 0.201, 0, 0.13, 0.004, 0.11)];
   } },
   // salvaged from barns as their boards tear loose (never placed on the map)
-  plank: { req: 0, gain: 0, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
+  plank: { req: 0, gain: 0.5, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
   // furniture spilled out of a mobile home broken open by thrown things (never placed on the map). Front faces +x.
   tv: { req: 0, gain: 1, r: 0.5, noSpawn: true, build: () => [
     P('box', 0x3a3a3e, 0, 0.3, 0, 0.55, 0.55, 0.7), P('box', 0x2e3a3a, 0.28, 0.32, -0.06, 0.02, 0.4, 0.5),   // cabinet, screen
@@ -487,7 +496,7 @@ const TYPES = {
   microwave: { req: 0, gain: 0.6, r: 0.35, noSpawn: true, build: () => [
     P('box', 0xd8d2c4, 0, 0.16, 0, 0.4, 0.32, 0.55), P('box', 0x2a2e30, 0.2, 0.17, -0.06, 0.01, 0.22, 0.32),   // body, window
     P('box', 0x4a4a4a, 0.2, 0.17, 0.19, 0.01, 0.24, 0.12), P('box', 0x8ad0a0, 0.205, 0.25, 0.19, 0.01, 0.04, 0.08)] },   // panel, clock
-  barn: { req: 2.4, gain: 30, r: 7.5, noSpawn: true, build: () => {
+  barn: { req: 2.4, gain: 20, r: 7.5, noSpawn: true, build: () => {
     const w = [0x8a7866, 0x7a6858, 0x968574, 0x84705c], roof = pick([0x6e5a4a, 0x7a5a44, 0x5e544e]);
     const W = () => pick(w);
     return [
@@ -517,7 +526,7 @@ const TYPES = {
   } },
   // A water trough, three looks: a plank trough on skids, a galvanised round-ended stock tank, and an old grey plank
   // trough up on legs. The water sits below the rim, its edges tucked into the walls.
-  trough: { req: 0, gain: 5, r: 1.4, build: ({ variant } = {}) => {
+  trough: { req: 0, gain: 3, r: 1.4, build: ({ variant } = {}) => {
     const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]), v = variant ?? LOOKS.trough++ % 3, water = 0x4a5a58, iron = 0x3e3a36;
     const parts = [];
     if (v === 1) {   // stock tank: two half-round ends and straight sides of ribbed steel, a rolled rim
@@ -715,7 +724,7 @@ const TYPES = {
   // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
   // an old water tower. Placed in the world as a destructible structure (structures.js); this is the same model in one
   // piece, for when it's carried off whole and thrown.
-  watertower: { req: 2.0, gain: 18, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', draws: towerDraws,
+  watertower: { req: 2.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', draws: towerDraws,
     build: ({ decay = rand() } = {}) => defsToParts(STRUCT.waterTower(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
   // an old grain silo, likewise
   silo: { req: 2.2, gain: 20, r: 2.4, structure: 'silo', draws: siloDraws,
@@ -730,7 +739,7 @@ const TYPES = {
   } },
   // a rowboat pulled up on the sand, bow along +z: one continuous lofted hull with a transom (models.js), gunwale
   // rails along its top edge, a keel and stem, ribs, two thwarts that fit wall to wall, and the oars lying on them
-  rowboat: { req: 0.5, gain: 4, r: 1.6, build: () => {
+  rowboat: { req: 1.0, gain: 4, r: 1.6, build: () => {
     const paint = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862, rail = 0x5e4c3c, H = hull();
     shape('boatFit', () => {   // the rails, keel, stem and ribs, all following the hull exactly
       const b = new Builder(), zs = [];
@@ -782,7 +791,7 @@ const TYPES = {
       P('ico', ore, 0, 0.95, 0.2, 0.4, 0.25, 0.4), P('ico', 0x6a6258, 0.15, 0.95, -0.35, 0.32, 0.2, 0.3), P('ico', ore, -0.2, 0.93, -0.05, 0.3, 0.2, 0.3),
       ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => P('cyl8', 0x2e2a28, sx * 0.48, 0.2, sz * 0.5, 0.18, 0.08, 0.18, 0, 0, Math.PI / 2))];
   } },
-  shack: { req: 2.0, gain: 14, r: 3, structure: 'shack', noSpawn: true, build: () => [] },
+  shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
   cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
@@ -1057,7 +1066,7 @@ const TYPES = {
   // An old single-wide trailer, length along x: skirting round the bottom, siding with a coloured band, a gently
   // crowned roof with a vent and sometimes an air conditioner, framed windows, a door with an awning or a little
   // porch, and the hitch it came on. Three looks, taken in turn. Glass, the door, the steps and the hitch come loose.
-  mobilehome: { req: 1.2, gain: 14, r: 3.4, large: true, build: ({ variant } = {}) => {
+  mobilehome: { req: 1.2, gain: 12, r: 3.4, large: true, build: ({ variant } = {}) => {
     const body = pick([0xe8e2d0, 0xdcd6c8, 0xe6dcc0]), band = pick([0x3a8a8a, 0x8a5a3a, 0x4a6a9a]), glass = 0x3a4a5e;
     const v = variant ?? LOOKS.mobilehome++ % 3, trim = shade(body, 0.86), skirt = v === 2 ? 0x8a8478 : shade(body, 0.78), roof = 0x9a9a96;
     const L = 11, W = 3.4, B = 0.5, T = 3.0, ZX = Math.PI / 2, hw = W / 2;
@@ -1220,7 +1229,9 @@ const D = createDestruction({
   started: () => started, audio: () => actx,
   grow, destroyed: (type) => collected(type),
   wrecked: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); },   // at 75% gone (destruct.js)
-  salvage: (type, at) => gather(type, at),
+  // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
+  // (by a throw) they land on the ground by the building, to be picked up by going there
+  salvage: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK ON SOMETHING YOUR OWN SIZE', 'cooldown'); } },
@@ -1232,7 +1243,7 @@ function buildBarn(x, z, ry) {
   for (let k = 0; k < 15; k++) s = rand();   // the same draws the old one-piece barn made, so the rest of the world stays where it was
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
   const brng = seeded(Math.floor(s * 2147483645) + 1), decay = brng();   // each barn gets its own level of decay
-  D.add(STRUCT.barn(brng, decay), m, { gain: 30, name: 'barn', decay, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
+  D.add(STRUCT.barn(brng, decay), m, { gain: 20, name: 'barn', decay, planks: 15, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
   placed.push({ x, z, r: 7.5 });
   barnSpots.push({ x, z, ry });   // (its doors face (sin ry, cos ry): the farmhouses are set to face the same yard)
 }
@@ -1362,12 +1373,17 @@ function buildTall(type, x, z, ry, opt) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, gy, z), new THREE.Quaternion().setFromEuler(_e.set(opt.rx || 0, ry, opt.rz || 0)), ONE);
   const brng = seeded(1 + (Math.floor(Math.abs(x * 7919.3 + z * 104729.7)) % 2147483640));
   const defs = STRUCT[T.structure](brng, opt.decay ?? 0.3, opt);
+  if (T.strMult) for (const d of defs) { const s = d.str ?? PIECES[d.kind]?.str ?? 1; if (s !== Infinity) d.str = s * T.strMult; }
   const S = D.add(defs, m, { gain: T.gain, name: type, tall: true, planks: T.planks || 0, salvType: T.salvType, whole: T.whole, origin: new THREE.Vector3(x, gy, z) });
   if (opt.smoke) { const k = defs.findIndex((d) => d.name === 'chimTop'); if (k >= 0) chimneys.push({ pc: S.pieces[k], next: Math.random() }); }
   placed.push({ x, z, r: T.r });
 }
 let centre = { x: 0, z: 0 };   // the middle of the tile being filled
+let DENSITY = 1;   // a fraction of a tile being filled (the east strip) gets that fraction of each count
+const many = (n) => Math.max(1, Math.round(n * DENSITY));
+const manyTries = (n) => many(n) * (DENSITY < 1 ? 3 : 1);   // (for groups placed without retrying: most tries miss a narrow strip)
 function scatter(type, count, dMin, dMax, gap = 3, opt) {
+  count = many(count);
   for (let i = 0, tries = 0; i < count && tries < count * 40; tries++) {
     const a = rand() * Math.PI * 2, d = Math.sqrt(rr(dMin * dMin, dMax * dMax));
     const x = centre.x + Math.cos(a) * d, z = centre.z + Math.sin(a) * d;
@@ -1422,7 +1438,7 @@ function populatePlains() {
   const cx = centre.x, cz = centre.z;
   const barnsAt = [];
   // big, rare things far out
-  for (let i = 0, tries = 0; i < 8 && tries < 400; tries++) {
+  for (let i = 0, tries = 0, n = many(8); i < n && tries < 400; tries++) {
     const a = rand() * Math.PI * 2, d = rr(130, 265), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 9, 25)) continue;
     const ry = rand() * Math.PI * 2;
@@ -1432,7 +1448,7 @@ function populatePlains() {
     if (free(tx, tz, 1.4)) spawn('trough', tx, tz);
     i++;
   }
-  for (let i = 0, tries = 0; i < 16 && tries < 300; tries++) {
+  for (let i = 0, tries = 0, n = many(16); i < n && tries < 300; tries++) {
     const a = rand() * Math.PI * 2, d = rr(45, 250), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 1, 6)) continue;
     fenceLine(x, z, rand() * Math.PI, Math.floor(rr(7, 18)));
@@ -1440,7 +1456,7 @@ function populatePlains() {
   }
   // dead trees anywhere on the map; a tree never stands near another of the same style
   const TREE_SAME_GAP = 45, treesAt = [[], [], []];
-  for (let i = 0, tries = 0; i < 30 && tries < 3000; tries++) {
+  for (let i = 0, tries = 0, n = many(30); i < n && tries < 3000; tries++) {
     const x = cx + rr(-LIMIT + 8, LIMIT - 8), z = cz + rr(-LIMIT + 8, LIMIT - 8);
     if (Math.hypot(x - cx, z - cz) < 20 || !free(x, z, TYPES.deadtree.r, 10)) continue;
     const ok = [0, 1, 2].filter((s) => treesAt[s].every(([tx, tz]) => Math.hypot(tx - x, tz - z) >= TREE_SAME_GAP));
@@ -1451,13 +1467,13 @@ function populatePlains() {
     i++;
   }
   scatter('trough', 8, 60, 270, 10);
-  for (let i = 0; i < 16; i++) {               // hay bales sit in little groups
+  for (let i = 0, n = manyTries(16); i < n; i++) {               // hay bales sit in little groups
     const a = rand() * Math.PI * 2, d = rr(45, 270), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     for (let k = 0; k < 3; k++) { const hx = x + rr(-4, 4), hz = z + rr(-4, 4); if (free(hx, hz, 0.9, 0.5)) spawn('hay', hx, hz); }
   }
   scatter('crate', 34, 14, 270, 6);
   scatter('wheel', 18, 18, 270, 6);
-  for (let i = 0; i < 46; i++) {               // skulls with a few scattered bones
+  for (let i = 0, n = manyTries(46); i < n; i++) {               // skulls with a few scattered bones
     const a = rand() * Math.PI * 2, d = Math.sqrt(rr(8 * 8, 270 * 270)), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!free(x, z, 0.5, 3)) continue;
     spawn('skull', x, z);
@@ -1584,7 +1600,7 @@ function oilField(n) {
   seed = keep;
 }
 // Build every object in the world. Runs again (same seeds) to reset it.
-const SOUTH_SEED = 777001;
+const SOUTH_SEED = 777001, EAST_SEED = 913007;
 // While the world is laid out, anything that would stand on the road is slid straight out from it until it's clear
 // (a little more than its own radius from the edge), so the rest of the layout stays where it always was.
 let building = false;
@@ -1610,12 +1626,23 @@ function buildWorld() {
   seed = SOUTH_SEED; area = { ...PLAINS, z0: LIMIT + 5 }; centre = { x: 0, z: TILE * 0.9 };
   populatePlains();
   oilField(50332);
+  // the strip along the east edge (the map 25% wider): the same kinds of things at the same density, north and
+  // south halves, from its own seed
+  seed = EAST_SEED; DENSITY = EAST_EXTRA / TILE;
+  for (const cz of [0, TILE * 0.9]) {
+    area = { ...PLAINS, x0: LIMIT + 5, ...(cz ? { z0: LIMIT + 5 } : { z1: LIMIT + 5 }) };
+    centre = { x: (LIMIT + 5 + PLAINS.x1) / 2, z: cz };
+    populatePlains();
+    oilField(seed + 7);
+  }
+  DENSITY = 1; area = PLAINS;
   buildFarmhouses();   // (from their own numbers, so the rest stays where it was)
   clearTrailersFromFarms();
   seed = SOUTH_SEED + 1;
   populateEdges();
   trailerJunk();   // (these two last, from their own numbers, so everything else stays where it was)
   northWoods();
+  upperWoods();
   clearRailway();
   buildTrain();   // (after everything else, from its own numbers)
   area = PLAINS; centre = { x: 0, z: 0 };
@@ -1842,7 +1869,7 @@ const TRAILER_GAP = 45, TRAILER_CLEAR = 55;   // closer than GAP: moved, until i
 function clearTrailersFromFarms() {
   const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
   const tooNear = (x, z, gap = TRAILER_GAP) => farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
-  const ok = (x, z, self) => Math.abs(x) < LIMIT - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
+  const ok = (x, z, self) => x > -LIMIT + 8 && x < EAST_X - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
     && roadDist(x, z) > ROAD_HALF + TYPES.mobilehome.r + 1.5   // (nor onto the road)
     && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
   for (const g of things) {
@@ -1874,7 +1901,7 @@ function trailerJunk() {
     const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
     const ry = g.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
     const at = (lx, lz) => [g.position.x + lx * c + lz * s, g.position.z - lx * s + lz * c];
-    const clear = (x, z, r) => hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0 && Math.abs(x) < LIMIT - 4
+    const clear = (x, z, r) => hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0 && x > -LIMIT + 4 && x < EAST_X - 4
       && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + r + 0.6) ** 2);
     const put = (type, lx, lz, turn, opt = {}) => {
       const [x, z] = at(lx, lz);
@@ -1928,10 +1955,31 @@ function northWoods() {
   }
   seed = keep; area = keepArea;
 }
+// Pines up the grassy valleys between the spurs, beyond the old foothill band, where the storm can now go: in loose
+// stands (a few trees round each of a scattering of spots), never on the rock. From their own numbers, last of the
+// scenery, so everything else stays where it was.
+function upperWoods() {
+  const keep = seed, keepArea = area;
+  seed = 52711;
+  area = { x0: -2000, x1: PLAINS.x1 - 6, z0: -2000, z1: SHORE_Z - 30 };
+  const grass = (x, z, lo) => { const s = hillDepth(x, z); return s > lo && s < HILL_MAX - 10 && rockAt(x, z) < 0.85 && z < SHORE_Z - 30 && x < PLAINS.x1 - 10; };
+  for (let stand = 0, tries = 0; stand < 60 && tries < 6000; tries++) {
+    const cx = rr(BOUNDS.x0 - HILL_MAX, PLAINS.x1 - 10), cz = rr(BOUNDS.z0 - HILL_MAX, SHORE_Z - 30);
+    if (!grass(cx, cz, 36)) continue;
+    const n = 2 + Math.floor(rand() * 4);
+    for (let k = 0, kt = 0; k < n && kt < 30; kt++) {
+      const a = rand() * Math.PI * 2, d = rr(0, 14), px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
+      if (!grass(px, pz, 30) || !free(px, pz, 1.4, 2.5)) continue;
+      spawn('pine', px, pz); k++;
+    }
+    stand++;
+  }
+  seed = keep; area = keepArea;
+}
 const centreOf = (z) => (z > LIMIT + 5 ? TILE * 0.9 : 0);   // which tile's middle a spot belongs to
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = rand() < 0.5 ? 'farmhouse2' : 'farmhouse') {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT[style](hrng, decay), m, { gain: 20, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
@@ -2089,15 +2137,17 @@ function inPond(p, x, z, margin = 0) {
   for (const shape in SHAPES) for (const size in SIZES) combos.push([shape, size]);
   for (let k = combos.length - 1; k > 0; k--) { const j = Math.floor(pr() * (k + 1)); [combos[k], combos[j]] = [combos[j], combos[k]]; }
   // the north tile's ponds first (as they always were), then the south tile's from their own numbers
-  for (const [oz, south, count] of [[0, 20, POND_COUNT], [TILE, 75, 14]]) {
-  if (oz) pr = seeded(48271 + 7);
+  // ...and then the east strip's, a few in each half, from their own numbers
+  for (const [oz, south, count, xa, xb, ps] of [[0, 20, POND_COUNT, -LIMIT, LIMIT], [TILE, 75, 14, -LIMIT, LIMIT, 48271 + 7],
+    [0, 20, 4, LIMIT + 5, EAST_X, 48271 + 13], [TILE, 75, 4, LIMIT + 5, EAST_X, 48271 + 19]]) {
+  if (ps) pr = seeded(ps);
   for (let i = 0, tries = 0; i < count && tries < 4000; tries++) {
     const [shape, size] = combos[(i + (oz ? 11 : 0)) % combos.length];
     const unit = SHAPES[shape](1), want = OLD_POND_AREA * SIZES[size] * prr(0.92, 1.08);
     const R = Math.sqrt(want / waterArea(unit));
     const blobs = unit.map(([bx, bz, sx, sz]) => [bx * R, bz * R, sx * R, sz * R]);
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))) + 1.4;   // to the edge of the mud bank
-    let x = prr(-LIMIT + 20 + ext, LIMIT - 20 - ext), z = oz + prr(-LIMIT + 20 + ext, LIMIT - south - ext);
+    let x = prr(xa + 20 + ext, xb - 20 - ext), z = oz + prr(-LIMIT + 20 + ext, LIMIT - south - ext);
     [x, z] = offRoad(x, z, ext);   // a pond on the road slides off it
     if (Math.hypot(x, z - oz) < 30 + ext || !free(x, z, ext, 3) || ponds.some((p) => Math.hypot(p.x - x, p.z - z) < p.R + ext + 20)) continue;
     const k = Math.sqrt(SIZES[size]);   // how much wider than a small pond: more scum and reeds to go round
@@ -2290,7 +2340,7 @@ function liftWhole(t, reach0) {
     const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) continue;
     if (bigAboard() >= bigMax()) {
-      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
+      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
       continue;
     }
     const { parts, gain } = D.takeWhole(S, S.origin);
@@ -2412,8 +2462,16 @@ function shatter(g, center, power) {
 }
 function grow(g) {
   if (TUNE.lockSize) return;
+  g *= (ZONE.yield.find(([l]) => st.lvl >= l) ?? [0, 1])[1];   // (outgrowing this zone: its things give less)
   st.mass = Math.max(st.mass, Math.min(MASS_CAP, st.mass + g * TUNE.growth));   // (never shrinks a storm set above the zone cap)
   st.lvl = massToLvl(st.mass);
+}
+// lose growth (down to a fresh dust devil): the storm shrinks back, a category at a time if it comes to that
+function shrink(g) {
+  if (TUNE.lockSize || g <= 0) return;
+  st.mass = Math.max(0, st.mass - g);
+  st.lvl = massToLvl(st.mass);
+  shownCat = Math.min(shownCat, Math.floor(st.lvl));   // (so climbing back up announces the category again)
 }
 // jump straight to a size (0 = fresh dust devil ... 6.999 = top of EF5)
 function setLevel(l) {
@@ -2482,10 +2540,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
   if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);   // the Composition window
   if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
-  if (e.code === 'KeyO' && !e.repeat) setInfo(!infoOpen);
+  if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
-  if (e.code === 'Escape') { setArmed(false); setInventory(false); setStats(false); setInfo(false); setMap(false); }
+  if (e.code === 'Escape') { setInventory(false); setStats(false); setInfo(false); setMap(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -2644,7 +2702,7 @@ function pickup(type, large = false) {
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
-const WRECK_MSG = { barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
+const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -3210,21 +3268,23 @@ function breakOpen(o) {
 // Everything inside bursts out, tumbles through the air and lands strewn about at odd angles.
 // Once down it's an ordinary thing on the ground for the storm to collect.
 const tossed = [];
+// one thing thrown out of a wreck at `c`: it flies off and lands scattered on the ground, there to be picked up
+function toss(type, c) {
+  const T = TYPES[type], parts = T.build({});
+  const m = new THREE.Mesh(bake(parts), objMat);
+  m.castShadow = m.receiveShadow = true;
+  const a = rand() * Math.PI * 2, out = rr(3, 7);
+  m.position.set(c.x + Math.cos(a) * 1.5, Math.max(1.2, (c.y || 0) + 0.5), c.z + Math.sin(a) * 1.5);
+  m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
+    fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
+  scene.add(m);
+  tossed.push(m);
+}
 function spill(c, from, skip = 0) {
   const B = BREAKS[from];
   st.shake = Math.max(st.shake, 0.4);
-  for (const type of B.contents.slice(skip)) {
-    const T = TYPES[type], parts = T.build({});
-    const m = new THREE.Mesh(bake(parts), objMat);
-    m.castShadow = m.receiveShadow = true;
-    const a = rand() * Math.PI * 2, out = rr(3, 7);
-    m.position.set(c.x + Math.cos(a) * 1.5, 1.2, c.z + Math.sin(a) * 1.5);
-    m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
-    m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
-      fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
-    scene.add(m);
-    tossed.push(m);
-  }
+  for (const type of B.contents.slice(skip)) toss(type, c);
   wrecked(B.msg);
 }
 // the top of the land, or the sea's surface over the sea
@@ -3520,10 +3580,10 @@ let baseD = 40, zoomWant = 1, zoomCur = 1;
 const ZOOM_MIN = 0.45, ZOOM_MAX = 2;
 
 // ---------- The edges of the world: mountains north and west, the sea south, the open east edge ----------
-// The storm can climb a little way into the foothills and wade into the shallows, but both weaken it (EDGES in
-// config.js) and shove it back: the slope, and further out a headwind off the sea. It never crosses the range or
+// The storm can roam the grassy foothills, up the valleys, as far as the grey rock; it can wade into the shallows,
+// though the sea weakens it (EDGES in
+// config.js) and a headwind off it shoves it back. It never crosses the range or
 // reaches deep water, and nothing ever kills or resets it. The east edge is a hard stop, as it always was.
-const HILL_MAX = 48, SEA_MAX = 85;   // metres into the foothills / past the waterline it can never pass
 let edgeWarnAt = -99, sprayT = 0;
 const _ed = new THREE.Vector3();
 function edges(dt, t) {
@@ -3532,15 +3592,22 @@ function edges(dt, t) {
   let weak = 0, why = '';
   const s = hillDepth(p.x, p.z);
   if (s > 0) {
-    // uphill, toward the range
-    _ed.set(hillDepth(p.x + 1, p.z) - hillDepth(p.x - 1, p.z), 0, hillDepth(p.x, p.z + 1) - hillDepth(p.x, p.z - 1)).normalize();
-    const k = EDGES.slope.push;
-    v.addScaledVector(_ed, -k * 45 * (0.05 + smooth(s, 2, 40) ** 1.5) * dt);   // always a little, back down to the plains
-    v.multiplyScalar(Math.exp(-k * 1.2 * smooth(s, 0, 40) * dt));   // heavy going uphill
-    if (s > HILL_MAX) { p.addScaledVector(_ed, -(s - HILL_MAX)); const into = v.dot(_ed); if (into > 0) v.addScaledVector(_ed, -into * 1.3); }
-    weak = EDGES.slope.weaken * smooth(s, 4, 40);
-    why = 'ON THE SLOPES';
+    // The grassy foothills are open ground, up every valley between the spurs; the grey rock stops the storm dead.
+    // Moving onto rock, it keeps whichever half of its move doesn't (so it slides along the rock face), else stays put.
+    if (!passable(p.x, p.z)) {
+      if (passable(p.x, lastFree.z)) { p.z = lastFree.z; v.z *= -0.2; }
+      else if (passable(lastFree.x, p.z)) { p.x = lastFree.x; v.x *= -0.2; }
+      else { p.x = lastFree.x; p.z = lastFree.z; v.multiplyScalar(-0.2); }
+    }
+    // right up against the rock, a gentle shove back downhill, and the climb is a little heavy going
+    const rk = rockAt(p.x, p.z);
+    if (rk > 0.85) {
+      const g = slopeAt(p.x, p.z), l = Math.hypot(g.x, g.z) || 1;
+      v.x -= (g.x / l) * 30 * smooth(rk, 0.85, 1) * dt; v.z -= (g.z / l) * 30 * smooth(rk, 0.85, 1) * dt;
+    }
+    v.multiplyScalar(Math.exp(-0.25 * smooth(s, 0, 60) * dt));
   }
+  if (passable(p.x, p.z)) lastFree.copy(p);
   const dep = seaDepth(p.x, p.z), out = p.z - SHORE_Z;
   if (dep > 0 || out > 0) {
     const k = EDGES.water.push;
@@ -3548,10 +3615,14 @@ function edges(dt, t) {
     if (out > SEA_MAX) { p.z = SHORE_Z + SEA_MAX; if (v.z > 0) v.z *= -0.3; }
     const w = EDGES.water.weaken * 0.9 * smooth(dep, 0, 1.2);
     if (w > weak) { weak = w; why = 'OVER WATER'; }
+    // out at sea the storm wastes away: nothing for the first SEA_GRACE squares past the waterline, then SEA_DRAIN
+    // growth a second for each square further out (the last rate from there on)
+    const sq = out / CELL - SEA_GRACE;
+    if (sq >= 0 && started) shrink(SEA_DRAIN[Math.min(SEA_DRAIN.length - 1, Math.floor(sq))] * dt);
   }
   // it weakens slowly, and gets its strength back a little faster on the plains
   st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
-  if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why); }
+  if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why, 'cooldown'); }
   // the funnel's foot rides up the hills, and on the water's surface at sea
   const gy = Math.max(heightAt(p.x, p.z), WATER_Y);
   st.base += (gy - st.base) * (1 - Math.exp(-6 * dt));
@@ -3687,7 +3758,7 @@ function step(dt, t) {
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
-        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`); }
+        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
       }
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       strain(g, t, dt, need, dx, dz);
@@ -3970,7 +4041,7 @@ function showBounds(on) {
   if (boundsLines) boundsLines.visible = on;
 }
 const hooks = { freeCam: null, frame: null };   // set by the dev menu
-let last = performance.now(), t = 0, stepOnce = false;
+let last = performance.now(), t = 0, stepOnce = false, framesDrawn = 0;
 renderer.info.autoReset = false;   // count both render passes of a frame
 renderer.setAnimationLoop(() => {
   const now = performance.now();
@@ -3991,6 +4062,8 @@ renderer.setAnimationLoop(() => {
   renderer.setRenderTarget(null);
   renderer.render(postScene, postCam);
   if (hooks.frame) hooks.frame(real, performance.now() - now);
+  // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
+  if (framesDrawn < 4 && ++framesDrawn === 4) startEl?.classList.add('ready');
 });
 
 // ---------- Dev menu hooks ----------
@@ -4073,7 +4146,7 @@ function spawnAt(type, x, z) {
 // Every model the game can draw, by id: 'thing:<type>' (one-piece objects, TYPES), 'struct:<name>' (destructible
 // structures, structures.js) and 'pad:lilypad'. Each is built on its own random numbers (from `seed`), so looking
 // at models never changes the game's.
-const STRUCTS = { barn: [STRUCT.barn, 30], farmhouse: [STRUCT.farmhouse, 20], farmhouse2: [STRUCT.farmhouse2, 20], silo: [STRUCT.silo, TYPES.silo.gain],
+const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain],
   mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0] };
 const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence' };

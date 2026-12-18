@@ -3,12 +3,15 @@
 // origin) and one south of it. A mountain range runs along the north side and down the whole west side, the
 // ocean along the south side, and the east side is an open edge into empty space.
 //
+// The east side reaches EAST_EXTRA past the tiles: a strip of the same plains along the whole east edge.
+//
 // To add a zone to the east later: add a tile to TILES (e.g. { ix: 1, iz: 0, zone: 'farmland' }), give the zone
 // a ground colour in GROUND_COLOUR and objects in main.js, and the bounds, mountains, coast and east edge follow.
 // (North is -z, east is +x.)
 import * as THREE from 'three';
 
 export const TILE = 680, CELLS = 170, CELL = TILE / CELLS;
+export const EAST_EXTRA = TILE * 0.25;   // the plains run this much further east than the tiles (25% wider)
 export const TILES = [
   { ix: 0, iz: 0, zone: 'plains', name: 'north' },
   { ix: 0, iz: 1, zone: 'plains', name: 'south' },
@@ -16,11 +19,12 @@ export const TILES = [
 const minOf = (k) => Math.min(...TILES.map((t) => t[k])), maxOf = (k) => Math.max(...TILES.map((t) => t[k]));
 // the outer edges of the tiles
 export const BOUNDS = {
-  x0: minOf('ix') * TILE - TILE / 2, x1: maxOf('ix') * TILE + TILE / 2,
+  x0: minOf('ix') * TILE - TILE / 2, x1: maxOf('ix') * TILE + TILE / 2 + EAST_EXTRA,
   z0: minOf('iz') * TILE - TILE / 2, z1: maxOf('iz') * TILE + TILE / 2,
 };
 export const tileCentre = (t) => ({ x: t.ix * TILE, z: t.iz * TILE });
-export const tileAt = (x, z) => TILES.find((t) => Math.abs(x - t.ix * TILE) <= TILE / 2 && Math.abs(z - t.iz * TILE) <= TILE / 2);
+const tileX1 = (t) => t.ix * TILE + TILE / 2 + (t.ix === maxOf('ix') ? EAST_EXTRA : 0);   // (the east-most tiles take in the strip)
+export const tileAt = (x, z) => TILES.find((t) => x >= t.ix * TILE - TILE / 2 && x <= tileX1(t) && Math.abs(z - t.iz * TILE) <= TILE / 2);
 
 // Where the land changes, in metres from the tile edges.
 export const EDGE = {
@@ -200,6 +204,16 @@ export function slopeAt(x, z, out = _g) {
   out.z = (heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
   return out;
 }
+// Where the foothills turn to grey rock (the land is coloured rock where it is steeper or higher than these, judged at
+// full mountain size). rockAt is how close (x, z) is to that, as a fraction: under 1 it's grass, 1 or more it's rock.
+// It reads the slope over 4 m, as the land's triangles do.
+export const ROCK_STEEP = 0.75, ROCK_H = 55;
+export function rockAt(x, z) {
+  if (hillDepth(x, z) <= 0) return 0;
+  const h = heightAt(x, z) / MTN;
+  const gx = (heightAt(x + 2, z) - heightAt(x - 2, z)) / 4, gz = (heightAt(x, z + 2) - heightAt(x, z - 2)) / 4;
+  return Math.max(h / ROCK_H, Math.hypot(gx, gz) / MTN / ROCK_STEEP);
+}
 export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
 export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 
@@ -207,7 +221,7 @@ export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 // It comes in off the east edge, swings south through the middle of the plains and runs out west into the foothills,
 // crossing the railway on the way. A curve through these points (x, z), smoothed, sampled every ROAD_STEP metres.
 export const ROAD_HALF = 3.6;   // half the width of the blacktop
-const ROAD_CTRL = [[360, 60], [291, 70], [257, 104], [243, 154], [227, 214], [197, 264], [126, 290], [46, 304], [-24, 344],
+const ROAD_CTRL = [[EAST_EXTRA + 360, 50], [EAST_EXTRA + 270, 55], [360, 60], [291, 70], [257, 104], [243, 154], [227, 214], [197, 264], [126, 290], [46, 304], [-24, 344],
   [-75, 404], [-85, 454], [-62, 514], [-75, 564], [-115, 598], [-175, 614], [-260, 616], [-360, 614]];
 const ROAD_STEP = 1.5, ROAD_SMOOTH = 30;   // metres between points; how far either side each point is averaged over
 export const ROAD_PTS = (() => {
@@ -297,7 +311,7 @@ function landColour(x, z, h, steep, tile) {
     const line = 135 + (noise(x / 170, z / 170) - 0.5) * 40, above = h - line;
     if (above > 0 && steep < 0.45 + above / 30 && steep < 2.4) return _c.setHex(steep < 0.5 ? 0xf2f2ee : 0xe2e6ea);
     const tone = noise(x / 60, z / 60);
-    if (steep > 0.75 || h > 55) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
+    if (steep > ROCK_STEEP || h > ROCK_H) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
     if (h > 14) return _c.setHex(n < 0.5 ? 0x8e8452 : 0x84784a);                        // scrubby high grass
     // foothills: the prairie greens and darkens as it rises
     const t = smooth(s, 0, 50);
@@ -342,10 +356,12 @@ function gridMesh(xs, zs, colourAt, material) {
   return new THREE.Mesh(geo, material);
 }
 const range = (a, b, step) => { const out = []; for (let v = a; v <= b + 1e-6; v += step) out.push(v); return out; };
-// rows reaching out from an edge: 4 m apart at the edge, wider and wider further out (to about 1 km)
+// rows reaching out from an edge: 4 m apart as far as the storm can go up the valleys (FINE), then wider and wider
+// further out (to about 1 km)
+const FINE = 260;
 function outward(edge, dir) {
   const out = [edge];
-  for (let d = 0, step = CELL; d < 1060; step *= 1.035) { d += step; out.push(edge + dir * d); }
+  for (let d = 0, step = CELL; d < 1060; step *= d > FINE ? 1.035 : 1) { d += step; out.push(edge + dir * d); }
   return out;
 }
 
@@ -355,7 +371,7 @@ export function buildLand(scene) {
   const tiles = [];
   for (const t of TILES) {
     const { x, z } = tileCentre(t);
-    const m = gridMesh(range(x - TILE / 2, x + TILE / 2, CELL), range(z - TILE / 2, z + TILE / 2, CELL),
+    const m = gridMesh(range(x - TILE / 2, tileX1(t), CELL), range(z - TILE / 2, z + TILE / 2, CELL),
       (cx, cz, h, steep) => landColour(cx, cz, h, steep, t), groundMat);
     m.receiveShadow = true;
     scene.add(m);
