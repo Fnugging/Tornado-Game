@@ -2937,23 +2937,19 @@ function wrecked(msg) {
   e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropWreck(msg), 1500); }, 4000);
 }
 const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
-const LIST_GAP = 70;   // pixels between the funnel's side and the pickup / wrecked lists
+// The pickup and wrecked lists sit at a fixed spot on the screen (where they sat beside a dust devil), whatever the
+// storm's size: first lines LIST_TOP of the way down, LIST_GAP × the screen's height either side of its centre
+const LIST_TOP = 0.42, LIST_GAP = 1 / 6;
 function placePickups() {
   if (!picks.size && !wrecks.size) return;
-  camera.updateMatrixWorld();
-  _pr.setFromMatrixColumn(camera.matrixWorld, 0);   // camera's right
-  const sy = (v) => (-v.y * 0.5 + 0.5) * innerHeight - 24;
+  const cx = innerWidth / 2, gap = innerHeight * LIST_GAP, y = Math.round(innerHeight * LIST_TOP);
   if (picks.size) {
-    _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, funnelR(0.75) + 0.5).project(camera);
-    const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + LIST_GAP, innerWidth - pickEl.offsetWidth - 8);
-    const y = Math.max(sy(_pv) - 11, 8);   // the first line level with the funnel point, the list growing down
-    pickEl.style.transform = `translate(${x}px,${y}px)`;
+    const x = Math.min(cx + gap, innerWidth - pickEl.offsetWidth - 8);
+    pickEl.style.transform = `translate(${Math.round(x)}px,${y}px)`;
   }
-  if (wrecks.size) {   // the same distance out on the other side, right-aligned against the funnel
-    _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, -(funnelR(0.75) + 0.5)).project(camera);
-    const x = Math.max((_pv.x * 0.5 + 0.5) * innerWidth - LIST_GAP, wreckEl.offsetWidth + 8);
-    const y = Math.max(sy(_pv) - 11, 8);   // (the same height as the pickup list, row for row)
-    wreckEl.style.transform = `translate(${x}px,${y}px) translateX(-100%)`;
+  if (wrecks.size) {   // mirrored on the left, right-aligned, row for row with the pickups
+    const x = Math.max(cx - gap, wreckEl.offsetWidth + 8);
+    wreckEl.style.transform = `translate(${Math.round(x)}px,${y}px) translateX(-100%)`;
   }
 }
 
@@ -3078,8 +3074,8 @@ function updateBar() {
 }
 const nameOf = (type) => NAMES[type] || type;
 
-// ---------- Surge (Shift): 40% faster for 5 seconds, usable once every 10 seconds ----------
-const SURGE_BOOST = 1.4, SURGE_TIME = 5, SURGE_COOLDOWN = 10;
+// ---------- Surge (Shift): 50% faster for 5 seconds, usable once every 10 seconds ----------
+const SURGE_BOOST = 1.5, SURGE_TIME = 5, SURGE_COOLDOWN = 10;
 const surgeBtn = $('surge'), surgeCd = $('surgeCd'), surgeCdTxt = $('surgeCdTxt'), surgeDur = $('surgeDur');
 const clockNow = () => performance.now() / 1000;
 let surgeEnd = -1, surgeReady = 0;

@@ -80,6 +80,9 @@ body:not(.playing) .wrecks{display:none}
 .modes div[hidden]{display:none}
 .modes div.fading{opacity:0;transition:opacity 1s linear}
 @keyframes modein{0%{opacity:0;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
+/* Surge: a small label above the button on hover, styled like the side buttons' labels */
+#surge .tipup{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:center;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
+#surge:hover .tipup{opacity:1}
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:var(--cur)}
@@ -261,21 +264,54 @@ body:not(.playing) .mapbtn{display:none}
     linear-gradient(180deg,rgba(20,20,20,.85),rgba(44,44,44,.97) 18%,rgba(32,32,32,.98) 50%,rgba(54,54,54,.97) 82%,rgba(20,20,20,.85));
   -webkit-mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
   mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent)}
+/* the level-up banner's ends: ragged and wind-torn, each strip trailing off at its own length */
+.announce::before{
+  inset:-14px -65vw;   /* (wide enough that the torn ends sit off-screen while the banner rests: they show only coming in and going out) */
+  --rag:
+    linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent),
+    linear-gradient(90deg,transparent 2.0%,rgba(0,0,0,.35) 6.3%,#000 10.5%,#000 85.3%,rgba(0,0,0,.35) 88.5%,transparent 91.7%) 0 0.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 14.0%,rgba(0,0,0,.35) 19.1%,#000 24.1%,#000 82.6%,rgba(0,0,0,.35) 87.5%,transparent 92.3%) 0 4.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 8.6%,rgba(0,0,0,.35) 12.4%,#000 16.3%,#000 82.4%,rgba(0,0,0,.35) 88.3%,transparent 94.1%) 0 8.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 4.0%,rgba(0,0,0,.35) 9.3%,#000 14.7%,#000 80.1%,rgba(0,0,0,.35) 86.4%,transparent 92.7%) 0 12.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 7.4%,rgba(0,0,0,.35) 11.3%,#000 15.1%,#000 84.9%,rgba(0,0,0,.35) 90.8%,transparent 96.8%) 0 16.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 10.3%,rgba(0,0,0,.35) 15.2%,#000 20.1%,#000 82.3%,rgba(0,0,0,.35) 86.3%,transparent 90.2%) 0 20.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 6.3%,rgba(0,0,0,.35) 9.3%,#000 12.4%,#000 79.4%,rgba(0,0,0,.35) 83.2%,transparent 86.9%) 0 24.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 10.1%,rgba(0,0,0,.35) 13.1%,#000 16.2%,#000 78.9%,rgba(0,0,0,.35) 83.5%,transparent 88%) 0 28.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 14.4%,rgba(0,0,0,.35) 17.8%,#000 21.2%,#000 79.8%,rgba(0,0,0,.35) 85.3%,transparent 90.7%) 0 32.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 15.4%,rgba(0,0,0,.35) 22.0%,#000 28.6%,#000 87.4%,rgba(0,0,0,.35) 90.5%,transparent 93.5%) 0 36.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 12.0%,rgba(0,0,0,.35) 18.8%,#000 25.6%,#000 78.4%,rgba(0,0,0,.35) 82.5%,transparent 86.7%) 0 40.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 4.3%,rgba(0,0,0,.35) 11.1%,#000 17.9%,#000 74.9%,rgba(0,0,0,.35) 80.8%,transparent 86.8%) 0 44.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 16.0%,rgba(0,0,0,.35) 20.8%,#000 25.5%,#000 78.8%,rgba(0,0,0,.35) 82.8%,transparent 86.8%) 0 48.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 10.6%,rgba(0,0,0,.35) 17.4%,#000 24.2%,#000 85%,rgba(0,0,0,.35) 91.3%,transparent 97.7%) 0 52.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 6.9%,rgba(0,0,0,.35) 9.9%,#000 12.9%,#000 74.5%,rgba(0,0,0,.35) 80.2%,transparent 85.8%) 0 56.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 15.3%,rgba(0,0,0,.35) 21.0%,#000 26.7%,#000 80.2%,rgba(0,0,0,.35) 85.3%,transparent 90.3%) 0 60.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 13.9%,rgba(0,0,0,.35) 20.6%,#000 27.3%,#000 77.9%,rgba(0,0,0,.35) 84.9%,transparent 91.9%) 0 64.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 8.0%,rgba(0,0,0,.35) 13.1%,#000 18.1%,#000 78.8%,rgba(0,0,0,.35) 82.7%,transparent 86.6%) 0 68.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 2.7%,rgba(0,0,0,.35) 9.0%,#000 15.3%,#000 90.4%,rgba(0,0,0,.35) 93.8%,transparent 97.3%) 0 72.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 6.9%,rgba(0,0,0,.35) 11.4%,#000 15.9%,#000 80.5%,rgba(0,0,0,.35) 85.4%,transparent 90.3%) 0 76.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 3.5%,rgba(0,0,0,.35) 7.2%,#000 10.9%,#000 82.1%,rgba(0,0,0,.35) 87.4%,transparent 92.7%) 0 80.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 9.7%,rgba(0,0,0,.35) 13.1%,#000 16.5%,#000 71.3%,rgba(0,0,0,.35) 78.2%,transparent 85.1%) 0 84.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 15.9%,rgba(0,0,0,.35) 21.1%,#000 26.4%,#000 78.2%,rgba(0,0,0,.35) 82.7%,transparent 87.2%) 0 88.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 14.1%,rgba(0,0,0,.35) 19.1%,#000 24.1%,#000 80.6%,rgba(0,0,0,.35) 84.8%,transparent 89%) 0 92.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 9.5%,rgba(0,0,0,.35) 16.4%,#000 23.2%,#000 83.8%,rgba(0,0,0,.35) 89.1%,transparent 94.4%) 0 96.00%/100% 4.45% no-repeat,
+    linear-gradient(90deg,transparent 14.7%,rgba(0,0,0,.35) 18.4%,#000 22.0%,#000 82.2%,rgba(0,0,0,.35) 89.0%,transparent 95.9%) 0 100.00%/100% 4.45% no-repeat;
+  -webkit-mask:var(--rag);
+  -webkit-mask-composite:source-in,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over;
+  mask:var(--rag);
+  mask-composite:intersect,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add}
 .announce b{position:relative;display:block;font-weight:700;font-size:clamp(44px,12vw,96px);color:#ff1414;text-shadow:3px 3px 0 #4a0606,6px 6px 0 rgba(0,0,0,.55)}
 .announce span{position:relative;display:block;margin-top:16px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
 /* what the new level gives you, listed under the name */
 .announce ul{position:relative;list-style:none;margin:18px auto 0;padding:0;max-width:min(760px,74vw);font-size:13px;line-height:2.1;text-shadow:2px 2px 0 #000}
 .announce ul:empty{display:none}
 .announce li i{font-style:normal;color:#ffe600;margin-right:10px}
-.announce.go{animation:ann 3.6s both}
+.announce.go{animation:ann 3.9s both}
 .announce.go::before,.startband::before{animation:wind .32s linear infinite}
-.announce.go b{animation:annPulse 3.6s both}
 @keyframes ann{
-  0%{opacity:1;transform:translateX(110%) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
-  16%{transform:translateX(0) skewX(0)}
-  78%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
-  100%{opacity:1;transform:translateX(-110%) skewX(14deg)}}
-@keyframes annPulse{0%,46%{transform:scale(1)}55%{transform:scale(1.16)}64%,100%{transform:scale(1)}}
+  0%{opacity:1;transform:translateX(170vw) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
+  12.8%{transform:translateX(0) skewX(0)}
+  82.8%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
+  100%{opacity:1;transform:translateX(-170vw) skewX(14deg)}}
 @keyframes wind{to{background-position:-496px 3.0%,-447px 5.1%,-1341px 7.3%,-1290px 9.4%,-448px 11.5%,-370px 13.7%,-939px 15.8%,-558px 18.0%,-1082px 20.1%,-898px 22.2%,-897px 24.4%,-993px 26.5%,-1056px 28.6%,-480px 30.8%,-471px 32.9%,-536px 35.0%,-1076px 37.2%,-744px 39.3%,-174px 41.5%,-1593px 43.6%,-466px 45.7%,-842px 47.9%,-1722px 50.0%,-1107px 52.1%,-460px 54.3%,-950px 56.4%,-259px 58.5%,-1338px 60.7%,-217px 62.8%,-216px 65.0%,-886px 67.1%,-224px 69.2%,-386px 71.4%,-334px 73.5%,-1096px 75.6%,-800px 77.8%,-1278px 79.9%,-562px 82.0%,-561px 84.2%,-854px 86.3%,-448px 88.5%,-302px 90.6%,-430px 92.7%,-558px 94.9%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand);
   opacity:0;visibility:hidden;transition:opacity .5s}   /* (hidden while the world is built: shown once it's drawn behind it) */
@@ -308,7 +344,7 @@ body:not(.playing) .mapbtn{display:none}
 <div class="pickups" id="pickups"></div>
 <div class="wrecks" id="wrecks" aria-live="polite"></div>
 <div class="actionbar" id="actionbar">
-  <button class="slot" id="surge" type="button" aria-label="Surge: 40% faster for 5 seconds, every 10 seconds (Shift)" title="Surge (Shift): 40% faster for 5 seconds. Once every 10 seconds.">
+  <button class="slot" id="surge" type="button" aria-label="Surge: 50% faster for 5 seconds, every 10 seconds (Shift)"><span class="tipup">Increase movement speed<br>by 50% for 5 seconds</span>
     <span class="key">SHIFT</span>
     <!-- a lightning bolt with thin, long speed lines (16x16 pixel grid) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -457,7 +493,7 @@ body:not(.playing) .mapbtn{display:none}
     <div class="statsec">CAMERA</div>
     <div class="invitem"><kbd>RIGHT-CLICK</kbd><span>Right-Click drag to turn the camera.</span></div>
     <div class="statsec">ABILITIES</div>
-    <div class="invitem"><kbd>SHIFT</kbd><span><em class="s">Surge</em>: Increase your movement speed by 40% for 5 seconds. Surge has a 10 second cooldown.</span></div>
+    <div class="invitem"><kbd>SHIFT</kbd><span><em class="s">Surge</em>: Increase your movement speed by 50% for 5 seconds. Surge has a 10 second cooldown.</span></div>
     <div class="invitem"><kbd>1</kbd><span><em class="g">Fling</em>: Fling allows you to fire the small objects that you have collected as though they were bullets. Use Fling to destroy larger objects or cause damage to enemies.<span class="pt">Press 1 to arm Fling and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt">Hover over the Fling icon to select which objects you would like to fling. When Fling uses up all of one item type, it will automatically chamber the next item in its inventory.</span><span class="pt">Fling has no cooldown.</span></span></div>
     <div class="invitem"><kbd>2</kbd><span><em class="b">Hurl</em>: Hurl allows you to launch the larger objects that can be found around the map.<span class="pt">Hurl has a shorter range than Fling, but causes area-of-effect damage, so requires less accuracy.</span><span class="pt">The number of objects that can be picked up and hurled starts at 1 and increases as you grow.</span><span class="pt">Hurl has a 3-second cooldown.</span></span></div>
     <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
