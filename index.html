@@ -90,7 +90,7 @@ body:not(.playing) .wrecks{display:none}
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:var(--cur)}
-#special,#special:hover{background:#7b3fbf}
+#special,#special:hover{background:#8a2fe0}
 #special svg{width:100%;height:100%}
 #special.empty{cursor:var(--cur)}
 #special.empty svg{opacity:1;filter:grayscale(.1) brightness(.95)}
@@ -450,15 +450,20 @@ body:not(.playing) .mapbtn{display:none}
   </button>
   <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key 3). None yet.">
     <span class="key">3</span>
-    <!-- an exploding star on purple, centred on the button: long thin pointed arms up/down/left/right, short pointed
-         diagonals, an orange glow and a white-hot core, a few sparks (16x16 grid, drawn on half-cells to sit dead centre) -->
+    <!-- a ringed star on purple: a long four-point star (yellow, a pale inner star) over a smaller diagonal star (yellow,
+         an orange inner star), on a soft glow inside a thin ring, a hot orange-and-white core, a few white sparks,
+         with a dark drop shadow behind the long star (16x16 grid) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect width="16" height="16" fill="#7b3fbf"/>
-      <g fill="#ffe27a"><rect x="7.5" y="1.5" width="1" height="13"/><rect x="1.5" y="7.5" width="13" height="1"/><rect x="6.5" y="5.5" width="3" height="5"/><rect x="5.5" y="6.5" width="5" height="3"/>
-        <rect x="4.5" y="4.5" width="1" height="1"/><rect x="5.5" y="5.5" width="1" height="1"/><rect x="10.5" y="4.5" width="1" height="1"/><rect x="9.5" y="5.5" width="1" height="1"/>
-        <rect x="4.5" y="10.5" width="1" height="1"/><rect x="5.5" y="9.5" width="1" height="1"/><rect x="10.5" y="10.5" width="1" height="1"/><rect x="9.5" y="9.5" width="1" height="1"/></g>
-      <g fill="#ff8a2a"><rect x="6.5" y="6.5" width="3" height="3"/><rect x="7.5" y="5.5" width="1" height="5"/><rect x="5.5" y="7.5" width="5" height="1"/></g>
-      <g fill="#fff"><rect x="6.5" y="7.5" width="3" height="1"/><rect x="7.5" y="6.5" width="1" height="3"/><rect x="3.5" y="2.5" width="1" height="1"/><rect x="11.5" y="2.5" width="1" height="1"/><rect x="3.5" y="12.5" width="1" height="1"/><rect x="11.5" y="12.5" width="1" height="1"/></g>
+      <rect width="16" height="16" fill="#8a2fe0"/>
+      <circle cx="8" cy="8" r="6.3" fill="none" stroke="#b06cf0" stroke-width=".6"/>
+      <circle cx="8" cy="8" r="4.6" fill="#a24ff0" opacity=".7"/>
+      <polygon points="8.4,1.1 9.18,7.62 15.7,8.4 9.18,9.18 8.4,15.7 7.62,9.18 1.1,8.4 7.62,7.62" fill="#2a2238"/>
+      <polygon points="8,0.7 8.78,7.22 15.3,8 8.78,8.78 8,15.3 7.22,8.78 0.7,8 7.22,7.22" fill="#ffd43a"/>
+      <polygon points="11.25,4.75 9.1,8 11.25,11.25 8,9.1 4.75,11.25 6.9,8 4.75,4.75 8,6.9" fill="#ffd43a"/>
+      <polygon points="8,2.6 8.39,7.61 13.4,8 8.39,8.39 8,13.4 7.61,8.39 2.6,8 7.61,7.61" fill="#fff6c0"/>
+      <polygon points="10.12,5.88 8.55,8 10.12,10.12 8,8.55 5.88,10.12 7.45,8 5.88,5.88 8,7.45" fill="#ff8a2a"/>
+      <circle cx="8" cy="8" r="1.5" fill="#ff8a2a"/><circle cx="8" cy="8" r=".9" fill="#fff"/>
+      <g fill="#fff"><rect x="2.6" y="4.6" width=".6" height=".6"/><rect x="12.6" y="11" width=".6" height=".6"/><rect x="11.4" y="2.6" width=".5" height=".5"/><rect x="3.8" y="12.2" width=".5" height=".5"/></g>
     </svg>
     <span class="label">SPECIAL</span>
   </button>
