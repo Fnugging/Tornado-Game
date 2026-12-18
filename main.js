@@ -2764,6 +2764,7 @@ function wrecked(msg) {
   e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropWreck(msg), 1500); }, 4000);
 }
 const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
+const LIST_GAP = 70;   // pixels between the funnel's side and the pickup / wrecked lists
 function placePickups() {
   if (!picks.size && !wrecks.size) return;
   camera.updateMatrixWorld();
@@ -2771,15 +2772,15 @@ function placePickups() {
   const sy = (v) => (-v.y * 0.5 + 0.5) * innerHeight - 24;
   if (picks.size) {
     _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, funnelR(0.75) + 0.5).project(camera);
-    const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 40, innerWidth - pickEl.offsetWidth - 8);
-    const y = Math.max(sy(_pv), pickEl.offsetHeight / 2 + 8);
-    pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
+    const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + LIST_GAP, innerWidth - pickEl.offsetWidth - 8);
+    const y = Math.max(sy(_pv) - 11, 8);   // the first line level with the funnel point, the list growing down
+    pickEl.style.transform = `translate(${x}px,${y}px)`;
   }
   if (wrecks.size) {   // the same distance out on the other side, right-aligned against the funnel
     _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, -(funnelR(0.75) + 0.5)).project(camera);
-    const x = Math.max((_pv.x * 0.5 + 0.5) * innerWidth - 40, wreckEl.offsetWidth + 8);
-    const y = Math.max(sy(_pv), wreckEl.offsetHeight / 2 + 8);
-    wreckEl.style.transform = `translate(${x}px,${y}px) translate(-100%,-50%)`;
+    const x = Math.max((_pv.x * 0.5 + 0.5) * innerWidth - LIST_GAP, wreckEl.offsetWidth + 8);
+    const y = Math.max(sy(_pv) - 11, 8);   // (the same height as the pickup list, row for row)
+    wreckEl.style.transform = `translate(${x}px,${y}px) translateX(-100%)`;
   }
 }
 
