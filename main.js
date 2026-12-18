@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
-import * as STRUCT from './structures.js';
+import * as STRUCT0 from './structures.js';
+import * as GAS from './gasstation.js';
+const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, pickupHoodGeometry, pickupCabGeometry, fenderGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
@@ -227,6 +229,7 @@ let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their wat
 const land = buildLand(scene);
 buildRailway(scene);   // the old line down the west side (railway.js)
 buildRoads(scene);     // the two-lane highways across the plains (roads.js)
+GAS.buildPullOff(scene);   // the gravel pull-off to the gas station (gasstation.js)
 {
   const c = new THREE.Color();
   // grass tufts for a sense of scale (decor only)
@@ -258,7 +261,7 @@ buildRoads(scene);     // the two-lane highways across the plains (roads.js)
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (let i = 0; i < tufts.count; i++) {
       tufts.getMatrixAt(i, m); m.decompose(p, q, s);
-      if (railDist(p.x, p.z) < 2.4 || roadDist(p.x, p.z) < ROAD_HALF + 0.4) { s.setScalar(0); tufts.setMatrixAt(i, m.compose(p, q, s)); }
+      if (railDist(p.x, p.z) < 2.4 || roadDist(p.x, p.z) < ROAD_HALF + 0.4 || GAS.onApron(p.x, p.z, 0.4)) { s.setScalar(0); tufts.setMatrixAt(i, m.compose(p, q, s)); }
     }
   }
 
@@ -340,7 +343,7 @@ function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
   return out;
 }
 // hay bales: [roll, ends, twine] for each look, and a count to take them in turn
-const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0 };   // take each model's looks in turn (no draws from the map's numbers)
+const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0 };   // take each model's looks in turn (no draws from the map's numbers)
 const HAY = { n: 0, looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 const TYPES = {
   // a tumbleweed: an airy ball of thin curved twigs (one of 4 shapes, models.js), any way up
@@ -659,6 +662,63 @@ const TYPES = {
       P('box', 0x8a8a8a, 0.235, 0.17, 0.1, 0.03, 0.2, 0.025),                                                                         // handle
       P('box', 0x4a4a4a, 0.205, 0.17, 0.2, 0.01, 0.27, 0.13), P('box', 0x8ad0a0, 0.212, 0.27, 0.2, 0.004, 0.035, 0.09));              // panel, clock
     for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) parts.push(P('box', 0x8a8a8a, 0.212, 0.12 + r * 0.035, 0.17 + k * 0.03, 0.006, 0.02, 0.022));
+    return parts;
+  } },
+  // an old gas pump, front +z (the gas station's, placed from its own numbers): a rounded cabinet on a plinth, a head
+  // with the price dial, a glass globe on top, the hose hanging in a loop to the nozzle in its holster on the side.
+  // Faded paint, rusted through low down. Three paint looks (variant).
+  gaspump: { req: 0, gain: 3, r: 0.6, large: true, noSpawn: true, build: ({ variant } = {}) => {
+    const look = variant ?? LOOKS.gaspump++ % 3, paint = [0x8e3e32, 0x52687c, 0xa89048][look], rust = [0x6e3a22, 0x7a4a2a, 0x5a2e1c];
+    const chrome = 0x9a9890, V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const parts = [P('box', 0x4a4642, 0, 0.05, 0, 0.58, 0.1, 0.48),                       // plinth
+      P(RR(0.5, 1.45, 0.06), paint, 0, 0.825, 0, 1, 1, 0.4),                               // cabinet (to y 1.55)
+      P(RTOP(0.3), shade(paint, 1.06), 0, 1.755, 0, 0.56, 0.42, 0.44)];                    // head (y 1.545 to 1.965)
+    // the dial: a chrome bezel, a cream face, and the price and gallon wheels
+    parts.push(P('box', chrome, 0, 1.73, 0.223, 0.4, 0.26, 0.006), P('box', 0xe0d8c0, 0, 1.73, 0.228, 0.34, 0.2, 0.004));
+    for (const y of [1.78, 1.68]) for (const x of [-0.07, 0, 0.07]) parts.push(P('box', 0x2a2622, x, y, 0.2315, 0.05, 0.05, 0.003));
+    // a cream placard low on the front, a brand stripe across the cabinet, rust breaking through
+    parts.push(P('box', 0xd8d0b8, 0, 1.12, 0.203, 0.3, 0.36, 0.006),
+      P('box', 0xd8d0b8, 0, 1.43, 0.203, 0.38, 0.05, 0.006),
+      P('box', rust[look], -0.08, 0.32, 0.203, 0.2, 0.28, 0.006), P('box', rust[(look + 1) % 3], 0.1, 0.22, 0.203, 0.12, 0.14, 0.006),
+      P('box', rust[(look + 2) % 3], -0.253, 0.4, 0.02, 0.006, 0.4, 0.22), P('box', rust[look], 0.12, 0.6, -0.203, 0.22, 0.3, 0.006),
+      P('box', rust[(look + 1) % 3], -0.253, 1.05, -0.06, 0.006, 0.22, 0.14), P('box', rust[look], 0.253, 0.35, -0.05, 0.006, 0.3, 0.18),
+      P('box', rust[(look + 2) % 3], -0.1, 1.25, -0.203, 0.16, 0.2, 0.006), P('box', rust[(look + 1) % 3], 0.13, 0.75, 0.203, 0.1, 0.16, 0.006),
+      P('box', rust[look], 0, 0.105, 0, 0.6, 0.012, 0.5));   // (and the plinth's top rusted)
+    // the globe: a neck, a milk-glass globe with a red band round it
+    parts.push(P('cyl8', 0x5a5450, 0, 1.99, 0, 0.06, 0.06, 0.06),
+      P(LATHE('pumpGlobe', [[0, 0], [0.1, 0.01], [0.17, 0.05], [0.2, 0.12], [0.2, 0.2], [0.17, 0.27], [0.1, 0.31], [0, 0.32]], 12), 0xe8e0c8, 0, 2.02, 0, 1, 1, 1),
+      P(LATHE('pumpBand', [[0, 0], [0.204, 0], [0.204, 0.08], [0, 0.08]], 12), 0xa8322a, 0, 2.14, 0, 1, 1, 1));
+    // the holster on the right side and the nozzle in it; the hose from the cabinet's side, looping down and back up
+    parts.push(P('box', 0x4a4642, 0.29, 1.12, 0.06, 0.08, 0.2, 0.1),
+      rod('cyl8', 0x3a3632, V(0.33, 1.2, 0.06), V(0.33, 1.0, 0.06), 0.022), rod('cyl8', chrome, V(0.33, 1.0, 0.06), V(0.33, 0.82, 0.12), 0.012));
+    parts.push(P(shape('pumpHose', () => {
+      const b = new Builder(), pts = new THREE.CatmullRomCurve3([V(0.25, 1.32, -0.1), V(0.34, 1.0, -0.12), V(0.38, 0.45, -0.06), V(0.38, 0.4, 0.05), V(0.36, 0.7, 0.07), V(0.33, 1.2, 0.06)], false, 'centripetal').getPoints(20);
+      tube(b, pts, { sides: 6, radius: () => 0.022 });
+      return b.geometry();
+    }), 0x2a2622, 0, 0, 0, 1, 1, 1));
+    return parts;
+  } },
+  // an outdoor ice freezer, front +z: an insulated cabinet on short legs, two doors, ICE in big blue capitals across the
+  // top, a grille along the foot, rust round the bottom. Two looks (variant).
+  icebox: { req: 0, gain: 2.5, r: 0.8, large: true, noSpawn: true, build: ({ variant } = {}) => {
+    const look = variant ?? LOOKS.icebox++ % 2, body = [0xe4e0d4, 0xd8dcd8][look], blue = [0x2e5a9a, 0x3a6aa8][look], chrome = 0x9a9890, D2 = 0.38;
+    const parts = [P(RR(1.3, 1.15, 0.05), body, 0, 0.675, 0, 1, 1, 2 * D2)];   // y 0.1 to 1.25
+    for (const x of [-0.58, 0.58]) for (const z of [-0.3, 0.3]) parts.push(P('box', 0x3a3632, x, 0.05, z, 0.06, 0.1, 0.06));
+    for (const x of [-0.31, 0.31]) {   // doors, each with a handle by the middle
+      parts.push(P('box', shade(body, 0.97), x, 0.6, D2 + 0.015, 0.58, 0.72, 0.03));
+      parts.push(P('box', chrome, x - Math.sign(x) * 0.22, 0.62, D2 + 0.04, 0.04, 0.16, 0.02));
+    }
+    parts.push(P('box', 0x3a3a3a, 0, 0.17, D2 + 0.003, 1.18, 0.08, 0.006),                                     // grille
+      P('box', 0x7a4a2a, -0.4, 0.14, D2 + 0.0075, 0.22, 0.06, 0.003), P('box', 0x6e3a22, 0.653, 0.25, 0.1, 0.006, 0.18, 0.3));   // rust
+    // ICE: block capitals, boxes that never overlap, 3 mm off the front
+    const w = 0.2, h = 0.22, s = 0.055, gap = 0.08, y0 = 1.0, L = {
+      I: [[0, w, h - s, h], [w / 2 - s / 2, w / 2 + s / 2, s, h - s], [0, w, 0, s]],
+      C: [[0, s, 0, h], [s, w, h - s, h], [s, w, 0, s]],
+      E: [[0, s, 0, h], [s, w, h - s, h], [s, w * 0.8, h / 2 - s / 2, h / 2 + s / 2], [s, w, 0, s]] };
+    'ICE'.split('').forEach((ch, i) => {
+      const lx = -(3 * w + 2 * gap) / 2 + i * (w + gap);
+      for (const [x0, x1, a, b] of L[ch]) parts.push(P('box', blue, lx + (x0 + x1) / 2, y0 + (a + b) / 2, D2 + 0.005, x1 - x0, b - a, 0.004));
+    });
     return parts;
   } },
   barn: { req: 2.4, gain: 20, r: 7.5, noSpawn: true, build: () => {
@@ -991,6 +1051,9 @@ const TYPES = {
     return parts;
   } },
   shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
+  gasstore: { req: 1.6, gain: 14, r: 4.4, structure: 'gasStore', planks: 8, noSpawn: true, build: () => [] },   // the gas station (gasStation())
+  gascanopy: { req: 1.2, gain: 6, r: 3.2, structure: 'gasCanopy', noSpawn: true, build: () => [] },
+  gassign: { req: 1.2, gain: 4, r: 1.6, structure: 'gasSign', noSpawn: true, build: () => [] },
   cabin: { req: 2.2, gain: 16, r: 3.6, roadGap: 4, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs; roadGap: kept 4 m further back from the road than other things
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
@@ -1901,9 +1964,40 @@ function buildWorld() {
   moreWoods();
   clearRailway();
   buildTrain();   // (after everything else, from its own numbers)
+  gasStation();   // (from its own numbers too)
   area = PLAINS; centre = { x: 0, z: 0 };
   building = false;
   D.finalize();
+}
+
+// The old gas station by the highway (gasstation.js has the models and the layout): the store facing the road, the
+// pumps under their canopy in front of it, the ice freezer against one side, old tires stacked and leaning against
+// the other, the tall GAS sign to the south-west. Laid out from its own numbers; anything already standing on the
+// pull-off is taken away first.
+const GAS_TIRES = [   // [out from the store's side, along it, height]: two stacks against the wall (two more lean beside them)
+  [0.45, -0.6, 0], [0.45, -0.6, 0.36], [0.45, -0.6, 0.72], [0.45, 0.25, 0], [0.45, 0.25, 0.36],
+];
+function gasStation() {
+  const keep = seed;
+  seed = 60607;
+  const S = GAS.SITE, at = (u, v) => S.at(u, v), wasBuilding = building;
+  building = false;   // (placed exactly: nothing here is on the road)
+  for (let i = things.length - 1; i >= 0; i--) {
+    const g = things[i];
+    if (GAS.onApron(g.position.x, g.position.z, 1)) { dropMesh(g); things.splice(i, 1); }
+  }
+  spawn('gasstore', ...at(...S.store), S.ry, { decay: 0.45 });
+  spawn('gascanopy', ...at(...S.canopy), S.ry, { decay: 0.45 });
+  spawn('gassign', ...at(...S.sign), S.along, { decay: 0.4 });
+  for (const x of GAS.CANOPY.pumps) spawn('gaspump', ...at(x, S.canopy[1]), S.ry, { y: GAS.CANOPY.island[1] });
+  // the freezer, its back against the store's north-east side, its doors facing away from the wall
+  const side = GAS.STORE.hw + 0.06;
+  spawn('icebox', ...at(-(side + 0.4), S.store[1] - 1.2), S.along + Math.PI, { y: 0.03 });
+  // the tires against the south-west side
+  for (const [du, dv, y] of GAS_TIRES) spawn('tire', ...at(side + du, S.store[1] + dv), rand() * 6.3, { y: 0.03 + y });
+  for (const dv of [-1.55, 1.2]) spawn('tire', ...at(side + 0.155, S.store[1] + dv), S.along + Math.PI / 2, { y: 0.585, rz: Math.PI / 2 - 0.28 });
+  building = wasBuilding;
+  seed = keep;
 }
 
 // nothing is left standing or lying on the railway, nor small things on the roads (cars and trailers may stand by them)
@@ -2954,7 +3048,8 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn' };
+  pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
+  gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -2989,7 +3084,7 @@ function pickup(type, large = false) {
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
-const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!' };
+const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!', gasstore: 'GAS STATION WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -3223,15 +3318,16 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
-  pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a' };
+  pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
+  gasstore: '#7d97a8', gascanopy: '#7d97a8', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Statistics window: running totals of everything collected or destroyed this game ----------
 const STAT_GROUPS = [
   ['Scrap', ['tumbleweed', 'bone', 'skull', 'debris', 'crate', 'wheel', 'post', 'hay', 'trough', 'plank', 'log', 'cinderblock', 'scrap',
     'deadtree', 'branch', 'fish', 'frog', 'turtle', 'boot', 'bike', 'cart', 'tv', 'sofa', 'bed', 'fridge', 'microwave', 'tire', 'engine',
-    'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart', 'coal', 'grain']],
+    'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart', 'coal', 'grain', 'gaspump', 'icebox']],
   ['Livestock', ['cow']],
   ['Automobiles', ['tractor', 'junkcar', 'pickup']],
-  ['Structures Destroyed', ['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock']],
+  ['Structures Destroyed', ['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock', 'gasstore', 'gascanopy', 'gassign']],
   ['Rolling Stock', ['locomotive', 'freightcar']],
 ];
 const STRUCTURES = new Set(STAT_GROUPS[3][1]);
@@ -3313,7 +3409,7 @@ function setInventory(open) {
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
   ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
-  ['Metal', ['scrap', 'engine', 'tire', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy',
+  ['Metal', ['scrap', 'engine', 'tire', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy', 'gaspump', 'icebox',
     'tractor', 'junkcar', 'pickup', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Bone', ['bone', 'skull']],
   ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'boot', 'cow', 'grain']],
@@ -4195,6 +4291,7 @@ const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
   derrick: '#2a2420', pumpjack: '#2a2420',
+  gasstore: '#7d97a8', gascanopy: '#8a8c88', gassign: '#a8322a',
 };
 let mmT = 0;
 const MM_RAIL = railPath(6);   // the railway, for the map
@@ -4454,6 +4551,7 @@ const SPAWNABLE = {
   tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Pine tree', boulder: 'Boulder', orecart: 'Ore cart',
   shack: 'Fishing shack', cabin: 'Log cabin',
+  gaspump: 'Gas pump', icebox: 'Ice freezer',
   derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
 function spawnAt(type, x, z) {
@@ -4474,8 +4572,10 @@ function spawnAt(type, x, z) {
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain],
-  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence' };
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0],
+  gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain] };
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence',
+  gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => !TYPES[k].structure || k === 'silo' || k === 'watertower').map((k) => 'thing:' + k),
   ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad', 'scenery:portal',
