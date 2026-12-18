@@ -2841,7 +2841,7 @@ const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collec
 // Hurl: tractors, mobile homes and the like, stored out of sight, as many as the storm's size allows
 const big = [];
 // how many large things the storm can carry, by size: dust devil and EF0 3, EF1 6, EF2 5, EF3 7, EF4 9, EF5 12
-const BIG_BY_LVL = [3, 3, 6, 7, 8, 9, 12];
+const BIG_BY_LVL = [1, 3, 6, 7, 8, 9, 12];
 const bigMax = () => BIG_BY_LVL[Math.min(6, Math.floor(st.lvl))];
 let bigShown = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
