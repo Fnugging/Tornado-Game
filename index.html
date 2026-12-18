@@ -443,14 +443,22 @@ body:not(.playing) .mapbtn{display:none}
   </button>
   <button class="slot empty" id="hurl" type="button" aria-label="Hurl: throw a large object you have collected toward the mouse (key 2)" title="Hurl (2): throw a large object (tractor, mobile home, water tower) toward the mouse. Holds 3, rising to 12 at EF5">
     <span class="key">2</span>
-    <!-- a school bus heading diagonally down-right across a sky-blue background with two small clouds, tapered motion
+    <!-- a school bus heading diagonally down-right across a sky-blue background with three outlined clouds, long motion
          lines from the bottom left; rounded body with a roof highlight and darker lower panel, glinting windows, a stop
          sign, wheels with hubcaps, a dark drop shadow (16x16 grid) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <rect width="16" height="16" fill="#7ec8ef"/>
-      <g fill="#fff" opacity=".8" transform="translate(3.4 3.2)"><ellipse rx="1.6" ry=".7"/><ellipse cx=".7" cy="-.45" rx=".9" ry=".6"/><ellipse cx="-.6" cy="-.3" rx=".7" ry=".5"/></g>
-      <g fill="#fff" opacity=".7" transform="translate(13 13.6) scale(.9)"><ellipse rx="1.6" ry=".7"/><ellipse cx=".7" cy="-.45" rx=".9" ry=".6"/><ellipse cx="-.6" cy="-.3" rx=".7" ry=".5"/></g>
-      <g fill="#fff" opacity=".9" transform="rotate(-45 3 13)"><polygon points="0.4,12.65 4.6,12.6 4.6,13.3 0.4,13.35"/><polygon points="-0.6,10.75 3,10.7 3,11.4 -0.6,11.45"/><polygon points="0.6,14.55 3.8,14.5 3.8,15.2 0.6,15.25"/></g>
+      <!-- puffy clouds with a thin darker outline, a pale blue-grey underside and a light base: one shape, used three times -->
+      <defs><g id="hurlCloud">
+        <g fill="#4f8fbf"><ellipse rx="2.15" ry="1.1"/><ellipse cx=".9" cy="-.6" rx="1.35" ry="1.05"/><ellipse cx="-.8" cy="-.4" rx="1.15" ry=".9"/><ellipse cx="1.9" cy="-.05" rx="1.05" ry=".8"/></g>
+        <g fill="#c8e2f4"><ellipse cy=".3" rx="1.9" ry=".85"/><ellipse cx=".9" cy="-.3" rx="1.1" ry=".8"/><ellipse cx="-.8" cy="-.1" rx=".9" ry=".65"/><ellipse cx="1.9" cy=".25" rx=".8" ry=".55"/></g>
+        <g fill="#fff"><ellipse rx="1.9" ry=".85"/><ellipse cx=".9" cy="-.6" rx="1.1" ry=".8"/><ellipse cx="-.8" cy="-.4" rx=".9" ry=".65"/><ellipse cx="1.9" cy="-.05" rx=".8" ry=".55"/></g>
+        <ellipse cx=".3" cy=".55" rx="2.2" ry=".3" fill="#d8ecf8"/>
+      </g></defs>
+      <use href="#hurlCloud" transform="translate(11.6 3) scale(1.3)"/>
+      <use href="#hurlCloud" transform="translate(2.4 6.4) scale(.8)"/>
+      <use href="#hurlCloud" transform="translate(13.6 14.3) scale(.85)"/>
+      <g fill="#fff" opacity=".9" transform="rotate(-45 3 13)"><polygon points="0.4,12.65 6.6,12.55 6.6,13.35 0.4,13.35"/><polygon points="-0.6,10.75 5,10.65 5,11.45 -0.6,11.45"/><polygon points="0.6,14.55 5.8,14.45 5.8,15.25 0.6,15.25"/></g>
       <g transform="rotate(35 8 8)">
         <rect x="2.4" y="5.4" width="12" height="5.4" rx=".7" fill="#2a2238"/>
         <rect x="2" y="5" width="12" height="5.4" rx=".7" fill="#f2b600"/>
