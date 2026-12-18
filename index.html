@@ -17,8 +17,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2a2238;color:#fff;
 canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
 .hud{position:fixed;left:50%;top:12px;transform:translateX(-50%);width:min(560px,calc(100vw - 420px));font-size:10px;line-height:1.9;pointer-events:none}
 /* the storm's size: its name in outlined pixel letters over a chunky yellow bar (top middle) */
-.cat{font-size:20px;line-height:1.3;color:#fff;text-align:center;white-space:nowrap;
-  text-shadow:-2px 0 0 #1a1424,2px 0 0 #1a1424,0 -2px 0 #1a1424,0 2px 0 #1a1424,-2px -2px 0 #1a1424,2px -2px 0 #1a1424,-2px 2px 0 #1a1424,2px 2px 0 #1a1424,3px 4px 0 rgba(26,20,36,.45)}
+.cat{font-size:16px;line-height:1.4;color:#ffe27a;text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238}   /* the storm's name, as it always looked, centred over the bar */
 .bar{position:relative;height:16px;margin-top:6px;padding:3px;background:#1a1424;clip-path:polygon(5px 0px,5px 1px,3px 1px,3px 2px,2px 2px,2px 3px,1px 3px,1px 5px,0px 5px,0px 11px,1px 11px,1px 13px,2px 13px,2px 14px,3px 14px,3px 15px,5px 15px,5px 16px,calc(100% - 5px) 16px,calc(100% - 5px) 15px,calc(100% - 3px) 15px,calc(100% - 3px) 14px,calc(100% - 2px) 14px,calc(100% - 2px) 13px,calc(100% - 1px) 13px,calc(100% - 1px) 11px,calc(100% - 0px) 11px,calc(100% - 0px) 5px,calc(100% - 1px) 5px,calc(100% - 1px) 3px,calc(100% - 2px) 3px,calc(100% - 2px) 2px,calc(100% - 3px) 2px,calc(100% - 3px) 1px,calc(100% - 5px) 1px,calc(100% - 5px) 0px)}
 .bar::before{content:"";position:absolute;inset:3px;background:#3a3046;clip-path:polygon(3px 0px,3px 1px,1px 1px,1px 3px,0px 3px,0px 7px,1px 7px,1px 9px,3px 9px,3px 10px,calc(100% - 3px) 10px,calc(100% - 3px) 9px,calc(100% - 1px) 9px,calc(100% - 1px) 7px,calc(100% - 0px) 7px,calc(100% - 0px) 3px,calc(100% - 1px) 3px,calc(100% - 1px) 1px,calc(100% - 3px) 1px,calc(100% - 3px) 0px)}
 /* the yellow fill gets the same round, stepped ends */
@@ -356,7 +355,6 @@ body:not(.playing) .mapbtn{display:none}
 /* phones: the size bar drops below the zone name, the minimap below it; the ability bar sits left of the side buttons */
 @media (max-width:700px){
   .hud{top:46px;width:calc(100vw - 24px)}
-  .cat{font-size:15px}
   .bar{height:14px;margin-top:5px;clip-path:polygon(4px 0px,4px 1px,3px 1px,3px 2px,2px 2px,2px 3px,1px 3px,1px 4px,0px 4px,0px 10px,1px 10px,1px 11px,2px 11px,2px 12px,3px 12px,3px 13px,4px 13px,4px 14px,calc(100% - 4px) 14px,calc(100% - 4px) 13px,calc(100% - 3px) 13px,calc(100% - 3px) 12px,calc(100% - 2px) 12px,calc(100% - 2px) 11px,calc(100% - 1px) 11px,calc(100% - 1px) 10px,calc(100% - 0px) 10px,calc(100% - 0px) 4px,calc(100% - 1px) 4px,calc(100% - 1px) 3px,calc(100% - 2px) 3px,calc(100% - 2px) 2px,calc(100% - 3px) 2px,calc(100% - 3px) 1px,calc(100% - 4px) 1px,calc(100% - 4px) 0px)}
   .bar::before,.bar i{clip-path:polygon(2px 0px,2px 1px,1px 1px,1px 2px,0px 2px,0px 6px,1px 6px,1px 7px,2px 7px,2px 8px,calc(100% - 2px) 8px,calc(100% - 2px) 7px,calc(100% - 1px) 7px,calc(100% - 1px) 6px,calc(100% - 0px) 6px,calc(100% - 0px) 2px,calc(100% - 1px) 2px,calc(100% - 1px) 1px,calc(100% - 2px) 1px,calc(100% - 2px) 0px)}
   .bar i{min-width:8px}
