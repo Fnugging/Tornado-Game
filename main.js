@@ -4637,7 +4637,14 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
     get camYaw() { return camYaw; },
-  })).catch((e) => console.warn('dev menu failed to load', e));
+  })).catch((e) => {   // say so on screen: a silent failure looks like P doing nothing
+    console.error('dev menu failed to load', e);
+    const note = document.createElement('div');
+    note.textContent = `Dev menu failed to load: ${e && e.message ? e.message : e}`;
+    note.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:40;max-width:60vw;padding:6px 8px;font:11px/1.4 ui-monospace,monospace;color:#fff;background:rgba(140,30,30,.9);border-radius:4px;pointer-events:none';
+    document.body.append(note);
+    setTimeout(() => note.remove(), 15000);
+  });
 }
 
 // test hook
