@@ -183,6 +183,49 @@ function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
 const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 // a part that shakes loose from a vehicle the storm can't lift yet (boxes and 8-sided cylinders only); kind: its piece kind
 const LOOSE = (p, kind = 'vpart') => { p.loose = kind; return p; };
+// The wood of a dead tree (TYPES.deadtree): the trunk is one tube along its crooked line, flaring at the foot, with
+// roots that leave it sideways and curve down into the ground; every limb starts inside what it grows from, bends a
+// little, and tapers to a snapped end showing pale wood. Bark is ridged (the radius alternates round each ring) and
+// greys toward the tips. `wr` is the tree's own random numbers. Returns piece(segs, anchor): one geometry for a list
+// of limbs (the trunk goes in the piece that has roots), in coordinates relative to `anchor`.
+function deadTreeWood(trunk, wr, snapped) {
+  const ridge = (k, r) => r * (k % 2 ? 0.93 : 1.05);
+  const curve = (ctrl, n) => new THREE.CatmullRomCurve3(ctrl, false, 'centripetal').getPoints(n);
+  const side = (d) => { const s = new THREE.Vector3(0, 1, 0).cross(d); if (s.lengthSq() < 1e-4) s.set(1, 0, 0); return s.normalize(); };
+  const piece = (segs, anchor) => {
+    const bld = new Builder(), off = anchor.clone().negate();
+    if (segs.some((s) => s.root)) {   // the trunk
+      const { pts, rad, h } = trunk, top = snapped ? 0.18 : 0.42;
+      const path = curve(pts.map((p) => p.clone().add(off)), 14);
+      const jg = Array.from({ length: 11 }, () => wr());
+      tube(bld, path, {
+        sides: 10,
+        radius: (t, k) => ridge(k, rad * (1.3 - 0.75 * t + 0.55 * Math.max(0, 1 - t * 5) ** 2)),
+        tone: (t) => 0.9 + 0.26 * t,
+        capTone: 1.3,
+        jag: (end, k) => (end ? (k < 0 ? rad * 0.15 : rad * top * jg[k + 1]) : 0),
+      });
+    }
+    for (const s of segs) {
+      const L = s.len, r0 = s.rad, thin = s.twig ? 0.5 : s.root ? 0.3 : s.stub ? 0.85 : 0.6;
+      const start = s.base.clone().add(off).addScaledVector(s.dir, s.root ? 0 : -Math.min(r0 * 1.6, L * 0.2));   // from inside its parent
+      const bend = side(s.dir).multiplyScalar((wr() - 0.5) * L * 0.16), sag = new THREE.Vector3(0, s.root ? -L * 0.2 : (wr() - 0.6) * L * 0.08, 0);
+      const ctrl = [start];
+      for (const f of [0.35, 0.7, 1]) ctrl.push(s.base.clone().add(off).addScaledVector(s.dir, L * f).addScaledVector(bend, Math.sin(f * Math.PI)).addScaledVector(sag, f * f));
+      const n = s.twig ? 4 : s.stub ? 3 : 7, jg = Array.from({ length: 8 }, () => wr());
+      tube(bld, curve(ctrl, n), {
+        sides: s.twig ? 5 : s.root ? 8 : 7,
+        radius: (t, k) => ridge(k, r0 * (1 - (1 - thin) * t)),
+        tone: (t) => (s.root ? 0.88 + 0.06 * t : 1.04 + 0.16 * t),
+        capTone: 1.3,   // pale wood where it snapped
+        jag: s.root ? null : (end, k) => (end ? (k < 0 ? r0 * thin * 0.3 : r0 * thin * (s.stub || s.snag ? 1.2 : 0.6) * jg[(k + 1) % 8]) : 0),
+      });
+    }
+    return bld.geometry();
+  };
+  return { piece };
+}
+
 // a dead tree as it stands now: the trunk, a stub for each branch torn off, and the branches still on it
 function treeParts(tree) {
   const out = [...tree.trunk];
@@ -734,24 +777,26 @@ const TYPES = {
     } else for (const x of [-0.85, 0.85]) parts.push(P('box', 0x5a3a26, x, 0.13, 0, 0.12, 0.26, 0.92));   // skids
     return parts;
   } },
-  deadtree: { req: 1.6, gain: 7, r: 1.4, build: ({ style = Math.floor(rand() * 3) }) => {
+  // A weathered dead tree (MODELS.md rules 2, 4, 6): one smooth trunk that flares into roots diving into the ground,
+  // and limbs that each curve a little and taper to a snapped, pale end, with ridged bark that greys toward the tips.
+  // The skeleton (and every rand()/rr()/pick() draw) is the one the map was laid out with; only the wood is new.
+  deadtree: { req: 1.6, gain: 7, r: 1.4, build: ({ style, variant }) => {
+    style ??= variant ?? Math.floor(rand() * 3);   // the map passes style; the model viewer passes variant
     const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), parts = [];
     // Each main branch (with its side branches and twigs) is kept as its own group, so a dust devil
     // can tear it off and leave a short stub. Everything outside a group is the trunk.
     const groups = [];
     let into = parts;
+    // a limb: a straight run from `base`, heading `a` around and `tilt` down from straight up (curved when it's built)
     const limbPart = (base, a, tilt, len, rad) => {
       const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
-      const p = P('taper', c, 0, 0, 0, rad, len, rad);
-      p.pos.copy(base).addScaledVector(dir, len / 2);
-      p.quat.setFromUnitVectors(UP, dir);
-      return { p, tip: base.clone().addScaledVector(dir, len * 0.95) };
+      return { p: { base: base.clone(), dir, len, rad }, tip: base.clone().addScaledVector(dir, len * 0.95) };
     };
-    // a limb from `base`, heading `a` around and `tilt` down from straight up; returns its tip
     const limb = (base, a, tilt, len, rad) => { const { p, tip } = limbPart(base, a, tilt, len, rad); into.push(p); return tip; };
     // a main branch with `n` smaller side branches along it, each its own length and thickness
     const branch = (base, a, tilt, len, rad, n) => {
       const g = { parts: [], stub: limbPart(base, a, tilt, Math.min(0.65, len * 0.4), rad * 1.15).p };
+      g.stub.stub = true;
       groups.push(g);
       const was = into; into = g.parts;
       const tip = limb(base, a, tilt, len, rad);
@@ -764,33 +809,29 @@ const TYPES = {
       into = was;
       return tip;
     };
-    // the trunk: three tapering lengths with a slight crook at each joint, rising from roots that splay into the
-    // ground (no flat base); returns its top, where limb() would have put it
+    let trunkSpec = null, seed = 1;
+    // the trunk: a gently crooked rise from roots that splay into the ground; returns its top
     const trunk = (a, tilt, h, rad) => {
       const jr = seeded(1 + Math.floor(h * 1e6) % 2147483000);   // its own random numbers, so the rest of the map comes out the same
       jr(); jr();
+      seed = 1 + Math.floor(h * 1e6) % 2147483000;
       const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
       const top = dir.clone().multiplyScalar(h * 0.95), pts = [dir.clone().multiplyScalar(-0.15)];
       for (const f of [0.34, 0.67]) pts.push(dir.clone().multiplyScalar(h * f).add(new THREE.Vector3((jr() - 0.5) * h * 0.06, 0, (jr() - 0.5) * h * 0.06)));
       pts.push(dir.clone().multiplyScalar(h));
-      let r = rad * 1.35;
-      for (let k = 0; k < 3; k++) {
-        const d = pts[k + 1].clone().sub(pts[k]), len = d.length() * 1.04;
-        const p = P('taper', c, 0, 0, 0, r, len, r);
-        p.pos.copy(pts[k]).addScaledVector(d.normalize(), len / 2);
-        p.quat.setFromUnitVectors(UP, d);
-        parts.push(p);
-        r *= 0.8;
-      }
+      trunkSpec = { pts, rad, h };
       const n = 4 + (jr() < 0.5 ? 1 : 0), a0 = jr() * Math.PI * 2;
       for (let i = 0; i < n; i++) {   // roots: thick at the trunk, thinning as they dive into the ground
         const ra = a0 + (i / n) * Math.PI * 2 + (jr() - 0.5) * 0.8, rt = 1.95 + jr() * 0.35, rl = 0.75 + jr() * 0.4;
-        parts.push(limbPart(dir.clone().multiplyScalar(0.3 + jr() * 0.12), ra, rt, rl, rad * (0.62 + jr() * 0.2)).p);
+        const r = limbPart(dir.clone().multiplyScalar((0.3 + jr() * 0.12) * 0.7), ra, rt, rl * 0.85, rad * (0.62 + jr() * 0.2)).p;
+        r.root = true;
+        parts.push(r);
       }
       return top;
     };
     // twigs at a branch's tip belong to that branch
-    const twig = (tip, a, tilt, len, rad) => { const g = groups[groups.length - 1]; g.parts.push(limbPart(tip, a, tilt, len, rad).p); };
+    const twig = (tip, a, tilt, len, rad) => { const g = groups[groups.length - 1]; const t = limbPart(tip, a, tilt, len, rad).p; t.twig = true; g.parts.push(t); };
+    let snapped = false;
     if (style === 0) {
       // forked: a short trunk that splits into two leaning leaders, twigs at the ends
       const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
@@ -806,6 +847,8 @@ const TYPES = {
       const a = rand() * Math.PI * 2, h = rr(3.2, 4.2);
       const top = trunk(a, rr(0.18, 0.3), h, 0.24);
       limb(top, a + rr(-0.5, 0.5), rr(0.5, 0.7), rr(0.4, 0.6), 0.14);   // jagged broken tip
+      parts[parts.length - 1].snag = true;
+      snapped = true;
       for (let i = 0; i < 3; i++) {
         const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
         const tip = branch(base, a + rr(-0.9, 0.9), rr(1.05, 1.35), rr(0.9, 1.4), 0.11, 1 + Math.floor(rand() * 2));
@@ -822,8 +865,20 @@ const TYPES = {
         twig(tip, a + rr(-0.3, 0.3), rr(0.25, 0.45), rr(0.6, 0.9), 0.05);
       }
     }
-    // trunk first, then every branch; treeParts() rebuilds this list as branches are torn off
-    const tree = { trunk: parts, groups, taken: 0 };
+    // Build the wood. Each piece (the trunk with its roots, each branch, each stub) is one shape, placed at its own
+    // anchor so a torn branch flies off from where it joined.
+    const wr = seeded(seed * 7 + style);
+    const built = deadTreeWood(trunkSpec, wr, snapped);
+    const piece = (key, segs, anchor) => {
+      const k = shape(`dt:${seed}:${style}:${key}`, () => built.piece(segs, anchor));
+      return P(k, c, anchor.x, anchor.y, anchor.z, 1, 1, 1);
+    };
+    const trunkPart = piece('t', parts, new THREE.Vector3());
+    groups.forEach((g, i) => {
+      g.parts = [piece('b' + i, g.parts, g.parts[0].base)];
+      g.stub = piece('s' + i, [g.stub], g.stub.base);
+    });
+    const tree = { trunk: [trunkPart], groups, taken: 0 };
     const all = treeParts(tree);
     all.style = ['forked', 'snag', 'spreading'][style];
     all.tree = tree;
@@ -4582,7 +4637,14 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
     get camYaw() { return camYaw; },
-  })).catch((e) => console.warn('dev menu failed to load', e));
+  })).catch((e) => {   // say so on screen: a silent failure looks like P doing nothing
+    console.error('dev menu failed to load', e);
+    const note = document.createElement('div');
+    note.textContent = `Dev menu failed to load: ${e && e.message ? e.message : e}`;
+    note.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:40;max-width:60vw;padding:6px 8px;font:11px/1.4 ui-monospace,monospace;color:#fff;background:rgba(140,30,30,.9);border-radius:4px;pointer-events:none';
+    document.body.append(note);
+    setTimeout(() => note.remove(), 15000);
+  });
 }
 
 // test hook
