@@ -30,6 +30,9 @@ const CATS = [
 ];
 const MASS = [0, 70, 270, 360, 800, 1500, 2600, 4000];   // mass where each category starts (EF0 at 70, EF1 200 after that)
 const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level
+// Top speed (m/s) at each level: dust devil, EF0 … EF5. Each is 35% faster than the one before; the dust devil is 8%
+// faster than it used to start (10.09). Change any number here to tune a level.
+const SPEED_BY_LVL = [10.90, 14.72, 19.87, 26.82, 36.21, 48.88, 65.99];
 const WIDTH = [0.35, 0.9, 2.0, 3.2, 4.4, 5.8, 7.5, 9];   // funnel width factor at each level
 const MAX_LVL = 6.999;
 const tbl = (arr, l) => { l = clamp(l, 0, arr.length - 1.0001); const i = Math.floor(l); return arr[i] + (arr[i + 1] - arr[i]) * (l - i); };
@@ -2783,7 +2786,7 @@ function pickup(type, large = false) {
   clearTimeout(e.fade); clearTimeout(e.gone);
   e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 1500); }, 4000);
 }
-// Destruction announcements: hot pink, on the left of the funnel, mirroring the pickup list
+// Destruction announcements: bright orange, on the left of the funnel, mirroring the pickup list
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
@@ -2813,6 +2816,7 @@ function wrecked(msg) {
   e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropWreck(msg), 1500); }, 4000);
 }
 const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
+const LIST_GAP = 70;   // pixels between the funnel's side and the pickup / wrecked lists
 function placePickups() {
   if (!picks.size && !wrecks.size) return;
   camera.updateMatrixWorld();
@@ -2820,15 +2824,15 @@ function placePickups() {
   const sy = (v) => (-v.y * 0.5 + 0.5) * innerHeight - 24;
   if (picks.size) {
     _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, funnelR(0.75) + 0.5).project(camera);
-    const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + 40, innerWidth - pickEl.offsetWidth - 8);
-    const y = Math.max(sy(_pv), pickEl.offsetHeight / 2 + 8);
-    pickEl.style.transform = `translate(${x}px,${y}px) translateY(-50%)`;
+    const x = Math.min((_pv.x * 0.5 + 0.5) * innerWidth + LIST_GAP, innerWidth - pickEl.offsetWidth - 8);
+    const y = Math.max(sy(_pv) - 11, 8);   // the first line level with the funnel point, the list growing down
+    pickEl.style.transform = `translate(${x}px,${y}px)`;
   }
   if (wrecks.size) {   // the same distance out on the other side, right-aligned against the funnel
     _pv.set(st.p.x, H * 0.75, st.p.z).addScaledVector(_pr, -(funnelR(0.75) + 0.5)).project(camera);
-    const x = Math.max((_pv.x * 0.5 + 0.5) * innerWidth - 40, wreckEl.offsetWidth + 8);
-    const y = Math.max(sy(_pv), wreckEl.offsetHeight / 2 + 8);
-    wreckEl.style.transform = `translate(${x}px,${y}px) translate(-100%,-50%)`;
+    const x = Math.max((_pv.x * 0.5 + 0.5) * innerWidth - LIST_GAP, wreckEl.offsetWidth + 8);
+    const y = Math.max(sy(_pv) - 11, 8);   // (the same height as the pickup list, row for row)
+    wreckEl.style.transform = `translate(${x}px,${y}px) translateX(-100%)`;
   }
 }
 
@@ -3334,8 +3338,8 @@ function shakeThing(g, t) {
 // Tractors the same way: wrecked by thrown things, they come apart into tires and an engine.
 // (Sucked up whole instead, they stay in one piece for Hurl.)
 const BREAKS = {
-  // a trailer counts hits rather than force: the 5th Fling hit breaks it, and any Hurl does at once
-  mobilehome: { hp: 3, flings: 5, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
+  // each takes hp of damage: a thrown thing does its load / 3.5 (heavier ammo, fewer hits); a Hurl always at least 1
+  mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
   junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
   pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
@@ -3560,7 +3564,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const CABIN_FLINGS = 6;   // Fling hits that bring a log cabin down
+const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
   dropOutline(m);
@@ -3570,12 +3574,12 @@ function smash(m, u) {
   // a hurled thing hits everything within HURL_BLAST of where it lands: full force in the middle, less further out
   const R = u.hurl ? HURL_BLAST / PHYS.near : 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
   const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood');
-  // a log cabin comes down on its CABIN_FLINGS-th Fling hit, whatever it was hit with
+  // a log cabin comes down once its Fling hits add up to CABIN_HP, the same damage a tractor or trailer takes
   if (!u.hurl) for (const S of D.structures) {
     if (S.name !== 'cabin' || !S.attached || S.done) continue;
     if (Math.hypot(S.center.x - m.position.x, S.center.z - m.position.z) > S.radius + u.r + 0.5) continue;
-    S.flingHits = (S.flingHits || 0) + 1;
-    if (S.flingHits >= CABIN_FLINGS) D.blast(S.center, Math.hypot(S.radius, S.top - S.center.y) + 0.5, 1e9);   // (every piece of it, chimney and all)
+    S.hp = (S.hp ?? CABIN_HP) - load / 3.5;
+    if (S.hp <= 0) D.blast(S.center, Math.hypot(S.radius, S.top - S.center.y) + 0.5, 1e9);   // (every piece of it, chimney and all)
   }
   let hits = 0;
   for (let k = things.length - 1; k >= 0; k--) {
@@ -3585,10 +3589,7 @@ function smash(m, u) {
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
     if (B) {   // mobile homes and tractors: dented and knocked askew, until enough hits break them open
-      if (B.flings) {   // counted hits: one per Fling that lands on it, a Hurl anywhere in its blast breaks it outright
-        if (!u.hurl && d > R) continue;
-        ou.hp = u.hurl ? 0 : (ou.hp ?? B.flings) - 1;
-      } else ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
+      ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
       if (ou.hp > 0) {
         if (L > 0.5) { ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04); o.rotation.x = ou.rx; o.rotation.z = ou.rz; D.fx('clang', o.position, Math.min(1, L / 4)); }
         continue;
@@ -3753,7 +3754,7 @@ function step(dt, t) {
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
-  const top = (9 + H * 0.42) * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (1 - 0.45 * st.weak);
+  const top = SPEED_BY_LVL[Math.min(6, Math.floor(st.lvl + 0.002))] * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (1 - 0.45 * st.weak);
   updateSurgeUI();
   st.v.addScaledVector(want, top * 3 * dt);
   st.v.multiplyScalar(Math.exp(-2.4 * dt));

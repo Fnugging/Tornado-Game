@@ -23,8 +23,8 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}   /* messages stack, newest below */
 .toast{font-size:11px;text-shadow:2px 2px 0 #2a2238;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
 .toast.cooldown{color:#ffe600;font-size:12.4px}   /* the warnings, the same size as the "now armed" notes */
-/* destruction announcements: hot pink, left of the funnel, the same size as the pickup list and pulsing like it */
-.wrecks{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff2a9d;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none;text-align:right}
+/* destruction announcements: bright orange, left of the funnel, the same size as the pickup list and pulsing like it */
+.wrecks{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff8a00;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none;text-align:right}
 .wrecks div{width:max-content;margin-left:auto;transform-origin:right center;transition:opacity 1.5s}
 .wrecks div.out{opacity:0}
 .wrecks div.pulse{animation:pp .35s ease-out}
@@ -215,27 +215,27 @@ body:not(.playing) .mapbtn{display:none}
 .announce::before,.startband::before{content:"";position:absolute;inset:-14px 0;z-index:-1;
   background:
     linear-gradient(90deg,transparent 0 20px,rgba(225,214,198,.55) 20px 90px,transparent 90px) 0 6%/240px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(40,34,30,.95) 40px 300px,transparent 300px) 0 9%/380px 4px repeat-x,
+    linear-gradient(90deg,transparent 0 40px,rgba(40,34,30,.95) 40px 300px,transparent 300px) 0 9%/380px 2px repeat-x,
     linear-gradient(90deg,transparent 0 30px,rgba(160,140,118,.7) 30px 140px,transparent 140px) 0 13%/200px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 80px,rgba(12,10,9,.95) 80px 360px,transparent 360px) 0 17%/460px 9px repeat-x,
+    linear-gradient(90deg,transparent 0 80px,rgba(12,10,9,.95) 80px 360px,transparent 360px) 0 17%/460px 3px repeat-x,
     linear-gradient(90deg,transparent 0 10px,rgba(205,192,174,.5) 10px 120px,transparent 120px) 0 21%/300px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(138,113,88,.9) 40px 250px,transparent 250px) 0 25%/340px 6px repeat-x,
+    linear-gradient(90deg,transparent 0 40px,rgba(138,113,88,.9) 40px 250px,transparent 250px) 0 25%/340px 2px repeat-x,
     linear-gradient(90deg,transparent 0 20px,rgba(235,225,210,.45) 20px 70px,transparent 70px) 0 29%/180px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 110px,rgba(96,90,85,.92) 110px 420px,transparent 420px) 0 33%/520px 12px repeat-x,
-    linear-gradient(90deg,transparent 0 30px,rgba(74,58,42,.95) 30px 200px,transparent 200px) 0 38%/260px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 110px,rgba(96,90,85,.92) 110px 420px,transparent 420px) 0 33%/520px 4px repeat-x,
+    linear-gradient(90deg,transparent 0 30px,rgba(74,58,42,.95) 30px 200px,transparent 200px) 0 38%/260px 1px repeat-x,
     linear-gradient(90deg,transparent 0 10px,rgba(200,188,170,.55) 10px 110px,transparent 110px) 0 42%/220px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 60px,rgba(52,45,40,.96) 60px 330px,transparent 330px) 0 46%/400px 8px repeat-x,
+    linear-gradient(90deg,transparent 0 60px,rgba(52,45,40,.96) 60px 330px,transparent 330px) 0 46%/400px 2px repeat-x,
     linear-gradient(90deg,transparent 0 50px,rgba(150,130,108,.75) 50px 220px,transparent 220px) 0 50%/300px 2px repeat-x,
     linear-gradient(90deg,transparent 0 20px,rgba(225,214,198,.5) 20px 60px,transparent 60px) 0 54%/160px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 70px,rgba(90,70,50,.95) 70px 360px,transparent 360px) 0 58%/440px 10px repeat-x,
-    linear-gradient(90deg,transparent 0 30px,rgba(120,112,104,.85) 30px 210px,transparent 210px) 0 63%/280px 3px repeat-x,
-    linear-gradient(90deg,transparent 0 150px,rgba(10,9,8,.95) 150px 470px,transparent 470px) 0 67%/600px 14px repeat-x,
+    linear-gradient(90deg,transparent 0 70px,rgba(90,70,50,.95) 70px 360px,transparent 360px) 0 58%/440px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 30px,rgba(120,112,104,.85) 30px 210px,transparent 210px) 0 63%/280px 1px repeat-x,
+    linear-gradient(90deg,transparent 0 150px,rgba(10,9,8,.95) 150px 470px,transparent 470px) 0 67%/600px 5px repeat-x,
     linear-gradient(90deg,transparent 0 15px,rgba(190,172,150,.6) 15px 100px,transparent 100px) 0 72%/200px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 60px,rgba(110,88,64,.9) 60px 290px,transparent 290px) 0 76%/360px 5px repeat-x,
+    linear-gradient(90deg,transparent 0 60px,rgba(110,88,64,.9) 60px 290px,transparent 290px) 0 76%/360px 2px repeat-x,
     linear-gradient(90deg,transparent 0 40px,rgba(160,150,140,.65) 40px 170px,transparent 170px) 0 80%/240px 2px repeat-x,
-    linear-gradient(90deg,transparent 0 40px,rgba(44,38,34,.95) 40px 330px,transparent 330px) 0 84%/420px 7px repeat-x,
+    linear-gradient(90deg,transparent 0 40px,rgba(44,38,34,.95) 40px 330px,transparent 330px) 0 84%/420px 3px repeat-x,
     linear-gradient(90deg,transparent 0 15px,rgba(225,214,198,.45) 15px 55px,transparent 55px) 0 88%/180px 1px repeat-x,
-    linear-gradient(90deg,transparent 0 50px,rgba(80,64,48,.9) 50px 230px,transparent 230px) 0 92%/300px 3px repeat-x,
+    linear-gradient(90deg,transparent 0 50px,rgba(80,64,48,.9) 50px 230px,transparent 230px) 0 92%/300px 1px repeat-x,
     linear-gradient(180deg,rgba(22,19,17,.85),rgba(46,40,36,.97) 18%,rgba(34,29,25,.98) 50%,rgba(62,50,38,.97) 82%,rgba(22,19,17,.85));
   -webkit-mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
   mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent)}
@@ -249,7 +249,7 @@ body:not(.playing) .mapbtn{display:none}
   16%{transform:translateX(0) skewX(0)}
   78%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
   100%{opacity:1;transform:translateX(-110%) skewX(14deg)}}
-@keyframes annPulse{0%,46%{transform:scale(1)}53%{transform:scale(1.16)}60%{transform:scale(1)}67%{transform:scale(1.16)}74%,100%{transform:scale(1)}}
+@keyframes annPulse{0%,46%{transform:scale(1)}55%{transform:scale(1.16)}64%,100%{transform:scale(1)}}
 @keyframes wind{to{background-position:-480px 6%,-380px 9%,-600px 13%,-460px 17%,-600px 21%,-680px 25%,-540px 29%,-520px 33%,-520px 38%,-660px 42%,-400px 46%,-600px 50%,-480px 54%,-440px 58%,-560px 63%,-600px 67%,-600px 72%,-720px 76%,-480px 80%,-420px 84%,-540px 88%,-600px 92%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand);
   opacity:0;visibility:hidden;transition:opacity .5s}   /* (hidden while the world is built: shown once it's drawn behind it) */
