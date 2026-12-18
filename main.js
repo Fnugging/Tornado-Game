@@ -2756,7 +2756,6 @@ function setLevel(l) {
   l = clamp(l, 0, MAX_LVL);
   st.mass = tbl(MASS, l); st.lvl = st.vis = l;
   shownCat = Math.floor(l);
-  lastMph = -1;
 }
 function updatePieces(dt, t) {
   for (let i = pieces.length - 1; i >= 0; i--) {
@@ -2927,7 +2926,7 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let tooBigAt = -99, fullAt = -99, shownCat = 0, lastMph = -1;
+let tooBigAt = -99, fullAt = -99, shownCat = 0;
 // On-screen messages stack, newest beneath; each fades on its own. The same message again (its numbers aside)
 // refreshes its own line where it is rather than adding another.
 function toast(msg, cls = '') {
@@ -3877,12 +3876,7 @@ function announce(i) {
 }
 function hud() {
   const l = Math.min(st.vis, MAX_LVL), ci = Math.floor(l), c = CATS[ci];
-  const speed = Math.round(mph(l));
-  if (speed !== lastMph || c.name !== $('cat').firstChild.nodeValue) {   // (EF0 tops out at the speed EF1 starts at)
-    lastMph = speed;
-    $('cat').firstChild.nodeValue = c.name;
-    $('mph').textContent = speed + ' MPH';
-  }
+  if (c.name !== $('cat').textContent) $('cat').textContent = c.name;   // the name only: no wind speed on the HUD
   $('bar').style.width = (ci < 6 ? (l - ci) * 100 : 100).toFixed(1) + '%';
 }
 
