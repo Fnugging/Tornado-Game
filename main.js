@@ -991,7 +991,7 @@ const TYPES = {
     return parts;
   } },
   shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
-  cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs
+  cabin: { req: 2.2, gain: 16, r: 3.6, roadGap: 4, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs; roadGap: kept 4 m further back from the road than other things
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
   // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces (some
@@ -1504,7 +1504,7 @@ function free(x, z, r, gap = 2) {
 function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   const T = TYPES[type];
   if (building) [x, z] = offRoad(x, z, T.r ?? 0.5);
-  if (building && T.structure) { [x, z] = offRail(x, z, T.r ?? 0.5); [x, z] = offRoad(x, z, T.r ?? 0.5); }   // (buildings kept off the tracks too)
+  if (building && T.structure) { [x, z] = offRail(x, z, T.r ?? 0.5); [x, z] = offRoad(x, z, (T.r ?? 0.5) + (T.roadGap ?? 0)); }   // (buildings kept off the tracks too; roadGap: extra room from the road)
   if (T.structure) return buildTall(type, x, z, ry, opt);
   const parts = T.build(opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
@@ -2354,7 +2354,8 @@ buildWorld();
   }
   for (let i = 0, tries = 0; i < 12 && tries < 600; tries++) {   // outcrops: a few big rocks huddled together
     const into = r(6, 36), north = r0() < 0.4;
-    const x = north ? r(HILL - 20, PLAINS.x1 - 10) : HILL - into, z = north ? HILL - into : r(HILL - 20, SHORE_Z - 40);
+    let x = north ? r(HILL - 20, PLAINS.x1 - 10) : HILL - into, z = north ? HILL - into : r(HILL - 20, SHORE_Z - 40);
+    [x, z] = offRoad(x, z, 7);   // (an outcrop is up to about 7 m across its rocks: keep all of it off the road)
     if (placed.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 6)) continue;
     const n = 3 + Math.floor(r0() * 3);
     for (let k = 0; k < n; k++) rock(x + r(-3, 3), z + r(-3, 3), r(1.6, 3.6), 0.3);
