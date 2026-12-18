@@ -386,13 +386,12 @@ body:not(.playing) .mapbtn{display:none}
 <div class="actionbar" id="actionbar">
   <button class="slot" id="surge" type="button" aria-label="Surge: 50% faster for 5 seconds, every 10 seconds (Shift)"><span class="tipup">Increase movement speed<br>by 50% for 5 seconds</span>
     <span class="key">SHIFT</span>
-    <!-- a lightning bolt pointed at both ends, on solid blue with a soft glow circle and a thin ring behind it, tapered
-         speed lines; the bolt has a pale highlight edge, an orange shaded side and a dark drop shadow (16x16 grid) -->
+    <!-- a lightning bolt pointed at both ends, on solid blue with a soft glow circle and a thin ring behind it; the
+         bolt has a pale highlight edge, an orange shaded side and a dark drop shadow (16x16 grid) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <rect width="16" height="16" fill="#1f4fe8"/>
       <circle cx="8.3" cy="8.2" r="6" fill="none" stroke="#3d6cf2" stroke-width=".6"/>
       <circle cx="8.3" cy="8.2" r="4.4" fill="#3563f0"/>
-      <g fill="#d9e3fc"><polygon points="0.6,6 4,5.75 4,6.45 0.6,6.25"/><polygon points="0,8.7 3.6,8.45 3.6,9.15 0,8.95"/><polygon points="0.6,11.4 3.8,11.15 3.8,11.85 0.6,11.65"/></g>
       <polygon points="10.9,1.2 4.5,8.9 7.8,8.9 5.3,15.3 12,6.9 8.7,6.9" fill="#2a2238" transform="translate(.45 .45)"/>
       <polygon points="10.9,1.2 4.5,8.9 7.8,8.9 5.3,15.3 12,6.9 8.7,6.9" fill="#ffd43a"/>
       <polygon points="10.9,1.2 8.7,6.9 12,6.9 10.6,8.7 7.8,8.9 9.4,7.6" fill="#f0a020"/>
@@ -520,19 +519,29 @@ body:not(.playing) .mapbtn{display:none}
 </div>
 <button class="slot invbtn sidebtn" id="invBtn" type="button" aria-label="Composition (C)" aria-expanded="false" aria-controls="inv" data-tip="Composition">
   <span class="key">C</span>
-  <!-- a tornado: grey funnel, wide at the top, curling down to a thin tip, darker swirl bands, dust at its foot (16x16 pixel grid) -->
+  <!-- a tornado in storm grey under a puffy storm cloud: the funnel steps in from wide at the top to a thin tip, each
+       row lit on its left edge and shaded on its right; stepped swirl bands wrap round it (lower on the left, with a
+       pale line above), white highlights near the top, dust kicked up wide at its foot, a dark drop shadow
+       (16x16 grid, detail on half-cells) -->
   <svg viewBox="0 0 16 16" aria-hidden="true">
-    <defs><g id="twister">
-      <rect x="3" y="2" width="10" height="2"/><rect x="4" y="4" width="8" height="1"/><rect x="5" y="5" width="7" height="1"/>
-      <rect x="5" y="6" width="6" height="1"/><rect x="6" y="7" width="5" height="1"/><rect x="6" y="8" width="4" height="1"/>
-      <rect x="7" y="9" width="3" height="1"/><rect x="7" y="10" width="2" height="2"/><rect x="8" y="12" width="1" height="1"/>
-    </g></defs>
-    <use href="#twister" fill="#2a2238" transform="translate(1 1)"/>
-    <use href="#twister" fill="#d8d4e0"/>
-    <g fill="#8a8496"><rect x="3" y="3" width="6" height="1"/><rect x="11" y="3" width="2" height="1"/><rect x="5" y="6" width="3" height="1"/><rect x="9" y="6" width="2" height="1"/>
-      <rect x="7" y="9" width="2" height="1"/><rect x="8" y="11" width="1" height="1"/></g>
-    <g fill="#ffffff"><rect x="4" y="2" width="3" height="1"/><rect x="6" y="5" width="2" height="1"/></g>
-    <g fill="#b08a52"><rect x="5" y="13" width="2" height="1"/><rect x="9" y="13" width="2" height="1"/><rect x="7" y="14" width="3" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/></g>
+    <path fill="#2a2238" d="M1.45 1.45h13v1.5h-13zM3.45 2.45h10v2h-10zM4.45 4.45h8v1h-8zM5.45 5.45h7v1h-7zM5.45 6.45h6v1h-6zM6.45 7.45h5v1h-5zM6.45 8.45h4v1h-4zM7.45 9.45h3v1h-3zM7.45 10.45h2v2h-2zM8.45 12.45h1v1h-1z"/>
+    <path fill="#b8b2c6" d="M3 2h10v2h-10zM4 4h8v1h-8zM5 5h7v1h-7zM5 6h6v1h-6zM6 7h5v1h-5zM6 8h4v1h-4zM7 9h3v1h-3zM7 10h2v2h-2zM8 12h1v1h-1z"/>
+    <path fill="#948ea6" d="M11 2h2v2h-2zM10 4h2v1h-2zM10 5h2v1h-2zM9 6h2v1h-2zM9.25 7h1.75v1h-1.75zM8.6 8h1.4v1h-1.4zM8.95 9h1.05v1h-1.05zM8.3 10h.7v2h-.7zM8.65 12h.35v1h-.35z"/>
+    <path fill="#6e6880" d="M12.5 2h.5v2h-.5zM11.5 4h.5v1h-.5zM11.5 5h.5v1h-.5zM10.5 6h.5v1h-.5zM10.5 7h.5v1h-.5zM9.5 8h.5v1h-.5zM9.5 9h.5v1h-.5zM8.5 10h.5v2h-.5zM8.5 12h.5v1h-.5z"/>
+    <path fill="#d8d4e0" d="M3 2h.5v2h-.5zM4 4h.5v1h-.5zM5 5h.5v1h-.5zM5 6h.5v1h-.5zM6 7h.5v1h-.5zM6 8h.5v1h-.5zM7 9h.5v1h-.5z"/>
+    <path fill="#6e6880" d="M3.5 3.5h4v.5h-4zM7.5 3h3v.5h-3zM5.5 5.5h2.5v.5h-2.5zM8 5h2.5v.5h-2.5zM6.5 7.5h2v.5h-2zM7 9.5h1.5v.5h-1.5zM7 11.5h1v.5h-1z"/>
+    <path fill="#544e68" d="M10.5 2.5h2v.5h-2zM10.5 4.5h1v.5h-1zM8.5 7h2v.5h-2zM8.5 9h1v.5h-1zM8 11h1v.5h-1z"/>
+    <path fill="#e4e0ec" d="M4 3h3v.5h-3zM5.5 5h2v.5h-2zM6.5 7h1.5v.5h-1.5z"/>
+    <path fill="#5a5470" d="M1 1h14v1.5h-14zM1.5 .5h4v.5h-4zM6 0h4v1h-4zM10.5 .5h4v.5h-4z"/>
+    <path fill="#7a7494" d="M2.5 .5h2v.5h-2zM11.5 .5h2v.5h-2z"/>
+    <path fill="#847ea0" d="M7 0h2v.5h-2z"/>
+    <path fill="#47415a" d="M1 2h14v.5h-14zM.5 1.5h.5v.5h-.5zM15 1.5h.5v.5h-.5z"/>
+    <path fill="#fff" d="M4 3h2.5v.5h-2.5z"/>
+    <path fill="#f4f2f8" d="M6 5h1.5v.5h-1.5z"/>
+    <path fill="#b08a52" d="M5 13h2v1h-2zM9 13h2v1h-2zM7 14h3v1h-3zM4 14h1v1h-1zM11 14h1v1h-1z"/>
+    <path fill="#d2ad6e" d="M6.5 13.5h4v.5h-4zM5.5 13h1v.5h-1zM9.5 13h1v.5h-1zM7.5 12.5h1.5v.5h-1.5zM1.5 14h1v.5h-1zM13.5 14h1v.5h-1z"/>
+    <path fill="#8a6a3a" d="M3.5 14.5h1v.5h-1zM12 14.5h1v.5h-1zM8 14.5h1.5v.5h-1.5z"/>
+    <path fill="#c09a62" d="M2.5 13.5h1.5v.5h-1.5zM12.5 13.5h1.5v.5h-1.5z"/>
   </svg>
 </button>
 <button class="slot mapbtn sidebtn" id="mapBtn" type="button" aria-label="Map (M)" aria-expanded="false" aria-controls="zoneMap" data-tip="Map">
