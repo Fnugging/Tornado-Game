@@ -2431,7 +2431,7 @@ function inPond(p, x, z, margin = 0) {
     const water = ppick([0x585c3a, 0x51563a, 0x5e5a3c, 0x4e5434]);   // murky olive-brown, not blue
     const land = [], wet = [];
     for (const [bx, bz, sx, sz] of blobs) {
-      land.push(P('cyl8', 0x6e5a3c, bx, 0.02, bz, sx + 1.4, 0.04, sz + 1.4));   // dry mud bank
+      land.push(P('cyl24', 0x6e5a3c, bx, 0.02, bz, sx + 1.4, 0.04, sz + 1.4));   // dry mud bank (24 sides, so its edge reads round)
       land.push(P('cyl24', 0x5a4a32, bx, 0.035, bz, sx + 0.6, 0.04, sz + 0.6));  // wet mud at the edge
       wet.push(P('cyl24', water, bx, 0.05, bz, sx, 0.04, sz));
     }

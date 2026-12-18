@@ -18,7 +18,7 @@ function ribbon(path, profile, colours, pos, col) {
       const [o0, y0] = profile[k], [o1, y1] = profile[k + 1];
       const p00 = [a.x + ax * o0, y0, a.z + az * o0], p01 = [a.x + ax * o1, y1, a.z + az * o1];
       const p10 = [b.x + bx * o0, y0, b.z + bz * o0], p11 = [b.x + bx * o1, y1, b.z + bz * o1];
-      pos.push(...p00, ...p10, ...p01, ...p01, ...p10, ...p11);
+      pos.push(...p00, ...p01, ...p10, ...p01, ...p11, ...p10);   // (wound to face up and out)
       c.setHex(colours[k % colours.length]);
       for (let v = 0; v < 6; v++) col.push(c.r, c.g, c.b);
     }
@@ -90,12 +90,12 @@ export function buildRailway(scene) {
   scene.add(track);
   // the ties, every 0.7 m, a little askew and each its own weathered shade
   const ties = railPath(0.7);
-  const tieMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 0.13, 0.24), new THREE.MeshLambertMaterial({ flatShading: true }), ties.length);
+  const tieMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 0.2, 0.24), new THREE.MeshLambertMaterial({ flatShading: true }), ties.length);
   const d = new THREE.Object3D(), c = new THREE.Color(), shades = [0x5a4030, 0x4e3828, 0x64493a, 0x544034, 0x6a5444];
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   ties.forEach((p, i) => {
-    d.position.set(p.x, TIE_TOP - 0.065, p.z);
+    d.position.set(p.x, TIE_TOP - 0.1, p.z);   // (bedded in the gravel, not resting on it)
     d.rotation.set(0, Math.atan2(p.dx, p.dz) + (rnd() - 0.5) * 0.08, 0);
     d.updateMatrix();
     tieMesh.setMatrixAt(i, d.matrix);

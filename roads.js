@@ -28,9 +28,9 @@ export function buildRoads(scene) {
     const patch = ((i * 7919) % 13) / 13, grey = [0x3e3b38, 0x423f3b, 0x3a3734][Math.floor(patch * 3)];
     const cuts = [-ROAD_HALF - 0.35, -ROAD_HALF, -0.05, 0.05, ROAD_HALF, ROAD_HALF + 0.35];
     const hexes = [0x7a6e5c, grey, grey, (patch > 0.5 ? 0x45423e : grey), 0x7a6e5c];
+    const lifts = [LIFT * 0.5, LIFT, LIFT, LIFT, LIFT, LIFT * 0.5];   // the crumbling edges slope down from the blacktop, meeting it exactly
     for (let k = 0; k < hexes.length; k++) {
-      const lift = k === 0 || k === hexes.length - 1 ? LIFT * 0.5 : LIFT;
-      quad(at(A, cuts[k], lift), at(A, cuts[k + 1], lift), at(B, cuts[k], lift), at(B, cuts[k + 1], lift), hexes[k]);
+      quad(at(A, cuts[k], lifts[k]), at(A, cuts[k + 1], lifts[k + 1]), at(B, cuts[k], lifts[k]), at(B, cuts[k + 1], lifts[k + 1]), hexes[k]);
     }
     // the dotted yellow line, faded
     if (A.s % (DASH + GAP) < DASH) quad(at(A, -LINE_HALF, LIFT + 0.015), at(A, LINE_HALF, LIFT + 0.015), at(B, -LINE_HALF, LIFT + 0.015), at(B, LINE_HALF, LIFT + 0.015), 0xc9a632);
