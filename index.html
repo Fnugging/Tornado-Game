@@ -54,10 +54,10 @@ body:not(.playing) .wrecks{display:none}
 #modeArm.arm-special{color:#ff2a9d}   /* SPECIAL ENGAGED: the hot pink of the Special list title */
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
 .actionbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
-.slot{position:relative;width:62px;height:62px;padding:0;display:grid;place-items:center;background:rgba(42,34,56,.72);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;color:#fff;font:inherit;cursor:var(--cur-hand)}
+.slot{position:relative;width:62px;height:62px;padding:0;display:grid;place-items:center;background:rgba(42,34,56,.72);border:2px solid #fff;border-radius:10px;box-shadow:3px 3px 0 #2a2238;color:#fff;font:inherit;cursor:var(--cur-hand)}
 .slot:hover{background:rgba(74,62,96,.82)}
 .slot:focus,.slot:focus-visible{outline:none}   /* only the red .armed highlight shows an ability or window is on, however it was switched */
-.slot svg{width:48px;height:48px;shape-rendering:crispEdges}
+.slot svg{width:48px;height:48px;shape-rendering:crispEdges;clip-path:inset(0 round 8px)}   /* (icons that fill the button keep to its round corners) */
 .slot .key{position:absolute;left:4px;top:3px;font-size:8px;opacity:.85}
 .slot .count{position:absolute;right:3px;bottom:3px;font-size:9px;color:#ffe27a;text-shadow:1px 1px 0 #2a2238}
 .slot .label{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:7px;font-size:8px;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
@@ -73,11 +73,10 @@ body:not(.playing) .wrecks{display:none}
 #hurl svg{width:100%;height:100%}
 #hurl:hover svg{filter:brightness(1.12)}
 #hurl.empty svg{opacity:1;filter:grayscale(.6) brightness(.8)}
-#hurl .key{text-shadow:1px 1px 0 #2a2238}
-#surge,#surge:hover{background:#3a4a8a}
+#surge,#surge:hover{background:#1f4fe8}
 #surge svg{width:100%;height:100%}
 #surge:hover svg{filter:brightness(1.15)}
-#surge .cd,#hurl .cd{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(20,16,30,.72);pointer-events:none}
+#surge .cd,#hurl .cd{position:absolute;left:0;right:0;bottom:0;height:0;border-radius:0 0 8px 8px;background:rgba(20,16,30,.72);pointer-events:none}
 #surge .cdtxt,#hurl .cdtxt{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
 /* what's switched on, in the middle of the screen: SURGE! while it runs, FLING or HURL while armed, one under another */
 .modes{position:fixed;left:50%;top:24%;transform:translateX(-50%);text-align:center;font-size:22px;line-height:1.6;color:#ff1414;text-shadow:3px 3px 0 #2a2238;pointer-events:none;white-space:nowrap}
@@ -88,12 +87,11 @@ body:not(.playing) .wrecks{display:none}
 /* Surge: a small label above the button on hover, styled like the side buttons' labels */
 #surge .tipup{position:absolute;right:-3px;bottom:100%;margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:left;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
 #surge:hover .tipup{opacity:1}
-#surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;background:#ffe27a;pointer-events:none}
+#surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:var(--cur)}
 #special,#special:hover{background:#7b3fbf}
 #special svg{width:100%;height:100%}
-#special .key{text-shadow:1px 1px 0 #2a2238}
 #special.empty{cursor:var(--cur)}
 #special.empty svg{opacity:1;filter:grayscale(.1) brightness(.95)}
 #special:not(.empty):hover svg{filter:brightness(1.12)}
@@ -103,7 +101,7 @@ body:not(.playing) .wrecks{display:none}
 .actionbar{gap:18px;bottom:62px}
 .actionbar .slot.kick{animation:none}   /* bounce the icon, not the square, so the glow behind it never jumps in front */
 .actionbar .slot.kick>svg{animation:kick .18s ease-out}
-.actionbar .slot{border-color:#1a1424;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),3px 3px 0 rgba(26,20,36,.6)}
+.actionbar .slot{border-color:#fff;box-shadow:3px 3px 0 #2a2238}   /* (outlined like the side buttons) */
 .actionbar .slot .key{top:100%;z-index:1;left:50%;transform:translateX(-50%);margin-top:7px;font-size:9px;opacity:1;white-space:nowrap;color:#fff;text-shadow:-1px 0 0 #1a1424,1px 0 0 #1a1424,0 -1px 0 #1a1424,0 1px 0 #1a1424,2px 2px 0 #1a1424}
 .actionbar .slot .label{margin-top:21px;font-size:8px;text-shadow:-1px 0 0 #1a1424,1px 0 0 #1a1424,0 -1px 0 #1a1424,0 1px 0 #1a1424,2px 2px 0 #1a1424}
 .actionbar .slot::before{content:"";position:absolute;inset:-18px;z-index:-1;pointer-events:none;opacity:0;transition:opacity .15s;
@@ -166,6 +164,9 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 /* the right-hand column's buttons: a small label to their left on hover */
 .sidebtn::after{content:attr(data-tip);position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:10px;padding:5px 7px 4px;font-size:8px;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s}
 .sidebtn:hover::after{opacity:1}
+/* the side buttons: the zone label's colour, outline and shadow (.slot gives the round corners) */
+.sidebtn{background:rgba(42,34,56,.85);box-shadow:3px 3px 0 #2a2238}
+.sidebtn:hover{background:rgba(74,62,96,.88)}
 /* map: a globe above the info button; its window, in the middle of the screen, shows the whole zone from above */
 .mapbtn{position:fixed;right:16px;bottom:250px;z-index:2}
 body:not(.playing) .mapbtn{display:none}
@@ -385,10 +386,12 @@ body:not(.playing) .mapbtn{display:none}
     <span class="key">SHIFT</span>
     <!-- a lightning bolt with thin, long speed lines (16x16 pixel grid) -->
     <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect width="16" height="16" fill="#3a4a8a"/>
+      <rect width="16" height="16" fill="#1f4fe8"/>
+      <g transform="translate(1.5 -1.5)">   <!-- (the bolt and its lines centred on the button) -->
       <g fill="#fff" opacity=".85"><rect x="0.5" y="6.75" width="5" height="0.5"/><rect x="0" y="9.25" width="6" height="0.5"/><rect x="0.5" y="12" width="5.5" height="0.5"/></g>
       <g fill="#2a2238"><rect x="11" y="5" width="2" height="1"/><rect x="10" y="6" width="2" height="1"/><rect x="9" y="7" width="2" height="1"/><rect x="8" y="8" width="2" height="1"/><rect x="7" y="9" width="6" height="1"/><rect x="10" y="10" width="2" height="1"/><rect x="9" y="11" width="2" height="1"/><rect x="8" y="12" width="2" height="1"/><rect x="7" y="13" width="2" height="1"/><rect x="7" y="14" width="1" height="1"/></g>
       <g fill="#ffe27a"><rect x="10" y="4" width="2" height="1"/><rect x="9" y="5" width="2" height="1"/><rect x="8" y="6" width="2" height="1"/><rect x="7" y="7" width="2" height="1"/><rect x="6" y="8" width="6" height="1"/><rect x="9" y="9" width="2" height="1"/><rect x="8" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="6" y="12" width="2" height="1"/><rect x="6" y="13" width="1" height="1"/></g>
+      </g>
     </svg>
     <span class="cd" id="surgeCd"></span>
     <span class="cdtxt" id="surgeCdTxt"></span>
