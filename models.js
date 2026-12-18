@@ -79,31 +79,52 @@ export function tube(bld, path, { sides = 6, radius = () => 0.1, tone = () => 1,
 const smoothPath = (ctrl, n) => new THREE.CatmullRomCurve3(ctrl, false, 'centripetal').getPoints(n);
 
 // ---- tumbleweed ----
-// An airy ball of thin, curved, dry twigs: loose arcs wrapping round it and crossing each other, a few
-// short ones poking out, nothing solid in the middle, slightly squashed. Unit radius; scale to size.
+// Four seeded shapes with forked, tapered branches. Unit radius, scaled by the caller.
 export function tumbleweedGeometry(seed) {
-  const rnd = rng(seed), bld = new Builder();
-  const TONES = [[1.0, 0.94, 0.82], [0.92, 0.84, 0.7], [1.06, 1.0, 0.86], [0.84, 0.75, 0.6]];   // straw, tan, pale, light brown
-  const dir = () => { const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, q = Math.sqrt(1 - u * u); return new THREE.Vector3(q * Math.cos(a), u, q * Math.sin(a)); };
-  const squash = new THREE.Vector3(1 + rnd() * 0.08, 0.86 + rnd() * 0.08, 1 - rnd() * 0.06);
-  for (let k = 0; k < 22; k++) {   // arcs round the ball
-    const axis = dir(), u = new THREE.Vector3().crossVectors(axis, dir()).normalize(), v = new THREE.Vector3().crossVectors(axis, u);
-    const R = 0.78 + rnd() * 0.26, a0 = rnd() * Math.PI * 2, sweep = 1.3 + rnd() * 1.5, wob = rnd() * 6, lift = (rnd() - 0.5) * 0.5;
-    const pts = [];
-    for (let i = 0; i <= 5; i++) {
-      const a = a0 + (sweep * i) / 5, r = R * (1 + Math.sin(a * 3 + wob) * 0.06);
-      pts.push(u.clone().multiplyScalar(Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r).addScaledVector(axis, lift * Math.sin((i / 5) * Math.PI) * 0.3).multiply(squash));
+  // Dry Russian thistle. All canes grow out of the same broken crown.
+  const rnd = rng(seed), b = new Builder(), V = THREE.Vector3;
+  const variant = ((seed - 101) / 977) & 3;
+  const width = [1,1.06,.94,1.01][variant], height = [.95,.86,1.04,.93][variant];
+  const n = [12,13,11,12][variant], phase = rnd()*6.28;
+  const crown = new V(.04,-.69,0);
+  function cane(points,base,end,light) {
+    tube(b,points,{sides:3,caps:[false,true],
+      radius:t=>base+(end-base)*t,
+      tone:t=>{const f=light*(.78+.32*t);return [f*1.14,f*.98,f*.74];}});
+  }
+  cane([new V(-.06,-.99,.02),crown,new V(0,-.34,0)],.086,.048,.65);
+  for(let i=0;i<n;i++){
+    const angle=phase+6.2831853*(i+rnd()*.45)/n, drift=(rnd()-.5)*1.04;
+    const r=width*(.86+.16*rnd()), tint=.8+.27*rnd();
+    const pt=(a,y,d)=>new V(Math.cos(a)*d*r+(rnd()-.5)*.125,y*height+(rnd()-.5)*.17,Math.sin(a)*d*r+(rnd()-.5)*.125);
+    const side=i%2?1:-1;
+    const p=[crown,pt(angle,-.55,.42),pt(angle+drift*.28,-.28,.78),
+      pt(angle+drift*.54,.1,.98),pt(angle+drift,.48,.84),
+      pt(angle+drift+side*.46,.69+rnd()*.21,.36+rnd()*.22)];
+    cane(p,.048,.01,tint);
+    const sprig=(start,end,offset)=>{
+      const joint=start.clone().lerp(end,.51);
+      cane([joint,joint.clone().addScaledVector(offset,.58),joint.clone().addScaledVector(offset,1.12).lerp(end,.21)],.019,.005,1.27);
+    };
+    sprig(p[3],p[4],pt(angle+side*1.28,.24,.34));
+    if(i%3!==0) sprig(p[1],p[2],pt(angle-side*1.05,-.17,.32));
+    // Alternating lateral forks turn across the neighboring stem.
+    const a=angle+drift*.28-side*(.29+rnd()*.22);
+    const q=pt(a,-.04,.94);
+    cane([p[2],q,pt(a-side*.31,.26+rnd()*.18,.92)],.033,.012,tint*1.11);
+    cane([q,pt(a-side*.15,-.18,1.08)],.022,.007,1.14);
+    const top=pt(angle+drift*.62+side*.48,.53,.83);
+    cane([p[3],top,pt(angle+drift+side*.79,.78,.64)],.031,.009,tint*1.16);
+    sprig(p[3],top,pt(angle-side*.4,.1,.29));
+    cane([p[4],pt(angle+drift-side*.21,.62,.94)],.023,.007,1.22);
+    if(i%2===0){
+      const mid=pt(angle+.46,.27,.41), elbow=pt(angle+.25,.74,.32);
+      cane([p[1],pt(angle+.1,-.14,.31),mid,elbow,pt(angle-.34,.98,.21)],.042,.011,tint);
+      cane([mid,pt(angle+1.14,.53,.62),pt(angle+1.4,.83,.44)],.029,.009,1.06);
+      cane([p[1],pt(angle-.32,-.7,.6),pt(angle-.52,-.61,.88)],.032,.01,1.02);
     }
-    const r0 = 0.032 + rnd() * 0.014, tn = TONES[Math.floor(rnd() * 4)];
-    tube(bld, pts, { sides: 3, radius: (t) => r0 * (1 - 0.45 * Math.abs(t - 0.4)), tone: () => tn });   // three-sided: thin enough that it reads as round
   }
-  for (let k = 0; k < 7; k++) {   // short twigs poking out
-    const d = dir(), bend = dir().multiplyScalar(0.12);
-    const pts = [d.clone().multiplyScalar(0.62), d.clone().multiplyScalar(0.95).add(bend.clone().multiplyScalar(0.5)), d.clone().multiplyScalar(1.22).add(bend)].map((p) => p.multiply(squash));
-    const tn = TONES[Math.floor(rnd() * 4)];
-    tube(bld, pts, { sides: 3, radius: (t) => 0.03 * (1 - t * 0.6), tone: () => tn });
-  }
-  return bld.geometry();
+  return b.geometry();
 }
 
 // ---- driftwood ----
