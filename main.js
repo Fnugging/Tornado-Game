@@ -2569,14 +2569,15 @@ function wander(g, u, dt, t) {
   let da = Math.atan2(-dz, dx) - g.rotation.y;
   da = Math.atan2(Math.sin(da), Math.cos(da));
   g.rotation.y += clamp(da, -(running ? 4 : 1.5) * dt, (running ? 4 : 1.5) * dt);
-  if (Math.abs(da) > (running ? 1.4 : 0.6)) { c.lastD = undefined; stride(u, 0.15, dt); return; }   // turning on the spot first
+  if (Math.abs(da) > (running ? 1.4 : 0.6)) { c.lastStep = 0; stride(u, 0.15, dt); return; }   // turning on the spot first
   const v = running ? COW_RUN : c.spd, step = v * dt;
-  // another beast in the way (herdApart keeps pushing it back): give up on that spot and pick another
-  const dist = Math.hypot(dx, dz);
-  c.stuck = c.lastD !== undefined && dist > c.lastD - step * 0.3 ? (c.stuck || 0) + dt : 0;
-  c.lastD = dist;
-  if (c.stuck > 1.2 && !running) { c.stuck = 0; c.lastD = undefined; c.wait = 0.5 + Math.random() * 2; cowSpot(g, c); stride(u, 0, dt); return; }
-  if (c.stuck > 0.4 && running) { stride(u, 0, dt); if (c.stuck > 1.2) c.stuck = 0, c.lastD = undefined; return; }   // hemmed in by the herd: stand and tremble, don't shove
+  // another beast in the way: herdApart pushed it back, so last frame's step got it (almost) nowhere.
+  // Walking, give up on that spot and pick another; bolting, stand a moment instead of shoving, then try again.
+  const blocked = c.lastStep > 0 && Math.hypot(g.position.x - c.lx, g.position.z - c.lz) < c.lastStep * 0.25;
+  c.stuck = blocked ? (c.stuck || 0) + dt : 0;
+  if (c.stuck > 1.2 && !running) { c.stuck = 0; c.lastStep = 0; c.wait = 0.5 + Math.random() * 2; cowSpot(g, c); stride(u, 0, dt); return; }
+  if (c.stuck > 0.8 && running) { c.lastStep = 0; if ((c.stuck += dt) > 1.3) c.stuck = 0; stride(u, 0, dt); return; }
+  c.lx = g.position.x; c.lz = g.position.z; c.lastStep = step;
   // stay inside the fence whatever happens
   let nx = g.position.x + Math.cos(g.rotation.y) * step, nz = g.position.z - Math.sin(g.rotation.y) * step;
   const qx = nx - P.x, qz = nz - P.z;
