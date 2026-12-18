@@ -40,7 +40,7 @@ const massToLvl = (m) => { for (let i = 0; i < MASS.length - 1; i++) if (m < MAS
 const mph = (l) => { l = Math.min(l, MAX_LVL); const c = CATS[Math.floor(l)]; return c.lo + (c.hi - c.lo) * (l - Math.floor(l)); };
 
 // Tuning knobs the game reads; the dev menu (dev.js) changes them. zoom 0 = automatic.
-const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true, pixel: true };   // pixel: the chunky 16-bit look (off = full resolution)
+const TUNE = { growth: 1, lockSize: false, speed: 1, timeScale: 1, paused: false, zoom: 0, freeCam: false, shake: true, pixel: true, snap: true };   // pixel: the chunky 16-bit look (off = full resolution); snap: see snapCamera
 const TUNE_DEFAULTS = { ...TUNE };
 const PHYS_DEFAULTS = { impactMult: PHYS.impactMult, liftMult: PHYS.liftMult };   // the two the dev menu changes
 // the edges' four dials as one flat set, for the dev menu
@@ -80,16 +80,48 @@ function pixFor(d) {
   const k = lookFx ? lookFx.pixelScale((f - 1) / (PIX.max - 1)) : 1;   // the new look: bigger pixels close in, finer zoomed out
   return Math.round(PIX.base * f / k / PIX.step) * PIX.step;   // in steps, so the target isn't reallocated every frame
 }
+// The low-res picture is pxW x pxH pixels across the window. With snapping on it's drawn one pixel bigger all round
+// (pad), so it can slide by part of a pixel without showing an edge (see snapCamera).
+let pxW = 4, pxH = 4, pad = 0;
+const view = { x: 0, y: 0, w: innerWidth, h: innerHeight };   // where the 3D picture is on the page (for aiming, labels)
 function resize() {
   const w = innerWidth, h = innerHeight;
   // the pixel filter off (dev menu): the screen's own resolution (up to 2x on sharp screens), no dither
   const s = TUNE.pixel ? Math.max(1, Math.min(w, h) / pixShort) : 1 / Math.min(2, devicePixelRatio || 1);
-  renderer.setSize(Math.round(w / s), Math.round(h / s), false);
-  rt.setSize(Math.round(w / s), Math.round(h / s));
-  lookFx?.resize(Math.round(w / s), Math.round(h / s));
+  pxW = Math.round(w / s); pxH = Math.round(h / s); pad = TUNE.pixel && TUNE.snap ? 1 : 0;
+  renderer.setSize(pxW + 2 * pad, pxH + 2 * pad, false);
+  rt.setSize(pxW + 2 * pad, pxH + 2 * pad);
+  lookFx?.resize(pxW + 2 * pad, pxH + 2 * pad);
   camera.aspect = w / h;
+  if (pad) camera.setViewOffset(pxW, pxH, -pad, -pad, pxW + 2 * pad, pxH + 2 * pad); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  placeCanvas(0, 0);
 }
+// put the picture on the page, slid (dx, dy) pixels of the picture (right, down)
+function placeCanvas(dx, dy) {
+  const c = renderer.domElement.style, sx = innerWidth / pxW, sy = innerHeight / pxH;
+  if (!pad) { c.left = c.top = c.width = c.height = ''; Object.assign(view, { x: 0, y: 0, w: innerWidth, h: innerHeight }); return; }
+  Object.assign(view, { x: (dx - pad) * sx, y: (dy - pad) * sy, w: (pxW + 2 * pad) * sx, h: (pxH + 2 * pad) * sy });
+  c.left = `${view.x}px`; c.top = `${view.y}px`; c.width = `${view.w}px`; c.height = `${view.h}px`;
+}
+// Pixel snapping: the camera only ever sits on a grid of whole low-res pixels (measured across the view at the storm's
+// distance), so as it follows the storm the world steps across the screen a whole pixel at a time instead of sliding
+// between them. Edges keep their blocky shape and the dither stays on the ground, so the look holds while moving;
+// the picture is then slid back by the part of a pixel the camera was moved, so the motion still looks smooth.
+// (Turning the camera changes the angle of everything, so that can still shimmer a little.)
+const _sr = new THREE.Vector3(), _su = new THREE.Vector3();
+function snapCamera(at) {
+  if (!pad) { lookFx?.setSnap(0, 0); return; }
+  camera.updateMatrixWorld();
+  const tw = (2 * camera.position.distanceTo(at) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / pxH;   // one pixel, in metres
+  _sr.setFromMatrixColumn(camera.matrixWorld, 0); _su.setFromMatrixColumn(camera.matrixWorld, 1);
+  const a = camera.position.dot(_sr) / tw, b = camera.position.dot(_su) / tw, ka = Math.round(a), kb = Math.round(b);
+  camera.position.addScaledVector(_sr, (ka - a) * tw).addScaledVector(_su, (kb - b) * tw);
+  camera.updateMatrixWorld();
+  placeCanvas(ka - a, b - kb);
+  lookFx?.setSnap(ka, kb);
+}
+function setSnap(on) { TUNE.snap = !!on; resize(); }
 addEventListener('resize', resize);
 resize();
 function setPixel(on) {
@@ -3381,7 +3413,7 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new 
 // the point on the ground under screen point (cx, cy); null if that's sky
 function groundAt(cx, cy, out = new THREE.Vector3()) {
   camera.updateMatrixWorld();
-  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ndc.set(((cx - view.x) / view.w) * 2 - 1, -((cy - view.y) / view.h) * 2 + 1);   // (the picture may be slid a little: see snapCamera)
   ray.setFromCamera(ndc, camera);
   return ray.ray.intersectPlane(groundPlane, out);
 }
@@ -3841,7 +3873,7 @@ function placeImpacts(dt) {
     _pv.copy(n.p).setY(n.p.y + 1 + n.t * 1.5).project(camera);
     n.el.style.visibility = _pv.z > 1 ? 'hidden' : '';
     n.el.style.opacity = 1 - smooth(n.t, 1.1, 1.6);
-    n.el.style.transform = `translate(${((_pv.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-_pv.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-50%)`;
+    n.el.style.transform = `translate(${(view.x + (_pv.x * 0.5 + 0.5) * view.w).toFixed(1)}px,${(view.y + (-_pv.y * 0.5 + 0.5) * view.h).toFixed(1)}px) translate(-50%,-50%)`;
   }
 }
 
@@ -4150,9 +4182,12 @@ function updateCamera(dt) {
       const a = st.shake * (0.25 + H * 0.02);
       camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a;
     }
-    look3.set(st.p.x, H * 0.38, st.p.z);
+    // look at where the camera is following (it trails the storm a little), not at the storm itself: then following
+    // only moves the camera, never turns it, which is what lets pixel snapping hold the picture still
+    if (pad) look3.set(camFocus.x, H * 0.38, camFocus.z); else look3.set(st.p.x, H * 0.38, st.p.z);
     camera.lookAt(look3);
     focus.set(st.p.x, 0, st.p.z);
+    snapCamera(look3);
   }
   sky.position.copy(camera.position);
   // The near plane moves out with the camera: depth precision is spent where the ground is, not in the first metre,
@@ -4570,7 +4605,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setSnap, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),

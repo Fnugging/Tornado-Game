@@ -36,12 +36,12 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
     const s = 0.25 + 0.75 * ((i + 1) / 12) ** 2;
     kernel.push(new THREE.Vector3(Math.cos(a) * r * s, Math.sin(a) * r * s, u * s));
   }
-  const common = { tDepth: { value: rt.depthTexture }, tBlue: { value: blue }, res: { value: new THREE.Vector2(4, 4) }, near: { value: camera.near }, far: { value: camera.far } };
+  const common = { tDepth: { value: rt.depthTexture }, tBlue: { value: blue }, dOff: { value: new THREE.Vector2() }, res: { value: new THREE.Vector2(4, 4) }, near: { value: camera.near }, far: { value: camera.far } };
   const aoMat = new THREE.ShaderMaterial({
     uniforms: { ...common, proj: { value: camera.projectionMatrix }, projInv: { value: camera.projectionMatrixInverse }, radius: { value: 1.5 }, kernel: { value: kernel } },
     vertexShader: VS,
     fragmentShader: `
-      uniform sampler2D tDepth, tBlue; uniform vec2 res; uniform mat4 proj, projInv; uniform float radius; uniform vec3 kernel[12];
+      uniform sampler2D tDepth, tBlue; uniform vec2 res, dOff; uniform mat4 proj, projInv; uniform float radius; uniform vec3 kernel[12];
       varying vec2 vUv;
       vec3 viewAt(vec2 uv) { float d = texture2D(tDepth, uv).r; vec4 v = projInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); return v.xyz / v.w; }
       void main() {
@@ -54,7 +54,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
         vec3 dy = abs(U.z - P.z) < abs(P.z - D.z) ? U - P : P - D;
         vec3 N = normalize(cross(dx, dy));
         if (N.z < 0.) N = -N;
-        float a = texture2D(tBlue, gl_FragCoord.xy / 64.).r * 6.2831853;
+        float a = texture2D(tBlue, (gl_FragCoord.xy + dOff) / 64.).r * 6.2831853;
         vec3 rv = vec3(cos(a), sin(a), 0.);
         vec3 T = normalize(rv - N * dot(rv, N)), B = cross(N, T);
         float occ = 0.;
@@ -78,7 +78,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
     vertexShader: VS,
     fragmentShader: `
       #include <packing>
-      uniform sampler2D tex, tDepth, tAO, tBlue; uniform vec2 res; uniform float dither, ditherAmt, enh, blueOn, near, far, camD, aoAmt;
+      uniform sampler2D tex, tDepth, tAO, tBlue; uniform vec2 res, dOff; uniform float dither, ditherAmt, enh, blueOn, near, far, camD, aoAmt;
       varying vec2 vUv;
       float b2(vec2 v){ return fract(v.x*.5 + v.y*v.y*.75); }
       float bayer(vec2 p){ p=floor(p); return b2(mod(floor(p*.5),2.))*.25 + b2(mod(p,2.)); }
@@ -116,7 +116,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
         }
         c = pow(c, vec3(1./2.2));
         float L = 15.;                                   // 16 shades per channel
-        float t = blueOn > .5 ? texture2D(tBlue, gl_FragCoord.xy / 64.).r : bayer(gl_FragCoord.xy);
+        // (dOff: the camera's whole-pixel steps, so the pattern stays on the ground as the view moves, not on the screen)
+        float t = blueOn > .5 ? texture2D(tBlue, (gl_FragCoord.xy + dOff) / 64.).r : bayer(gl_FragCoord.xy + dOff);
         // ditherAmt 1 = the original full-step dither; lower leaves flat colours flat and only patterns the edges between shades
         if (dither > .5) c = floor(c*L + .5 + (t - .5) * .9 * ditherAmt) / L;
         gl_FragColor = vec4(c, 1.);
@@ -213,6 +214,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
     set(opts) { Object.assign(state, opts); apply(); },
     setDither(on) { post.uniforms.dither.value = on ? 1 : 0; },
     resize(w, h) { aoRT.setSize(w, h); common.res.value.set(w, h); },
+    // the camera has stepped (kx, ky) whole pixels across: move the dither and noise patterns with it
+    setSnap(kx, ky) { common.dOff.value.set(((kx % 64) + 64) % 64, ((ky % 64) + 64) % 64); },
     render(camD) {
       renderer.setRenderTarget(rt);
       renderer.render(scene, camera);
