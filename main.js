@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -384,13 +384,23 @@ const TYPES = {
     }
     return parts.concat(lid);
   } },
+  // an old wagon wheel: an iron tyre round a felloe, twelve tapered spokes (one snapped) into a turned hub
   wheel: { req: 0, gain: 2, r: 0.7, build: () => {
-    const lean = rand() < 0.5, c = 0x6e5238;
-    const parts = [P('torus', c, 0, 0, 0, 0.6, 0.6, 0.6), P('cyl8', 0x5a4430, 0, 0, 0, 0.1, 0.16, 0.1, Math.PI / 2)];
-    for (let i = 0; i < 6; i++) if (i !== 2) parts.push(P('box', c, 0, 0, 0, 1.1, 0.05, 0.04, 0, 0, (i * Math.PI) / 6));
+    const r0 = rand(), lean = r0 < 0.5, R = mrng(r0 * 1e9), c = [0x6e5238, 0x7a5e44, 0x5e4a36][Math.floor(R() * 3)];
+    const parts = [P(RING(0.86, 20), c, 0, 0, 0, 0.6, 0.6, 0.07), P(RING(0.9375, 20), 0x3a3430, 0, 0, 0, 0.64, 0.64, 0.076),
+      P(LATHE('nave', [[0, -0.13], [0.06, -0.13], [0.085, -0.09], [0.11, -0.02], [0.105, 0.05], [0.08, 0.1], [0.06, 0.13], [0, 0.13]], 10), shade(c, 0.85), 0, 0, 0, 1, 1, 1, Math.PI / 2),
+      P('cyl8', 0x3a3430, 0, 0, 0, 0.035, 0.3, 0.035, Math.PI / 2)];
+    const broke = Math.floor(R() * 12);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.13, d = V3(Math.cos(a), Math.sin(a), 0);
+      if (i === broke) {   // a snapped spoke: a stub on the hub, a stub on the rim
+        parts.push(rod('taper', c, d.clone().multiplyScalar(0.07), d.clone().multiplyScalar(0.2 + R() * 0.08), 0.026));
+        parts.push(rod('taper', c, d.clone().multiplyScalar(0.54), d.clone().multiplyScalar(0.44 - R() * 0.05), 0.022));
+      } else parts.push(rod('taper', c, d.clone().multiplyScalar(0.07), d.clone().multiplyScalar(0.54), 0.026));
+    }
     // stand it up leaning on its rim, or flat in the grass
     const q = new THREE.Quaternion().setFromEuler(lean ? _e.set(0, 0, 0) : _e.set(Math.PI / 2, 0, 0));
-    const lift = lean ? 0.58 : 0.07;
+    const lift = lean ? 0.62 : 0.05;
     for (const p of parts) { p.pos.applyQuaternion(q).y += lift; p.quat.premultiply(q); }
     return parts;
   } },
@@ -770,26 +780,60 @@ const TYPES = {
     }
     return parts;
   } },
+  // a channel buoy: a round float with a white band, a little three-legged tower with a lamp and a top mark,
+  // a mooring eye underneath
   buoy: { req: 0, gain: 1, r: 0.5, build: () => {
-    const c = pick([0xc0482d, 0xd8a030]);
-    return [P('cyl8', c, 0, 0.35, 0, 0.42, 0.7, 0.42), P('cyl8', 0xe8e2d0, 0, 0.55, 0, 0.44, 0.14, 0.44),
-      P('cone6', c, 0, 0.95, 0, 0.25, 0.5, 0.25), P('box', 0x3e342e, 0, 1.25, 0, 0.05, 0.2, 0.05)];
-  } },
-  pine: { req: 1.2, gain: 6, r: 1.4, build: () => {
-    const h = rr(5, 8), g = pick([0x3e5a3a, 0x4a6440, 0x36503a]);
-    const parts = [P('cyl6', 0x5a4636, 0, h * 0.2, 0, 0.22, h * 0.4, 0.22)];
-    for (let k = 0; k < 3; k++) parts.push(P('cone6', shade(g, 1 + k * 0.08), 0, h * (0.32 + k * 0.22), 0, (1.8 - k * 0.45) * rr(0.9, 1.1), h * 0.42, (1.8 - k * 0.45) * rr(0.9, 1.1), 0, rand(), 0));
+    const c = pick([0xc0482d, 0xd8a030]), iron = 0x3e342e;
+    const parts = [P(LATHE('buoy', [[0, 0], [0.24, 0], [0.4, 0.07], [0.46, 0.24], [0.45, 0.6], [0.36, 0.72], [0, 0.75]], 12), c, 0, 0, 0, 1, 1, 1),
+      P(LATHE('buoyband', [[0, 0.4], [0.472, 0.4], [0.466, 0.56], [0, 0.56]], 12), 0xe8e2d0, 0, 0, 0, 1, 1, 1),
+      P('torus', iron, 0, -0.04, 0, 0.09, 0.09, 0.18, 0, Math.PI / 2, 0)];
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; parts.push(rod('cyl8', iron, V3(Math.cos(a) * 0.22, 0.72, Math.sin(a) * 0.22), V3(Math.cos(a) * 0.06, 1.3, Math.sin(a) * 0.06), 0.022)); }
+    parts.push(P('cyl8', iron, 0, 1.31, 0, 0.1, 0.03, 0.1), P('cyl8', 0xe8d890, 0, 1.39, 0, 0.055, 0.13, 0.055), P('cyl8', iron, 0, 1.465, 0, 0.07, 0.02, 0.07),
+      P(LATHE('topmark', [[0, 0], [0.13, 0], [0, 0.22]], 10), c, 0, 1.475, 0, 1, 1, 1));
     return parts;
   } },
-  boulder: { req: 1.4, gain: 5, r: 1.3, build: () => {
-    const s = rr(0.8, 1.5), c = pick([0x8a8278, 0x7a746c, 0x968c80]);
-    return [P('ico', c, 0, s * 0.6, 0, s * 1.2, s * 0.8, s), P('ico', shade(c, 0.85), s * 0.6, s * 0.35, s * 0.2, s * 0.6, s * 0.45, s * 0.55, 0.5, 0.3, 0)];
+  // a pine: a straight trunk flaring at the root, four drooping tiers of jagged foliage, darker underneath each tier
+  pine: { req: 1.2, gain: 6, r: 1.4, build: () => {
+    const h = rr(5, 8), g = pick([0x3e5a3a, 0x4a6440, 0x36503a]);
+    const tiers = [];
+    for (let k = 0; k < 3; k++) tiers.push([rr(0.9, 1.1), rr(0.9, 1.1), rand()]);   // (drawn as before, so the woods stand where they did)
+    const R = mrng(h * 1e7);
+    tiers.push([0.9 + R() * 0.2, 0.9 + R() * 0.2, R()]);
+    const v = Math.floor(R() * 3);
+    const parts = [P(LATHE('pinetrunk', [[0, -0.06], [0.25, -0.06], [0.15, 0.05], [0.06, 0.74], [0, 0.75]], 7), 0x5a4636, 0, 0, 0, 1, h, 1)];
+    tiers.forEach(([sx, sz, ry], k) => {
+      const rad = (1.85 - k * 0.39) * 1.12, base = h * (0.15 + k * 0.19), ht = h * (0.34 - k * 0.025);
+      parts.push(P(shape('pinetier' + ((v + k) % 3), () => pineTierGeometry(71 + ((v + k) % 3) * 3301)), shade(g, 1 + k * 0.06), 0, base, 0, rad * sx, ht, rad * sz, 0, ry * Math.PI * 2, 0));
+    });
+    return parts;
   } },
+  // a weathered boulder, sunk into the ground, with a smaller rock at its foot
+  boulder: { req: 1.4, gain: 5, r: 1.3, build: () => {
+    const s = rr(0.8, 1.5), c = pick([0x8a8278, 0x7a746c, 0x968c80]), v = Math.floor(s * 997) % 4;
+    const rock = (k) => shape('boulder' + k, () => boulderGeometry(13 + k * 4441));
+    return [P(rock(v), c, 0, s * 0.2, 0, s * 1.2, s * 1.25, s, 0, s * 9, 0), P(rock((v + 2) % 4), shade(c, 0.9), s * 1.05, s * 0.06, s * 0.35, s * 0.45, s * 0.42, s * 0.4, 0, s * 23, 0)];
+  } },
+  // an ore cart: a flared plank bucket bound with iron, heaped with ore, on two axles with flanged wheels
   orecart: { req: 0.6, gain: 3, r: 0.9, build: () => {
-    const c = pick([0x6e4a32, 0x5e544e]), ore = 0x5a5650;
-    return [P('box', c, 0, 0.6, 0, 1.0, 0.6, 1.5), P('box', shade(c, 0.7), 0, 0.88, 0, 1.08, 0.06, 1.58),
-      P('ico', ore, 0, 0.95, 0.2, 0.4, 0.25, 0.4), P('ico', 0x6a6258, 0.15, 0.95, -0.35, 0.32, 0.2, 0.3), P('ico', ore, -0.2, 0.93, -0.05, 0.3, 0.2, 0.3),
-      ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => P('cyl8', 0x2e2a28, sx * 0.48, 0.2, sz * 0.5, 0.18, 0.08, 0.18, 0, 0, Math.PI / 2))];
+    const c = pick([0x6e4a32, 0x5e544e]), iron = 0x2e2a28, ore = [0x5a5650, 0x6a6258, 0x4e4a46];
+    const B = 0.42, bx = 0.42, bz = 0.66, tx = 0.54, tz = 0.8, H = 0.6, T = B + H;
+    const parts = [P(shape('hopper', () => hopperGeometry(bx, bz, tx, tz, H, 0.05)), c, 0, B, 0, 1, 1, 1)];
+    // iron at the four corners and round the rim
+    for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) parts.push(strut(iron, sx * (bx + 0.02), B, sz * (bz + 0.02), sx * (tx + 0.02), T - 0.01, sz * (tz + 0.02), 0.05));
+    parts.push(P('box', iron, 0, T + 0.025, tz - 0.025, 2 * tx + 0.034, 0.05, 0.07), P('box', iron, 0, T + 0.025, -tz + 0.025, 2 * tx + 0.034, 0.05, 0.07),
+      P('box', iron, tx - 0.025, T + 0.023, 0, 0.07, 0.036, 2 * tz - 0.1), P('box', iron, -tx + 0.025, T + 0.023, 0, 0.07, 0.036, 2 * tz - 0.1));
+    // the frame, axles and wheels (they stand on the ground)
+    parts.push(P('box', iron, 0.28, B - 0.06, 0, 0.09, 0.12, 1.5), P('box', iron, -0.28, B - 0.06, 0, 0.09, 0.12, 1.5),
+      P('box', shade(c, 0.8), 0, 0.4, 0.8, 0.66, 0.12, 0.08), P('box', shade(c, 0.8), 0, 0.4, -0.8, 0.66, 0.12, 0.08));
+    for (const z of [-0.46, 0.46]) {
+      parts.push(P('cyl8', iron, 0, 0.2, z, 0.035, 0.84, 0.035, 0, 0, Math.PI / 2));
+      for (const sx of [-1, 1]) parts.push(P('cyl12', 0x3a3632, sx * 0.37, 0.2, z, 0.2, 0.07, 0.2, 0, 0, Math.PI / 2),
+        P('cyl12', 0x3a3632, sx * 0.315, 0.2, z, 0.235, 0.025, 0.235, 0, 0, Math.PI / 2), P('cyl8', iron, sx * 0.415, 0.2, z, 0.06, 0.03, 0.06, 0, 0, Math.PI / 2));
+    }
+    // the ore, heaped up inside
+    [[0.02, 1.06, 0.18, 0.22], [0.14, 1.025, -0.34, 0.19], [-0.15, 1.035, -0.06, 0.2], [0.13, 1.015, 0.4, 0.17], [-0.16, 1.01, 0.42, 0.16], [-0.03, 1.14, -0.18, 0.17], [0.16, 1.05, 0.08, 0.15]]
+      .forEach(([x, y, z, k], i) => parts.push(P(shape('boulder' + (i % 4), () => boulderGeometry(13 + (i % 4) * 4441)), ore[i % 3], x, y, z, k, k, k, 0, i * 1.7, 0)));
+    return parts;
   } },
   shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
   cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs

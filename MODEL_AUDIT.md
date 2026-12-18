@@ -30,6 +30,11 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 5 | Dock | 756 → 1164 | 0 → 0 | Round piles seated under the stringers, X braces on the deeper bents, a railing round the end on two posts. |
 | 5 | Mine entrance | 144 → 316 | 0 → 0 | Round splayed timbers with knee braces under a heavy cap, a sign board with lettering, sleepers and rails on a gravel bed. |
 | 5 | Oil derrick | 516 → about 1420 | 0–1 → 0 | A plank floor on sills, foot plates, a ladder up one face, a monkey board with a rail, a railing round the crown, a sheave, a cable to a travelling block and hook, and a cable drum. |
+| 6 | Pine tree | 60 → 248 | 0 → 0 | A trunk that flares at the root, four drooping tiers with jagged needle tips, each tier darker on its lower band and closed underneath. |
+| 6 | Boulder | 40 → 160 | 0 → 0 | A weathered rock pushed out and dented in broad lobes, flattened, sunk into the ground on a flat underside; lighter on top, a few faces tinged with lichen. Four shapes. |
+| 6 | Ore cart | 212 → 1324 | 0 → 0 | A flared plank bucket with iron corners and rim, dark inside, heaped with ore; a frame, buffer beams, two axles and four flanged wheels that stand on the ground (they floated 2 cm). |
+| 6 | Wagon wheel | 188 → 864 | 0 → 0 | A round felloe in an iron tyre, twelve tapered spokes (one snapped) into a turned hub on an axle stub. |
+| 6 | Buoy | 88 → 544 | 0 → 0 | A round 12-sided float with a white band, a mooring eye, a three-legged tower with a lamp and a cone top mark. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still
