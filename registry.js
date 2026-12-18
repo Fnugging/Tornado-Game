@@ -34,7 +34,7 @@ export const MODELS = [
   { id: 'thing:pickup', name: 'Vintage pickup', cat: 'Vehicles', seeds: 4 },
   { id: 'thing:junkcar', name: 'Junk car', cat: 'Vehicles', variants: 3, labels: ['Sedan', 'Wagon', 'Fastback'] },
   { id: 'thing:locomotive', name: 'Steam locomotive', cat: 'Vehicles' },
-  { id: 'thing:freightcar', name: 'Freight car', cat: 'Vehicles', seeds: 4 },
+  { id: 'thing:freightcar', name: 'Freight car', cat: 'Vehicles', variants: 4, labels: ['Coal, faded green', 'Grain, faded red', 'Coal, rust', 'Grain, green'] },
   { id: 'thing:mobilehome', name: 'Mobile home', cat: 'Vehicles', variants: 3, labels: ['With an awning', 'With a porch', 'Weathered'] },
   { id: 'thing:rowboat', name: 'Rowboat', cat: 'Vehicles', sub: 'Boats', seeds: 4 },
   // Farm props

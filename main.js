@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry } from './models.js';
 import { PHYS, EDGES } from './config.js';
 import { TILE, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -165,6 +165,9 @@ const RTOP = (f) => shape('rtop' + f, () => roundTopGeometry(f));
 const SECTOR = (inner, a0, a1, n) => shape(`sec${inner}:${a0}:${a1}:${n}`, () => sectorGeometry(inner, a0, a1, n));
 // a flat-sided prism from a convex outline (models.js), named so it's made once
 const PRISM = (key, outline) => shape('pr:' + key, () => prismGeometry(outline));
+const LATHE = (key, profile, n = 12) => shape('la:' + key, () => latheGeometry(profile, n));
+const SACK = () => shape('sack', sackGeometry);
+const RING = (inner, n = 24) => SECTOR(inner, 0, Math.PI * 2, n);   // a flat ring in the x-y plane, z from -0.5 to 0.5
 let HULL = null;
 const hull = () => HULL || (HULL = hullGeometry(), BASE.hull = HULL.geometry, HULL);
 // a straight round rod from a to b (radius r)
@@ -907,57 +910,149 @@ const TYPES = {
     });
     return parts;
   } },
-  // The train (see buildTrain): an old steam locomotive and its freight cars. Front is +x.
+  // The train (see buildTrain): an old steam locomotive and its freight cars. Front is +x; the wheels stand on the
+  // rails' tops (0.54 above the ground), 0.72 either side of the middle.
+  // A ten-wheeler: a long round boiler banded in brass, a smokebox with its door and headlamp, a flared stack, steam
+  // and sand domes and a bell; a cab with windows and an arched roof, a coal bunker behind it; three pairs of spoked
+  // red driving wheels with counterweights, coupled by side rods and driven by the main rods from the cylinders; a
+  // two-axle pony truck in front, and a slatted pilot.
   locomotive: { req: 1.2, gain: 18, r: 3.4, large: true, noSpawn: true, build: () => {
-    const black = 0x2c2a28, iron = 0x3a3632, red = 0x8a3a2a, brass = 0xa08848, H = Math.PI / 2;
+    const black = 0x2c2a28, iron = 0x3a3632, smoke = 0x262428, red = 0x8a3a2a, tyre = 0x4a4642, brass = 0xa08848, steel = 0x9a9a92, H = Math.PI / 2;
+    const BY = 2.85, WY = 1.24, WR = 0.7, WZ = 0.72, CR = 0.33, TH = 2.75;   // boiler middle; driving wheels; crank radius and angle
+    const lr = seeded(4242), lrr = (a, b) => a + lr() * (b - a);
+    const DOME = [[0, -0.35], [0.42, -0.35], [0.42, 0.15], [0.4, 0.3], [0.33, 0.42], [0.2, 0.5], [0, 0.53]];
     const parts = [
-      P('box', black, 0, 1.15, 0, 12, 0.5, 2.6),                              // frame
-      P('cyl12', black, 1.4, 2.55, 0, 1.05, 7.2, 1.05, 0, 0, H),               // boiler
-      P('cyl12', iron, 5.4, 2.55, 0, 1.12, 1.2, 1.12, 0, 0, H),                // smokebox
-      P('cyl8', iron, 5.2, 4.15, 0, 0.36, 1.5, 0.36), P('cyl8', iron, 5.2, 4.95, 0, 0.55, 0.3, 0.55),   // smokestack, flared
-      P('cyl8', brass, 2.4, 3.75, 0, 0.48, 0.7, 0.48), P('cyl8', iron, 0.4, 3.7, 0, 0.34, 0.6, 0.34),   // steam and sand domes
-      P('box', iron, 5.75, 3.75, 0, 0.6, 0.6, 0.6), P('box', 0xffe9a0, 6.06, 3.75, 0, 0.04, 0.42, 0.42),   // headlamp
-      P('box', black, -3.9, 3.0, 0, 3.2, 2.8, 3.0), P('box', iron, -3.9, 4.5, 0, 3.7, 0.22, 3.3),       // cab and its roof
-      P('box', red, -3.9, 2.2, 0, 3.22, 0.18, 3.02),                             // a red band round the cab
-      P('box', red, 6.4, 0.95, 0, 1.4, 0.9, 2.3, 0, 0, 0.6),                    // cowcatcher
+      P('cyl24', black, 1.3, BY, 0, 1.0, 7.2, 1.0, 0, 0, H),                         // boiler, x -2.3..4.9
+      P('cyl24', smoke, 5.45, BY, 0, 1.06, 1.1, 1.06, 0, 0, H),                      // smokebox, 4.9..6.0
+      P('cyl24', iron, 6.03, BY, 0, 0.92, 0.06, 0.92, 0, 0, H),                      // its door
+      P('cyl8', steel, 6.09, BY, 0, 0.07, 0.06, 0.07, 0, 0, H),                       // the door's dart
+      P(LATHE('stack', [[0, -0.4], [0.45, -0.4], [0.45, -0.2], [0.3, 0], [0.28, 0.6], [0.38, 0.8], [0.52, 1.0], [0.52, 1.08], [0.44, 1.08], [0.3, 0.92], [0, 0.92]]), smoke, 5.2, 4.0, 0, 1, 1, 1),
+      P(LATHE('dome', DOME), brass, 2.2, 3.95, 0, 1, 1, 1),   // steam dome
+      P(LATHE('dome', DOME), black, 0.1, 3.9, 0, 0.85, 0.85, 0.85),                                // sand dome
+      P('box', iron, 1.1, 3.9, 0, 0.12, 0.2, 0.36),                                                   // the bell's yoke
+      P(LATHE('bell', [[0, 0], [0.2, 0], [0.17, 0.05], [0.13, 0.2], [0.1, 0.3], [0, 0.32]], 10), brass, 1.1, 4.0, 0, 1, 1, 1),
+      P('cyl8', brass, -1.9, 3.95, 0, 0.06, 0.4, 0.06),                                               // whistle
+      P('box', iron, 5.85, 4.12, 0, 0.4, 0.55, 0.6),                                                  // headlamp
+      P('cyl12', 0xffe9a0, 6.06, 4.12, 0, 0.17, 0.02, 0.17, 0, 0, H),                                 // and its glass
+      P('box', iron, 5.85, 4.43, 0, 0.5, 0.06, 0.7),                                                  // its cap
+      // the frame between the wheels, the smokebox saddle on the cylinders, the red buffer beam
+      P('box', black, 0, 1.525, 0.5, 11.8, 0.65, 0.08), P('box', black, 0, 1.525, -0.5, 11.8, 0.65, 0.08),
+      P('box', black, 4.6, 1.85, 0, 0.8, 0.5, 1.66),
+      P('box', red, 6.05, 1.42, 0, 0.18, 0.5, 2.6),
+      P('box', steel, 6.24, 1.42, 0, 0.2, 0.18, 0.24),                                                // front coupler
+      P('box', black, -6.12, 1.42, 0, 0.24, 0.18, 0.24), P('box', black, -6.3, 1.42, 0, 0.16, 0.28, 0.3),   // rear coupler
+      // the cab: deck, walls round two windows a side, front wall with round windows, arched roof; the bunker behind
+      P('box', black, -4.18, 1.925, 0, 3.75, 0.15, 2.9),
+      P('box', black, -2.34, 3.15, 0, 0.08, 2.3, 2.82),
+      P(RTOP(0.6), iron, -3.5, 4.43, 0, 3.24, 0.28, 2.7, 0, H, 0),
+      P('box', black, -5.35, 2.7, 0, 1.3, 1.4, 2.6),
+      P(RTOP(0.9), 0x1e1a16, -5.35, 3.52, 0, 2.3, 0.24, 1.2, 0, H, 0),                                // coal heaped in it
     ];
-    for (const z of [1.51, -1.51]) parts.push(P('box', 0x1a1612, -3.4, 3.6, z, 1.1, 0.9, 0.05));   // cab windows
-    for (const z of [1.35, -1.35]) parts.push(P('box', iron, 1.4, 1.6, z, 7.5, 0.08, 0.35));       // running boards
-    for (const z of [0.78, -0.78]) {   // three big red driving wheels a side, two small ones in front, joined by a rod
-      for (const x of [-1.7, 0.1, 1.9]) parts.push(P('cyl12', red, x, 1.18, z, 0.78, 0.16, 0.78, H));
-      for (const x of [3.9, 5.1]) parts.push(P('cyl12', iron, x, 0.82, z, 0.42, 0.16, 0.42, H));
-      parts.push(P('box', 0x9a9a92, 0.1, 1.18, z * 1.15, 3.8, 0.14, 0.08));
+    for (const z of [0.95, -0.95]) parts.push(P('cyl12', 0x1a1612, -2.29, 3.62, z, 0.18, 0.02, 0.18, 0, 0, H));   // round front windows
+    for (const z of [1, -1]) {
+      const zw = 1.45 * z;
+      parts.push(
+        P('box', black, -3.5, 2.55, zw, 2.4, 1.1, 0.08),                                              // cab side under the windows
+        P('box', black, -3.5, 4.15, zw, 2.4, 0.3, 0.08),                                              // and over them
+        P('box', red, -3.5, 2.75, 1.496 * z, 2.42, 0.14, 0.012),                                      // a red stripe
+        P('box', 0x1a1612, -3.5, 3.55, 1.4 * z, 2.2, 0.9, 0.02));                                     // the dark inside, seen through
+      for (const x of [-2.4, -3.52, -4.6]) parts.push(P('box', black, x, 3.55, zw, 0.2, 0.9, 0.08));  // window posts
+      parts.push(P('box', iron, -4.0, 1.7, 1.38 * z, 0.5, 0.05, 0.3), P('box', iron, -4.0, 1.35, 1.38 * z, 0.5, 0.05, 0.3));   // steps
+      parts.push(strut(iron, -4.0, 1.3, 1.53 * z, -4.0, 1.97, 1.53 * z, 0.04), strut(iron, -3.75, 1.3, 1.53 * z, -3.75, 1.97, 1.53 * z, 0.04));
+      parts.push(P('box', iron, 1.35, 2.0, 1.2 * z, 7.3, 0.06, 0.4));                                  // running board
+      // handrail along the boiler on little posts
+      parts.push(strut(steel, -2.2, 3.3, 0.98 * z, 4.8, 3.3, 0.98 * z, 0.035));
+      for (const x of [-1.2, 1.3, 3.8]) parts.push(strut(steel, x, 3.3, 0.98 * z, x, 3.3, 0.86 * z, 0.03));
+      // cylinder, valve chest, guide bars and crosshead
+      parts.push(P('cyl12', black, 4.6, 1.42, 1.12 * z, 0.3, 1.0, 0.3, 0, 0, H),
+        P('box', black, 4.6, 1.82, 1.12 * z, 0.8, 0.2, 0.36),
+        P('box', steel, 3.6, 1.5, 0.98 * z, 1.0, 0.05, 0.06), P('box', steel, 3.6, 1.34, 0.98 * z, 1.0, 0.05, 0.06),
+        P('box', steel, 3.4, 1.42, 0.98 * z, 0.26, 0.2, 0.1));
+      // driving wheels: tyre, ten spokes (none behind the counterweight), hub, counterweight, crank pin
+      const pins = [];
+      for (const x of [-1.5, 0.15, 1.8]) {
+        parts.push(P(RING(0.86), tyre, x, WY, WZ * z, WR, WR, 0.12), P('cyl12', red, x, WY, WZ * z + 0.03 * z, 0.14, 0.16, 0.14, H, 0, 0));
+        const cw = TH + Math.PI;
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2, d = Math.atan2(Math.sin(a - cw), Math.cos(a - cw));
+          if (Math.abs(d) < 0.75) continue;
+          parts.push(P('box', red, x + Math.cos(a) * 0.36, WY + Math.sin(a) * 0.36, WZ * z, 0.5, 0.07, 0.06, 0, 0, a));
+        }
+        parts.push(P(SECTOR(0.3, cw - 0.75, cw + 0.75, 6), red, x, WY, WZ * z, 0.61, 0.61, 0.07));
+        const px = x + CR * Math.cos(TH), py = WY + CR * Math.sin(TH);
+        pins.push([px, py]);
+        parts.push(P('cyl8', steel, px, py, 0.88 * z, 0.05, 0.22, 0.05, H, 0, 0));
+      }
+      parts.push(P('box', steel, (pins[0][0] + pins[2][0]) / 2, pins[0][1], 0.86 * z, pins[2][0] - pins[0][0] + 0.16, 0.1, 0.05));   // side rod
+      parts.push(strut(steel, 3.4, 1.42, 0.95 * z, pins[1][0], pins[1][1], 0.95 * z, 0.09));                                       // main rod
+      // the pony truck's four little wheels
+      for (const x of [3.75, 4.85]) parts.push(P(RING(0.82), tyre, x, 0.94, WZ * z, 0.4, 0.4, 0.12), P('cyl12', red, x, 0.94, WZ * z, 0.34, 0.06, 0.34, H, 0, 0));
     }
+    for (const x of [-1.5, 0.15, 1.8]) parts.push(P('cyl8', iron, x, WY, 0, 0.08, 1.34, 0.08, H, 0, 0));   // axles
+    for (const x of [3.75, 4.85]) parts.push(P('cyl8', iron, x, 0.94, 0, 0.07, 1.34, 0.07, H, 0, 0));
+    for (const x of [-1.6, 0.6, 2.95, 4.45]) parts.push(P(RING(0.96), 0x8a7a48, x, BY, 0, 1.025, 1.025, 0.1, 0, H, 0));   // boiler bands
+    // the pilot: slats raked forward from the buffer beam down to just over the rails
+    for (let k = -4; k <= 4; k++) parts.push(strut(red, 6.12, 1.2, k * 0.27, 6.85, 0.66, k * 0.15, 0.07));
+    parts.push(strut(red, 6.85, 0.66, -0.65, 6.85, 0.66, 0.65, 0.07));
+    for (let i = 0; i < 9; i++) parts.push(P('ico', i % 2 ? 0x26221e : 0x34302a, lrr(-5.9, -4.8), lrr(3.55, 3.7), lrr(-0.45, 0.45), lrr(0.14, 0.22), lrr(0.1, 0.16), lrr(0.14, 0.22), lrr(0, 3), lrr(0, 3), 0));   // lumps on the coal
     return parts;
   } },
-  // an open-top freight car, its load heaped above the sides (the heap itself is added by the train: addCargo)
+  // An open-top freight car (a gondola), its load heaped above the sides (the heap itself is added by the train:
+  // addCargo). Planked sides and ends between steel stakes, a top rail, corner posts, grab irons and a brake wheel;
+  // two trucks with cast side frames, journal boxes and spoked-disc wheels on the rails. In the model viewer
+  // (opt.variant) it comes with its load.
   freightcar: { req: 1.2, gain: 12, r: 3.2, large: true, noSpawn: true, build: (opt = {}) => {
-    const c = opt.colour ?? 0x8a5634, dark = 0x2a2420, H = Math.PI / 2, rim = shade(c, 0.7), rib = shade(c, 0.82);
+    const V = opt.variant;
+    const c = opt.colour ?? (V != null ? [0x6e8a62, 0x9a4e40, 0x7e4e30, 0x5e7a58][V % 4] : 0x8a5634);
+    const dark = 0x2a2420, iron = 0x3a3632, H = Math.PI / 2, rim = shade(c, 0.7), stake = shade(c, 0.62), FL = 1.62, TOP = 3.62;
+    const cr = seeded(c), tone = () => shade(c, 0.9 + cr() * 0.16);
     const parts = [
-      P('box', dark, 0, 1.12, 0, 10.6, 0.35, 2.6),                   // frame
-      P('box', shade(c, 0.6), 0, 1.38, 0, 10.8, 0.16, 2.8),          // the floor inside
+      P('box', dark, 0, 1.48, 0, 10.7, 0.16, 0.4),                       // centre sill
+      P('box', shade(c, 0.55), 0, FL - 0.03, 0, 10.74, 0.06, 2.72),       // the floor inside
     ];
-    for (const z of [1.42, -1.42]) {
-      parts.push(P('box', c, 0, 2.45, z, 11, 2.3, 0.12), P('box', rim, 0, 3.64, z * 1.01, 11.1, 0.12, 0.18));   // sides, rimmed along the top
-      for (const x of [-4.5, -3, -1.5, 0, 1.5, 4.5]) parts.push(P('box', rib, x, 2.45, z * 1.06, 0.16, 2.3, 0.08));   // ribs (none where the moose goes)
+    const n = 5, ph = (TOP - 1.4) / n;
+    for (const z of [1, -1]) {
+      for (let i = 0; i < n; i++) parts.push(P('box', tone(), 0, 1.4 + ph * (i + 0.5), (i % 2 ? 1.403 : 1.397) * z, 10.9, ph, 0.08));   // side planks
+      parts.push(P('box', rim, 0, TOP + 0.05, 1.4 * z, 11.0, 0.1, 0.2));                                                                // top rail
+      for (const x of [-4.5, -3, -1.5, 0, 1.5]) parts.push(P('box', stake, x, (TOP + 1.4) / 2, 1.47 * z, 0.14, TOP - 1.4, 0.04));      // stakes (none where the moose goes)
+      for (const x of [5.47, -5.47]) parts.push(P('box', stake, x, (TOP + 1.4) / 2, 1.46 * z, 0.1, TOP - 1.4 + 0.1, 0.1));             // corner posts
+      for (const [x, y] of [[4.95, 2.0], [4.95, 2.6], [-4.95, 2.0], [-4.95, 2.6]]) {   // grab irons, on two little legs each
+        parts.push(strut(iron, x - 0.2, y, 1.53 * z, x + 0.2, y, 1.53 * z, 0.03));
+        for (const dx of [-0.2, 0.2]) parts.push(strut(iron, x + dx, y, 1.44 * z, x + dx, y, 1.535 * z, 0.022));
+      }
+      for (const x of [3.3, -3.3]) {   // the trucks
+        parts.push(P(PRISM('sideframe', [[-1.1, 1.08], [1.1, 1.08], [1.05, 1.24], [0.6, 1.38], [-0.6, 1.38], [-1.05, 1.24]]), iron, x, 0, 0.9 * z, 1, 1, 0.08));
+        for (const dx of [0.75, -0.75]) {
+          parts.push(P(RING(0.8), dark, x + dx, 0.96, 0.72 * z, 0.42, 0.42, 0.12), P('cyl12', shade(dark, 1.3), x + dx, 0.96, 0.72 * z, 0.35, 0.05, 0.35, H, 0, 0),
+            P('box', iron, x + dx, 0.96, 0.9 * z, 0.24, 0.24, 0.16));
+        }
+      }
     }
-    for (const x of [5.44, -5.44]) parts.push(P('box', c, x, 2.45, 0, 0.12, 2.3, 2.84), P('box', rim, x * 1.005, 3.64, 0, 0.18, 0.12, 2.96));   // ends
-    for (const x of [3.3, -3.3]) {   // two trucks of four wheels
-      parts.push(P('box', dark, x, 0.95, 0, 2.4, 0.35, 2.2));
-      for (const z of [0.78, -0.78]) for (const dx of [0.75, -0.75]) parts.push(P('cyl12', dark, x + dx, 0.82, z, 0.42, 0.16, 0.42, H));
+    for (const x of [1, -1]) {
+      for (let i = 0; i < n; i++) parts.push(P('box', tone(), x * (i % 2 ? 5.413 : 5.407), 1.4 + ph * (i + 0.5), 0, 0.08, ph, 2.72));   // end planks
+      parts.push(P('box', rim, x * 5.43, TOP + 0.05, 0, 0.2, 0.1, 2.6));
+      parts.push(P('box', dark, x * 5.52, 1.48, 0, 0.14, 0.18, 2.9));                                                                  // end sill
+      parts.push(P('box', dark, x * 5.78, 1.42, 0, 0.5, 0.18, 0.24), P('box', dark, x * 5.98, 1.42, 0, 0.12, 0.28, 0.3));            // coupler
     }
-    for (const x of [5.75, -5.75]) parts.push(P('box', dark, x, 1.1, 0, 0.5, 0.3, 0.3));   // couplers
+    for (const x of [3.3, -3.3]) {
+      parts.push(P('box', iron, x, 1.28, 0, 0.3, 0.16, 1.72), P('cyl12', iron, x, 1.38, 0, 0.2, 0.04, 0.2));   // bolster and centre plate
+      for (const dx of [0.75, -0.75]) parts.push(P('cyl8', iron, x + dx, 0.96, 0, 0.06, 1.34, 0.06, H, 0, 0));   // axles
+    }
+    // the brake wheel on its staff, at the back end
+    parts.push(strut(iron, -5.62, 1.5, 0.95, -5.62, 3.95, 0.95, 0.05), P(RING(0.8, 12), iron, -5.62, 3.95, 0.95, 0.26, 0.26, 0.03, H, 0, 0));
+    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; parts.push(strut(iron, -5.62, 3.95, 0.95, -5.62 + Math.cos(a) * 0.22, 3.95, 0.95 + Math.sin(a) * 0.22, 0.025)); }
+    if (V != null) for (const p of cargoParts(V % 2 ? 'grain' : 'coal')) { p.pos.y += FL; parts.push(p); }
     return parts;
   } },
   // what the freight cars carry: lumps of coal and sacks of grain, sucked out of the cars by the storm from EF1
   coal: { req: 0, gain: 1, r: 0.35, noSpawn: true, build: () => {
     const s = rr(0.8, 1.2);
-    return [P('ico', 0x26221e, 0, 0.18 * s, 0, 0.3 * s, 0.22 * s, 0.26 * s, rr(0, 3), rr(0, 3), 0), P('ico', 0x34302a, 0.12 * s, 0.14 * s, 0.06, 0.16 * s, 0.14 * s, 0.15 * s, 1, 0.4, 0)];
+    return [P('ico', 0x26221e, 0, 0.18 * s, 0, 0.3 * s, 0.22 * s, 0.26 * s, rr(0, 3), rr(0, 3), 0), P('ico', 0x34302a, 0.12 * s, 0.14 * s, 0.06, 0.16 * s, 0.14 * s, 0.15 * s, 1, 0.4, 0),
+      P('ico', 0x2e2a24, -0.13 * s, 0.1 * s, -0.07, 0.13 * s, 0.1 * s, 0.12 * s, 0.5, 1.2, 0)];
   } },
   grain: { req: 0, gain: 1, r: 0.4, noSpawn: true, build: () => {
     const sack = pick([0xc8a868, 0xbe9e5e, 0xd0b274]);
-    return [P('box', sack, 0, 0.22, 0, 0.62, 0.42, 0.4), P('box', shade(sack, 0.94), 0, 0.46, 0, 0.5, 0.1, 0.32),
-      P('box', shade(sack, 0.85), -0.3, 0.5, 0, 0.12, 0.16, 0.14), P('box', 0x8a6a3a, -0.25, 0.5, 0, 0.05, 0.18, 0.18)];   // tied neck, string
+    return [P(SACK(), sack, 0, 0.2, 0, 0.62, 0.4, 0.44), P('cyl8', 0x8a6a3a, 0.31, 0.2, 0, 0.065, 0.04, 0.065, 0, 0, Math.PI / 2)];   // the sack, the string round its neck
   } },
   // An old single-wide trailer, length along x: skirting round the bottom, siding with a coloured band, a gently
   // crowned roof with a vent and sometimes an air conditioner, framed windows, a door with an awning or a little
@@ -1552,30 +1647,33 @@ function addMoose(g) {
   const m = new THREE.MeshLambertMaterial({ map: MOOSE, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   for (const z of [1.49, -1.49]) {
     const d = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 1.95), m);
-    d.position.set(3.2, 2.45, z);
+    d.position.set(3.2, 2.51, z);
     if (z < 0) d.rotation.y = Math.PI; else d.scale.x = -1;
     g.add(d);
   }
 }
 // the load, heaped up above the sides: black lumps of coal, or sacks of grain piled in rows; it sinks as it's taken
-function addCargo(g, kind) {
+function cargoParts(kind) {
   const parts = [], hr = seeded(kind === 'coal' ? 771 : 772);
   const hrr = (a, b) => a + hr() * (b - a);
   if (kind === 'coal') {
     parts.push(P('box', 0x1e1a16, 0, 0.9, 0, 10.6, 1.8, 2.6));   // the bulk of it, below the sides' top
     for (let i = 0; i < 46; i++) {   // and a rough mound of lumps above
-      const x = hrr(-5, 5), z = hrr(-1.15, 1.15), top = 1.9 + 0.5 * (1 - (x / 5.4) ** 2) * (1 - (z / 1.4) ** 2);
+      const x = hrr(-5, 5) * 0.94, z = hrr(-1.15, 1.15) * 0.8, top = 1.9 + 0.5 * (1 - (x / 5.4) ** 2) * (1 - (z / 1.4) ** 2);
       parts.push(P('ico', hr() < 0.5 ? 0x26221e : 0x34302a, x, top - 0.1, z, hrr(0.25, 0.42), hrr(0.2, 0.3), hrr(0.25, 0.4), hrr(0, 3), hrr(0, 3), 0));
     }
   } else {
     parts.push(P('box', 0xb09050, 0, 0.9, 0, 10.6, 1.8, 2.6));
     for (let x = -4.7; x <= 4.8; x += 0.68) for (const z of [-0.7, 0, 0.7]) {   // a layer of sacks on top
       const sack = [0xc8a868, 0xbe9e5e, 0xd0b274][Math.floor(hr() * 3)];
-      parts.push(P('box', sack, x + hrr(-0.06, 0.06), 2.0, z + hrr(-0.05, 0.05), 0.62, 0.42, 0.62, 0, hrr(-0.25, 0.25), 0));
+      parts.push(P(SACK(), sack, x + hrr(-0.06, 0.06), 1.98, z + hrr(-0.05, 0.05), 0.62, 0.4, 0.62, 0, hrr(-0.25, 0.25) + (z < 0 ? Math.PI : 0), 0));
     }
   }
-  const heap = new THREE.Mesh(bake(parts), objMat);
-  heap.position.y = 1.46;   // on the car's floor
+  return parts;
+}
+function addCargo(g, kind) {
+  const heap = new THREE.Mesh(bake(cargoParts(kind)), objMat);
+  heap.position.y = 1.62;   // on the car's floor
   heap.castShadow = true;
   g.add(heap);
   Object.assign(g.userData, { cargo: CARGO, cargoKind: kind, heap });

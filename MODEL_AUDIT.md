@@ -22,6 +22,9 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 3 | Tractor | 1692 → 1732 | 5 → 0 | Touch-up: hood and gear case as one rounded shape each, one curved fender over each rear wheel. |
 | 3 | Pickup | 1600 → 1608 | 26 → 0 | Touch-up: hood, grille shell and cab roof as rounded shapes, one curved fender over each wheel, bed rails and tail lamps moved off the shared faces. |
 | 3 | Pumpjack | 1212 → 1236 | 13 → 0 | Touch-up: the horse head as one curved body and face plate, a rounded gearbox, the wellhead lifted off the base plate. |
+| 4 | Steam locomotive | 860 → 6756 | 0 → 0 | A 24-sided boiler with brass bands and a handrail, a smokebox with door, headlamp and a flared stack, turned steam and sand domes, a bell and a whistle; a cab with windows, round front windows and an arched roof, a coal bunker; spoked red driving wheels with counterweights, side rods, main rods, cylinders, guide bars and crossheads; a pony truck and a slatted pilot. The wheels now stand on the rails (they sat 14 cm into them). |
+| 4 | Freight car | 696 → 4312 (with coal: 6900; with grain: 10800) | 24 → 0 | Planked sides and ends between stakes and corner posts, a top rail, grab irons, a brake wheel; trucks with cast side frames, journal boxes, bolsters and spoked-disc wheels on the rails. Four kinds in the model viewer, shown with their load. |
+| 4 | Coal / grain sack | 40 / 48 → 60 / 208 | 0 / 1 → 0 / 0 | Coal: three lumps. Grain: a plump turned sack with a tied neck and string; the same sack is used in the cars' loads. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still

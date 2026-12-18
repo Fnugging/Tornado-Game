@@ -303,6 +303,25 @@ export function hullGeometry() {
 }
 
 // a small seeded random-number source
+// A turned shape round the y axis, from a profile of [radius, y] points running bottom to top (start and end at
+// radius 0 to close it): domes, a smokestack, a bell. n sides.
+export function latheGeometry(profile, n = 12) {
+  const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 0), y)), n).toNonIndexed();
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  return g;
+}
+// A grain sack lying down: a plump pillow along x, its neck tied off at +x (the neck a little darker). About
+// 1 long, 1 wide and 1 tall before scaling; scale y down to flatten it.
+export function sackGeometry() {
+  const g = latheGeometry([[0, -0.5], [0.3, -0.48], [0.44, -0.38], [0.5, -0.18], [0.5, 0.06], [0.45, 0.26], [0.3, 0.4], [0.14, 0.45], [0.12, 0.52], [0.19, 0.6], [0.12, 0.64], [0, 0.65]], 8);
+  const p = g.attributes.position, col = [];
+  for (let i = 0; i < p.count; i++) { const t = p.getY(i) > 0.43 ? 0.8 : 1 - 0.08 * Math.max(0, -p.getY(i) - 0.3); col.push(t, t, t); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.rotateZ(-Math.PI / 2);
+  g.translate(-0.07, 0, 0);
+  return g;
+}
 export function rng(s) { s = (Math.floor(Math.abs(s)) % 2147483646) + 1; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
 
 // Checks a shape the way MODELS.md asks: every edge shared by exactly two faces (no holes or stray faces), and
