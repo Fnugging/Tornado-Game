@@ -714,3 +714,128 @@ export function fenderGeometry(r, a0, a1, tail, wide, thick) {
   tube(bld, path, { sides: 10, radius: (t, k) => ell(thick * (t < 0.06 ? 0.6 + t * 6.6 : 1), wide * (t < 0.06 ? 0.75 + t * 4 : 1), k, 12), tone: () => 1 });
   return bld.geometry();
 }
+
+// ---- pond animals ----
+// Frog: sitting, facing +x, about 0.42 m long. One smooth body and head (wide and flat, a pale belly, dark spots on the
+// back, a lip line round the snout), bulging gold eyes with dark pupils, hind legs folded thigh-forward / shin-back with
+// long webbed feet, small front legs with fingers. col: { body, belly, spot, eye } (THREE.Color); seed places the spots.
+export function frogGeometry(col, seed = 1) {
+  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z), rnd = rng(seed);
+  const path = smoothPath([V(-0.17, 0.085), V(-0.07, 0.105), V(0.05, 0.112), V(0.15, 0.112), V(0.215, 0.098)], 10), last = path.length - 1;
+  const cAt = (t) => { const f = t * last, i = Math.min(last - 1, Math.floor(f)); return path[i].clone().lerp(path[i + 1], f - i); };
+  const spots = Array.from({ length: 4 + Math.floor(rnd() * 3) }, () => [-0.13 + rnd() * 0.2, (rnd() - 0.5) * 0.12, 0.018 + rnd() * 0.012]);
+  const K = [[0, 0.025, 0.025, 0.035], [0.14, 0.06, 0.06, 0.095], [0.4, 0.074, 0.066, 0.122], [0.64, 0.06, 0.05, 0.112], [0.86, 0.045, 0.038, 0.088], [1, 0.02, 0.018, 0.04]];
+  const shell = (t, k, sides) => { const [up, dn, w] = lerpT(K, t), a = (k / sides) * Math.PI * 2, c = Math.cos(a);
+    return 1 / Math.sqrt((c / (c > 0 ? up : dn)) ** 2 + (Math.sin(a) / w) ** 2); };
+  tube(bld, path, { sides: 14, radius: (t, k) => shell(t, k, 14), faceTone: (p, t) => {
+    const d = p.clone().sub(cAt(t));
+    if (d.y < -0.012) return rgb(col.belly);
+    if (d.y > 0.02 && spots.some(([x, z, r]) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r)) return rgb(col.spot);
+    return rgb(col.body.clone().multiplyScalar(d.y > 0.03 ? 0.94 : 1.04));
+  }, capTone: rgb(col.body) });
+  // lip line: just outside the skin, from the corner of the mouth round the snout
+  for (const s of [1, -1]) {
+    const pts = [];
+    for (let i = 0; i <= 5; i++) { const t = 0.68 + i * 0.064, c = cAt(Math.min(1, t)), w = lerpT(K, Math.min(1, t))[2];
+      pts.push(V(c.x, c.y - 0.006, s * (w + 0.003) * (i === 5 ? 0.3 : 1))); }
+    pts.push(V(path[last].x + 0.006, path[last].y - 0.006, 0));
+    tube(bld, pts, { sides: 4, radius: () => 0.0035, tone: () => rgb(col.spot.clone().multiplyScalar(0.6)) });
+  }
+  // eyes: bulging up and out on top of the head, gold with a dark pupil facing out
+  for (const s of [1, -1]) {
+    const a = V(0.125, 0.14, s * 0.04), b = V(0.13, 0.172, s * 0.078), pts = [];
+    for (let i = 0; i <= 6; i++) pts.push(a.clone().lerp(b, i / 6));
+    tube(bld, pts, { sides: 10, radius: (t) => 0.004 + 0.03 * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)),
+      tone: (t) => rgb(t > 0.8 ? new THREE.Color(0x141210) : col.eye), capTone: rgb(new THREE.Color(0x141210)) });
+  }
+  // legs: flattened tubes with dark bars across the thighs and shins
+  const barred = (n) => (p, t) => rgb(Math.floor(t * n) % 2 ? col.body.clone().multiplyScalar(0.72) : col.body);
+  const limb = (ctrl, n, r0, r1, flat, bars) => tube(bld, smoothPath(ctrl, n), { sides: 8,
+    radius: (t, k) => ell(r0 + (r1 - r0) * t, (r0 + (r1 - r0) * t) * flat, k, 8), faceTone: bars ? barred(bars) : () => rgb(col.body), capTone: rgb(col.body) });
+  const toe = (from, to, r) => { tube(bld, [from, from.clone().lerp(to, 0.5), to], { sides: 5, radius: (t) => r * (1 - t * 0.5), tone: () => rgb(col.body.clone().multiplyScalar(0.9)) });
+    tube(bld, [to, to.clone().add(V(0, 0.002, 0))], { sides: 5, radius: () => r * 0.9, tone: () => rgb(col.body.clone().lerp(col.belly, 0.35)) }); };
+  for (const s of [1, -1]) {
+    // hind: thigh forward from the hip, shin back beside it, the foot out and forward along the ground
+    limb([V(-0.13, 0.075, s * 0.07), V(-0.06, 0.07, s * 0.12), V(0.0, 0.05, s * 0.15)], 6, 0.04, 0.026, 0.8, 4);
+    limb([V(0.0, 0.05, s * 0.15), V(-0.08, 0.04, s * 0.17), V(-0.15, 0.025, s * 0.165)], 6, 0.026, 0.017, 0.8, 4);
+    limb([V(-0.15, 0.025, s * 0.165), V(-0.1, 0.014, s * 0.2), V(-0.04, 0.01, s * 0.225)], 5, 0.016, 0.01, 0.55, 0);
+    const heel = V(-0.04, 0.01, s * 0.225), tips = [V(0.02, 0.008, s * 0.205), V(0.03, 0.008, s * 0.235), V(0.015, 0.008, s * 0.27)];
+    for (const tip of tips) toe(heel, tip, 0.007);
+    for (let i = 0; i < 2; i++) {   // webbing between the toes: a thin wedge, faces up and down
+      const a = tips[i], b = tips[i + 1], h = heel.clone().lerp(a.clone().add(b).multiplyScalar(0.5), 0.35);
+      const up = V(0, 0.0025, 0), web = rgb(col.body.clone().multiplyScalar(0.85));
+      bld.tri(h.clone().add(up), a.clone().add(up), b.clone().add(up), web, V(0, 1, 0));
+      bld.tri(h.clone().sub(up), a.clone().sub(up), b.clone().sub(up), web, V(0, -1, 0));
+    }
+    // front: shoulder down to the elbow, forearm to the hand, three short fingers splayed
+    limb([V(0.07, 0.075, s * 0.075), V(0.08, 0.045, s * 0.105), V(0.1, 0.016, s * 0.1)], 5, 0.017, 0.011, 0.9, 0);
+    const hand = V(0.1, 0.012, s * 0.1);
+    for (const [dx, dz] of [[0.035, -0.012], [0.04, 0.008], [0.03, 0.028]]) toe(hand, V(hand.x + dx, 0.008, hand.z + s * dz), 0.0055);
+  }
+  return bld.geometry();
+}
+
+// Turtle: a pond slider facing +x, shell about 0.6 m long. One domed shell with its plates (scutes) marked in colour:
+// a row down the middle, four a side, small edge plates with pale marks; a lip round the edge and a pale plastron
+// underneath. Head and neck with pale stripes, flattened flipper legs with claws, a short tail.
+// col: { shell, skin, stripe, belly, rim } (THREE.Color); seed varies the plate tones.
+export function turtleGeometry(col, seed = 1) {
+  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z), rnd = rng(seed);
+  const A = 0.3, Bz = 0.23, Y0 = 0.065, H = 0.15, N = 32, J = 10, dark = new THREE.Color(0x141210);
+  const P = (u, th) => V(A * u * Math.cos(th), Y0 + H * Math.pow(Math.max(0, 1 - u * u), 0.62), Bz * u * Math.sin(th));
+  const plateTone = Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.78 : 1.0) + rnd() * 0.14);
+  const scute = (u, th) => {   // which plate a point of the dome lies in
+    const x = Math.cos(th) * u, z = Math.sin(th) * u;
+    if (u > 0.84) return 100 + Math.floor(((th + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 22);   // edge plates
+    if (Math.abs(z) < 0.26) return Math.min(4, Math.floor((x + 0.84) / 1.68 * 5));                       // the middle row
+    return (z > 0 ? 5 : 9) + Math.min(3, Math.floor((x + 0.8) / 1.6 * 4));                                // four a side
+  };
+  const toneAt = (u, th) => { const id = scute(u, th);
+    if (id >= 100) return rgb(col.shell.clone().lerp(col.rim, u > 0.95 && id % 2 ? 0.45 : 0.12).multiplyScalar(id % 2 ? 0.95 : 0.8));
+    return rgb(col.shell.clone().multiplyScalar(plateTone[id] * (0.92 + 0.12 * (1 - u)))); };
+  const out = (v) => V(v.x, v.y - 0.02, v.z);
+  for (let j = 0; j < J; j++) {
+    const u0 = j / J, u1 = (j + 1) / J;
+    for (let i = 0; i < N; i++) {
+      const t0 = (i / N) * Math.PI * 2, t1 = ((i + 1) / N) * Math.PI * 2, um = (u0 + u1) / 2, tm = (t0 + t1) / 2;
+      const a = P(u0, t0), b = P(u0, t1), c = P(u1, t1), d = P(u1, t0), tn = toneAt(um, tm), o = out(P(um, tm));
+      if (j === 0) bld.tri(a, c, d, tn, o); else bld.quad(a, b, c, d, tn, o);
+    }
+  }
+  // the lip round the edge, the bridge down to the plastron, and the plastron itself
+  const ring = (u, y) => Array.from({ length: N }, (_, i) => { const th = (i / N) * Math.PI * 2; return V(A * u * Math.cos(th), y, Bz * u * Math.sin(th)); });
+  const r0 = Array.from({ length: N }, (_, i) => P(1, (i / N) * Math.PI * 2)), lip = ring(1.045, Y0 - 0.008), lipU = ring(1.0, Y0 - 0.02), pl = ring(0.88, 0.034);
+  const band = (r1, r2, tone, oy) => { for (let i = 0; i < N; i++) { const i1 = (i + 1) % N, m = r1[i].clone().add(r2[i1]).multiplyScalar(0.5);
+    bld.quad(r1[i], r1[i1], r2[i1], r2[i], tone, V(m.x, oy, m.z)); } };
+  band(r0, lip, rgb(col.shell.clone().lerp(col.rim, 0.35).multiplyScalar(0.85)), 0.3);
+  band(lip, lipU, rgb(col.shell.clone().multiplyScalar(0.7)), -0.3);
+  band(lipU, pl, rgb(col.belly.clone().multiplyScalar(0.9)), -0.6);
+  for (let i = 0; i < N; i++) bld.tri(V(0, 0.034, 0), pl[i], pl[(i + 1) % N], rgb(col.belly), V(0, -1, 0));
+  // head and neck: pale stripes run along the neck and head
+  const neck = smoothPath([V(0.2, 0.075), V(0.3, 0.095), V(0.37, 0.108), V(0.43, 0.102)], 8), nl = neck.length - 1;
+  const nc = (t) => { const f = t * nl, i = Math.min(nl - 1, Math.floor(f)); return neck[i].clone().lerp(neck[i + 1], f - i); };
+  tube(bld, neck, { sides: 10, radius: (t, k) => { const [w, h] = lerpT([[0, 0.042, 0.036], [0.5, 0.04, 0.034], [0.72, 0.046, 0.038], [1, 0.022, 0.018]], t); return ell(h, w, k, 10); },
+    faceTone: (p, t) => { const d = p.clone().sub(nc(t)), a = Math.atan2(d.z, d.y);
+      if (d.y < -0.02) return rgb(col.belly);
+      return rgb(Math.floor((a + Math.PI) / (Math.PI * 2) * 10) % 2 ? col.skin.clone().lerp(col.stripe, 0.6) : col.skin); }, capTone: rgb(col.skin) });
+  for (const s of [1, -1]) {   // eyes, and the red-orange patch behind each
+    const e = nc(0.72);
+    tube(bld, [V(e.x + 0.012, e.y + 0.012, s * 0.03), V(e.x + 0.012, e.y + 0.014, s * 0.045)], { sides: 6, radius: () => 0.009, tone: () => rgb(dark) });
+    tube(bld, [V(e.x - 0.028, e.y + 0.004, s * 0.032), V(e.x - 0.028, e.y + 0.004, s * 0.045)], { sides: 6, radius: () => 0.011, tone: () => rgb(new THREE.Color(0xa8442a)) });
+  }
+  // flipper legs: a short limb out from under the shell, a broad flat foot, three dark claws
+  const leg = (ctrl, toes) => {
+    tube(bld, smoothPath(ctrl, 6), { sides: 8, radius: (t, k) => { const w = 0.034 - t * 0.004 + (t > 0.6 ? (t - 0.6) * 0.03 : 0), h = 0.024 - t * 0.012; return ell(h, w, k, 8); },
+      faceTone: (p, t) => rgb(t > 0.55 && Math.floor(t * 9) % 2 ? col.stripe.clone().multiplyScalar(0.85) : col.skin), capTone: rgb(col.skin) });
+    const end = ctrl[ctrl.length - 1], dir = end.clone().sub(ctrl[ctrl.length - 2]).setY(0).normalize(), side = V(-dir.z, 0, dir.x);
+    for (const k of toes) tube(bld, [end.clone().addScaledVector(side, k * 0.014), end.clone().addScaledVector(side, k * 0.016).addScaledVector(dir, 0.022).setY(0.008)],
+      { sides: 4, radius: (t) => 0.005 * (1 - t), tone: () => rgb(dark) });
+  };
+  for (const s of [1, -1]) {
+    leg([V(0.15, 0.05, s * 0.12), V(0.2, 0.04, s * 0.2), V(0.25, 0.02, s * 0.27)], [-1, 0, 1]);
+    leg([V(-0.15, 0.05, s * 0.12), V(-0.21, 0.035, s * 0.19), V(-0.27, 0.018, s * 0.24)], [-1, 0, 1]);
+  }
+  // tail
+  tube(bld, smoothPath([V(-0.26, 0.05), V(-0.32, 0.042), V(-0.37, 0.03)], 5), { sides: 6, radius: (t) => 0.026 * (1 - t) + 0.002, tone: () => rgb(col.skin), caps: [false, true] });
+  return bld.geometry();
+}

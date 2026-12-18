@@ -58,6 +58,8 @@ export const MODELS = [
   // Animals & bones
   { id: 'thing:cow', name: 'Longhorn', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:fish', name: 'Fish', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
+  { id: 'thing:frog', name: 'Frog', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
+  { id: 'thing:turtle', name: 'Turtle', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:skull', name: 'Cow skull', cat: 'Animals & bones', sub: 'Bones', seeds: 3 },
   { id: 'thing:bone', name: 'Bone', cat: 'Animals & bones', sub: 'Bones', seeds: 3 },
   // Household junk (pulled out of ponds and wrecked homes)

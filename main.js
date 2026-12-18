@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, pickupHoodGeometry, pickupCabGeometry, fenderGeometry, LONGHORN_LIFT, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, pickupHoodGeometry, pickupCabGeometry, fenderGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -419,27 +419,17 @@ const TYPES = {
   } },
   // a pond frog, squatting, nose along +x: a squat body, a wide head with bulging gold eyes, folded back legs
   frog: { req: 0, gain: 0.4, r: 0.3, noSpawn: true, build: () => {
-    const c = pick([0x5e7a3a, 0x6a7e40, 0x4e6a36]), belly = 0xb8b880;
-    const parts = [P('ico', c, -0.02, 0.09, 0, 0.15, 0.09, 0.12), P('ico', belly, 0, 0.06, 0, 0.12, 0.05, 0.1),   // body, pale belly
-      P('ico', c, 0.12, 0.11, 0, 0.09, 0.07, 0.1), P('box', shade(c, 0.7), 0.19, 0.09, 0, 0.02, 0.01, 0.12)];      // head, mouth line
-    for (const z of [0.055, -0.055]) {
-      parts.push(P('ico', 0xd8b040, 0.14, 0.17, z, 0.035, 0.035, 0.035), P('box', 0x141414, 0.17, 0.17, z, 0.015, 0.025, 0.02),   // eye, pupil
-        P('box', shade(c, 0.85), -0.1, 0.05, z * 2, 0.16, 0.05, 0.05, 0, z > 0 ? 0.4 : -0.4, 0),                                  // folded back leg
-        P('box', shade(c, 0.8), -0.02, 0.02, z * 2.6, 0.12, 0.02, 0.05, 0, z > 0 ? -0.3 : 0.3, 0),                                  // long back foot
-        P('box', shade(c, 0.85), 0.1, 0.03, z * 1.6, 0.03, 0.06, 0.03));                                                            // front leg
-    }
-    for (let k = 0; k < 4; k++) parts.push(P('box', shade(c, 0.6), -0.08 + k * 0.05, 0.16, (k % 2 ? 0.03 : -0.03), 0.03, 0.01, 0.03));   // dark spots
-    return parts;
+    // (models.js) one smooth body and head, bulging eyes, folded hind legs with webbed feet; one colour draw, as before
+    const c = pick([0x5e7a3a, 0x6a7e40, 0x4e6a36]), i = [0x5e7a3a, 0x6a7e40, 0x4e6a36].indexOf(c);
+    const col = { body: new THREE.Color(c), belly: new THREE.Color(0xc4c088), spot: new THREE.Color(c).multiplyScalar(0.55), eye: new THREE.Color(0xd8b040) };
+    return [P(shape(`frog${i}`, () => frogGeometry(col, 11 + i * 7)), 0xffffff, 0, 0, 0, 1, 1, 1)];
   } },
-  // a pond turtle: a domed olive shell with darker plates and a pale rim, head, four stubby legs and a little tail
+  // a pond turtle (models.js): a domed shell with its plates marked in colour, a lip and a pale plastron; a striped
+  // head and neck, flipper legs with claws, a short tail
   turtle: { req: 0, gain: 1, r: 0.45, noSpawn: true, build: () => {
-    const sh = pick([0x5a5a32, 0x4e5430, 0x645a36]), skin = 0x6e7448;
-    const parts = [P('ico', sh, 0, 0.13, 0, 0.28, 0.13, 0.22), P('ico', 0x9a9060, 0, 0.07, 0, 0.3, 0.04, 0.24),   // shell, rim
-      P('ico', skin, 0.33, 0.09, 0, 0.08, 0.06, 0.07), P('box', 0x141414, 0.38, 0.11, 0.035, 0.015, 0.015, 0.015),   // head, eye
-      P('box', 0x141414, 0.38, 0.11, -0.035, 0.015, 0.015, 0.015), P('cone6', skin, -0.32, 0.06, 0, 0.04, 0.1, 0.04, 0, 0, Math.PI / 2)];   // eye, tail
-    for (const [x, z] of [[0.17, 0.17], [0.17, -0.17], [-0.17, 0.17], [-0.17, -0.17]]) parts.push(P('ico', skin, x, 0.04, z, 0.07, 0.04, 0.06));   // legs
-    for (const [x, z] of [[0, 0], [0.13, 0.08], [0.13, -0.08], [-0.13, 0.08], [-0.13, -0.08]]) parts.push(P('box', shade(sh, 0.72), x, 0.24 - Math.abs(x) * 0.25, z, 0.09, 0.02, 0.08));   // shell plates
-    return parts;
+    const sh = pick([0x5a5a32, 0x4e5430, 0x645a36]), i = [0x5a5a32, 0x4e5430, 0x645a36].indexOf(sh);
+    const col = { shell: new THREE.Color(sh), skin: new THREE.Color(0x5e6440), stripe: new THREE.Color(0xc0b464), belly: new THREE.Color(0xc8b070), rim: new THREE.Color(0xb89a48) };
+    return [P(shape(`turtle${i}`, () => turtleGeometry(col, 5 + i * 13)), 0xffffff, 0, 0, 0, 1, 1, 1)];
   } },
   // an old work boot (models.js): a sole, the foot lofted from toe cap to heel, an upright shaft open at the top;
   // a pull tab and a strand of pond weed
