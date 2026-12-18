@@ -19,9 +19,9 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .cat{font-size:16px;line-height:1.4;color:#ffe27a;text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238}   /* the storm's name, as it always looked, centred over the bar */
 /* the storm's size: its name in outlined pixel letters over a soft yellow bar with fully round ends (top middle),
    three quarters of the HUD's width, centred; an off-white outline, the empty part stippled */
-.bar{position:relative;width:75%;height:16px;margin:6px auto 0;padding:3px;box-sizing:border-box;background:#e6dfcf;border-radius:999px;box-shadow:0 2px 0 rgba(26,20,36,.55)}
-.bar::before{content:"";position:absolute;inset:3px;border-radius:999px;background-color:#6a6276;
-  background-image:radial-gradient(#857d90 0.8px,transparent 1.2px),radial-gradient(#58506a 0.8px,transparent 1.2px);
+.bar{position:relative;width:75%;height:16px;margin:6px auto 0;padding:3px;box-sizing:border-box;background:#e6dfcf;border-radius:999px;box-shadow:3px 3px 0 #2a2238}   /* (the minimap's shadow) */
+.bar::before{content:"";position:absolute;inset:3px;border-radius:999px;background-color:#2a2238;   /* the zone label's colour, stippled a shade lighter */
+  background-image:radial-gradient(#43385a 0.8px,transparent 1.2px),radial-gradient(#372d4a 0.8px,transparent 1.2px);
   background-size:4px 4px;background-position:0 0,2px 2px}
 .bar i{position:relative;display:block;height:100%;width:0;min-width:10px;border-radius:999px;
   background:linear-gradient(#f7ecbc 0 2px,#e6cc66 2px 55%,#d6b552 55% calc(100% - 3px),#bf9a42 calc(100% - 3px))}
