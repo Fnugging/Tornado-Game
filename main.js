@@ -2734,7 +2734,7 @@ function pickup(type, large = false) {
   clearTimeout(e.fade); clearTimeout(e.gone);
   e.fade = setTimeout(() => { e.el.classList.add('out'); e.gone = setTimeout(() => dropPick(type), 1500); }, 4000);
 }
-// Destruction announcements: hot pink, on the left of the funnel, mirroring the pickup list
+// Destruction announcements: bright orange, on the left of the funnel, mirroring the pickup list
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
