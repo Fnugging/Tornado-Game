@@ -2627,6 +2627,7 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
+  if (e.code === 'Digit3' && !e.repeat && started) useSpecial();
   if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);   // the Composition window
   if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
@@ -2933,8 +2934,13 @@ function chamberMenu(btn, menu, pool, emptyText) {
 const chamberMenus = [];
 const flingMenu = chamberMenu(flingBtn, document.getElementById('flingMenu'), ammo, 'Nothing to fling yet');
 const hurlMenu = chamberMenu(hurlBtn, document.getElementById('hurlMenu'), big, 'Nothing to hurl yet');
-chamberMenus.push(flingMenu, hurlMenu);
-const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); };
+// Special: the same kind of list; it holds nothing until special abilities are added
+const specials = [], specialBtn = $('special');
+const specialMenu = chamberMenu(specialBtn, document.getElementById('specialMenu'), specials, 'No special abilities yet');
+function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'cooldown'); }
+specialBtn.addEventListener('click', useSpecial);
+chamberMenus.push(flingMenu, hurlMenu, specialMenu);
+const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMenu.update(); };
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
   armedReadyShown = ammo.length > 0;

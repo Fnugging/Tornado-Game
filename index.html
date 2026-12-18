@@ -176,6 +176,7 @@ body:not(.playing) .mapbtn{display:none}
 .fmtitle em{font-style:normal;color:#ffe27a}
 #flingMenu .fmtitle em{color:#17bf1b}   /* the same green as the Fling alerts */
 #hurlMenu .fmtitle em{color:#1e5bff}    /* and the same blue as the Hurl ones */
+#specialMenu .fmtitle em{color:#ff2a9d}   /* hot pink */
 .fmlist{max-height:167px;overflow-y:auto;padding:4px}
 .fmitem{display:flex;align-items:center;gap:6px;width:100%;padding:4px;background:none;border:2px solid transparent;color:#fff;font:inherit;text-align:left;cursor:var(--cur-hand)}
 .fmitem:hover{background:rgba(255,255,255,.1)}
@@ -406,7 +407,7 @@ body:not(.playing) .mapbtn{display:none}
     <span class="count" id="bigCount">0/3</span>
     <span class="label">HURL</span>
   </button>
-  <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key 3). None yet." title="Special (3): rare, temporary abilities. You don't have one yet.">
+  <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key 3). None yet.">
     <span class="key">3</span>
     <!-- an exploding star on red, centred on the button: long thin pointed arms up/down/left/right, short pointed
          diagonals, an orange glow and a white-hot core, a few sparks (16x16 grid, drawn on half-cells to sit dead centre) -->
@@ -426,6 +427,12 @@ body:not(.playing) .mapbtn{display:none}
     <div class="fmhead fmchead">CHAMBERED:</div>
     <div class="fmchamber" id="flingChamber"></div>
     <div class="fmlist" id="flingList"></div>
+  </div>
+  <div class="flingmenu" id="specialMenu" hidden>
+    <div class="fmtitle"><em>Special:</em> Rare and temporary abilities</div>
+    <div class="fmhead fmchead">CHAMBERED:</div>
+    <div class="fmchamber" id="specialChamber"></div>
+    <div class="fmlist" id="specialList"></div>
   </div>
   <div class="flingmenu" id="hurlMenu" hidden>
     <div class="fmtitle"><em>Hurl:</em> Launch heavy objects at a target</div>
