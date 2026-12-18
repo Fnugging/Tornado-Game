@@ -185,8 +185,9 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
     m.needsUpdate = true;
   });
 
-  // pixelSize: how much bigger the pixels are than the original look's; ditherAmt: dither strength (1 = original)
-  const state = { enhanced: true, blue: false, pixelSize: 1.4, ditherAmt: 0.5 };
+  // pixelNear / pixelFar: how big the pixels are next to the original look's, with the camera close in and fully
+  // zoomed out (blended in between, so a big storm's wide view stays readable); ditherAmt: dither strength (1 = original)
+  const state = { enhanced: true, blue: false, pixelNear: 1.0, pixelFar: 1.15, ditherAmt: 0.5 };
   function apply() {
     const R = state.enhanced ? RIGS.enhanced : RIGS.classic;
     hemi.color.setHex(R.hemiSky); hemi.groundColor.setHex(R.hemiGround); hemi.intensity = R.hemi;
@@ -207,7 +208,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
 
   return {
     state,
-    pixelScale: () => (state.enhanced ? Math.max(1, state.pixelSize) : 1),
+    // zt: 0 with the camera close in, 1 fully zoomed out
+    pixelScale: (zt) => (state.enhanced ? Math.max(0.5, state.pixelNear + (state.pixelFar - state.pixelNear) * zt) : 1),
     set(opts) { Object.assign(state, opts); apply(); },
     setDither(on) { post.uniforms.dither.value = on ? 1 : 0; },
     resize(w, h) { aoRT.setSize(w, h); common.res.value.set(w, h); },

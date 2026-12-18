@@ -77,7 +77,8 @@ const PIX = { base: 250, ref: 40, curve: 0.6, max: 2, step: 25 };
 let pixShort = PIX.base;
 function pixFor(d) {
   const f = Math.min(PIX.max, Math.max(1, (d / PIX.ref) ** PIX.curve));
-  return Math.round(PIX.base * f / (lookFx ? lookFx.pixelScale() : 1) / PIX.step) * PIX.step;   // in steps, so the target isn't reallocated every frame
+  const k = lookFx ? lookFx.pixelScale((f - 1) / (PIX.max - 1)) : 1;   // the new look: bigger pixels close in, finer zoomed out
+  return Math.round(PIX.base * f / k / PIX.step) * PIX.step;   // in steps, so the target isn't reallocated every frame
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
