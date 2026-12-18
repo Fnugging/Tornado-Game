@@ -2819,7 +2819,7 @@ function wrecked(msg) {
 const _pv = new THREE.Vector3(), _pr = new THREE.Vector3();
 // The pickup and wrecked lists sit at a fixed spot on the screen (where they sat beside a dust devil), whatever the
 // storm's size: first lines LIST_TOP of the way down, LIST_GAP × the screen's height either side of its centre
-const LIST_TOP = 0.35, LIST_GAP = 1 / 6;
+const LIST_TOP = 0.42, LIST_GAP = 1 / 6;
 function placePickups() {
   if (!picks.size && !wrecks.size) return;
   const cx = innerWidth / 2, gap = innerHeight * LIST_GAP, y = Math.round(innerHeight * LIST_TOP);
