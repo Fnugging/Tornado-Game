@@ -292,6 +292,35 @@ const PJ = (() => {
   return { bx, by, cx, cy, R, ex0, ey0, Rh, wx: bx + Rh, L: Math.hypot(ex0 - (cx + R), ey0 - cy), carrier: 2.2,
     tail: Math.hypot(ex0 - bx, ey0 - by), tailA: Math.atan2(ey0 - by, ex0 - bx) };
 })();
+// The locomotive's running gear: driving wheels (radius WR) at xs, their crank pins CR out at angle TH as built; the
+// crosshead slides on its guide bars at (XH, XY). The left side leads the right by a quarter turn, as on a real engine.
+const LOCO = (() => {
+  const WY = 1.24, WR = 0.7, WZ = 0.72, CR = 0.33, TH = 2.75, xs = [-1.5, 0.15, 1.8], XH = 3.4, XY = 1.42;
+  const pin = (x) => [x + CR * Math.cos(TH), WY + CR * Math.sin(TH)], [p1x, p1y] = pin(xs[1]);
+  const pivots = {};
+  for (const [s, sd] of [[1, 'L'], [-1, 'R']]) {
+    xs.forEach((x, i) => { pivots[`w${i}${sd}`] = [x, WY, WZ * s]; });
+    pivots['side' + sd] = [(pin(xs[0])[0] + pin(xs[2])[0]) / 2, p1y, 0.86 * s];
+    pivots['main' + sd] = [XH, XY, 0.95 * s];
+    pivots['xhead' + sd] = [XH, XY, 0.98 * s];
+  }
+  return { WY, WR, WZ, CR, TH, xs, XH, XY, pivots, L: Math.hypot(XH - p1x, XY - p1y), a0: Math.atan2(p1y - XY, p1x - XH) };
+})();
+// turn the wheels to angle `a` (it falls as the engine runs forward): the side rod goes round with the crank pins,
+// staying level; the crosshead slides to where the main rod reaches the middle pin, and the main rod swings between them
+function drive(v, a) {
+  const { WY, CR, TH, xs, XY, L, a0, pivots: P0 } = LOCO;
+  for (const [sd, ph] of [['L', 0], ['R', Math.PI / 2]]) {
+    const r = a + ph;
+    for (let i = 0; i < xs.length; i++) v[`w${i}${sd}`].rotation.z = r;
+    const side = v['side' + sd], base = P0['side' + sd];
+    side.position.set(base[0] + CR * (Math.cos(TH + r) - Math.cos(TH)), base[1] + CR * (Math.sin(TH + r) - Math.sin(TH)), base[2]);
+    const px = xs[1] + CR * Math.cos(TH + r), py = WY + CR * Math.sin(TH + r), xc = px + Math.sqrt(Math.max(0, L * L - (py - XY) ** 2));
+    v['xhead' + sd].position.x = xc;
+    v['main' + sd].position.x = xc;
+    v['main' + sd].rotation.z = Math.atan2(py - XY, px - xc) - a0;
+  }
+}
 // a tapering length of wood (or bone, or horn) from a to b, `r` thick at a
 function limbFrom(hex, a, b, r) {
   const d = new THREE.Vector3().subVectors(b, a), len = d.length();
@@ -1120,9 +1149,10 @@ const TYPES = {
   // and sand domes and a bell; a cab with windows and an arched roof, a coal bunker behind it; three pairs of spoked
   // red driving wheels with counterweights, coupled by side rods and driven by the main rods from the cylinders; a
   // two-axle pony truck in front, and a slatted pilot.
-  locomotive: { req: 1.2, gain: 18, r: 3.4, large: true, noSpawn: true, build: () => {
+  locomotive: { req: 1.2, gain: 18, r: 3.4, large: true, noSpawn: true, pivots: LOCO.pivots, build: () => {
     const black = 0x2c2a28, iron = 0x3a3632, smoke = 0x262428, red = 0x8a3a2a, tyre = 0x4a4642, brass = 0xa08848, steel = 0x9a9a92, H = Math.PI / 2;
-    const BY = 2.85, WY = 1.24, WR = 0.7, WZ = 0.72, CR = 0.33, TH = 2.75;   // boiler middle; driving wheels; crank radius and angle
+    const BY = 2.85, { WY, WR, WZ, CR, TH } = LOCO;   // boiler middle; driving wheels; crank radius and angle
+    const on = (name) => (p) => { p.pivot = name; return p; };   // (moving parts: see LOCO and drive())
     const lr = seeded(4242), lrr = (a, b) => a + lr() * (b - a);
     const DOME = [[0, -0.35], [0.42, -0.35], [0.42, 0.15], [0.4, 0.3], [0.33, 0.42], [0.2, 0.5], [0, 0.53]];
     const parts = [
@@ -1168,13 +1198,16 @@ const TYPES = {
       parts.push(strut(steel, -2.2, 3.3, 0.98 * z, 4.8, 3.3, 0.98 * z, 0.035));
       for (const x of [-1.2, 1.3, 3.8]) parts.push(strut(steel, x, 3.3, 0.98 * z, x, 3.3, 0.86 * z, 0.03));
       // cylinder, valve chest, guide bars and crosshead
+      const sd = z > 0 ? 'L' : 'R';
       parts.push(P('cyl12', black, 4.6, 1.42, 1.12 * z, 0.3, 1.0, 0.3, 0, 0, H),
         P('box', black, 4.6, 1.82, 1.12 * z, 0.8, 0.2, 0.36),
         P('box', steel, 3.6, 1.5, 0.98 * z, 1.0, 0.05, 0.06), P('box', steel, 3.6, 1.34, 0.98 * z, 1.0, 0.05, 0.06),
-        P('box', steel, 3.4, 1.42, 0.98 * z, 0.26, 0.2, 0.1));
+        on('xhead' + sd)(P('box', steel, 3.4, 1.42, 0.98 * z, 0.26, 0.2, 0.1)),
+        on('xhead' + sd)(P('cyl8', steel, 4.0, 1.42, 0.98 * z, 0.035, 1.2, 0.035, 0, 0, H)));   // crosshead, piston rod into the cylinder
       // driving wheels: tyre, ten spokes (none behind the counterweight), hub, counterweight, crank pin
       const pins = [];
-      for (const x of [-1.5, 0.15, 1.8]) {
+      for (const [i, x] of LOCO.xs.entries()) {
+        const w = on(`w${i}${sd}`), n0 = parts.length;
         parts.push(P(RING(0.86), tyre, x, WY, WZ * z, WR, WR, 0.12), P('cyl12', red, x, WY, WZ * z + 0.03 * z, 0.14, 0.16, 0.14, H, 0, 0));
         const cw = TH + Math.PI;
         for (let k = 0; k < 10; k++) {
@@ -1186,9 +1219,10 @@ const TYPES = {
         const px = x + CR * Math.cos(TH), py = WY + CR * Math.sin(TH);
         pins.push([px, py]);
         parts.push(P('cyl8', steel, px, py, 0.88 * z, 0.05, 0.22, 0.05, H, 0, 0));
+        for (let k = n0; k < parts.length; k++) w(parts[k]);   // the whole wheel turns
       }
-      parts.push(P('box', steel, (pins[0][0] + pins[2][0]) / 2, pins[0][1], 0.86 * z, pins[2][0] - pins[0][0] + 0.16, 0.1, 0.05));   // side rod
-      parts.push(strut(steel, 3.4, 1.42, 0.95 * z, pins[1][0], pins[1][1], 0.95 * z, 0.09));                                       // main rod
+      parts.push(on('side' + sd)(P('box', steel, (pins[0][0] + pins[2][0]) / 2, pins[0][1], 0.86 * z, pins[2][0] - pins[0][0] + 0.16, 0.1, 0.05)));   // side rod
+      parts.push(on('main' + sd)(strut(steel, 3.4, 1.42, 0.95 * z, pins[1][0], pins[1][1], 0.95 * z, 0.09)));                                       // main rod
       // the pony truck's four little wheels
       for (const x of [3.75, 4.85]) parts.push(P(RING(0.82), tyre, x, 0.94, WZ * z, 0.4, 0.4, 0.12), P('cyl12', red, x, 0.94, WZ * z, 0.34, 0.06, 0.34, H, 0, 0));
     }
@@ -1982,6 +2016,8 @@ function updateTrain(dt) {
   if (T.wait > 0) { T.wait -= dt; return; }
   T.pos += TRAIN_SPEED * dt;   // where the front of the train is, from the end it set out from
   if (T.pos > RAIL.len + T.len + RAIL.depth + 6) { T.pos = -RAIL.depth; T.dir = -T.dir; T.wait = TRAIN_WAIT; }   // gone in: back the other way later
+  const lu = T.cars[0].userData;
+  if (lu.pivots) { lu.drive = (lu.drive || 0) - (TRAIN_SPEED * dt) / LOCO.WR; drive(lu.pivots, lu.drive); }   // wheels and rods
   for (const g of T.cars) {
     const u = g.userData, s0 = T.pos - u.off, s = T.dir > 0 ? s0 : RAIL.len - s0, half = u.len / 2 - 1.5;
     g.visible = s > -RAIL.depth - u.len && s < RAIL.len + RAIL.depth + u.len;   // out of sight inside a tunnel
@@ -3478,7 +3514,7 @@ function tearScrap(g, t, i) {
     return;
   }
   // the moving parts of a pumpjack go about halfway through
-  if (u.pivots && u.torn >= u.scrap / 2) {
+  if (u.pivots && u.scrap && u.torn >= u.scrap / 2) {
     for (const name in u.pivots) g.remove(u.pivots[name]);
     u.parts = u.parts.filter((p) => !p.pivot);
     u.pivots = null;
@@ -4023,7 +4059,7 @@ function step(dt, t) {
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if (u.cow) wander(g, u, dt, t);
-    if (u.pivots) pump(u, dt);
+    if (u.pivots && u.type === 'pumpjack') pump(u, dt);
     if (u.roll) {
       g.position.addScaledVector(WIND, u.roll * dt);
       g.rotateOnWorldAxis(ROLL_AXIS, (u.roll / 0.45) * dt);
@@ -4478,6 +4514,12 @@ function modelRig(id, opt = {}) {
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
   if (!hasLegs && !hasPivots && name !== 'tumbleweed') return null;
   const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
+  if (hasPivots && name === 'locomotive') {   // the engine under way: wheels turning, rods going round, at train speed
+    u.pivots = hinge(m, parts, T.pivots);
+    let a = 0;
+    drive(u.pivots, 0);
+    return { object: m, what: 'Drives: wheels, side and main rods, crossheads', tick: (dt) => { a -= (TRAIN_SPEED * dt) / LOCO.WR; drive(u.pivots, a); } };
+  }
   if (hasPivots) {   // a pumpjack nodding
     u.pivots = hinge(m, parts, T.pivots);
     return { object: m, what: 'Nods: cranks, arms, beam and rod', tick: (dt) => pump(u, dt) };
