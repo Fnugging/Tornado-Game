@@ -74,11 +74,11 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
   const aoScene = quad(aoMat);
 
   const post = new THREE.ShaderMaterial({
-    uniforms: { ...common, tex: { value: rt.texture }, tAO: { value: aoRT.texture }, dither: { value: 1 }, enh: { value: 1 }, blueOn: { value: 1 }, camD: { value: 40 }, aoAmt: { value: 1 } },
+    uniforms: { ...common, tex: { value: rt.texture }, tAO: { value: aoRT.texture }, dither: { value: 1 }, ditherAmt: { value: 1 }, enh: { value: 1 }, blueOn: { value: 1 }, camD: { value: 40 }, aoAmt: { value: 1 } },
     vertexShader: VS,
     fragmentShader: `
       #include <packing>
-      uniform sampler2D tex, tDepth, tAO, tBlue; uniform vec2 res; uniform float dither, enh, blueOn, near, far, camD, aoAmt;
+      uniform sampler2D tex, tDepth, tAO, tBlue; uniform vec2 res; uniform float dither, ditherAmt, enh, blueOn, near, far, camD, aoAmt;
       varying vec2 vUv;
       float b2(vec2 v){ return fract(v.x*.5 + v.y*v.y*.75); }
       float bayer(vec2 p){ p=floor(p); return b2(mod(floor(p*.5),2.))*.25 + b2(mod(p,2.)); }
@@ -117,7 +117,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
         c = pow(c, vec3(1./2.2));
         float L = 15.;                                   // 16 shades per channel
         float t = blueOn > .5 ? texture2D(tBlue, gl_FragCoord.xy / 64.).r : bayer(gl_FragCoord.xy);
-        if (dither > .5) c = floor(c*L + t*.9 + .05) / L;
+        // ditherAmt 1 = the original full-step dither; lower leaves flat colours flat and only patterns the edges between shades
+        if (dither > .5) c = floor(c*L + .5 + (t - .5) * .9 * ditherAmt) / L;
         gl_FragColor = vec4(c, 1.);
       }`,
     depthTest: false, depthWrite: false,
@@ -176,7 +177,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
               diffuseColor.rgb = g;
             }
             float big = floor(gNoise(gp / 13.) * 5.) / 4. - .5, wide = gNoise(gp / 55. + 7.) - .5;
-            float h = gHash(floor(gp / .7)), speck = (h < .16 ? -.08 : h > .93 ? .05 : 0.) * (1. - smoothstep(45., 95., dist));
+            float speck = 0.;
             diffuseColor.rgb *= 1. + big * .045 + wide * .08 + speck;
           }`);
     };
@@ -184,7 +185,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
     m.needsUpdate = true;
   });
 
-  const state = { enhanced: true, blue: true };
+  // pixelSize: how much bigger the pixels are than the original look's; ditherAmt: dither strength (1 = original)
+  const state = { enhanced: true, blue: false, pixelSize: 1.4, ditherAmt: 0.5 };
   function apply() {
     const R = state.enhanced ? RIGS.enhanced : RIGS.classic;
     hemi.color.setHex(R.hemiSky); hemi.groundColor.setHex(R.hemiGround); hemi.intensity = R.hemi;
@@ -205,6 +207,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
 
   return {
     state,
+    pixelScale: () => (state.enhanced ? Math.max(1, state.pixelSize) : 1),
     set(opts) { Object.assign(state, opts); apply(); },
     setDither(on) { post.uniforms.dither.value = on ? 1 : 0; },
     resize(w, h) { aoRT.setSize(w, h); common.res.value.set(w, h); },
@@ -218,6 +221,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
         renderer.setRenderTarget(aoRT);
         renderer.render(aoScene, postCam);
       }
+      post.uniforms.ditherAmt.value = state.enhanced ? state.ditherAmt : 1;
       renderer.setRenderTarget(null);
       renderer.render(postScene, postCam);
     },
