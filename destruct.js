@@ -565,6 +565,8 @@ export function createDestruction(ctx) {
     if (pc.unit) pc.unitType = S.unitType;
     // salvage: boards and timbers torn loose move the barn along toward its planks
     if (pc.salvage) giveSalvage(S, pc.p);
+    // a hay bale stored inside comes out as a real hay bale (main.js: into the storm if it's there, else onto the ground)
+    if (pc.kind.name === 'hay' && ctx.loose) { ctx.loose('hay', pc.p); remove(pc); }
     // it looks wrecked once three quarters of its pieces (or of its weight) are gone: announce it then, while the heavy
     // frame still stands; it counts as destroyed a little later, at 80% of its weight
     if (!S.units && !S.wreckSaid && (S.brokenN >= S.wreckAt * S.breakN || S.lost >= S.wreckAt * S.total)) { S.wreckSaid = true; if (ctx.wrecked) ctx.wrecked(S.name); }
@@ -573,6 +575,7 @@ export function createDestruction(ctx) {
 
   function snap(pc, t) {
     detach(pc, t);
+    if (pc.state === 4) return;   // (a hay bale handed over as a real one)
     pc.state = 2;
     pc.since = t;
     pc.v.copy(U).multiplyScalar(0.35).add(_v.set(rr(-1, 1), rr(1, 3), rr(-1, 1)));
@@ -623,6 +626,7 @@ export function createDestruction(ctx) {
     const topple = S.tall && big, tDelay = rr(0.7, 1.1) * tune.collapse;
     for (const pc of list) {
       detach(pc, t);
+      if (pc.state === 4) continue;   // (a hay bale handed over as a real one)
       pc.state = 1;
       pc.dT = 0;
       const role = pc.kind.role;
