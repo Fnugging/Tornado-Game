@@ -185,47 +185,255 @@ function P(geo, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
 const ZERO = new THREE.Vector3(), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 // a part that shakes loose from a vehicle the storm can't lift yet (boxes and 8-sided cylinders only); kind: its piece kind
 const LOOSE = (p, kind = 'vpart') => { p.loose = kind; return p; };
-// The wood of a dead tree (TYPES.deadtree): the trunk is one tube along its crooked line, flaring at the foot, with
-// roots that leave it sideways and curve down into the ground; every limb starts inside what it grows from, bends a
-// little, and tapers to a snapped end showing pale wood. Bark is ridged (the radius alternates round each ring) and
-// greys toward the tips. `wr` is the tree's own random numbers. Returns piece(segs, anchor): one geometry for a list
-// of limbs (the trunk goes in the piece that has roots), in coordinates relative to `anchor`.
-function deadTreeWood(trunk, wr, snapped) {
-  const ridge = (k, r) => r * (k % 2 ? 0.93 : 1.05);
-  const curve = (ctrl, n) => new THREE.CatmullRomCurve3(ctrl, false, 'centripetal').getPoints(n);
-  const side = (d) => { const s = new THREE.Vector3(0, 1, 0).cross(d); if (s.lengthSq() < 1e-4) s.set(1, 0, 0); return s.normalize(); };
-  const piece = (segs, anchor) => {
-    const bld = new Builder(), off = anchor.clone().negate();
-    if (segs.some((s) => s.root)) {   // the trunk
-      const { pts, rad, h } = trunk, top = snapped ? 0.18 : 0.42;
-      const path = curve(pts.map((p) => p.clone().add(off)), 14);
-      const jg = Array.from({ length: 11 }, () => wr());
-      tube(bld, path, {
-        sides: 10,
-        radius: (t, k) => ridge(k, rad * (1.3 - 0.75 * t + 0.55 * Math.max(0, 1 - t * 5) ** 2)),
-        tone: (t) => 0.9 + 0.26 * t,
-        capTone: 1.3,
-        jag: (end, k) => (end ? (k < 0 ? rad * 0.15 : rad * top * jg[k + 1]) : 0),
-      });
+// Carry the grain along each bend. Only the exposed end shows split heartwood.
+function treeBark(bld, path, baseRadius, endRadius, sides, kind, seed, breakStrength) {
+  const trunk = kind === 'trunk', root = kind === 'root', fine = kind === 'twig';
+  const last = path.length - 1, phase = seed * Math.PI * 2;
+  const cuts = trunk ? 3 : sides >= 6 ? 2 : 1;
+  const grain = Array.from({length: sides}, (_, k) => {
+    const a = k * Math.PI * 2 / sides;
+    const wave = Math.cos(cuts * a);
+    return {
+      angle: phase + a - Math.sin(cuts * a) * .23 / cuts,
+      groove: Math.max(0, wave) ** 3,
+      ridge: .035 * Math.sin(phase + 7 * a) - (fine ? .024 : .063) * wave,
+      tint: .093 * Math.cos(phase + a * 4) + .042 * Math.sin(a * 9),
+      chip: (.5 + .5 * Math.sin(phase * 5 + k * 4.29)) ** 2
+    };
+  });
+  const splinter = root ? 0 : endRadius * breakStrength;
+  let axis, normal, prev;
+  for (let i = 0; i <= last; i++) {
+    const t = i / last, p = path[i];
+    axis = path[Math.min(i+1,last)].clone().sub(path[Math.max(i-1,0)]).normalize();
+    if (!normal || Math.abs(normal.dot(axis)) > .996) {
+      normal = Math.abs(axis.y) < .9 ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0);
     }
-    for (const s of segs) {
-      const L = s.len, r0 = s.rad, thin = s.twig ? 0.5 : s.root ? 0.3 : s.stub ? 0.85 : 0.6;
-      const start = s.base.clone().add(off).addScaledVector(s.dir, s.root ? 0 : -Math.min(r0 * 1.6, L * 0.2));   // from inside its parent
-      const bend = side(s.dir).multiplyScalar((wr() - 0.5) * L * 0.16), sag = new THREE.Vector3(0, s.root ? -L * 0.2 : (wr() - 0.6) * L * 0.08, 0);
-      const ctrl = [start];
-      for (const f of [0.35, 0.7, 1]) ctrl.push(s.base.clone().add(off).addScaledVector(s.dir, L * f).addScaledVector(bend, Math.sin(f * Math.PI)).addScaledVector(sag, f * f));
-      const n = s.twig ? 4 : s.stub ? 3 : 7, jg = Array.from({ length: 8 }, () => wr());
-      tube(bld, curve(ctrl, n), {
-        sides: s.twig ? 5 : s.root ? 8 : 7,
-        radius: (t, k) => ridge(k, r0 * (1 - (1 - thin) * t)),
-        tone: (t) => (s.root ? 0.88 + 0.06 * t : 1.04 + 0.16 * t),
-        capTone: 1.3,   // pale wood where it snapped
-        jag: s.root ? null : (end, k) => (end ? (k < 0 ? r0 * thin * 0.3 : r0 * thin * (s.stub || s.snag ? 1.2 : 0.6) * jg[(k + 1) % 8]) : 0),
-      });
+    normal.addScaledVector(axis, -normal.dot(axis)).normalize();
+    const across = new THREE.Vector3().crossVectors(axis, normal);
+    const foot = trunk ? Math.max(0, 1 - 5 * t) ** 2 : 0;
+    const radius = baseRadius + (endRadius - baseRadius) * t;
+    const turn = (trunk ? .32 : .12) * Math.sin(phase + 2.6*t);
+    const ring = grain.map((g,k) => {
+      const a = g.angle + turn;
+      const flute = g.groove * (.059 + .037 * Math.sin(5*t+k));
+      const r = radius * (1 + g.ridge - flute + foot * (.55 - .23*g.groove));
+      const q = p.clone().addScaledVector(normal, Math.cos(a)*r).addScaledVector(across, Math.sin(a)*r);
+      if (i === last) q.addScaledVector(axis, splinter * (1.42*g.chip + .13));
+      return q;
+    });
+    if (trunk && i===0) for (const point of ring) point.y = p.y;
+    if (!i) {
+      const back = axis.clone().negate();
+      for (let k=0; k<sides; k++) bld.tri(p, ring[k], ring[(k+1)%sides], .59, back);
+    } else {
+      const mid = p.clone().lerp(path[i-1], .5);
+      const sun = trunk ? 1.04 + .65*t : root ? 1.16 - .27*t : fine ? 1.85 : 1.39 + .41*t;
+      for (let k=0; k<sides; k++) {
+        const j = (k+1)%sides, g = grain[k];
+        const furrow = g.groove * (trunk ? .48 : .22) * (.83 + .17*Math.cos(k + 7*t));
+        const value = sun * (1 + g.tint - furrow + .052*Math.sin(6*t+phase+k));
+        const tone = [value, value*(.961+.125*t), value*(.91+.273*t)];
+        const out = prev[k].clone().add(prev[j]).add(ring[j]).add(ring[k]).multiplyScalar(.25).sub(mid);
+        // Cut tapering fissures into selected bark panels. The lip, exposed
+        // sapwood and dark floor share the original edges of each panel.
+        const strip = (trunk && k % 3 === 0) || (kind==='limb' && sides>=8 && k===0);
+        if (strip) {
+          const split = (ring, station) => {
+            const f = station/last;
+            const p = ring[k], q = ring[j], line = .47+.16*Math.sin(7*f+phase+k);
+            const width = (.055+.145*Math.abs(Math.sin(f*6+k*4+phase))) *
+              Math.min(1, station, last-station);
+            if (!width) return [p,p.clone().lerp(q,line),null,null,q];
+            const l = p.clone().lerp(q,line-width);
+            const mid = p.clone().lerp(q,line).lerp(path[station],trunk ? .085 : .056);
+            const r = p.clone().lerp(q,line+width*.61);
+            return [p,l,mid,r,q];
+          };
+          const a=split(prev,i-1), d=split(ring,i);
+          const shade = (f) => tone.map(x=>x*f);
+          const left = shade(.94), right = shade(1.23);
+          const dark = shade(.44), cut = (k+i)%9===1 ? [2.21,1.85,1.51] : shade(.57);
+          bld.quad(a[0],a[1],d[1],d[0],left,out);
+          bld.quad(a[3]||a[1],a[4],d[4],d[3]||d[1],right,out);
+          for(let j=1;j<=2;j++) {
+            const c=j===1?dark:cut;
+            if (!a[2]) bld.tri(a[1],d[j+1],d[j],c,out);
+            else if (!d[2]) bld.tri(a[j],a[j+1],d[1],c,out);
+            else bld.quad(a[j],a[j+1],d[j+1],d[j],c,out);
+          }
+        } else bld.quad(prev[k], prev[j], ring[j], ring[k], tone, out);
+      }
     }
-    return bld.geometry();
+    prev = ring;
+  }
+  // Stagger the end grain to create connected splinters even on the smallest stubs.
+  const center = path[last].clone().addScaledVector(axis, .04*splinter);
+  for (let k=0; k<sides; k++) {
+    const j = (k+1)%sides;
+    const light = .83 + .26*grain[k].chip;
+    const wood = root ? .62 : [2.66*light, 2.31*light, 1.79*light];
+    bld.tri(center, prev[k], prev[j], wood, axis);
+  }
+}
+
+// Grow one detachable crown in its own anchor space. Broad elbows carry
+// the weight of the limb. Younger shoots turn back up towards the light.
+function treeCrown(bld, segs, off, wr, style, bark) {
+  const main = segs[0], base = main.base.clone().add(off), axis = main.dir;
+  const up = new THREE.Vector3(0, 1, 0);
+  const lateral = d => new THREE.Vector3(-d.z, 0, d.x).normalize();
+  const side = lateral(axis), rise = new THREE.Vector3().crossVectors(side, axis);
+  const hanging = axis.y < 0, forked = style === 0, snag = style === 1;
+  const L = main.len, R = main.rad, hand = wr() < .5 ? -1 : 1;
+  const cross = hand * (.065 + wr() * .048);
+  const bend = hanging ? -.08 : forked ? -.105 : snag ? .084 : .115;
+  const point = (t, sway, lift) => base.clone().addScaledVector(axis, L * t)
+    .addScaledVector(side, L * cross * sway).addScaledVector(rise, L * bend * lift);
+  const path = [
+    point(-.035, 0, 0), point(.15, .45, .35), point(.30, .55, .17),
+    point(.46, -.09, -.54), point(.61, -.57, -.92),
+    point(.76, -.28, -.55), point(.89, .40, .24), point(1, .55, .78)
+  ];
+  const tipRadius = R * (snag ? .52 : .33);
+  bark(bld, path, R * 1.08, tipRadius, 8, 'limb', wr(), snag ? .98 : .54);
+
+  // Interpolate on the actual wood, not the straight line between its ends.
+  const at = t => {
+    const f = t * (path.length - 1), i = Math.floor(f);
+    return path[i].clone().lerp(path[i+1], f-i);
   };
-  return { piece };
+  const spur = (p, dir, len, r, sign) => {
+    const out = lateral(dir).multiplyScalar(sign);
+    const elbow = p.clone().addScaledVector(dir, len*.31).addScaledVector(out, len*.38);
+    const tip = elbow.clone().addScaledVector(dir, len*.36)
+      .addScaledVector(out, len*.12).addScaledVector(up, len*(.19 + wr()*.34));
+    bark(bld, [p, elbow, tip], r, r*.29, 4, 'twig', wr(), .37);
+  };
+  let branch = 0, tip = 0;
+  for (const s of segs.slice(1)) {
+    const terminal = !!s.twig;
+    const t = terminal ? (tip++ ? .78 : .916)
+      : Math.min(.81, .55 * s.base.distanceTo(main.base)/L + .45 * (.29 + branch++*.22));
+    const p = at(t), r = Math.min(s.rad, R * (1 - .68*t) * .83);
+    const turn = s.dir.dot(side) < 0 ? -1 : 1;
+    const d = s.dir.clone().addScaledVector(side, turn * (terminal ? .32 : .23)).normalize();
+    const out = lateral(d), l = s.len;
+    const shoot = (f, k, y) => p.clone().addScaledVector(d, l*f)
+      .addScaledVector(out, turn*l*k).addScaledVector(up, l*y);
+    const wood = [p, shoot(.29, .056, -.047), shoot(.54, .041, -.074),
+      shoot(.78, -.071, -.026), shoot(.98, -.105, hanging ? -.112 : .11 + wr()*.15)];
+    if (terminal || l < .5) wood.splice(1, 1);
+    const snapped = !terminal && (snag || wr() < .21);
+    bark(bld, wood, r, r * (snapped ? .57 : .24), terminal ? 5 : 6,
+      terminal ? 'twig' : 'limb', wr(), snapped ? .92 : .4);
+    if (!snapped && l > .44) {
+      spur(wood[wood.length-3], d, l*(.32 + .18*wr()), r*.51, turn);
+    }
+  }
+  if (snag || forked) {
+    const start=path[2], reach=L*(forked ? .51:.39);
+    const split=start.clone().addScaledVector(side,-hand*reach*.43).addScaledVector(axis,reach*.26);
+    const elbow=split.clone().addScaledVector(side,-hand*reach*.18).addScaledVector(up,reach*.42);
+    const end=elbow.clone().addScaledVector(axis,reach*.33).addScaledVector(side,hand*reach*.14);
+    bark(bld,[start,split,elbow,end],R*.43,R*.104,5,'limb',wr(),.52);
+    spur(elbow,axis,reach*.48,R*.15,hand);
+  }
+  if (!hanging) spur(path[4], axis, L*(.19 + .09*wr()), R*.265, -hand);
+}
+
+// Shape the stem and move each break point onto it before baking its branches.
+// All wood detail uses the per-tree stream so nearby scenery stays put.
+function deadTreeWood(trunk, wr, style, groups) {
+  const { pts, rad, h } = trunk, snag = style === 1, wide = style === 2;
+  const V = THREE.Vector3, up = new V(0,1,0);
+  const az = wr()*Math.PI*2, phase = wr()*Math.PI*2;
+  const wind = new V(Math.cos(az),0,Math.sin(az));
+  const cross = new V(-wind.z,0,wind.x);
+  const spine = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const stem = [];
+  const start = new V(0,-.017,0);
+  for (let i=0;i<=15;i++) {
+    const t=i/15, weight = Math.sin(Math.PI*t);
+    const p = spine.getPointAt(.15/(h+.15)+t*h/(h+.15));
+    p.addScaledVector(wind, (.078*Math.sin(6.1*t+phase)+.042)*weight*h);
+    p.addScaledVector(cross, .034*Math.sin(8*t+phase)*weight*h);
+    if (i===1) { p.x*=.24; p.z*=.24; }
+    stem.push(i ? p : start);
+  }
+  function fromStem(y) {
+    if (y>=stem[15].y) return stem[15].clone();
+    const j = Math.max(1,stem.findIndex(p=>p.y>=y));
+    const a=stem[j-1], b=stem[j];
+    return a.clone().lerp(b,clamp((y-a.y)/(b.y-a.y),0,1));
+  }
+  for (const g of groups) {
+    const base=g.parts[0].base, shift=fromStem(base.y).sub(base);
+    for(const s of g.parts) s.base.add(shift);
+    g.stub.base.add(shift);
+  }
+  function root(b,s) {
+    const d=s.dir.clone().setY(0).normalize(), side=new V(-d.z,0,d.x);
+    const l=s.len*1.23, curve=(wr()-.5)*.42, p=fromStem(.36+wr()*.19);
+    const at=(t,y,k)=>d.clone().multiplyScalar(l*t).addScaledVector(side,k*curve).setY(y);
+    const path=[p, at(.27,.255,.14),at(.46,.16,.56),at(.66,.095,1),
+      at(.83,.043,.94),at(1,-.012,.54)];
+    treeBark(b,path,s.rad*.94,.019,7,'root',wr(),0);
+    if(wr()<.64) {
+      const sign=curve<0?1:-1;
+      treeBark(b,[path[2],at(.54,.079,.57).addScaledVector(side,.21*sign),
+        at(.75,-.009,.5).addScaledVector(side,.33*sign)],s.rad*.49,.018,5,'root',wr(),0);
+    }
+  }
+  // The raised lip of an old branch scar grows into the bole. A dark inset
+  // sits behind its torn edge, with the long axis running up the stem.
+  function scar(b,t,angle,size) {
+    const center=fromStem(t*stem[15].y);
+    const axis=fromStem(center.y+.1).sub(fromStem(center.y-.1)).normalize();
+    const n=new V(Math.cos(angle),0,Math.sin(angle));
+    n.addScaledVector(axis,-axis.dot(n)).normalize();
+    const across=new V().crossVectors(axis,n).normalize();
+    const r=rad*(1.21-.61*t);
+    let prev;
+    for (const [scale,dist,tone] of [[1,.59,.8],[.8,1.22,1.18],[.59,1.27,[1.87,1.51,1.12]],[.47,1.105,[.29,.23,.16]]]) {
+      const ring=[];
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4, f=scale*size;
+        ring.push(center.clone().addScaledVector(n,dist*r)
+          .addScaledVector(axis,Math.cos(a)*f*1.38).addScaledVector(across,Math.sin(a)*f*.76));
+      }
+      if(prev) for(let i=0;i<8;i++){
+        const j=(i+1)%8;
+        const out=prev[i].clone().sub(center).addScaledVector(n,-.86*r);
+        b.quad(prev[i],prev[j],ring[j],ring[i],tone,scale<.59?n:out);
+      }
+      prev=ring;
+    }
+    const deep=center.clone().addScaledVector(n,r);
+    prev.forEach((p,i)=>b.tri(p,prev[(i+1)%8],deep,[.12,.087,.066],n));
+  }
+  function piece(segs,anchor) {
+    const b=new Builder(), off=anchor.clone().negate(), first=segs[0];
+    if(first.root) {
+      treeBark(b,stem,rad*1.2,rad*(wide ? .7:.6),14,'trunk',wr(),snag?1.28:.51);
+      for(const s of segs) if(s.root) root(b,s);
+      scar(b,snag ? .32:.51,az,rad*.78);
+      if (snag) {
+        const tip=segs.find(s=>s.snag);
+        const p=fromStem(tip.base.y);
+        const elbow=p.clone().addScaledVector(tip.dir,.22);
+        treeBark(b,[p,elbow,p.clone().addScaledVector(tip.dir,tip.len)],.132,.084,8,'stub',wr(),1.6);
+        const shard=p.clone().addScaledVector(wind,.088);
+        treeBark(b,[shard,shard.clone().addScaledVector(up,.24).addScaledVector(wind,.092)],.079,.027,6,'stub',wr(),2.3);
+      }
+    } else if (first.stub) {
+      const d=first.dir, l=first.len;
+      treeBark(b,[d.clone().multiplyScalar(-.035),d.clone().multiplyScalar(l*.55),
+        d.clone().multiplyScalar(l)],first.rad,first.rad*.65,8,'stub',wr(),1.04);
+    } else treeCrown(b,segs,off,wr,style,treeBark);
+    return b.geometry();
+  }
+  return {piece};
 }
 
 // a dead tree as it stands now: the trunk, a stub for each branch torn off, and the branches still on it
@@ -890,7 +1098,6 @@ const TYPES = {
     };
     // twigs at a branch's tip belong to that branch
     const twig = (tip, a, tilt, len, rad) => { const g = groups[groups.length - 1]; const t = limbPart(tip, a, tilt, len, rad).p; t.twig = true; g.parts.push(t); };
-    let snapped = false;
     if (style === 0) {
       // forked: a short trunk that splits into two leaning leaders, twigs at the ends
       const h = rr(1.6, 2.2), a = rand() * Math.PI * 2;
@@ -907,7 +1114,6 @@ const TYPES = {
       const top = trunk(a, rr(0.18, 0.3), h, 0.24);
       limb(top, a + rr(-0.5, 0.5), rr(0.5, 0.7), rr(0.4, 0.6), 0.14);   // jagged broken tip
       parts[parts.length - 1].snag = true;
-      snapped = true;
       for (let i = 0; i < 3; i++) {
         const base = new THREE.Vector3().lerp(top, 0.4 + i * 0.18 + rr(0, 0.08));
         const tip = branch(base, a + rr(-0.9, 0.9), rr(1.05, 1.35), rr(0.9, 1.4), 0.11, 1 + Math.floor(rand() * 2));
@@ -927,7 +1133,7 @@ const TYPES = {
     // Build the wood. Each piece (the trunk with its roots, each branch, each stub) is one shape, placed at its own
     // anchor so a torn branch flies off from where it joined.
     const wr = seeded(seed * 7 + style);
-    const built = deadTreeWood(trunkSpec, wr, snapped);
+    const built = deadTreeWood(trunkSpec, wr, style, groups);
     const piece = (key, segs, anchor) => {
       const k = shape(`dt:${seed}:${style}:${key}`, () => built.piece(segs, anchor));
       return P(k, c, anchor.x, anchor.y, anchor.z, 1, 1, 1);
