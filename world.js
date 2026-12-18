@@ -215,11 +215,55 @@ export const ROCK_STEEP = 0.75, ROCK_H = 55;
 // to the full rule from ROCK_NEAR to ROCK_FAR metres in, so the rock face starts well back from the plains everywhere.
 const ROCK_NEAR = 90, ROCK_FAR = 130, ROCK_EASE = 0.2;
 const rockEase = (s) => ROCK_EASE + (1 - ROCK_EASE) * smooth(s, ROCK_NEAR, ROCK_FAR);
-export function rockAt(x, z) {
+function rockRaw(x, z) {
   if (hillDepth(x, z) <= 0) return 0;
   const h = heightAt(x, z) / MTN;
   const gx = (heightAt(x + 2, z) - heightAt(x - 2, z)) / 4, gz = (heightAt(x, z + 2) - heightAt(x, z - 2)) / 4;
   return Math.max(h / ROCK_H, Math.hypot(gx, gz) / MTN / ROCK_STEEP) * rockEase(hillDepth(x, z));
+}
+// Thin rock: a strip of rock with open grass both sides of it within THIN metres (along x, z or a diagonal) is
+// grass too, so no narrow ridge fences the storm into a corridor. The cuttings by the railway and the road keep
+// their rock walls. Worked out once, on a THIN_CELL grid over the foothills, the first time it's asked.
+const THIN = 14, THIN_CELL = 3, THIN_BOX = { x0: HILL_X - 260, x1: BOUNDS.x1, z0: HILL_Z - 260, z1: SHORE_Z + 60 };
+let thinMask = null, thinNx = 0, thinNz = 0;
+function buildThinMask() {
+  const B = THIN_BOX, S = THIN_CELL;
+  thinNx = Math.ceil((B.x1 - B.x0) / S); thinNz = Math.ceil((B.z1 - B.z0) / S);
+  const n = thinNx * thinNz, kind = new Uint8Array(n);   // 0 open (plains or grass), 1 rock, 2 too far in (never cleared)
+  for (let j = 0; j < thinNz; j++) for (let i = 0; i < thinNx; i++) {
+    const x = B.x0 + (i + 0.5) * S, z = B.z0 + (j + 0.5) * S, s = hillDepth(x, z);
+    kind[j * thinNx + i] = s <= 0 ? 0 : s > 250 ? 2 : rockRaw(x, z) >= 1 ? 1 : 0;
+  }
+  thinMask = new Uint8Array(n);
+  const K = Math.round(THIN / S), dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+  const open = (i, j) => i >= 0 && j >= 0 && i < thinNx && j < thinNz && kind[j * thinNx + i] === 0;
+  // a few rounds: once a strip's edges are grass, what's left of it may be thin too (a wide rock face never is)
+  for (let round = 0; round < 12; round++) {
+    const now = [];
+    for (let j = 0; j < thinNz; j++) for (let i = 0; i < thinNx; i++) {
+      if (kind[j * thinNx + i] !== 1) continue;
+      const x = B.x0 + (i + 0.5) * S, z = B.z0 + (j + 0.5) * S;
+      if (railDist(x, z) < 25 || roadCutDist(x, z) < 25) continue;
+      for (const [di, dj] of dirs) {
+        let a = false, b = false;
+        for (let k = 1; k <= K && !a; k++) a = open(i + di * k, j + dj * k);
+        for (let k = 1; k <= K && !b; k++) b = open(i - di * k, j - dj * k);
+        if (a && b) { now.push(j * thinNx + i); break; }
+      }
+    }
+    if (!now.length) break;
+    for (const c of now) { thinMask[c] = 1; kind[c] = 0; }
+  }
+}
+function thinRock(x, z) {
+  if (x < THIN_BOX.x0 || x >= THIN_BOX.x1 || z < THIN_BOX.z0 || z >= THIN_BOX.z1) return false;
+  if (!thinMask) buildThinMask();
+  const i = Math.floor((x - THIN_BOX.x0) / THIN_CELL), j = Math.floor((z - THIN_BOX.z0) / THIN_CELL);
+  return thinMask[j * thinNx + i] === 1;
+}
+export function rockAt(x, z) {
+  const r = rockRaw(x, z);
+  return r >= 0.8 && thinRock(x, z) ? 0.8 : r;   // (cleared thin rock reads as steep grass)
 }
 export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
 export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
@@ -342,7 +386,7 @@ function landColour(x, z, h, steep, tile) {
     const line = 135 + (noise(x / 170, z / 170) - 0.5) * 40, above = h - line;
     if (above > 0 && steep < 0.45 + above / 30 && steep < 2.4) return _c.setHex(steep < 0.5 ? 0xf2f2ee : 0xe2e6ea);
     const tone = noise(x / 60, z / 60);
-    if (Math.max(steep / ROCK_STEEP, h / ROCK_H) * rockEase(s) >= 1) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
+    if (Math.max(steep / ROCK_STEEP, h / ROCK_H) * rockEase(s) >= 1 && !thinRock(x, z)) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
     if (h > 14) return _c.setHex(n < 0.5 ? 0x8e8452 : 0x84784a);                        // scrubby high grass
     // foothills: the prairie greens and darkens as it rises
     const t = smooth(s, 0, 50);
