@@ -263,6 +263,7 @@ body:not(.playing) .mapbtn{display:none}
   mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent)}
 /* the level-up banner's ends: ragged and wind-torn, each strip trailing off at its own length */
 .announce::before{
+  inset:-14px -65vw;   /* (wide enough that the torn ends sit off-screen while the banner rests: they show only coming in and going out) */
   --rag:
     linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent),
     linear-gradient(90deg,transparent 2.0%,rgba(0,0,0,.35) 6.3%,#000 10.5%,#000 85.3%,rgba(0,0,0,.35) 88.5%,transparent 91.7%) 0 0.00%/100% 4.45% no-repeat,
@@ -301,15 +302,13 @@ body:not(.playing) .mapbtn{display:none}
 .announce ul{position:relative;list-style:none;margin:18px auto 0;padding:0;max-width:min(760px,74vw);font-size:13px;line-height:2.1;text-shadow:2px 2px 0 #000}
 .announce ul:empty{display:none}
 .announce li i{font-style:normal;color:#ffe600;margin-right:10px}
-.announce.go{animation:ann 4.6s both}
+.announce.go{animation:ann 5.2s both}
 .announce.go::before,.startband::before{animation:wind .32s linear infinite}
-.announce.go b{animation:annPulse 4.6s both}
 @keyframes ann{
-  0%{opacity:1;transform:translateX(110%) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
-  12.5%{transform:translateX(0) skewX(0)}
-  82.8%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
-  100%{opacity:1;transform:translateX(-110%) skewX(14deg)}}
-@keyframes annPulse{0%,46%{transform:scale(1)}55%{transform:scale(1.16)}64%,100%{transform:scale(1)}}
+  0%{opacity:1;transform:translateX(170vw) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
+  15.8%{transform:translateX(0) skewX(0)}
+  77.9%{transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
+  100%{opacity:1;transform:translateX(-170vw) skewX(14deg)}}
 @keyframes wind{to{background-position:-496px 3.0%,-447px 5.1%,-1341px 7.3%,-1290px 9.4%,-448px 11.5%,-370px 13.7%,-939px 15.8%,-558px 18.0%,-1082px 20.1%,-898px 22.2%,-897px 24.4%,-993px 26.5%,-1056px 28.6%,-480px 30.8%,-471px 32.9%,-536px 35.0%,-1076px 37.2%,-744px 39.3%,-174px 41.5%,-1593px 43.6%,-466px 45.7%,-842px 47.9%,-1722px 50.0%,-1107px 52.1%,-460px 54.3%,-950px 56.4%,-259px 58.5%,-1338px 60.7%,-217px 62.8%,-216px 65.0%,-886px 67.1%,-224px 69.2%,-386px 71.4%,-334px 73.5%,-1096px 75.6%,-800px 77.8%,-1278px 79.9%,-562px 82.0%,-561px 84.2%,-854px 86.3%,-448px 88.5%,-302px 90.6%,-430px 92.7%,-558px 94.9%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand);
   opacity:0;visibility:hidden;transition:opacity .5s}   /* (hidden while the world is built: shown once it's drawn behind it) */
