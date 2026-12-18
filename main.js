@@ -449,7 +449,7 @@ const TYPES = {
     P('cyl8', 0x2a2622, 0, 0.18, 0, 0.6, 0.36, 0.6), P('cyl8', 0x1e1c1a, 0, 0.18, 0, 0.42, 0.37, 0.42),   // tread, sidewall
     P('cyl8', 0x6e3a22, 0, 0.18, 0, 0.26, 0.38, 0.26), P('cyl8', 0x5a2e1c, 0, 0.18, 0, 0.08, 0.42, 0.08),   // rusty rim, hub
     P('box', 0x3a3430, 0.5, 0.37, 0, 0.12, 0.02, 0.5), P('box', 0x3a3430, -0.5, 0.37, 0, 0.12, 0.02, 0.5), P('box', 0x3a3430, 0, 0.37, 0.5, 0.5, 0.02, 0.12)] },   // lugs
-  engine: { req: 0, gain: 3, r: 0.6, noSpawn: true, build: () => [
+  engine: { req: 0, gain: 3, r: 0.6, large: true, noSpawn: true, build: () => [
     P('box', 0x4a4440, 0, 0.35, 0, 1.0, 0.55, 0.6), P('box', 0x5a2e1c, 0, 0.12, 0, 0.9, 0.2, 0.5),   // block, oil pan
     P('box', 0x6e3a22, 0, 0.68, 0, 0.9, 0.12, 0.45),                                                    // rusty head
     P('cyl8', 0x3e342e, -0.25, 0.82, 0, 0.07, 0.2, 0.07), P('cyl8', 0x3e342e, 0.05, 0.82, 0, 0.07, 0.2, 0.07), P('cyl8', 0x3e342e, 0.35, 0.82, 0, 0.07, 0.2, 0.07),   // plugs
@@ -474,7 +474,7 @@ const TYPES = {
     P('box', 0x3a3a3e, 0, 0.3, 0, 0.55, 0.55, 0.7), P('box', 0x2e3a3a, 0.28, 0.32, -0.06, 0.02, 0.4, 0.5),   // cabinet, screen
     P('box', 0x8a8a8a, 0.28, 0.4, 0.27, 0.02, 0.05, 0.05), P('box', 0x8a8a8a, 0.28, 0.28, 0.27, 0.02, 0.05, 0.05),   // knobs
     P('box', 0x9a9a9a, 0, 0.72, 0.1, 0.02, 0.4, 0.02, 0.5, 0, 0), P('box', 0x9a9a9a, 0, 0.72, -0.1, 0.02, 0.4, 0.02, -0.5, 0, 0)] },   // rabbit ears
-  sofa: { req: 0, gain: 2, r: 1.1, noSpawn: true, build: () => {
+  sofa: { req: 0, gain: 2, r: 1.1, large: true, noSpawn: true, build: () => {
     const f = pick([0x8a6a4a, 0x6a7a5a, 0x8a5a5a, 0x7a6a7a]);
     return [P('box', f, 0, 0.3, 0, 0.9, 0.4, 2.0), P('box', f, -0.35, 0.65, 0, 0.25, 0.6, 2.0),   // seat base, back
       P('box', shade(f, 0.9), 0, 0.45, 0.9, 0.9, 0.55, 0.22), P('box', shade(f, 0.9), 0, 0.45, -0.9, 0.9, 0.55, 0.22),   // arms
@@ -485,7 +485,7 @@ const TYPES = {
     P('box', 0x6e5a48, 0, 0.18, 0, 2.0, 0.25, 1.4), P('box', 0xd8d0c0, 0, 0.42, 0, 1.95, 0.25, 1.35),   // frame, mattress
     P('box', 0x6e5a48, -1.02, 0.6, 0, 0.08, 0.9, 1.45), P('box', 0xece6d8, -0.75, 0.6, 0, 0.35, 0.12, 0.9),   // headboard, pillow
     P('box', 0x8a9ab0, 0.35, 0.56, 0, 1.15, 0.04, 1.38), P('box', 0xb0a478, 0.6, 0.585, 0.3, 0.4, 0.01, 0.3)] },   // blanket, stain
-  fridge: { req: 0, gain: 2.5, r: 0.6, noSpawn: true, build: () => {
+  fridge: { req: 0, gain: 2.5, r: 0.6, large: true, noSpawn: true, build: () => {
     const c = pick([0xe8e2d0, 0xd8d2a8, 0x9aa890]);   // white, almond, avocado
     return [P('box', c, 0, 0.9, 0, 0.75, 1.8, 0.8), P('box', 0x5a5a5a, 0.38, 1.25, 0, 0.01, 0.03, 0.78),   // body, door seam
       P('box', 0x8a8a8a, 0.4, 1.45, 0.3, 0.04, 0.3, 0.05), P('box', 0x8a8a8a, 0.4, 0.95, 0.3, 0.04, 0.3, 0.05),   // handles
@@ -2481,7 +2481,7 @@ function gather(type, at) {
   const T = TYPES[type], parts = T.build({});
   const g = new THREE.Mesh(bake(parts), objMat);
   g.castShadow = true;
-  g.userData = { type, parts, r: T.r, gain: T.gain };
+  g.userData = { type, parts, r: T.r, gain: T.gain, large: !!T.large };
   g.position.copy(at).setY(Math.min(at.y, H * 0.5));
   scene.add(g);
   hold(g, false);
@@ -3372,7 +3372,7 @@ function toss(type, c) {
   const a = rand() * Math.PI * 2, out = rr(3, 7);
   m.position.set(c.x + Math.cos(a) * 1.5, Math.max(1.2, (c.y || 0) + 0.5), c.z + Math.sin(a) * 1.5);
   m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
     fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
   scene.add(m);
   tossed.push(m);
@@ -4061,7 +4061,7 @@ function drawMinimap(dt) {
     const p = g.position;
     if (!g.visible || !near(p.x, p.z)) continue;   // (not the train while it's in a tunnel)
     const u = g.userData, col = MM_COL[u.type];
-    dot(p.x, p.z, u.large ? 5 : u.type === 'deadtree' ? 4 : col ? 3 : 2, col || '#f4ecd0');
+    dot(p.x, p.z, u.large && u.r >= 1.5 ? 5 : u.type === 'deadtree' ? 4 : col ? 3 : 2, col || '#f4ecd0');
   }
   // what the camera sees: a pale wedge from the storm
   const a = Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw));
@@ -4118,8 +4118,8 @@ function drawZoneMap(dt) {
   }
   for (const g of things) {   // the bigger things lying about (not the small stuff, which would only be noise)
     const u = g.userData, col = MM_COL[u.type];
-    if (!g.visible || !(col || u.large)) continue;
-    dot(g.position.x, g.position.z, u.large ? 7 : u.type === 'deadtree' ? 4.5 : 3.6, col || '#f4ecd0');
+    if (!g.visible || !(col || (u.large && u.r >= 1.5))) continue;   // (not a sofa or an engine: only the big ones)
+    dot(g.position.x, g.position.z, u.large && u.r >= 1.5 ? 7 : u.type === 'deadtree' ? 4.5 : 3.6, col || '#f4ecd0');
   }
   // you: the storm, a red dot with a dark ring, and a pale wedge for where the camera looks
   zm.setTransform(1, 0, 0, 1, 0, 0);
