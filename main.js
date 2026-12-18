@@ -2759,15 +2759,32 @@ const crowded = (g, c) => {   // another beast of its herd (or, free, any free o
   const lim = c.pen ? COW_ELBOW[0] : COW_ELBOW[1];
   return herd.some((o) => o !== g && o.userData.cow.pen === c.pen && Math.abs(o.position.x - g.position.x) < lim && Math.abs(o.position.z - g.position.z) < lim && Math.hypot(o.position.x - g.position.x, o.position.z - g.position.z) < lim);
 };
+// The fence is broken: the whole herd sets off at once, fanned out all round. Taken in order round the paddock's
+// centre, each beast gets its own direction (evenly spaced, starting from where it stands), so none cross or trail
+// after another. For a while (COW_SPREAD s) they keep heading out that way with hardly a pause; some trot (for
+// COW_TROT s), the rest walk on at their own pace.
+const COW_SPREAD = [25, 40], COW_TROT = [0.45, 3, 9, 0.7], COW_DRIFT = 0.8;   // seconds spreading; chance to trot, for how long, at what share of a run; m/s a free beast eases away from one too close
+function freeHerd(P) {
+  const h = things.filter((o) => o.userData.cow?.pen === P);
+  const ang = (o) => Math.atan2(o.position.z - P.z, o.position.x - P.x);
+  h.sort((a, b) => ang(a) - ang(b));
+  const a0 = h.length ? ang(h[0]) : 0;
+  h.forEach((o, k) => {
+    const c = o.userData.cow;
+    c.pen = null; c.free = true; c.pick = false; c.stuck = 0;
+    c.dir = a0 + (k / h.length) * Math.PI * 2;
+    c.spread = COW_SPREAD[0] + Math.random() * (COW_SPREAD[1] - COW_SPREAD[0]);
+    c.trot = Math.random() < COW_TROT[0] ? COW_TROT[1] + Math.random() * (COW_TROT[2] - COW_TROT[1]) : 0;
+    c.wait = Math.random() * 0.8;
+  });
+  for (const o of h) cowSpot(o, o.userData.cow);
+}
 function wander(g, u, dt, t) {
   const c = u.cow;
   let P = c.pen;
-  if (P && !P.open && P.S && P.S.attached < P.S.pieces.length) P.open = true;   // the fence has a gap
-  if (P && P.open) {   // free: off it goes, each its own way
-    c.pen = P = null; c.free = true;
-    c.wait = Math.min(c.wait, Math.random() * 3);
-    cowSpot(g, c);
-  }
+  if (P && !P.open && P.S && P.S.attached < P.S.pieces.length) { P.open = true; freeHerd(P); P = null; }   // the fence has a gap
+  if (c.spread > 0) c.spread -= dt;
+  if (c.trot > 0) c.trot -= dt;
   c.fan ??= (Math.random() * 2 - 1) * 0.9;   // which way, off straight away from the storm, this one bolts
   const sx = g.position.x - st.p.x, sz = g.position.z - st.p.z, sd = Math.hypot(sx, sz);
   const fleeing = started && sd < fleeRange();
@@ -2783,7 +2800,7 @@ function wander(g, u, dt, t) {
     c.wait = 0;
     c.scared = 2 + Math.random() * 2;   // keeps running a little after the storm has passed
   } else if (c.scared > 0) c.scared -= dt;
-  const running = fleeing || c.scared > 0;
+  const running = fleeing || c.scared > 0, quick = running || c.trot > 0;
   if (c.wait > 0) {
     c.wait -= dt;
     if (c.wait > 0.5 && !running && crowded(g, c)) c.wait = 0.5;   // another stands too close: move off soon, somewhere roomier
@@ -2794,7 +2811,7 @@ function wander(g, u, dt, t) {
   const dx = c.tx - g.position.x, dz = c.tz - g.position.z;
   if (dx * dx + dz * dz < (running ? 1 : 0.25)) {
     if (running) { stride(u, 0, dt); return; }   // backed into the fence: stand and tremble there
-    c.wait = 1.5 + Math.random() * 6;
+    c.wait = c.spread > 0 ? 0.2 + Math.random() * 0.8 : 1.5 + Math.random() * 6;
     c.pick = true;
     g.position.y = u.y0;
     stride(u, 0, dt);
@@ -2802,9 +2819,9 @@ function wander(g, u, dt, t) {
   }
   let da = Math.atan2(-dz, dx) - g.rotation.y;
   da = Math.atan2(Math.sin(da), Math.cos(da));
-  g.rotation.y += clamp(da, -(running ? 4 : 1.5) * dt, (running ? 4 : 1.5) * dt);
-  if (Math.abs(da) > (running ? 1.4 : 0.6)) { c.lastStep = 0; stride(u, 0.15, dt); return; }   // turning on the spot first
-  const v = running ? COW_RUN : c.spd, step = v * dt;
+  g.rotation.y += clamp(da, -(quick ? 4 : 1.5) * dt, (quick ? 4 : 1.5) * dt);
+  if (Math.abs(da) > (quick ? 1.4 : 0.6)) { c.lastStep = 0; stride(u, 0.15, dt); return; }   // turning on the spot first
+  const v = running ? COW_RUN : c.trot > 0 ? COW_RUN * COW_TROT[3] : c.spd, step = v * dt;
   // another beast in the way: herdApart pushed it back, so last frame's step got it (almost) nowhere.
   // Walking, give up on that spot and pick another; bolting, stand a moment instead of shoving, then try again.
   const blocked = c.lastStep > 0 && Math.hypot(g.position.x - c.lx, g.position.z - c.lz) < c.lastStep * 0.25;
@@ -2823,6 +2840,16 @@ function wander(g, u, dt, t) {
     return;
   }
   const travel = Math.hypot(nx-g.position.x,nz-g.position.z);
+  if (!P) {   // free and walking alongside another: drift apart, so two never go on side by side
+    let ax = 0, az = 0;
+    for (const o of herd) {
+      if (o === g || o.userData.cow.pen) continue;
+      const ox = nx - o.position.x, oz = nz - o.position.z, d2 = ox * ox + oz * oz;
+      if (d2 > 0.01 && d2 < COW_ELBOW[1] * COW_ELBOW[1]) { const d = Math.sqrt(d2), k = (COW_ELBOW[1] - d) / COW_ELBOW[1] / d; ax += ox * k; az += oz * k; }
+    }
+    const al = Math.hypot(ax, az);
+    if (al > 0) { const s = Math.min(1, al) * COW_DRIFT * dt / al, px = nx + ax * s, pz = nz + az * s; if (roamOk(px, pz)) { nx = px; nz = pz; } }
+  }
   g.position.x = nx; g.position.z = nz;
   stride(u, dt>0 ? travel/(dt*COW_RUN) : 0, dt);
 }
@@ -2902,8 +2929,9 @@ function cowSpot(g, c) {
       [x, z] = penToWorld(P, (Math.random() * 2 - 1) * (P.hw - 2.5), (Math.random() * 2 - 1) * (P.hd - 2.5));
       if (Math.hypot(x - g.position.x, z - g.position.z) > COW_AMBLE) continue;
     }
-    else {
-      const a = Math.random() * Math.PI * 2, d = COW_ROAM[0] + Math.random() * (COW_ROAM[1] - COW_ROAM[0]);
+    else {   // free: some way off in any direction; while spreading, farther, and out along its own way
+      const sp = c.spread > 0, a = sp ? c.dir + (Math.random() * 2 - 1) * 0.15 : Math.random() * Math.PI * 2;
+      const d = sp ? 22 + Math.random() * 22 : COW_ROAM[0] + Math.random() * (COW_ROAM[1] - COW_ROAM[0]);
       x = g.position.x + Math.cos(a) * d; z = g.position.z + Math.sin(a) * d;
       if (!roamOk(x, z)) continue;
     }
@@ -2917,13 +2945,14 @@ function cowSpot(g, c) {
       const ox = o.position.x - g.position.x, oz = o.position.z - g.position.z;
       if (oc.wait <= 0 && ox * ox + oz * oz < 12 * 12) {
         const dh = Math.atan2(oc.tz - o.position.z, oc.tx - o.position.x) - head;
-        if (Math.cos(dh) > 0.8) room = Math.min(room, gap * 0.4);
+        if (Math.cos(dh) > 0.9) room = Math.min(room, gap * 0.4);
       }
     }
     if (room >= gap) { c.tx = x; c.tz = z; return; }
     if (room > best) { best = room; bx = x; bz = z; }
   }
   c.tx = bx; c.tz = bz;
+  if (best < 0 && c.spread > 0) c.dir += Math.PI / 2;   // that way is blocked (the edge, a pond, a fence): try off to the side next
 }
 buildWorld();
 
