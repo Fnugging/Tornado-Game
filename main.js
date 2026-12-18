@@ -3,9 +3,10 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT from './structures.js';
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
-import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
 import { buildRoads } from './roads.js';
+import { createLook } from './look.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -63,27 +64,8 @@ renderer.shadowMap.type = THREE.BasicShadowMap;
 document.body.prepend(renderer.domElement);
 
 const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType });
-const postScene = new THREE.Scene();
-let postQuad;
-postScene.add(postQuad = new THREE.Mesh(
-  new THREE.PlaneGeometry(2, 2),
-  new THREE.ShaderMaterial({
-    uniforms: { tex: { value: rt.texture }, dither: { value: 1 } },
-    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: `
-      uniform sampler2D tex; uniform float dither; varying vec2 vUv;
-      float b2(vec2 v){ return fract(v.x*.5 + v.y*v.y*.75); }
-      float bayer(vec2 p){ p=floor(p); return b2(mod(floor(p*.5),2.))*.25 + b2(mod(p,2.)); }
-      void main(){
-        vec3 c = pow(max(texture2D(tex, vUv).rgb, 0.), vec3(1./2.2));
-        float L = 15.;                                   // 16 shades per channel
-        if (dither > .5) c = floor(c*L + bayer(gl_FragCoord.xy)*.9 + .05) / L;
-        gl_FragColor = vec4(c, 1.);
-      }`,
-    depthTest: false, depthWrite: false,
-  })
-));
-const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+// the last steps (16-bit dither pass, occlusion, grade) and the lighting rigs are in look.js; made once the sun is set up
+let lookFx = null;
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 3000);
 // The pixel grid: ~250 px on the short side up close. As the camera pulls back for a bigger storm it gets finer
@@ -100,6 +82,7 @@ function resize() {
   const s = TUNE.pixel ? Math.max(1, Math.min(w, h) / pixShort) : 1 / Math.min(2, devicePixelRatio || 1);
   renderer.setSize(Math.round(w / s), Math.round(h / s), false);
   rt.setSize(Math.round(w / s), Math.round(h / s));
+  lookFx?.resize(Math.round(w / s), Math.round(h / s));
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -107,7 +90,7 @@ addEventListener('resize', resize);
 resize();
 function setPixel(on) {
   TUNE.pixel = !!on;
-  postQuad.material.uniforms.dither.value = on ? 1 : 0;
+  lookFx?.setDither(on);
   rt.texture.minFilter = rt.texture.magFilter = on ? THREE.NearestFilter : THREE.LinearFilter; rt.texture.needsUpdate = true;
   resize();
 }
@@ -135,7 +118,8 @@ const sky = (() => {
   return m;
 })();
 
-scene.add(new THREE.HemisphereLight(0xdfe6f4, 0x8a7448, 1.5));
+const hemi = new THREE.HemisphereLight(0xdfe6f4, 0x8a7448, 1.5);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d6, 2.3);
 sun.castShadow = true;
 sun.shadow.normalBias = 0.04;   // no self-shadow speckle (acne) on flat sides
@@ -3905,6 +3889,13 @@ const focus = new THREE.Vector3();
 // the sun's direction and its frame (for snapping the shadow map to texels)
 const SUN_DIR = new THREE.Vector3(0.6, 1.6, 0.4);
 const SUN_ROT = new THREE.Matrix4().lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)), SUN_INV = SUN_ROT.clone().invert();
+// the classic or the enhanced look (the dev menu switches; ?look=classic starts with the original)
+lookFx = createLook({ renderer, scene, camera, rt, sun, hemi, sky, groundMats: land.mats, prairie: PRAIRIE, SUN_DIR,
+  onSun: () => { SUN_ROT.lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); SUN_INV.copy(SUN_ROT).invert(); shadowExt = 0; } });
+if (new URLSearchParams(location.search).get('look') === 'classic') lookFx.set({ enhanced: false });
+resize();
+lookFx.setDither(TUNE.pixel);
+const setLook = (opts) => lookFx.set(opts);
 const _sv = new THREE.Vector3();
 function updateCamera(dt) {
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
@@ -4166,10 +4157,7 @@ renderer.setAnimationLoop(() => {
   drawMinimap(real);
   drawZoneMap(real);
   if (impactNums.list.length) placeImpacts(real);
-  renderer.setRenderTarget(rt);
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(null);
-  renderer.render(postScene, postCam);
+  lookFx.render(camD);
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
   if (framesDrawn < 4 && ++framesDrawn === 4) startEl?.classList.add('ready');
@@ -4350,7 +4338,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
+    THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
@@ -4359,4 +4347,4 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
 }
 
 // test hook
-window.__tor = { renderer, camera, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

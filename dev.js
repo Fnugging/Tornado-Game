@@ -78,6 +78,8 @@ export function initDev(G) {
     lockSize: { get: () => TUNE.lockSize, set: (v) => { TUNE.lockSize = v; }, dflt: G.TUNE_DEFAULTS.lockSize },
     shake: { get: () => TUNE.shake, set: (v) => { TUNE.shake = v; }, dflt: G.TUNE_DEFAULTS.shake },
     pixel: { get: () => TUNE.pixel, set: (v) => G.setPixel(v), dflt: G.TUNE_DEFAULTS.pixel },
+    enhanced: { get: () => G.look().state.enhanced, set: (v) => G.setLook({ enhanced: v }), dflt: true },
+    blueNoise: { get: () => G.look().state.blue, set: (v) => G.setLook({ blue: v }), dflt: true },
     stress: { get: () => D.setDebug({}).stress, set: (v) => D.setDebug({ stress: v }), dflt: false },
     support: { get: () => D.setDebug({}).support, set: (v) => D.setDebug({ support: v }), dflt: false },
     hitboxes: { get: () => D.setDebug({}).hitboxes, set: (v) => D.setDebug({ hitboxes: v }), dflt: false },
@@ -299,6 +301,8 @@ export function initDev(G) {
     check('Free camera (WASD, Q/E, Shift, right-drag to look)', 'freeCam', freeCam),
     check('Camera shake', 'shake'),
     check('Pixel filter (16-bit look)', 'pixel'),
+    check('Enhanced lighting (off = the original look)', 'enhanced'),
+    check('Blue-noise dither (off = Bayer)', 'blueNoise'),
   );
 
   // TOOLS
@@ -306,14 +310,14 @@ export function initDev(G) {
   const area = h('textarea', { spellcheck: false, 'aria-label': 'Settings JSON' });
   const applyBtn = btn('Apply pasted settings', () => applyJSON(area.value));
   const areaBox = h('div', { class: 'sec', style: 'padding:0', hidden: true }, area, h('div', { class: 'btns' }, applyBtn, btn('Close', () => { areaBox.hidden = true; })));
-  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, shake: TUNE.shake, pixel: TUNE.pixel }, null, 2);
+  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, shake: TUNE.shake, pixel: TUNE.pixel, enhanced: G.look().state.enhanced, blueNoise: G.look().state.blue }, null, 2);
   function applyJSON(text) {
     let o;
     try { o = JSON.parse(text); } catch { msg(toolMsg, 'That isn’t valid JSON.'); return; }
     let n = 0;
     for (const [k, v] of Object.entries(o || {})) {
       if (byKey[k] && typeof v === 'number') { setValue(k, v); n++; }
-      else if ((k === 'lockSize' || k === 'shake' || k === 'pixel') && typeof v === 'boolean') { setFlag(k, v); n++; }
+      else if (['lockSize', 'shake', 'pixel', 'enhanced', 'blueNoise'].includes(k) && typeof v === 'boolean') { setFlag(k, v); n++; }
     }
     msg(toolMsg, n ? `Applied ${n} settings.` : 'No known settings in that text.');
     if (n) areaBox.hidden = true;

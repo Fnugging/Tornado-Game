@@ -365,19 +365,25 @@ function roadCutDist(x, z) {
 const C = (hex) => new THREE.Color(hex);
 const GRASS = [0xc9a85a, 0xc6a456, 0xcdac5e, 0xc3a253, 0xc9a85a];
 // The prairie: golden grass, dirt patches, greener draws, and worn dirt along the roads.
+let plainsKind = 0, landKind = 0;   // landKind: 1 where the open prairie is (the enhanced look paints it itself)
 function plainsColour(x, z, tile) {
+  plainsKind = 0;
   const cx = Math.floor((x + TILE / 2) / CELL), cz = Math.floor((z + TILE / 2) / CELL);
   const big = hash2(Math.floor(cx / 3), Math.floor(cz / 3)), small = hash2(cx, cz);
   if (roadDist(x, z) < ROAD_HALF + 1.8) return (cx % 2) ? 0x9a7a52 : 0x927248;   // worn dirt either side of the road
+  plainsKind = 1;   // (dirt patches and draws too: the enhanced look paints its own)
   if ((big < 0.07 && small < 0.6) || small < 0.025) return small < 0.3 ? 0x9a7850 : 0xa58458;   // dirt patch
   if (big > 0.9 && small < 0.6) return 0xbaa556;                                                // greener draw
   return GRASS[Math.floor(small * GRASS.length)];
 }
 const GROUND_COLOUR = { plains: plainsColour };
+// the prairie's palette, for the enhanced look's own painting of it (look.js)
+export const PRAIRIE = { grass: GRASS, dirt: [0x9a7850, 0xa58458], green: 0xbaa556 };
 const _c = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
 // colour of the land at a triangle's centre, from what's there: prairie, foothills, rock, snow, dry grass, sand
 function landColour(x, z, h, steep, tile) {
   const s = hillDepth(x, z), n = hash2(Math.floor(x / 4), Math.floor(z / 4));
+  landKind = 0;
   if (h < WATER_Y - 0.05) return _c.setHex(n < 0.5 ? 0x9a8a62 : 0x8e7e58);               // sea floor
   if (s > 0) {
     h /= MTN; steep /= MTN;   // (judged as if full size)
@@ -399,6 +405,7 @@ function landColour(x, z, h, steep, tile) {
   if (z > BEACH_Z) return _c.setHex(0xe2cfa0).lerp(_c2.setHex(0xd8c493), drift).lerp(_c2.setHex(0xb8a47a), 1 - smooth(h, WATER_Y + 0.05, WATER_Y + 0.5));
   const base = _c.setHex(tile ? GROUND_COLOUR[tile.zone](x, z, tile) : GRASS[0]);
   if (z > DRY_Z) return base.lerp(_c2.setHex(0xdcc79a).lerp(_c3.setHex(0xd4bc88), drift), smooth(z, DRY_Z, BEACH_Z) * 0.85);   // dry grass to the sand
+  landKind = plainsKind;
   return base;
 }
 
@@ -406,7 +413,7 @@ function landColour(x, z, h, steep, tile) {
 function gridMesh(xs, zs, colourAt, material) {
   const nx = xs.length, nz = zs.length, hs = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) hs[j * nx + i] = heightAt(xs[i], zs[j]);
-  const tris = (nx - 1) * (nz - 1) * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9);
+  const tris = (nx - 1) * (nz - 1) * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9), kind = new Float32Array(tris * 3);
   let o = 0;
   const put = (i, j) => { pos[o] = xs[i]; pos[o + 1] = hs[j * nx + i]; pos[o + 2] = zs[j]; o += 3; };
   const tri = (a, b, cc) => {
@@ -416,7 +423,7 @@ function gridMesh(xs, zs, colourAt, material) {
     const span = Math.max(Math.abs(pos[s] - pos[s + 3]), Math.abs(pos[s] - pos[s + 6]), Math.abs(pos[s + 2] - pos[s + 5]), Math.abs(pos[s + 2] - pos[s + 8]), 0.1);
     const steep = (Math.max(pos[s + 1], pos[s + 4], pos[s + 7]) - Math.min(pos[s + 1], pos[s + 4], pos[s + 7])) / span;
     const c = colourAt(cx, cz, cy, steep);
-    for (let k = 0; k < 3; k++) { col[s + k * 3] = c.r; col[s + k * 3 + 1] = c.g; col[s + k * 3 + 2] = c.b; }
+    for (let k = 0; k < 3; k++) { col[s + k * 3] = c.r; col[s + k * 3 + 1] = c.g; col[s + k * 3 + 2] = c.b; kind[s / 3 + k] = landKind; }
   };
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
     // the same diagonal as three's PlaneGeometry, so the tiles look as they always did
@@ -426,6 +433,7 @@ function gridMesh(xs, zs, colourAt, material) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('landKind', new THREE.BufferAttribute(kind, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return new THREE.Mesh(geo, material);
@@ -483,7 +491,7 @@ export function buildLand(scene) {
     scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
   const ocean = buildOcean(scene);
-  return { tiles, ocean };
+  return { tiles, ocean, mats: [groundMat, rockMat] };
 }
 
 // ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------
