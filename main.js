@@ -506,7 +506,7 @@ const TYPES = {
   // a straight-six engine block, crank pulley at -x (no random draws: it's placed with the map's own numbers):
   // oil pan, block, head and a rounded rocker cover, spark plugs along one side and the exhaust manifold on the other,
   // the bellhousing at the back, an alternator and an oil filter
-  engine: { req: 0, gain: 3, r: 0.6, noSpawn: true, build: () => {
+  engine: { req: 0, gain: 3, r: 0.6, large: true, noSpawn: true, build: () => {
     const iron = 0x4a4440, rust = 0x6e3a22, V = (x, y, z) => new THREE.Vector3(x, y, z);
     const parts = [P(RR(0.72, 0.14, 0.04, 0.03), 0x5a2e1c, 0, 0.07, 0, 1, 1, 0.36),   // oil pan
       P('box', iron, 0, 0.365, 0, 0.8, 0.45, 0.42),                                       // block
@@ -556,7 +556,7 @@ const TYPES = {
     return parts;
   } },
   // a sofa on short feet: rounded seat base, rolled arms, a back with two seat and two back cushions, a worn patch
-  sofa: { req: 0, gain: 2, r: 1.1, noSpawn: true, build: () => {
+  sofa: { req: 0, gain: 2, r: 1.1, large: true, noSpawn: true, build: () => {
     const f = pick([0x8a6a4a, 0x6a7a5a, 0x8a5a5a, 0x7a6a7a]), parts = [];
     for (const x of [0.36, -0.36]) for (const z of [0.9, -0.9]) parts.push(P('taper', 0x4a3a2a, x, 0.04, z, 0.035, 0.08, 0.035, Math.PI, 0, 0));
     parts.push(P(RR(0.9, 0.3, 0.04, 0.02), f, 0, 0.23, 0, 1, 1, 1.56),                    // seat base
@@ -589,7 +589,7 @@ const TYPES = {
   } },
   // an old fridge: rounded top, freezer and main doors standing proud of the front, chrome handles on stand-offs,
   // a kick grille, feet, a badge and rust
-  fridge: { req: 0, gain: 2.5, r: 0.6, noSpawn: true, build: () => {
+  fridge: { req: 0, gain: 2.5, r: 0.6, large: true, noSpawn: true, build: () => {
     const c = pick([0xe8e2d0, 0xd8d2a8, 0x9aa890]), chrome = 0x9a9a9a, V = (x, y, z) => new THREE.Vector3(x, y, z);   // white, almond, avocado
     const parts = [P(RR(0.75, 1.76, 0.12, 0.02), c, 0, 0.92, 0, 1, 1, 0.8)];
     for (const x of [0.3, -0.3]) for (const z of [0.32, -0.32]) parts.push(P('box', 0x2a2622, x, 0.02, z, 0.06, 0.04, 0.06));
@@ -1410,6 +1410,7 @@ const D = createDestruction({
   // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
   // (by a throw) they land on the ground by the building, to be picked up by going there
   salvage: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
+  loose: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),   // hay bales from inside a barn
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); } },
@@ -2602,7 +2603,7 @@ function gather(type, at) {
   const T = TYPES[type], parts = T.build({});
   const g = new THREE.Mesh(bake(parts), objMat);
   g.castShadow = true;
-  g.userData = { type, parts, r: T.r, gain: T.gain };
+  g.userData = { type, parts, r: T.r, gain: T.gain, large: !!T.large };
   g.position.copy(at).setY(Math.min(at.y, H * 0.5));
   scene.add(g);
   hold(g, false);
@@ -2749,6 +2750,7 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
+  if (e.code === 'Digit3' && !e.repeat) toggleArmed('special');
   if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);   // the Composition window
   if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
@@ -2960,7 +2962,7 @@ const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collec
 // Hurl: tractors, mobile homes and the like, stored out of sight, as many as the storm's size allows
 const big = [];
 // how many large things the storm can carry, by size: dust devil and EF0 3, EF1 6, EF2 5, EF3 7, EF4 9, EF5 12
-const BIG_BY_LVL = [1, 3, 6, 7, 8, 9, 12];
+const BIG_BY_LVL = [3, 4, 6, 7, 8, 9, 12];
 const bigMax = () => BIG_BY_LVL[Math.min(6, Math.floor(st.lvl))];
 let bigShown = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
@@ -3055,8 +3057,14 @@ function chamberMenu(btn, menu, pool, emptyText) {
 const chamberMenus = [];
 const flingMenu = chamberMenu(flingBtn, document.getElementById('flingMenu'), ammo, 'Nothing to fling yet');
 const hurlMenu = chamberMenu(hurlBtn, document.getElementById('hurlMenu'), big, 'Nothing to hurl yet');
-chamberMenus.push(flingMenu, hurlMenu);
-const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); };
+// Special: the same kind of list; it holds nothing until special abilities are added
+const specials = [], specialBtn = $('special');
+const specialMenu = chamberMenu(specialBtn, document.getElementById('specialMenu'), specials, 'No special abilities yet');
+function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'cooldown'); }
+specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
+specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
+chamberMenus.push(flingMenu, hurlMenu, specialMenu);
+const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMenu.update(); };
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
   armedReadyShown = ammo.length > 0;
@@ -3070,6 +3078,7 @@ function updateBar() {
   bigEl.textContent = `${big.length}/${bigMax()}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
+  $('special').classList.toggle('armed', armed === 'special');
   hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
   document.body.classList.toggle('aiming', !!armed);
   updateInventory();
@@ -3303,6 +3312,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   return ray.ray.intersectPlane(groundPlane, out);
 }
 function fireAt(cx, cy, mode = 'fling') {
+  if (mode === 'special') { useSpecial(); return; }   // (no special abilities yet: just says so)
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
@@ -3484,7 +3494,7 @@ function toss(type, c) {
   const a = rand() * Math.PI * 2, out = rr(3, 7);
   m.position.set(c.x + Math.cos(a) * 1.5, Math.max(1.2, (c.y || 0) + 0.5), c.z + Math.sin(a) * 1.5);
   m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
+  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
     fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
   scene.add(m);
   tossed.push(m);
@@ -4173,7 +4183,7 @@ function drawMinimap(dt) {
     const p = g.position;
     if (!g.visible || !near(p.x, p.z)) continue;   // (not the train while it's in a tunnel)
     const u = g.userData, col = MM_COL[u.type];
-    dot(p.x, p.z, u.large ? 5 : u.type === 'deadtree' ? 4 : col ? 3 : 2, col || '#f4ecd0');
+    dot(p.x, p.z, u.large && u.r >= 1.5 ? 5 : u.type === 'deadtree' ? 4 : col ? 3 : 2, col || '#f4ecd0');
   }
   // what the camera sees: a pale wedge from the storm
   const a = Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw));
@@ -4230,8 +4240,8 @@ function drawZoneMap(dt) {
   }
   for (const g of things) {   // the bigger things lying about (not the small stuff, which would only be noise)
     const u = g.userData, col = MM_COL[u.type];
-    if (!g.visible || !(col || u.large)) continue;
-    dot(g.position.x, g.position.z, u.large ? 7 : u.type === 'deadtree' ? 4.5 : 3.6, col || '#f4ecd0');
+    if (!g.visible || !(col || (u.large && u.r >= 1.5))) continue;   // (not a sofa or an engine: only the big ones)
+    dot(g.position.x, g.position.z, u.large && u.r >= 1.5 ? 7 : u.type === 'deadtree' ? 4.5 : 3.6, col || '#f4ecd0');
   }
   // you: the storm, a red dot with a dark ring, and a pale wedge for where the camera looks
   zm.setTransform(1, 0, 0, 1, 0, 0);
