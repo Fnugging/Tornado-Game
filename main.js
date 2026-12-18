@@ -3282,8 +3282,8 @@ function shakeThing(g, t) {
 // Tractors the same way: wrecked by thrown things, they come apart into tires and an engine.
 // (Sucked up whole instead, they stay in one piece for Hurl.)
 const BREAKS = {
-  // a trailer counts hits rather than force: the 5th Fling hit breaks it, and any Hurl does at once
-  mobilehome: { hp: 3, flings: 5, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
+  // each takes hp of damage: a thrown thing does its load / 3.5 (heavier ammo, fewer hits); a Hurl always at least 1
+  mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
   junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
   pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
@@ -3508,7 +3508,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const CABIN_FLINGS = 6;   // Fling hits that bring a log cabin down
+const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
   dropOutline(m);
@@ -3518,12 +3518,12 @@ function smash(m, u) {
   // a hurled thing hits everything within HURL_BLAST of where it lands: full force in the middle, less further out
   const R = u.hurl ? HURL_BLAST / PHYS.near : 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
   const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood');
-  // a log cabin comes down on its CABIN_FLINGS-th Fling hit, whatever it was hit with
+  // a log cabin comes down once its Fling hits add up to CABIN_HP, the same damage a tractor or trailer takes
   if (!u.hurl) for (const S of D.structures) {
     if (S.name !== 'cabin' || !S.attached || S.done) continue;
     if (Math.hypot(S.center.x - m.position.x, S.center.z - m.position.z) > S.radius + u.r + 0.5) continue;
-    S.flingHits = (S.flingHits || 0) + 1;
-    if (S.flingHits >= CABIN_FLINGS) D.blast(S.center, Math.hypot(S.radius, S.top - S.center.y) + 0.5, 1e9);   // (every piece of it, chimney and all)
+    S.hp = (S.hp ?? CABIN_HP) - load / 3.5;
+    if (S.hp <= 0) D.blast(S.center, Math.hypot(S.radius, S.top - S.center.y) + 0.5, 1e9);   // (every piece of it, chimney and all)
   }
   let hits = 0;
   for (let k = things.length - 1; k >= 0; k--) {
@@ -3533,10 +3533,7 @@ function smash(m, u) {
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
     if (B) {   // mobile homes and tractors: dented and knocked askew, until enough hits break them open
-      if (B.flings) {   // counted hits: one per Fling that lands on it, a Hurl anywhere in its blast breaks it outright
-        if (!u.hurl && d > R) continue;
-        ou.hp = u.hurl ? 0 : (ou.hp ?? B.flings) - 1;
-      } else ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
+      ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
       if (ou.hp > 0) {
         if (L > 0.5) { ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04); o.rotation.x = ou.rx; o.rotation.z = ou.rz; D.fx('clang', o.position, Math.min(1, L / 4)); }
         continue;
