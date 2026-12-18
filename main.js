@@ -524,7 +524,7 @@ const TYPES = {
   } },
   // A water trough, three looks: a plank trough on skids, a galvanised round-ended stock tank, and an old grey plank
   // trough up on legs. The water sits below the rim, its edges tucked into the walls.
-  trough: { req: 0, gain: 3, r: 1.4, large: true, build: ({ variant } = {}) => {
+  trough: { req: 0, gain: 3, r: 1.4, build: ({ variant } = {}) => {
     const c = pick([0x8c4a2a, 0x7a3e24, 0x946044]), v = variant ?? LOOKS.trough++ % 3, water = 0x4a5a58, iron = 0x3e3a36;
     const parts = [];
     if (v === 1) {   // stock tank: two half-round ends and straight sides of ribbed steel, a rolled rim
