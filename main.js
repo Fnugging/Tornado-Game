@@ -795,12 +795,20 @@ const TYPES = {
   cabin: { req: 2.2, gain: 16, r: 3.6, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
-  // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces, some rusted away
+  // an old rusted oil derrick: four splayed legs tapering to a crown block, cross-girts and diagonal braces (some
+  // rusted away) meeting at the legs, on a floor of planks over three sills; a ladder up one face to the monkey
+  // board, which has a rail; a railing round the crown; a cable down from the crown to a travelling block and hook;
+  // and a cable drum on the floor. (The random draws come in the same order as before, so every derrick stands where
+  // it did.)
   derrick: { req: 1, gain: 5, r: 3.2, scrap: 8, build: () => {
-    const steel = () => pick(RUSTS), Ht = rr(14, 17), B = 2.3, Tp = 0.55, w = (h) => B - (B - Tp) * h / Ht;
-    const parts = [P('box', 0x5a4a3a, 0, 0.15, 0, 5.6, 0.3, 5.6)];   // the old timber floor
+    const steel = () => pick(RUSTS), Ht = rr(14, 17), B = 2.3, Tp = 0.55, w = (h) => B - (B - Tp) * h / Ht, F = 0.3;
+    const wood = 0x5a4a3a, iron = 0x3a3632, H = Math.PI / 2;
+    const parts = [];
+    for (const z of [-2.2, 0, 2.2]) parts.push(P('box', shade(wood, 0.8), 0, 0.09, z, 5.6, 0.18, 0.2));   // sills
+    for (let i = 0; i < 11; i++) parts.push(P('box', shade(wood, i % 2 ? 1 : 0.92), -2.55 + i * 0.51, 0.24, 0, 0.48, 0.12, 5.6));   // floor planks
     const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
-    for (const [sx, sz] of C) parts.push(strut(steel(), sx * B, 0.3, sz * B, sx * Tp, Ht, sz * Tp, 0.24));
+    for (const [sx, sz] of C) parts.push(strut(steel(), sx * B, F, sz * B, sx * Tp, Ht, sz * Tp, 0.24));
+    for (const [sx, sz] of C) parts.push(P('box', iron, sx * B, F + 0.03, sz * B, 0.4, 0.06, 0.4));   // a foot plate under each leg
     const levels = [2.6, 5.6, 8.6, 11.6, Ht - 0.3];
     levels.forEach((h, l) => {
       const a = w(h);
@@ -814,13 +822,29 @@ const TYPES = {
       for (let k = 0; k < 4; k++) {   // one diagonal brace up each face, alternating
         if (rand() < 0.2) continue;
         const [x0, z0] = C[k], [x1, z1] = C[(k + 1) % 4], flip = (k + l) % 2;
-        parts.push(flip ? strut(steel(), x0 * b0, h0, z0 * b0, x1 * a, h, z1 * a, 0.09) : strut(steel(), x1 * b0, h0, z1 * b0, x0 * a, h, z0 * a, 0.09));
+        parts.push(flip ? strut(steel(), x0 * b0, h0 + 0.1, z0 * b0, x1 * a, h - 0.1, z1 * a, 0.09) : strut(steel(), x1 * b0, h0 + 0.1, z1 * b0, x0 * a, h - 0.1, z0 * a, 0.09));
       }
     });
     parts.push(P('box', steel(), 0, Ht + 0.2, 0, 1.7, 0.3, 1.7));   // crown block
-    parts.push(strut(steel(), -0.5, Ht + 0.3, 0, 0, Ht + 1.4, 0, 0.12), strut(steel(), 0.5, Ht + 0.3, 0, 0, Ht + 1.4, 0, 0.12));
-    parts.push(P('box', 0x5a4a3a, 0, Ht * 0.68, w(Ht * 0.68) * 0.6, w(Ht * 0.68) * 1.6, 0.12, 0.8));   // monkey board
-    parts.push(strut(0x2e2a26, 0, Ht, 0, rr(-0.6, 0.6), 2.6, rr(-0.6, 0.6), 0.05));   // a cable hanging from the crown
+    parts.push(strut(steel(), -0.5, Ht + 0.3, -0.04, 0, Ht + 1.4, -0.04, 0.12), strut(steel(), 0.5, Ht + 0.3, 0.04, 0, Ht + 1.4, 0.04, 0.12));   // (side by side where they meet)
+    parts.push(P('cyl12', iron, 0, Ht + 1.3, 0, 0.22, 0.14, 0.22, H, 0, 0));   // the sheave at the top of the A-frame
+    const Hm = Ht * 0.68, wm = w(Hm);
+    parts.push(P('box', wood, 0, Hm, wm * 0.6, wm * 1.6, 0.12, 0.8));   // monkey board
+    parts.push(strut(iron, -wm * 0.8, Hm + 0.9, wm * 0.6 + 0.38, wm * 0.8, Hm + 0.9, wm * 0.6 + 0.38, 0.05));   // its rail
+    for (const sx of [-1, 1]) parts.push(strut(iron, sx * wm * 0.75, Hm + 0.06, wm * 0.6 + 0.38, sx * wm * 0.75, Hm + 0.92, wm * 0.6 + 0.38, 0.05));
+    const ex = rr(-0.6, 0.6), ez = rr(-0.6, 0.6);
+    parts.push(strut(0x2e2a26, 0, Ht, 0, ex, 2.9, ez, 0.05));   // a cable hanging from the crown
+    parts.push(P('box', iron, ex, 2.75, ez, 0.36, 0.5, 0.24), P('torus', iron, ex, 2.28, ez, 0.16, 0.16, 0.5));   // the travelling block and its hook
+    // a railing round the crown, on four little posts
+    const cw = w(Ht - 0.3) + 0.05;
+    for (const [sx, sz] of C) parts.push(strut(iron, sx * cw, Ht + 0.35, sz * cw, sx * cw, Ht + 1.0, sz * cw, 0.05));
+    for (let k = 0; k < 4; k++) { const [x0, z0] = C[k], [x1, z1] = C[(k + 1) % 4]; parts.push(strut(iron, x0 * cw, Ht + 0.95, z0 * cw, x1 * cw, Ht + 0.95, z1 * cw, 0.045)); }
+    // a ladder up the +x face, just outside it, from the floor to the monkey board
+    for (const z of [0.25, -0.25]) parts.push(strut(iron, w(F) + 0.16, F + 0.06, z, w(Hm) + 0.16, Hm, z, 0.05));
+    for (let y = 0.7; y < Hm - 0.2; y += 0.45) parts.push(strut(iron, w(y) + 0.16, y, 0.25, w(y) + 0.16, y, -0.25, 0.035));
+    // a cable drum on the floor, on two stands, with its brake band
+    for (const z of [0.7, -0.7]) parts.push(P('box', iron, -1.1, 0.6, z, 0.3, 0.6, 0.12));
+    parts.push(P('cyl12', 0x4a4038, -1.1, 0.75, 0, 0.32, 1.28, 0.32, H, 0, 0), P('cyl12', iron, -1.1, 0.75, 0, 0.42, 0.08, 0.42, H, 0, 0));
     return parts;
   } },
   // a nodding-donkey pumpjack, beam along x: the walking beam rocks on the samson post, the cranks and their
