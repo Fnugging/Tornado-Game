@@ -2,7 +2,7 @@
 // A gravel bed, weathered timber ties and two rusty rails, from a stone tunnel mouth in the northern range to another
 // in the western range. Scenery only: the storm passes over it.
 import * as THREE from 'three';
-import { RAIL, railPath } from './world.js';
+import { RAIL, railPath, ROAD_HALF } from './world.js';
 
 const GAUGE = 1.435 / 2;   // half the distance between the rails
 const TIE_TOP = 0.4, RAIL_TOP = 0.54;
@@ -25,45 +25,178 @@ function ribbon(path, profile, colours, pos, col) {
   }
 }
 
-// a stone tunnel mouth at (x, z), facing the way (fx, fz): a headwall with an arched opening, lined back into the
-// hill (RAIL.depth metres) and dark inside. dims (optional) sizes it: half width W, height Ht, the opening's half width
-// ow and the height its arch springs from os (the road's tunnel is wider).
-export function portal(scene, x, z, fx, fz, dims = {}) {
-  const g = new THREE.Group(), deep = dims.deep ?? RAIL.depth;
-  const W = dims.W ?? 11, Ht = dims.Ht ?? 10.5, ow = dims.ow ?? 2.7, os = dims.os ?? 3.8;
+// ---------- Tunnel mouths: a stone headwall with an arched opening, for the railway and the road ----------
+// Built like a real masonry portal: a mortared wall faced with coursed stone blocks laid in relief, staggered row on row
+// and cut to fit round the arch; a ring of wedge-shaped voussoirs with a keystone at the crown, resting on two imposts;
+// a jointed coping along the top with the hillside behind it; a sooty lining back into the hill and darkness at the back.
+// All of it is one model (one draw call), coloured by its faces: each stone its own shade, damp at the foot, and (on
+// the railway) the smoke of the trains blackening the stone over the arch. Local space: x across, y up from the
+// ground, the front at z = 0 facing +z, the tunnel running back to z = -deep. Its own random numbers (the map's are
+// untouched).
+export const PORTALS = {
+  rail: { W: 11, Ht: 10.5, ow: 2.7, os: 3.8, soot: 1 },
+  road: { W: 13, Ht: 13.5, ow: ROAD_HALF + 0.9, os: 4.2, soot: 0.35 },
+};
+const RING_W = 0.8, KEY_UP = 0.3;           // voussoir depth; how far the keystone stands up past the ring
+const IMPOST_X = 0.15;                      // how far each impost reaches past the ring
+const JOINT = 0.025;                        // half a mortar joint
+const OUT = { block: 0.06, ring: 0.12, key: 0.2, impost: 0.12 };   // how far each kind of stone stands off the wall
+const STONE = [0x857a6e, 0x7e7468, 0x8c8174, 0x786e62, 0x8a7d6c, 0x7f776d, 0x887c70];
+const RING_STONE = [0x6e6458, 0x675e53, 0x72685c, 0x6a6055];
+const COPING = [0x6e655a, 0x6a6157, 0x74695d];
+const MORTAR = 0x5c544a, LINING = 0x2e2924, EARTH = 0x756a58, DARK = 0x080605, WALL_END = 0x7a7064;
+
+export function portalGeometry(dims = PORTALS.rail, seedN = 1) {
+  const { W, Ht, ow, os, soot = 0 } = dims, deep = dims.deep ?? RAIL.depth;
+  let sd = 9973 + Math.abs(Math.floor(seedN)) * 7919;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const pos = [], col = [], c = new THREE.Color();
+  const tri = (a, b, d, hex, k) => {
+    c.setHex(hex).multiplyScalar(k);
+    for (const p of [a, b, d]) { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); }
+  };
+  // a solid of 8 corners (0-3 round the back, 4-7 the same round the front), every face turned to face out;
+  // its back is left off when it lies against the wall
+  const solid = (P, hex, k, back = false) => {
+    const m = [0, 1, 2].map((i) => P.reduce((s, p) => s + p[i], 0) / 8);
+    const faces = [[4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    if (back) faces.push([0, 1, 2, 3]);
+    for (const f of faces) {
+      let [a, b, d, e] = f.map((i) => P[i]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const fc = [0, 1, 2].map((i) => (a[i] + b[i] + d[i] + e[i]) / 4);
+      if (n[0] * (fc[0] - m[0]) + n[1] * (fc[1] - m[1]) + n[2] * (fc[2] - m[2]) < 0) [b, e] = [e, b];
+      tri(a, b, d, hex, k); tri(a, d, e, hex, k);
+    }
+  };
+  // a slab between two outlines at z0 and z1: q is [[x, y] x4] round the face
+  const slab = (q, z0, z1, hex, k, back) => solid([...q.map(([x, y]) => [x, y, z0]), ...q.map(([x, y]) => [x, y, z1])], hex, k, back);
+  const box = (x0, x1, y0, y1, z0, z1, hex, k) => slab([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0, z1, hex, k, true);
+  // weathering: damp at the foot, and soot over the arch where the smoke rolls up the face
+  const tone = (x, y) => {
+    let k = 0.92 + rnd() * 0.14;
+    if (y < 0.9) k *= 0.88;
+    if (soot && y > os) k *= 1 - soot * 0.45 * Math.exp(-((Math.hypot(x / 1.6, y - (os + ow + 0.5)) / 3.2) ** 2));
+    return k;
+  };
+
+  // the wall: mortar on its face, an arched hole lined back into the hill
   const face = new THREE.Shape();
   face.moveTo(-W, -1.5); face.lineTo(W, -1.5); face.lineTo(W, Ht); face.lineTo(-W, Ht); face.lineTo(-W, -1.5);
   const hole = new THREE.Path();
   hole.moveTo(-ow, -1.5); hole.lineTo(ow, -1.5); hole.lineTo(ow, os); hole.absarc(0, os, ow, 0, Math.PI, false); hole.lineTo(-ow, -1.5);
   face.holes.push(hole);
-  const stone = new THREE.MeshLambertMaterial({ color: 0x857a6e, flatShading: true });
-  const lining = new THREE.MeshLambertMaterial({ color: 0x2e2924, flatShading: true });   // the tunnel's sooty inside
-  const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(face, { depth: deep, bevelEnabled: false }), [stone, lining]);
-  wall.position.z = -deep;   // its front at the mouth, the rest back into the hill
-  wall.castShadow = wall.receiveShadow = true;
-  g.add(wall);
-  // the hillside over the top of it, a coping along its front, and a ring of darker voussoirs round the arch
-  const top = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 0.4, 0.5, deep), new THREE.MeshLambertMaterial({ color: 0x7a6e60, flatShading: true }));
-  top.position.set(0, Ht + 0.2, -deep / 2 - 0.6);
-  g.add(top);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 0.8, 0.7, 1.6), new THREE.MeshLambertMaterial({ color: 0x6e655a, flatShading: true }));
-  cap.position.set(0, Ht + 0.35, -0.5);
-  cap.castShadow = true;
-  g.add(cap);
-  const ringShape = new THREE.Shape();
-  ringShape.absarc(0, os, ow + 0.8, 0, Math.PI, false);
-  ringShape.lineTo(-ow, os);
-  ringShape.absarc(0, os, ow, Math.PI, 0, true);
-  ringShape.lineTo(ow + 0.8, os);
-  const ring = new THREE.Mesh(new THREE.ExtrudeGeometry(ringShape, { depth: 0.25, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0x6a6056, flatShading: true }));
-  g.add(ring);
-  // and at the back, darkness
-  const dark = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2 + 0.1, os + ow + 1.6), new THREE.MeshBasicMaterial({ color: 0x080605 }));
-  dark.position.set(0, (os + ow + 1.6) / 2 - 1.5, -deep + 0.2);
-  g.add(dark);
-  g.position.set(x, 0, z);
-  g.rotation.y = Math.atan2(fx, fz);
-  scene.add(g);
+  let wall = new THREE.ExtrudeGeometry(face, { depth: deep, bevelEnabled: false, curveSegments: 13 });
+  wall.translate(0, 0, -deep);
+  if (wall.index) wall = wall.toNonIndexed();
+  const WP = wall.attributes.position;
+  for (const g of wall.groups) for (let i = g.start; i < g.start + g.count; i += 3) {
+    const t = [0, 1, 2].map((j) => [WP.getX(i + j), WP.getY(i + j), WP.getZ(i + j)]);
+    const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cy = (t[0][1] + t[1][1] + t[2][1]) / 3;
+    const inHole = Math.abs(cx) < ow + 0.01 && (cy < os || Math.hypot(cx, cy - os) < ow + 0.01);
+    tri(t[0], t[1], t[2], g.materialIndex === 0 ? MORTAR : inHole ? LINING : WALL_END, 1);
+  }
+  // and darkness at the back of it
+  box(-ow - 0.05, ow + 0.05, -1.5, os + ow + 0.1, -deep + 0.1, -deep + 0.2, DARK, 1);   // (a thin slab, closed all round)
+
+  // the voussoirs: wedges round the arch, the middle one the keystone, standing up past the rest
+  const N = 13, R = ow + RING_W;
+  for (let k = 0; k < N; k++) {
+    const a0 = (k / N) * Math.PI, a1 = ((k + 1) / N) * Math.PI, key = k === (N - 1) / 2;
+    const ro = R + (key ? KEY_UP : 0), at = (a, r) => [Math.cos(a) * r, os + Math.sin(a) * r];
+    const q = [at(a0, ow), at(a0, ro), at(a1, ro), at(a1, ow)];
+    // a joint between neighbours: pull each side in along the ring (the first and last sit flat on their imposts)
+    const j = JOINT / ow;
+    if (k > 0) { q[0] = at(a0 + j, ow); q[1] = at(a0 + JOINT / ro, ro); }
+    if (k < N - 1) { q[3] = at(a1 - j, ow); q[2] = at(a1 - JOINT / ro, ro); }
+    const mid = at((a0 + a1) / 2, (ow + ro) / 2);
+    slab(q, 0, key ? OUT.key : OUT.ring, key ? 0x7a6e62 : pick(RING_STONE), tone(mid[0], mid[1]));
+  }
+  // where the stone coursing has to stop at height y: half its width round the arch (with the keystone's rise)
+  const clear = (y) => {
+    if (y <= os) return ow;
+    for (let x = 0; x <= R + KEY_UP + 0.3; x += 0.02) {
+      const a = Math.atan2(y - os, x), key = Math.abs(a - Math.PI / 2) < Math.PI / N / 2 + 0.03;
+      if (Math.hypot(x, y - os) >= (key ? R + KEY_UP : R) + 0.06) return x;
+    }
+    return R + KEY_UP + 0.3;
+  };
+
+  // the face stone, course by course: a course boundary exactly at the springing, the course below it ending in the imposts
+  const nB = Math.max(3, Math.round(os / 0.75)), ch = os / nB;
+  const ix = R + IMPOST_X;   // the imposts reach this far out from the middle
+  for (let r = 0, y0 = 0; y0 < Ht - 0.05; r++, y0 += ch) {
+    const y1 = Math.min(Ht, y0 + ch), impostRow = Math.abs(y1 - os) < 1e-6;
+    // the inner edge of the coursing in this course, in 4 slices (so stones cut round the arch follow its curve)
+    const ys = [0, 1, 2, 3, 4].map((s) => y0 + (s / 4) * (y1 - y0));
+    const xs = ys.map((y, s) => impostRow ? ix : clear(s === 0 ? y + 1e-6 : s === 4 ? y - 1e-6 : y));
+    const open = y1 <= os || xs.some((x) => x > 0.05);
+    // lay stones from an outer edge inwards; the last is cut to the arch; odd courses start with a short stone
+    const lay = (sgn) => {
+      let x = W, first = true;
+      const inner = Math.max(...xs);
+      while (x > (open ? inner : 0) + 0.05) {
+        let L = first ? (r % 2 ? 0.5 + rnd() * 0.4 : 1.1 + rnd() * 0.6) : 0.9 + rnd() * 0.8;
+        first = false;
+        const stop = open ? inner : 0;
+        if (x - L - stop < 0.45) L = x - stop;   // too little left over: this one runs on to the edge
+        const xa = x - L, hex = pick(STONE), k = tone(sgn * (x - L / 2), (y0 + y1) / 2);
+        const cut = open && xa <= inner + 1e-6;
+        const sx = (v) => sgn * v;
+        if (!cut) slab([[sx(xa + JOINT), y0 + JOINT], [sx(x - JOINT), y0 + JOINT], [sx(x - JOINT), y1 - JOINT], [sx(xa + JOINT), y1 - JOINT]], 0, OUT.block, hex, k);
+        else for (let s = 0; s < 4; s++) {   // cut to the arch: four slices, each following the curve
+          const ya = s === 0 ? y0 + JOINT : ys[s], yb = s === 3 ? y1 - JOINT : ys[s + 1];
+          slab([[sx(xs[s] + JOINT), ya], [sx(x - JOINT), ya], [sx(x - JOINT), yb], [sx(xs[s + 1] + JOINT), yb]], 0, OUT.block, hex, k);
+        }
+        x = xa;
+      }
+    };
+    if (open) { lay(1); lay(-1); }
+    else {   // above the arch: one course right across
+      let x = -W, first = true;
+      while (x < W - 0.05) {
+        let L = first ? (r % 2 ? 0.5 + rnd() * 0.4 : 1.1 + rnd() * 0.6) : 0.9 + rnd() * 0.8;
+        first = false;
+        if (W - (x + L) < 0.45) L = W - x;
+        slab([[x + JOINT, y0 + JOINT], [x + L - JOINT, y0 + JOINT], [x + L - JOINT, y1 - JOINT], [x + JOINT, y1 - JOINT]], 0, OUT.block, pick(STONE), tone(x + L / 2, (y0 + y1) / 2));
+        x += L;
+      }
+    }
+    // the imposts the arch springs from, one each side, as tall as their course
+    if (impostRow) for (const sgn of [1, -1]) {
+      const xa = sgn * ow, xb = sgn * ix;
+      slab([[Math.min(xa, xb), y0 + JOINT], [Math.max(xa, xb), y0 + JOINT], [Math.max(xa, xb), y1], [Math.min(xa, xb), y1]], 0, OUT.impost, 0x7a6f63, tone(xa, y0));
+    }
+  }
+
+  // the coping: a row of capstones along the top, overhanging the face; the hillside comes down behind it
+  for (let x = -(W + 0.4), first = true; x < W + 0.35;) {
+    let L = first ? 0.8 + rnd() * 0.6 : 1.3 + rnd() * 0.6;
+    first = false;
+    if (W + 0.4 - (x + L) < 0.5) L = W + 0.4 - x;
+    box(x + 0.01, x + L - 0.01, Ht, Ht + 0.5, -1.2, 0.2, pick(COPING), tone(x + L / 2, Ht + 0.25));
+    x += L;
+  }
+  box(-(W + 0.2), W + 0.2, Ht, Ht + 0.4, -deep, -1.2, EARTH, 0.95);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+const portalMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// a tunnel mouth at (x, z), facing the way (fx, fz); dims is one of PORTALS
+export function portal(scene, x, z, fx, fz, dims = PORTALS.rail) {
+  const m = new THREE.Mesh(portalGeometry(dims, Math.round(Math.abs(x * 31 + z * 17))), portalMat);
+  m.castShadow = m.receiveShadow = true;
+  m.position.set(x, 0, z);
+  m.rotation.y = Math.atan2(fx, fz);
+  scene.add(m);
+  return m;
 }
 
 export function buildRailway(scene) {
