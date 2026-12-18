@@ -2846,6 +2846,7 @@ function freeHerd(P) {
 function wander(g, u, dt, t) {
   const c = u.cow;
   let P = c.pen;
+  if (P && !penHolds(P, g.position.x, g.position.z, -0.5)) { c.pen = P = null; c.free = true; c.home = null; c.route = null; c.dir = Math.random() * Math.PI * 2; c.wait = 0; cowSpot(g, c); }   // left outside its paddock by the storm: free out here, never put back through the fence
   if (P && !P.open && P.S && P.S.attached < P.S.pieces.length) { P.open = true; freeHerd(P); P = null; }   // the fence has a gap
   if (c.spread > 0) c.spread -= dt;
   if (c.trot > 0) c.trot -= dt;
@@ -3295,6 +3296,7 @@ function pullIn(g) {
   u.cls = classOf(u.type);
   u.pull = { t: 0, v: new THREE.Vector3(), axis: new THREE.Vector3() };
   u.rot0 = g.quaternion.clone();
+  u.yaw = g.rotation.y;   // (which way it faced, for fences while it is dragged)
   u.y0 = u.y0 ?? g.position.y;
   u.roll = 0;
   u.shaking = false;
@@ -3318,7 +3320,11 @@ function updatePulled(dt, t) {
     p.v.x += (inx + inz * 0.5) * acc * dt;
     p.v.z += (inz - inx * 0.5) * acc * dt;
     p.v.multiplyScalar(Math.exp(-1.5 * dt));
-    g.position.x += p.v.x * dt; g.position.z += p.v.z * dt;
+    const nx = g.position.x + p.v.x * dt, nz = g.position.z + p.v.z * dt;
+    // cattle dragged over the ground stop at a standing fence (they strain against it until it gives, or they are
+    // lifted clear over it)
+    if (u.cow && cowFence(g, nx, nz, u.yaw) < Math.min(COW_FENCE, cowFence(g, g.position.x, g.position.z, u.yaw))) p.v.set(0, 0, 0);
+    else { g.position.x = nx; g.position.z = nz; }
     // tipping toward the funnel as it goes, and hopping over the ground
     const ramp = Math.min(1, p.t * 1.5);
     p.axis.set(inz, 0, -inx);
