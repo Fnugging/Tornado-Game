@@ -142,7 +142,7 @@ briefly in the swirl.
 | **Engine block** | 208 | 9 | 44 | 0 | 1 | Floats 2 cm. Readable, but crude. |
 | **Shopping cart** | 512 | 36 | 89 | 4 | 0 | 4 flickering pairs where the bars cross. |
 | **Rusty bike** | 336 | 14 | 86 | 1 | 0 | Readable; the frame tubes are square. |
-| **Dead tree** | 868 | 31 | 0 | 0 | 0 | Rebuilt recently. No problems found. |
+| **Dead tree** | 868 → 1,800–3,100 | 31 → 3–6 | 0 | 0 | 0 | Rebuilt again: one smooth, ridged trunk flaring into roots, each limb a curved, tapering tube ending in pale snapped wood, bark greying toward the tips. Same skeleton and map draws; branches still tear off one at a time. |
 | **Cow skull** | 288 | 14 | 43 | 0 | 2 | Rebuilt recently; 2 small clips at the horns. |
 | **Fish** | 88 | 6 | 50 | 0 | 0 | Floats 4 cm (lying on its side). Otherwise fine. |
 | **Bone** | 36 | 3 | 100 | 0 | 2 | A box with cube ends; it needs knobbed ends. |
