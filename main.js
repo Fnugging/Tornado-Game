@@ -3813,6 +3813,11 @@ function smash(m, u) {
   else if (load > 1) D.fx('dust', m.position, Math.min(8, 2 + load * 0.4));
   showImpact(m.position, load, res.n + hits);
   if (BREAKS[u.type]) spill(m.position.clone().setY(0), u.type);   // a hurled trailer or tractor bursts open where it lands
+  else if (u.type === 'silo') {   // a hurled silo bursts into a pile of 3-8 pieces of scrap metal, there to be picked up
+    const c = m.position.clone().setY(0);
+    for (let k = 3 + Math.floor(Math.random() * 6); k > 0; k--) toss('scrap', c);
+    wrecked(WRECK_MSG.silo);
+  }
   else if (WRECK_MSG[u.type]) wrecked(WRECK_MSG[u.type]);   // a hurled silo or water tower smashes
   shatter(m, m.position.clone().setY(-1), 6);
 }
