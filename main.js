@@ -2848,8 +2848,12 @@ addEventListener('pointercancel', endPointer);
 addEventListener('blur', () => { endPointer({ pointerId: stick.id }); endPointer({ pointerId: look.id }); });   // leaving the window lets go too
 
 // ---------- Sound: category-up sting (made on the fly, no files) ----------
+// SOUND: false = the game is silent. Every sound (the level-up sting here, the creaks, crashes and clangs in
+// destruct.js) plays through actx, which is never made while this is off. Set it to true to bring them all back.
+const SOUND = false;
 let actx = null;
 function initAudio() {
+  if (!SOUND) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state !== 'running') {
