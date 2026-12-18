@@ -544,7 +544,7 @@ export function createDestruction(ctx) {
       if (rat > 0.02) {
         pc.rat = rat;
         jitter(pc, t);
-        if (ratio < 1 && ratio > 0.4 && t - S.lastBreak > 4 && D < Rin + ctx.CELL) hint = true;   // (only a piece the funnel is actually on: within a square of it)
+        if (ratio < 1 && ratio > 0.4 && t - S.lastBreak > 4 && D < Rin + ctx.CELL && !S.wreckSaid) hint = true;   // (only a piece the funnel is actually on, of a building not yet wrecked)
         if (ratio > 0.7 && ratio < 1 && pc.mass > 0.4) creak(0.35);
         if (pc.kind.snd === 'metal' && rat > 0.5) rattle(0.25 * rat);
       } else if (pc.rat) { pc.rat = 0; draw(pc); }
