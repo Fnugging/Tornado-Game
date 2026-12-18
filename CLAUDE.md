@@ -1,0 +1,37 @@
+# Tornado game: notes for Claude
+
+## What it is
+A katamari-style browser game in a 16-bit pixel look: you start as a dust devil on the Great Plains and grow toward
+EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modules with three.js (vendored in
+`vendor/`), no build step. Live at https://fnugging.github.io/Tornado-Game/ (GitHub Pages, from `main`).
+
+**Run it:** `python3 -m http.server` in the repo root, then open http://localhost:8000/. `?dev=1` forces the dev menu on.
+
+## Where things live
+- `main.js`: the game. Its sections are marked `// ---------- Name ----------`: Progression (size, categories,
+  speeds), Renderer, map objects (each type's builder), Tornado, Pickups (drag, lift, orbit, growth), Input, HUD,
+  Action bar (Fling, Hurl, Surge, Special), edges of the world, Update and Loop, Dev menu hooks, and the model
+  viewer hooks.
+- `config.js`: tuning in one place: lift thresholds, weights and weight classes, materials, impact damage, piece
+  strengths, slope and water weakening.
+- `destruct.js`: destructible structures: wind stress, support graph, collapse, loose-piece physics, impact
+  damage, effects and sounds.
+- `structures.js`: what each structure is made of (barn, farmhouses, silo, water tower, fences, dock, cabin…).
+- `models.js`: hand-built shapes (tubes, hulls, animals, vehicle bodies).
+- `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).
+  `roads.js` and `railway.js`: the highway and the railway.
+- `look.js`: the low-res render, 16-shade dither and lighting.
+- `dev.js`: the dev menu (P). `modelviewer.js` + `registry.js`: the model viewer and its list of every model.
+
+## Asset rules
+All models and assets must follow MODELS.md.
+
+@MODELS.md
+
+## Working rules
+- Keep game balance values in the central config (`config.js`, or the tuning blocks at the top of `main.js`), not hard-coded.
+- Don't break pickup, Fling, destruction, collapse or impact damage; test with the dev menu (P).
+- Keep performance smooth (aim for 60 fps).
+- Pull the latest `main` before starting work; make small, clear commits; don't rewrite parts someone else is
+  working on without asking.
+- When a new rule is agreed, add it to MODELS.md (asset rules) or CLAUDE.md (everything else) and commit it.
