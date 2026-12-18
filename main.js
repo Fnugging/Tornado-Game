@@ -1289,7 +1289,7 @@ const D = createDestruction({
   salvage: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
-  tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK ON SOMETHING YOUR OWN SIZE', 'cooldown'); } },
+  tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); } },
 });
 const ONE = new THREE.Vector3(1, 1, 1);
 function buildBarn(x, z, ry) {
@@ -3274,7 +3274,7 @@ function strain(g, t, dt, need, dx, dz) {
   if (d > funnelR(0) + u.r) { const s = 0.5 * k * dt; g.position.x -= (dx / d) * s; g.position.z -= (dz / d) * s; }
   u.shedT = (u.shedT ?? rr(0.3, 1)) - dt * k;
   if (u.shedT <= 0) { u.shedT = rr(0.7, 1.5); shedPart(g); }
-  if (t - tooBigAt > 6) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK ON SOMETHING YOUR OWN SIZE', 'cooldown'); }
+  if (t - tooBigAt > 6) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); }
 }
 // one of a vehicle's loose parts tears off: it becomes a free piece for the wind (destruct.js) and is gone from the vehicle
 function shedPart(g) {
@@ -3869,7 +3869,7 @@ function step(dt, t) {
       g.rotation.x = u.rx + Math.sin(t * 31 + i) * amp;
       g.rotation.z = u.rz + Math.cos(t * 27 + i) * amp;
       u.shaking = true;
-      if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK ON SOMETHING YOUR OWN SIZE', 'cooldown'); }
+      if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); }
     }
   }
   D.update(dt, t);
