@@ -189,13 +189,16 @@ export function railDist(x, z) {
   }
   return best < RAIL_FAR * RAIL_FAR ? Math.sqrt(best) : Infinity;
 }
-// Ground height anywhere in the world (with the cutting dug where the railway runs into the hills).
+// Ground height anywhere in the world (with the cuttings dug where the railway and the road run into the hills).
 export function heightAt(x, z) {
   const h = landHeight(x, z);
   if (h <= 0) return h;
+  let out = h;
   const d = railDist(x, z);
-  if (!(d < CUT_FLAT + h / CUT_SLOPE)) return h;
-  return Math.min(h, Math.max(0, d - CUT_FLAT) * CUT_SLOPE);
+  if (d < CUT_FLAT + h / CUT_SLOPE) out = Math.min(out, Math.max(0, d - CUT_FLAT) * CUT_SLOPE);
+  const e = roadCutDist(x, z);
+  if (e < ROAD_CUT_FLAT + h / CUT_SLOPE) out = Math.min(out, Math.max(0, e - ROAD_CUT_FLAT) * CUT_SLOPE);
+  return out;
 }
 const _g = { x: 0, z: 0 };
 // downhill slope (rise per metre) at (x, z)
@@ -225,8 +228,13 @@ export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
 // It comes in off the east edge, swings south through the middle of the plains and runs out west into the foothills,
 // crossing the railway on the way. A curve through these points (x, z), smoothed, sampled every ROAD_STEP metres.
 export const ROAD_HALF = 3.6;   // half the width of the blacktop
+// Its west end runs straight into the foothills in a cutting and goes into a tunnel where the hill has risen
+// ROAD_PORTAL_H (the stone mouth is built in roads.js).
+const ROAD_Z = 614, ROAD_PORTAL_H = 13;
+let ROAD_IN = -360;
+for (let x = -330; x > HILL_X - 300; x -= 0.5) if (landHeight(x, ROAD_Z) >= ROAD_PORTAL_H) { ROAD_IN = x; break; }
 const ROAD_CTRL = [[EAST_EXTRA + 360, 50], [EAST_EXTRA + 270, 55], [360, 60], [291, 70], [257, 104], [243, 154], [227, 214], [197, 264], [126, 290], [46, 304], [-24, 344],
-  [-75, 404], [-85, 454], [-62, 514], [-75, 564], [-115, 598], [-175, 614], [-260, 616], [-360, 614]];
+  [-75, 404], [-85, 454], [-62, 514], [-75, 564], [-115, 598], [-175, 614], [-260, 616], [-320, ROAD_Z], [ROAD_IN, ROAD_Z]];
 const ROAD_STEP = 1.5, ROAD_SMOOTH = 30;   // metres between points; how far either side each point is averaged over
 export const ROAD_PTS = (() => {
   // evenly spaced points along a polyline of [x, z]
@@ -289,6 +297,25 @@ export function roadNear(x, z) {
   return bi < 0 ? { d: Infinity, p: null } : { d: Math.sqrt(best), p: ROAD_PTS[bi] };
 }
 export const roadDist = (x, z) => roadNear(x, z).d;
+// The tunnel mouth at the road's west end, facing out of the hill, and the cutting dug for the road on the way in
+// (going on under the mouth, as the railway's does). roadCutDist: how far (x, z) is from the road there, else Infinity.
+const ROAD_END = ROAD_PTS[ROAD_PTS.length - 1];
+export const ROAD_TUNNEL = { x: ROAD_END.x, z: ROAD_END.z, fx: -ROAD_END.dx, fz: -ROAD_END.dz, depth: PORTAL_DEPTH };
+const ROAD_CUT_FLAT = ROAD_HALF + 2.2, ROAD_CUT = [];
+for (const p of ROAD_PTS) if (landHeight(p.x, p.z) > 0) ROAD_CUT.push(p.x, p.z);
+for (let k = ROAD_STEP; k <= CUT_IN; k += ROAD_STEP) ROAD_CUT.push(ROAD_END.x + ROAD_END.dx * k, ROAD_END.z + ROAD_END.dz * k);
+const RCB = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+for (let i = 0; i < ROAD_CUT.length; i += 2) {
+  RCB.x0 = Math.min(RCB.x0, ROAD_CUT[i]); RCB.x1 = Math.max(RCB.x1, ROAD_CUT[i]);
+  RCB.z0 = Math.min(RCB.z0, ROAD_CUT[i + 1]); RCB.z1 = Math.max(RCB.z1, ROAD_CUT[i + 1]);
+}
+function roadCutDist(x, z) {
+  const m = 40;
+  if (x < RCB.x0 - m || x > RCB.x1 + m || z < RCB.z0 - m || z > RCB.z1 + m) return Infinity;
+  let best = Infinity;
+  for (let i = 0; i < ROAD_CUT.length; i += 2) { const d = (ROAD_CUT[i] - x) ** 2 + (ROAD_CUT[i + 1] - z) ** 2; if (d < best) best = d; }
+  return Math.sqrt(best);
+}
 
 // ---------- Colours ----------
 const C = (hex) => new THREE.Color(hex);
