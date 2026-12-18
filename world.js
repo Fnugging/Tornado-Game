@@ -208,11 +208,15 @@ export function slopeAt(x, z, out = _g) {
 // full mountain size). rockAt is how close (x, z) is to that, as a fraction: under 1 it's grass, 1 or more it's rock.
 // It reads the slope over 4 m, as the land's triangles do.
 export const ROCK_STEEP = 0.75, ROCK_H = 55;
+// The first stretch of the foothills is always open grass: rock there would need to be several times steeper, easing
+// to the full rule from ROCK_NEAR to ROCK_FAR metres in, so the rock face starts well back from the plains everywhere.
+const ROCK_NEAR = 90, ROCK_FAR = 130, ROCK_EASE = 0.2;
+const rockEase = (s) => ROCK_EASE + (1 - ROCK_EASE) * smooth(s, ROCK_NEAR, ROCK_FAR);
 export function rockAt(x, z) {
   if (hillDepth(x, z) <= 0) return 0;
   const h = heightAt(x, z) / MTN;
   const gx = (heightAt(x + 2, z) - heightAt(x - 2, z)) / 4, gz = (heightAt(x, z + 2) - heightAt(x, z - 2)) / 4;
-  return Math.max(h / ROCK_H, Math.hypot(gx, gz) / MTN / ROCK_STEEP);
+  return Math.max(h / ROCK_H, Math.hypot(gx, gz) / MTN / ROCK_STEEP) * rockEase(hillDepth(x, z));
 }
 export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
 export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
@@ -311,7 +315,7 @@ function landColour(x, z, h, steep, tile) {
     const line = 135 + (noise(x / 170, z / 170) - 0.5) * 40, above = h - line;
     if (above > 0 && steep < 0.45 + above / 30 && steep < 2.4) return _c.setHex(steep < 0.5 ? 0xf2f2ee : 0xe2e6ea);
     const tone = noise(x / 60, z / 60);
-    if (steep > ROCK_STEEP || h > ROCK_H) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
+    if (Math.max(steep / ROCK_STEEP, h / ROCK_H) * rockEase(s) >= 1) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
     if (h > 14) return _c.setHex(n < 0.5 ? 0x8e8452 : 0x84784a);                        // scrubby high grass
     // foothills: the prairie greens and darkens as it rises
     const t = smooth(s, 0, 50);
