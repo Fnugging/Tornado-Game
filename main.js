@@ -29,9 +29,9 @@ const CATS = [
 ];
 const MASS = [0, 70, 270, 360, 800, 1500, 2600, 4000];   // mass where each category starts (EF0 at 70, EF1 200 after that)
 const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level
-// Top speed (m/s) at each level: dust devil, EF0 … EF5. Each is 25% faster than the one before; the dust devil is 8%
+// Top speed (m/s) at each level: dust devil, EF0 … EF5. Each is 35% faster than the one before; the dust devil is 8%
 // faster than it used to start (10.09). Change any number here to tune a level.
-const SPEED_BY_LVL = [10.90, 13.62, 17.03, 21.28, 26.60, 33.25, 41.57];
+const SPEED_BY_LVL = [10.90, 14.72, 19.87, 26.82, 36.21, 48.88, 65.99];
 const WIDTH = [0.35, 0.9, 2.0, 3.2, 4.4, 5.8, 7.5, 9];   // funnel width factor at each level
 const MAX_LVL = 6.999;
 const tbl = (arr, l) => { l = clamp(l, 0, arr.length - 1.0001); const i = Math.floor(l); return arr[i] + (arr[i + 1] - arr[i]) * (l - i); };
