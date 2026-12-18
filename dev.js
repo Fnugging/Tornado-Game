@@ -412,7 +412,8 @@ export function initDev(G) {
       if (!panel.hidden) { setOpen(false); }
       return;
     }
-    if (viewer?.isOpen || typing || e.code !== 'KeyP' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const isP = e.code === 'KeyP' || e.key === 'p' || e.key === 'P';   // by position or by letter (some browsers and layouts report only one)
+    if (viewer?.isOpen || typing || !isP || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // P is the menu's, not the game's
     setOpen(panel.hidden);
