@@ -55,7 +55,7 @@ const EDGE_DEFAULTS = { slopeWeaken: EDGES.slope.weaken, slopePush: EDGES.slope.
 // Each zone has its own objects, and they're worth less as the storm outgrows it: in the plains a dust devil and an
 // EF0 get an object's full growth, an EF1 half, EF2 and up a quarter (yield: [from level, share], biggest first).
 // maxLvl is how big a zone ever lets the storm get.
-const ZONE = { name: 'THE GREAT PLAINS', maxLvl: MAX_LVL, yield: [[3, 0.25], [2, 0.5]] };
+const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2, yield: [[3, 0.25], [2, 0.5]] };   // (growth stops the moment the storm becomes EF1; the next zone takes it on from there)
 document.getElementById('zonebar').textContent = 'ZONE 1 · ' + ZONE.name.replace(/^THE /, '');   // the bar under the compass
 const MASS_CAP = tbl(MASS, ZONE.maxLvl);
 
@@ -3878,7 +3878,7 @@ function announce(i) {
 function hud() {
   const l = Math.min(st.vis, MAX_LVL), ci = Math.floor(l), c = CATS[ci];
   const speed = Math.round(mph(l));
-  if (speed !== lastMph) {
+  if (speed !== lastMph || c.name !== $('cat').firstChild.nodeValue) {   // (EF0 tops out at the speed EF1 starts at)
     lastMph = speed;
     $('cat').firstChild.nodeValue = c.name;
     $('mph').textContent = speed + ' MPH';
@@ -3960,6 +3960,7 @@ const SPRAY = new THREE.Color(0xe4ecee), SPOUT = new THREE.Color(0x92a4b0);
 function step(dt, t) {
   // smooth growth: the visible level eases toward the real one
   st.vis += (st.lvl - st.vis) * (1 - Math.exp(-1.6 * dt));
+  if (Math.abs(st.lvl - st.vis) < 1e-3) st.vis = st.lvl;   // (arrive, so a storm held at the start of a category shows that category)
   const L = st.vis;
   H = tbl(HEIGHT, L); W = tbl(WIDTH, L) * (1 - 0.3 * st.weak); kT = smooth(L, 0.6, 2.2);
   const ci = Math.floor(Math.min(L + 0.002, MAX_LVL));
