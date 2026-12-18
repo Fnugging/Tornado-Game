@@ -415,6 +415,30 @@ const TYPES = {
       P('box', shade(c, 0.75), -0.02, 0.27, 0, 0.18, 0.08, 0.02),                       // dorsal fin
       P('box', 0x1a1a1a, 0.22, 0.18, 0.07, 0.04, 0.04, 0.02), P('box', 0x1a1a1a, 0.22, 0.18, -0.07, 0.04, 0.04, 0.02)];
   } },
+  // a pond frog, squatting, nose along +x: a squat body, a wide head with bulging gold eyes, folded back legs
+  frog: { req: 0, gain: 0.4, r: 0.3, noSpawn: true, build: () => {
+    const c = pick([0x5e7a3a, 0x6a7e40, 0x4e6a36]), belly = 0xb8b880;
+    const parts = [P('ico', c, -0.02, 0.09, 0, 0.15, 0.09, 0.12), P('ico', belly, 0, 0.06, 0, 0.12, 0.05, 0.1),   // body, pale belly
+      P('ico', c, 0.12, 0.11, 0, 0.09, 0.07, 0.1), P('box', shade(c, 0.7), 0.19, 0.09, 0, 0.02, 0.01, 0.12)];      // head, mouth line
+    for (const z of [0.055, -0.055]) {
+      parts.push(P('ico', 0xd8b040, 0.14, 0.17, z, 0.035, 0.035, 0.035), P('box', 0x141414, 0.17, 0.17, z, 0.015, 0.025, 0.02),   // eye, pupil
+        P('box', shade(c, 0.85), -0.1, 0.05, z * 2, 0.16, 0.05, 0.05, 0, z > 0 ? 0.4 : -0.4, 0),                                  // folded back leg
+        P('box', shade(c, 0.8), -0.02, 0.02, z * 2.6, 0.12, 0.02, 0.05, 0, z > 0 ? -0.3 : 0.3, 0),                                  // long back foot
+        P('box', shade(c, 0.85), 0.1, 0.03, z * 1.6, 0.03, 0.06, 0.03));                                                            // front leg
+    }
+    for (let k = 0; k < 4; k++) parts.push(P('box', shade(c, 0.6), -0.08 + k * 0.05, 0.16, (k % 2 ? 0.03 : -0.03), 0.03, 0.01, 0.03));   // dark spots
+    return parts;
+  } },
+  // a pond turtle: a domed olive shell with darker plates and a pale rim, head, four stubby legs and a little tail
+  turtle: { req: 0, gain: 1, r: 0.45, noSpawn: true, build: () => {
+    const sh = pick([0x5a5a32, 0x4e5430, 0x645a36]), skin = 0x6e7448;
+    const parts = [P('ico', sh, 0, 0.13, 0, 0.28, 0.13, 0.22), P('ico', 0x9a9060, 0, 0.07, 0, 0.3, 0.04, 0.24),   // shell, rim
+      P('ico', skin, 0.33, 0.09, 0, 0.08, 0.06, 0.07), P('box', 0x141414, 0.38, 0.11, 0.035, 0.015, 0.015, 0.015),   // head, eye
+      P('box', 0x141414, 0.38, 0.11, -0.035, 0.015, 0.015, 0.015), P('cone6', skin, -0.32, 0.06, 0, 0.04, 0.1, 0.04, 0, 0, Math.PI / 2)];   // eye, tail
+    for (const [x, z] of [[0.17, 0.17], [0.17, -0.17], [-0.17, 0.17], [-0.17, -0.17]]) parts.push(P('ico', skin, x, 0.04, z, 0.07, 0.04, 0.06));   // legs
+    for (const [x, z] of [[0, 0], [0.13, 0.08], [0.13, -0.08], [-0.13, 0.08], [-0.13, -0.08]]) parts.push(P('box', shade(sh, 0.72), x, 0.24 - Math.abs(x) * 0.25, z, 0.09, 0.02, 0.08));   // shell plates
+    return parts;
+  } },
   // an old work boot (models.js): a sole, the foot lofted from toe cap to heel, an upright shaft open at the top;
   // a pull tab and a strand of pond weed
   boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => {
@@ -2402,9 +2426,11 @@ function inPond(p, x, z, margin = 0) {
     g.position.set(x, 0, z); g.rotation.y = ry;
     scene.add(g);
     g.updateMatrixWorld();
-    // what's in it: 1-5 fish, and maybe one each of a soggy boot, a rusty bike, a rusty shopping cart
+    // what's in it: 1-5 fish; in some ponds 1-3 frogs and in some 1-2 turtles; maybe one each of a soggy boot, a rusty bike, a rusty shopping cart
     const stock = Array(1 + Math.floor(cr() * 5)).fill('fish');
     for (const junk of ['boot', 'bike', 'cart']) if (cr() < 0.4) stock.push(junk);
+    if (cr() < 0.6) stock.push(...Array(1 + Math.floor(cr() * 3)).fill('frog'));
+    if (cr() < 0.45) stock.push(...Array(1 + Math.floor(cr() * 2)).fill('turtle'));
     ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0, pads: padMesh });
     i++;
   }
@@ -2469,6 +2495,7 @@ const _o = { x: 0, z: 0 };
 // the heavier, the slower), lifts off, spirals up to its orbit, and only once it has gone round a moment does it
 // count as collected: growth, the pickup list, the DESTROYED count and Fling/Hurl ammo. Heavy things orbit low and
 // slow at full size. Weights, weight classes and lift thresholds: PHYS in config.js.
+PHYS.weight.frog ??= 0.1; PHYS.weight.turtle ??= 0.4;   // (pond animals: light, like the fish)
 const weightOf = (type) => PHYS.weight[type] ?? 1;
 const classOf = (type) => { const w = weightOf(type); return PHYS.classes.find((c) => w < c.max) || PHYS.classes.at(-1); };
 const liftLevel = (type) => (PHYS.lift[type] ?? 0) * PHYS.liftMult;
@@ -2613,7 +2640,7 @@ function gather(type, at) {
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set(['tumbleweed', 'bone', 'debris', 'fish']);
+const NO_AMMO = new Set(['tumbleweed', 'bone', 'debris', 'fish', 'frog', 'turtle']);
 const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
@@ -2877,7 +2904,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn', farmhouse: 'Farmhouse',
   tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
-  fish: 'Fish', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
+  fish: 'Fish', frog: 'Frog', turtle: 'Turtle', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn' };
@@ -3144,14 +3171,14 @@ function updateModes(surgeOn) {
 const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', grain: '#c8a868', tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866', farmhouse: '#b4aa98',
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
-  fish: '#7a8a6a', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
+  fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a' };
 // ---------- Statistics window: running totals of everything collected or destroyed this game ----------
 const STAT_GROUPS = [
   ['Scrap', ['tumbleweed', 'bone', 'skull', 'debris', 'crate', 'wheel', 'post', 'hay', 'trough', 'plank', 'log', 'cinderblock', 'scrap',
-    'deadtree', 'branch', 'fish', 'boot', 'bike', 'cart', 'tv', 'sofa', 'bed', 'fridge', 'microwave', 'tire', 'engine',
+    'deadtree', 'branch', 'fish', 'frog', 'turtle', 'boot', 'bike', 'cart', 'tv', 'sofa', 'bed', 'fridge', 'microwave', 'tire', 'engine',
     'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart', 'coal', 'grain']],
   ['Livestock', ['cow']],
   ['Automobiles', ['tractor', 'junkcar', 'pickup']],
@@ -3240,7 +3267,7 @@ const MAKEUP = [
   ['Metal', ['scrap', 'engine', 'tire', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy',
     'tractor', 'junkcar', 'pickup', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Bone', ['bone', 'skull']],
-  ['Organic', ['tumbleweed', 'hay', 'fish', 'boot', 'cow', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'boot', 'cow', 'grain']],
   ['Stone', ['boulder', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
