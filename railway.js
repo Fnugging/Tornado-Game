@@ -26,10 +26,11 @@ function ribbon(path, profile, colours, pos, col) {
 }
 
 // a stone tunnel mouth at (x, z), facing the way (fx, fz): a headwall with an arched opening, lined back into the
-// hill (RAIL.depth metres) and dark inside
-function portal(scene, x, z, fx, fz) {
-  const g = new THREE.Group(), deep = RAIL.depth;
-  const W = 11, Ht = 10.5, ow = 2.7, os = 3.8;   // half width, height; the opening's half width and the height its arch springs from
+// hill (RAIL.depth metres) and dark inside. dims (optional) sizes it: half width W, height Ht, the opening's half width
+// ow and the height its arch springs from os (the road's tunnel is wider).
+export function portal(scene, x, z, fx, fz, dims = {}) {
+  const g = new THREE.Group(), deep = dims.deep ?? RAIL.depth;
+  const W = dims.W ?? 11, Ht = dims.Ht ?? 10.5, ow = dims.ow ?? 2.7, os = dims.os ?? 3.8;
   const face = new THREE.Shape();
   face.moveTo(-W, -1.5); face.lineTo(W, -1.5); face.lineTo(W, Ht); face.lineTo(-W, Ht); face.lineTo(-W, -1.5);
   const hole = new THREE.Path();

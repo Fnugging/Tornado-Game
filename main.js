@@ -1286,6 +1286,7 @@ function free(x, z, r, gap = 2) {
 function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   const T = TYPES[type];
   if (building) [x, z] = offRoad(x, z, T.r ?? 0.5);
+  if (building && T.structure) { [x, z] = offRail(x, z, T.r ?? 0.5); [x, z] = offRoad(x, z, T.r ?? 0.5); }   // (buildings kept off the tracks too)
   if (T.structure) return buildTall(type, x, z, ry, opt);
   const parts = T.build(opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
@@ -1628,6 +1629,18 @@ const SOUTH_SEED = 777001, EAST_SEED = 913007;
 // While the world is laid out, anything that would stand on the road is slid straight out from it until it's clear
 // (a little more than its own radius from the edge), so the rest of the layout stays where it always was.
 let building = false;
+// Slide a building standing on the railway straight off it, clear of the track bed, the way it was already off-centre.
+function offRail(x, z, r) {
+  const need = 2.4 + r * 1.7 + 2;   // (the track bed, the building's legs or walls, and a few metres between)
+  for (let k = 0; k < 6; k++) {
+    const d = railDist(x, z);
+    if (!(d < need - 0.01)) break;
+    let gx = railDist(x + 0.5, z) - railDist(x - 0.5, z), gz = railDist(x, z + 0.5) - railDist(x, z - 0.5), l = Math.hypot(gx, gz);
+    if (!(l > 1e-3)) { gx = 1; gz = 0; l = 1; }
+    x += (gx / l) * (need - d + 0.2); z += (gz / l) * (need - d + 0.2);
+  }
+  return [x, z];
+}
 function offRoad(x, z, r) {
   const need = ROAD_HALF + r + 1.5;
   for (let k = 0; k < 8; k++) {   // (again if that lands it on another stretch, inside a bend)
@@ -1667,6 +1680,7 @@ function buildWorld() {
   trailerJunk();   // (these two last, from their own numbers, so everything else stays where it was)
   northWoods();
   upperWoods();
+  moreWoods();
   clearRailway();
   buildTrain();   // (after everything else, from its own numbers)
   area = PLAINS; centre = { x: 0, z: 0 };
@@ -1997,6 +2011,25 @@ function upperWoods() {
       spawn('pine', px, pz); k++;
     }
     stand++;
+  }
+  seed = keep; area = keepArea;
+}
+// Twice as many pines again over the whole grassy foothill band (so three times the trees there), in loose stands
+// like the rest: counted from the ones already up there, from their own numbers, so everything else stays put.
+function moreWoods() {
+  const keep = seed, keepArea = area;
+  seed = 77213;
+  area = { x0: -2000, x1: PLAINS.x1 - 6, z0: -2000, z1: SHORE_Z - 30 };
+  const grass = (x, z) => { const s = hillDepth(x, z); return s > 0 && s < HILL_MAX - 10 && rockAt(x, z) < 0.85 && z < SHORE_Z - 30 && x < PLAINS.x1 - 10; };
+  const want = 2 * things.filter((o) => o.userData.type === 'pine' && hillDepth(o.position.x, o.position.z) > 0).length;
+  for (let n = 0, tries = 0; n < want && tries < 40000; tries++) {
+    const cx = rr(BOUNDS.x0 - HILL_MAX, PLAINS.x1 - 10), cz = rr(BOUNDS.z0 - HILL_MAX, SHORE_Z - 30);
+    if (!grass(cx, cz)) continue;
+    for (let k = 0, kt = 0, m = 2 + Math.floor(rand() * 5); k < m && kt < 30 && n < want; kt++) {
+      const a = rand() * Math.PI * 2, d = rr(0, 16), px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
+      if (!grass(px, pz) || !free(px, pz, 1.4, 2.2)) continue;
+      spawn('pine', px, pz); k++; n++;
+    }
   }
   seed = keep; area = keepArea;
 }
@@ -3499,6 +3532,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
+const CABIN_FLINGS = 6;   // Fling hits that bring a log cabin down
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
   dropOutline(m);
@@ -3508,6 +3542,13 @@ function smash(m, u) {
   // a hurled thing hits everything within HURL_BLAST of where it lands: full force in the middle, less further out
   const R = u.hurl ? HURL_BLAST / PHYS.near : 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
   const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood');
+  // a log cabin comes down on its CABIN_FLINGS-th Fling hit, whatever it was hit with
+  if (!u.hurl) for (const S of D.structures) {
+    if (S.name !== 'cabin' || !S.attached || S.done) continue;
+    if (Math.hypot(S.center.x - m.position.x, S.center.z - m.position.z) > S.radius + u.r + 0.5) continue;
+    S.flingHits = (S.flingHits || 0) + 1;
+    if (S.flingHits >= CABIN_FLINGS) D.blast(S.center, Math.hypot(S.radius, S.top - S.center.y) + 0.5, 1e9);   // (every piece of it, chimney and all)
+  }
   let hits = 0;
   for (let k = things.length - 1; k >= 0; k--) {
     const o = things[k], ou = o.userData;
