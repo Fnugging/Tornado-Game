@@ -1690,14 +1690,108 @@ function pump(u, dt) {
   v.rod.position.y = Rh * phi;
   v.bridle.scale.y = by - (PJ.carrier + Rh * phi);
 }
-// legs swing about the hips, front left with back right and front right with back left; `swing` 0 = standing
+// Animate the baked cattle without changing the shared model or adding draw calls.
+// Keep rest coordinates for every pose so there is no drift after long walks.
+const cattleSkin = new WeakMap();
+function cattleWeights(mesh, body) {
+  let skin = cattleSkin.get(mesh);
+  if (skin) return skin;
+  const attr = mesh.geometry.attributes.position;
+  const rest = attr.array.slice(), weights = new Float32Array(rest.length), active = [];
+  for (let i = 0; i < rest.length; i += 3) {
+    const x = rest[i], y = rest[i+1];
+    if (body) {
+      const head = smooth(x, .79, 1.12);
+      const tail = x < -1.116 ? smooth(1.52 - y, 0, 1.03) : 0;
+      if (!head && !tail) continue;
+      active.push(i);
+      weights[i] = head;
+      weights[i+1] = tail;
+    } else {
+      // Blend the upper and lower leg around the carpus or hock. The hoof
+      // and pastern get the full foot translation, the shoulder stays put.
+      const h = y + HIP_Y;
+      const lower = clamp((.48-h)/.33, 0, 1), upper = clamp((1.17-h)/.69, 0, 1);
+      weights[i] = .67*upper + .33*lower;
+      weights[i+1] = upper - lower;
+      weights[i+2] = smooth(.27-h,0,.15);
+    }
+  }
+  attr.setUsage(THREE.DynamicDrawUsage);
+  skin = {attr, rest, weights, active};
+  cattleSkin.set(mesh, skin);
+  return skin;
+}
+function cattleFoot(hip, x, lift, bend, roll) {
+  const leg = hip.children[0];
+  const {attr,rest,weights:w} = cattleWeights(leg,false);
+  const a = attr.array, sn = Math.sin(roll), cs = Math.cos(roll)-1;
+  for (let i = 0; i < a.length; i += 3) {
+    const dx = rest[i]-.025, dy = rest[i+1]+HIP_Y-.09;
+    a[i] = rest[i]+w[i]*x+w[i+1]*bend+w[i+2]*(cs*dx-sn*dy);
+    a[i+1] = rest[i+1]+w[i]*lift+w[i+1]*.19*bend+w[i+2]*(sn*dx+cs*dy);
+  }
+  attr.needsUpdate = true;
+  // Both game and viewer use flat shading from the deformed triangles.
+}
+function cattleGesture(m, nod, swish) {
+  const {attr,rest,weights:w,active} = cattleWeights(m,true);
+  const a = attr.array, sn = Math.sin(nod), cs = Math.cos(nod)-1;
+  for (let j=0; j<active.length; j++) {
+    const i = active[j], dx = rest[i]-.91, dy = rest[i+1]-1.49;
+    a[i] = rest[i]+w[i]*(cs*dx-sn*dy)-w[i+1]*.24*Math.abs(swish);
+    a[i+1] = rest[i+1]+w[i]*(sn*dx+cs*dy)+w[i+1]*.43*swish*swish;
+    a[i+2] = rest[i+2]+w[i+1]*swish;
+  }
+  attr.needsUpdate = true;
+}
+// Four evenly spaced hoof falls at a walk. At speed, the hind pair push off
+// first and the front pair land in succession, leaving a brief suspension.
+const WALK_BEATS = [.25,.75,0,.5], RUN_BEATS = [.38,.53,0,.15];
 function stride(u, swing, dt) {
-  const c = u.cow;
-  c.gait = (c.gait || 0) + dt * (swing > 0 ? 3 + swing * 9 : 0);
-  c.amp = (c.amp || 0) + ((swing > 0 ? 0.3 + swing * 0.35 : 0) - (c.amp || 0)) * Math.min(1, dt * 8);
-  const a = Math.sin(c.gait) * c.amp;
-  u.legs[0].rotation.z = u.legs[3].rotation.z = a;
-  u.legs[1].rotation.z = u.legs[2].rotation.z = -a;
+  const c = u.cow, m = u.legs[0].parent;
+  const speed = swing*COW_RUN, phase = u.ph || 0;
+  c.time = (c.time || 0) + dt;
+  const ease = 1-Math.exp(-11*dt);
+  c.move = (c.move || 0) + ((speed>0 ? 1:0)-(c.move || 0))*ease;
+  c.fast = (c.fast || 0) + (smooth(speed,1.45,4.8)-(c.fast || 0))*ease;
+  const run = c.fast, move = c.move<.001 ? 0 : c.move;
+  const hz = .49+.36*Math.min(speed,1.3)+1.14*run;
+  c.gait = ((c.gait ?? phase/(2*Math.PI)) + hz*dt*(speed>0 ? 1 : move))%1;
+  const angle = c.gait*Math.PI*2, duty = .64-.31*run;
+  if (speed>0) {
+    const target = Math.min(.46,speed*duty/(2*hz));
+    c.reach = (c.reach ?? target) + (target-(c.reach ?? target))*ease;
+  }
+  const reach = (c.reach || 0)*move;
+  const walkBob = .012*Math.cos(2*angle-1.2);
+  const bound = .042*Math.cos(angle+.48);
+  const bob = move*(walkBob*(1-run)+bound*run);
+  m.position.y = (u.y0 || 0)+bob;
+  // Distant herds keep their clocks in sync without skinning hidden legs.
+  if (c.pen && m.position.distanceToSquared(camera.position)>100*100) return;
+  const idle = c.time+phase;
+  const flick = Math.pow(Math.max(0,Math.sin(idle*1.54)),8)*Math.sin(idle*8.5);
+  cattleGesture(m, .018*Math.sin(idle*2.1) + move*(.04*Math.sin(2*angle)*(1-run)
+    +run*(.064*Math.cos(angle-.4)-.055)) - (1-move)*.135*Math.pow(Math.max(0,Math.sin(idle*1.18)),4),
+    .25*flick + move*(.063+.05*run)*Math.sin(angle+.75));
+  // Avoid updating four stationary meshes while the steer stands breathing.
+  if (!move && c.parked) return;
+  c.parked = !move;
+  for (let i=0;i<4;i++) {
+    const offset = WALK_BEATS[i]+run*(RUN_BEATS[i]-WALK_BEATS[i]);
+    const t = (1+c.gait-offset)%1;
+    const f = Math.max(0,(t-duty)/(1-duty));
+    const arc = Math.sin(Math.PI*f), high = arc*arc*move;
+    // Linear travel during contact cancels the body's forward motion. A
+    // smooth return with matching end velocities avoids snapping at toe-off.
+    const x = reach*(1-2*t/duty+2*f*f*(3-2*f)/duty);
+    const hind = i>=2;
+    const lift = high*((hind ? .112 : .136)+.125*run);
+    const bend = (hind ? -.086:.109)*high*(1+.52*run);
+    const roll = -high*(1-f)*(.56+.45*run);
+    cattleFoot(u.legs[i],x,lift-bob,bend,roll);
+  }
 }
 // Silos and water towers are destructible structures, standing (and leaning) where the one-piece ones stood.
 // The one-piece model is still built and thrown away, so the random numbers, and the rest of the map, come out
@@ -2481,9 +2575,9 @@ function wander(g, u, dt, t) {
   let nx = g.position.x + Math.cos(g.rotation.y) * step, nz = g.position.z - Math.sin(g.rotation.y) * step;
   const qx = nx - P.x, qz = nz - P.z;
   [nx, nz] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
+  const travel = Math.hypot(nx-g.position.x,nz-g.position.z);
   g.position.x = nx; g.position.z = nz;
-  stride(u, v / COW_RUN, dt);
-  g.position.y = u.y0 + Math.abs(Math.sin(c.gait)) * (running ? 0.12 : 0.03);   // a rolling walk, a bounding run
+  stride(u, dt>0 ? travel/(dt*COW_RUN) : 0, dt);
 }
 buildWorld();
 
@@ -4688,13 +4782,11 @@ function modelRig(id, opt = {}) {
   }
   if (hasLegs) {   // the paddock cattle's walk and run, on the spot: amble 5 s, stand 2 s, run 3 s, stand 2 s
     u.legs = hangLegs(m, parts); u.cow = {};
-    let clock = 0, bob = 0;
+    let clock = 0;
     return { object: m, what: 'Walks, stands, runs (loops every 12 s)', tick: (dt) => {
       clock = (clock + dt) % 12;
       const run = clock >= 7 && clock < 10, swing = clock < 5 ? 0.95 / COW_RUN : run ? 1 : 0;
       stride(u, swing, dt);
-      bob += ((swing ? (run ? 0.12 : 0.03) : 0) - bob) * Math.min(1, dt * 6);   // a rolling walk, a bounding run
-      m.position.y = Math.abs(Math.sin(u.cow.gait)) * bob;
     } };
   }
   // a tumbleweed bowling along in gusts: back and forth across the grid, turning exactly as far as it rolls, bouncing

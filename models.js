@@ -213,78 +213,136 @@ const lerpT = (keys, t) => {   // keys: [[t, ...values]], piecewise straight bet
 };
 const rgb = (c) => [c.r, c.g, c.b];
 const inSpot = (p, spots) => spots.some(({ c, r }) => ((p.x - c[0]) / r[0]) ** 2 + ((p.y - c[1]) / r[1]) ** 2 + ((p.z - c[2]) / r[2]) ** 2 < 1);
-export function longhornGeometry({ col, spots = [], span = 0.85, blaze = false, muzzleWhite = false }) {
-  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-  const coatAt = (p) => rgb(inSpot(p, spots) ? col.white : col.coat);
-  const g = (x, m, sd) => Math.exp(-(((x - m) / sd) ** 2));
-  // body: a long, fairly level back over a deep barrel and brisket, a sloping rump; the hip bones (hooks) and pin
-  // bones stand out at the top corners of the rump, the withers and shoulder blades over the front legs, and a
-  // faint ridge runs down the spine. Keys: [t, above, below, half-width].
-  const body = smoothPath([V(-1.1, 1.15), V(-0.82, 1.2), V(-0.3, 1.13), V(0.3, 1.14), V(0.72, 1.2), V(0.95, 1.18)], 14);
-  const R = [[0, 0.22, 0.3, 0.2], [0.07, 0.3, 0.38, 0.33], [0.2, 0.33, 0.36, 0.4], [0.45, 0.33, 0.5, 0.47], [0.62, 0.34, 0.54, 0.46],
-    [0.8, 0.38, 0.56, 0.4], [0.93, 0.32, 0.52, 0.3], [1, 0.22, 0.4, 0.2]];
-  const SIDES = 16;
-  tube(bld, body, { sides: SIDES, radius: (t, k) => {
-    const [up, dn, w] = lerpT(R, t), a = (k / SIDES) * Math.PI * 2, c = Math.cos(a), sa = Math.abs(Math.atan2(Math.sin(a), c));   // sa: 0 on top, pi underneath
-    const base = 1 / Math.sqrt((c / (c > 0 ? up : dn)) ** 2 + (Math.sin(a) / w) ** 2);
-    return base + 0.07 * g(t, 0.2, 0.06) * g(sa, 0.85, 0.3) + 0.04 * g(t, 0.05, 0.04) * g(sa, 0.5, 0.3)   // hooks, pins
-      + 0.05 * g(t, 0.82, 0.07) * g(sa, 0, 0.35) + 0.03 * g(t, 0.76, 0.08) * g(sa, 1.05, 0.4)             // withers, shoulder blades
-      + 0.045 * g(t, 0.8, 0.07) * g(sa, 1.45, 0.35) + 0.045 * g(t, 0.1, 0.06) * g(sa, 1.6, 0.4)                 // shoulder, thigh muscles
-      + 0.015 * g(sa, 0, 0.2) * (t > 0.08 && t < 0.9 ? 1 : 0);                                              // the spine
-  }, faceTone: (p) => coatAt(p), capTone: rgb(col.coat) });
-  // neck: thick, rising from the shoulders to the head, a crest along its top; the dewlap hangs in a deep fold under it
-  tube(bld, smoothPath([V(0.66, 1.2), V(0.92, 1.3), V(1.12, 1.4)], 6), { sides: 12, radius: (t, k) => {
-    const a = (k / 12) * Math.PI * 2, c = Math.cos(a), [up, dn, w] = lerpT([[0, 0.3, 0.36, 0.28], [1, 0.17, 0.18, 0.15]], t);
-    return 1 / Math.sqrt((c / (c > 0 ? up : dn)) ** 2 + (Math.sin(a) / w) ** 2); }, faceTone: (p) => coatAt(p), caps: [false, true], capTone: rgb(col.coat) });
-  tube(bld, smoothPath([V(0.7, 0.72), V(0.92, 0.86), V(1.1, 1.08)], 6), { sides: 8, radius: (t, k) => ell(0.15 * (1 - Math.abs(t - 0.4) * 1.2), 0.05, k, 8), faceTone: (p) => coatAt(p) });
-  // head: a broad flat forehead between the eyes, the long face sloping down to a wider muzzle and the dark nose
-  const head = smoothPath([V(1.1, 1.5), V(1.26, 1.45), V(1.41, 1.31), V(1.53, 1.17), V(1.56, 1.13)], 8);
-  const HK = [[0, 0.14, 0.18, 0.19], [0.25, 0.12, 0.18, 0.215], [0.55, 0.105, 0.15, 0.155], [0.82, 0.1, 0.14, 0.145], [1, 0.09, 0.125, 0.155]];
-  tube(bld, head, { sides: 12, radius: (t, k) => {
-    const [up, dn, w] = lerpT(HK, t), a = (k / 12) * Math.PI * 2, c = Math.cos(a), n = c > 0 ? 3 : 2;
-    return 1 / (Math.abs(c / (c > 0 ? up : dn)) ** n + Math.abs(Math.sin(a) / w) ** n) ** (1 / n); },
-    faceTone: (p, t) => rgb(t > 0.84 ? (muzzleWhite ? col.white : col.coat.clone().multiplyScalar(1.12))
-      : blaze && Math.abs(p.z) < 0.08 && t > 0.12 && p.y > 1.53 - t * 0.38 ? col.white : col.coat),
-    capTone: rgb(muzzleWhite ? col.white.clone().multiplyScalar(0.9) : col.coat.clone().multiplyScalar(1.12)) });
-  for (const s of [1, -1]) {
-    // the nostrils, dark, on the front of the muzzle
-    tube(bld, [V(1.545, 1.13, s * 0.05), V(1.575, 1.125, s * 0.055)], { sides: 6, radius: () => 0.028, tone: () => rgb(col.nose) });
-    // eyes, dark, set wide on the sides of the forehead
-    tube(bld, [V(1.27, 1.45, s * 0.17), V(1.27, 1.45, s * 0.222)], { sides: 6, radius: () => 0.028, tone: () => rgb(col.nose) });
-    // horns: thick at the poll, straight out sideways and a little forward, then sweeping forward and up; cream at
-    // the base, going amber, dark at the tips
-    const horn = smoothPath([V(1.12, 1.52, s * 0.1), V(1.15, 1.52, s * 0.3), V(1.19, 1.5, s * (0.2 + span * 0.55)), V(1.25, 1.52, s * (0.2 + span * 0.9)),
-      V(1.33, 1.62, s * (0.2 + span * 1.12)), V(1.41, 1.8, s * (0.2 + span * 1.22))], 9);
-    tube(bld, horn, { sides: 8, radius: (t) => 0.08 * (1 - t * 0.84),
-      tone: (t) => rgb(t > 0.84 ? col.tip : t > 0.6 ? col.horn.clone().lerp(new THREE.Color(0x9a6a3a), (t - 0.6) * 2.5) : col.horn), capTone: rgb(col.tip) });
-    // ears: broad and held out flat under the horns, a little down and back
-    tube(bld, [V(1.15, 1.43, s * 0.13), V(1.12, 1.41, s * 0.28), V(1.08, 1.37, s * 0.4)], { sides: 6, radius: (t, k) => ell(0.025, 0.085 * (1 - t * 0.55), k, 6),
-      tone: () => rgb(col.coat) });
+// Cross sections along the spine or down a limb. Each ring gives the
+// station, centre, depth and width. Rounded corners keep the planes readable.
+function cattleLoft(b, rows, sides, alongX, paint, power = 1, z = 0) {
+  const V = (x,y,w) => new THREE.Vector3(x,y,w);
+  const curve = t => Math.sign(t) * Math.pow(Math.abs(t), power);
+  const centers = rows.map(([a,c]) => alongX ? V(a,c,z) : V(c,a,z));
+  const rings = rows.map(([, ,h,w],i) => Array.from({length:sides}, (_,k) => {
+    const a = 2 * Math.PI * k / sides;
+    const d = h * curve(Math.cos(a)), r = w * curve(Math.sin(a));
+    return centers[i].clone().add(alongX ? V(0,d,r) : V(d,0,r));
+  }));
+  for (let i=1; i<rings.length; i++) {
+    const c = centers[i].clone().lerp(centers[i-1],.5);
+    for (let k=0; k<sides; k++) {
+      const j=(k+1)%sides, a=rings[i-1][k], d=rings[i-1][j], f=rings[i][k], g=rings[i][j];
+      const p=a.clone().add(d).add(f).add(g).multiplyScalar(.25);
+      b.quad(a,d,g,f,paint(p,i,k),p.clone().sub(c));
+    }
   }
-  // tail: set high at the top of the rump, hanging down past the hocks to a long dark switch
-  tube(bld, smoothPath([V(-1.06, 1.36), V(-1.17, 1.24), V(-1.2, 0.95), V(-1.19, 0.62)], 6), { sides: 5, radius: (t) => 0.045 - t * 0.015, faceTone: (p) => coatAt(p) });
-  tube(bld, [V(-1.19, 0.7), V(-1.19, 0.55), V(-1.19, 0.4)], { sides: 6, radius: (t) => 0.055 * (1 - t * 0.6) + 0.018, tone: () => rgb(col.nose) });
-  // built at the old height (where the spots are given), then lifted so the legs below come out long, as a longhorn's are
-  return bld.geometry().translate(0, LONGHORN_LIFT, 0);
+  for (const i of [0, rows.length-1]) {
+    const out = alongX ? V(i ? 1:-1,0,0) : V(0,i ? -1:1,0);
+    for (let k=0;k<sides;k++) b.tri(centers[i],rings[i][k],rings[i][(k+1)%sides],paint(centers[i],i,k),out);
+  }
 }
-export const LONGHORN_LIFT = 0.14;
-// One leg, its top at the hip (y = 0) reaching up into the body, the hoof on the ground at y = -hip. A front leg:
-// forearm down to a knobbly knee, a slim cannon to the fetlock, the pastern angling forward. A hind leg: thigh and
-// gaskin back to the point of the hock, then down the cannon. Each ends in a cloven hoof with dewclaws behind.
-// `sock`: white below the knee.
-export function longhornLegGeometry({ col, hind = false, sock = false, hip = 0.78 }) {
-  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z), g = -hip;
-  const path = hind ? [V(0, 0.3), V(-0.04, -0.06), V(-0.13, g + 0.5), V(-0.08, g + 0.32), V(-0.04, g + 0.15), V(0, g + 0.07)]
-    : [V(0, 0.3), V(0.02, -0.06), V(0.03, g + 0.45), V(0.03, g + 0.36), V(0.02, g + 0.15), V(0.04, g + 0.07)];
-  const RK = hind ? [[0, 0.2], [0.28, 0.14], [0.5, 0.09], [0.58, 0.075], [0.8, 0.06], [0.9, 0.068], [1, 0.056]]
-    : [[0, 0.18], [0.3, 0.13], [0.48, 0.085], [0.56, 0.09], [0.64, 0.06], [0.88, 0.068], [1, 0.056]];
-  tube(bld, smoothPath(path, 8), { sides: 8, radius: (t) => lerpT(RK, t)[0], tone: (t) => rgb(sock && t > 0.55 ? col.white : col.coat) });
-  const hx = hind ? 0 : 0.04;
-  for (const z of [0.03, -0.03]) {   // the two toes of the hoof, and a dewclaw above each at the back
-    tube(bld, [V(hx - 0.01, g + 0.075, z), V(hx + 0.02, g + 0.035, z), V(hx + 0.04, g + 0.002, z * 1.15)], { sides: 5, radius: (t) => 0.034 + t * 0.012, tone: () => rgb(col.hoof) });
-    tube(bld, [V(hx - 0.05, g + 0.12, z * 1.3), V(hx - 0.075, g + 0.1, z * 1.4)], { sides: 4, radius: () => 0.014, tone: () => rgb(col.hoof) });
+
+export function longhornGeometry({ col, spots = [], span = .85, blaze = false, muzzleWhite = false }) {
+  const b = new Builder(), V = (x,y,z=0) => new THREE.Vector3(x,y,z);
+  const hue = hex => rgb(new THREE.Color(hex));
+  const tint = (color,f) => rgb(color.clone().multiplyScalar(f));
+  const dark = col.coat.r < .05, chestnut = col.coat.clone();
+  chestnut.multiply(new THREE.Color().setRGB(1.27,1.03,.88));
+  if (dark) chestnut.setHex(0x393234);
+  const hide = rgb(chestnut), milk = rgb(col.white), ink = hue(0x190f12);
+  const warm = tint(chestnut,1.36), shadow = tint(chestnut,.68);
+  // A sloping croup, high flank and full rib cage, narrowing to the poll.
+  const trunk = [
+    [-1.115,1.16,.14,.12],[-1.075,1.135,.265,.26],[-.98,1.12,.36,.35],
+    [-.84,1.12,.411,.407],[-.72,1.124,.422,.413],[-.61,1.14,.39,.396],
+    [-.50,1.137,.373,.385],[-.39,1.105,.396,.404],[-.28,1.075,.42,.438],
+    [-.17,1.063,.435,.456],[-.06,1.055,.45,.464],[.05,1.05,.46,.468],
+    [.16,1.055,.47,.46],[.27,1.063,.478,.447],[.38,1.08,.482,.429],
+    [.49,1.10,.49,.424],[.60,1.12,.493,.416],[.71,1.12,.48,.391],
+    [.80,1.116,.446,.351],[.88,1.126,.416,.309],[.95,1.186,.353,.26],
+    [1.02,1.255,.287,.22],[1.10,1.32,.241,.183],[1.20,1.36,.19,.145]
+  ];
+  const marking = (p,i,k) => {
+    const noise = Math.sin(i*37.2+k*13.7+span*30);
+    const q = p.clone();
+    q.x += .052*Math.sin(19*p.y+5*p.z)+.025*noise;
+    q.y += .056*Math.cos(14*p.x+4*p.z);
+    const flank = Math.abs(p.z)>.31 && p.x<.35;
+    const patch = inSpot(q,spots) || (blaze && p.y>1.43 && p.x<-.46 && Math.abs(p.z)<.2+.08*noise);
+    const pepper = flank && blaze && Math.sin(i*4.3+k*3.71+span*92)>.955;
+    const f = (p.y<.81 ? .73 : p.y>1.37 ? 1.13 : 1) + noise*.043;
+    return tint(patch!==pepper ? col.white : chestnut, f);
+  };
+  cattleLoft(b,trunk,20,true,marking,.92);
+  // The brisket folds back into the throat.
+  tube(b,[V(.69,.78),V(.84,.722),V(.96,.822),V(1.07,1.01),V(1.19,1.21)],
+    {sides:8,radius:(t,k)=>ell(.107-.043*t,.058,k,8),tone:t=>t<.6?shadow:hide,caps:[false,false]});
+  // Broad cheekbones taper into the bridge and flare again at the nose.
+  const face = [
+    [1.677,1.155,.065,.102],[1.63,1.183,.126,.19],[1.555,1.222,.168,.23],
+    [1.485,1.253,.19,.235],[1.415,1.28,.205,.222],[1.34,1.318,.21,.192],
+    [1.27,1.378,.196,.165],[1.208,1.437,.185,.151],[1.17,1.477,.181,.172],
+    [1.128,1.488,.18,.18],[1.078,1.493,.158,.163],[1.047,1.48,.143,.14],
+    [1.033,1.477,.127,.13],[1.009,1.46,.12,.124],[.984,1.45,.087,.09]
+  ];
+  const nose = hue(muzzleWhite ? 0xbf8172 : 0x64504b), lip=hue(muzzleWhite ? 0x90594f : 0x493839);
+  cattleLoft(b,face,16,false,(p,i,k)=>{
+    if(i===12 && p.x>1.486) return ink;
+    if(i>=9 && i<=11 && p.x>1.41) return i===11 ? lip : nose;
+    if(i>=8) return muzzleWhite ? milk : warm;
+    if(blaze && p.x>1.23 && Math.abs(p.z)<[.1,.12,.118,.084,.07,.063,.079,.105][i]) return milk;
+    return p.x<1.21 ? shadow : i<3 ? warm : hide;
+  },.77);
+  // Small faceted forms for eyelids, nose recesses and reflected light.
+  function oval(x,y,z,dx,dy,dz,color) {
+    cattleLoft(b,[[y+dy,x,dx*.28,dz*.28],[y+dy*.44,x,dx*.9,dz*.9],
+      [y-dy*.24,x,dx,dz],[y-dy,x,dx*.31,dz*.31]],8,false,()=>color,1,z);
   }
-  return bld.geometry();
+  for (const s of [-1,1]) {
+    oval(1.635,1.118,s*.096,.029,.026,.035,ink);
+    oval(1.341,1.461,s*.208,.066,.052,.037,dark ? hue(0x624939) : shadow);
+    oval(1.354,1.462,s*.23,.043,.037,.028,ink);
+    oval(1.372,1.477,s*.253,.011,.011,.008,hue(0xffebbc));
+    // Cupped ears with a warm inner surface, visible beneath the horn.
+    const ear = [V(1.136,1.485,s*.148),V(1.113,1.46,s*.25),V(1.074,1.433,s*.36),V(1.04,1.414,s*.454),V(1.005,1.425,s*.505)];
+    tube(b,ear,{sides:8,radius:(t,k)=>ell([.043,.084,.091,.058,.009][Math.round(t*4)],.044-.029*t,k,8),
+      faceTone:(p,t)=>p.x>1.15-.145*t && t>.2 && t<.81 ? hue(0xad6758) : t>.8 ? shadow:hide,capTone:shadow});
+    // Horns leave the poll level, dip, then turn forward and up into dark points.
+    const lift = .16 + (span-.75)*.44;
+    const horn = smoothPath([V(1.164,1.585,s*.112),V(1.167,1.619,s*.28),
+      V(1.177,1.58,s*(.22+span*.44)),V(1.23,1.556,s*(.22+span*.79)),
+      V(1.324,1.61,s*(.22+span*1.06)),V(1.418,1.61+lift,s*(.22+span*1.17))],12);
+    tube(b,horn,{sides:9,radius:t=>.098*Math.pow(1-t,.93)+.004,
+      tone:t=>t<.13?hue(0xc5a980):t<.64?rgb(col.horn):t<.77?hue(0xc59b66):t<.87?hue(0x896344):rgb(col.tip),
+      caps:[false,true],capTone:rgb(col.tip)});
+  }
+  const tail = [V(-.97,1.432),V(-1.13,1.368,.01),V(-1.192,1.12,.04),V(-1.197,.8,.10),V(-1.236,.54,.165)];
+  tube(b,smoothPath(tail,9),{sides:7,radius:t=>.05-.028*t,tone:t=>t<.32&&blaze ? milk:hide,caps:[false,false]});
+  tube(b,[V(-1.224,.62,.146),V(-1.251,.51,.17),V(-1.266,.39,.217),V(-1.30,.29,.28)],
+    {sides:8,radius:t=>[.022,.064,.056,.008][Math.round(t*3)],tone:()=>rgb(col.hoof)});
+  return b.geometry().translate(0,LONGHORN_LIFT,0);
+}
+export const LONGHORN_LIFT = .14;
+
+// Hip pivots stay in the same positions. Hoof soles share the ground plane.
+export function longhornLegGeometry({col,hind=false,sock=false,hip=.78}) {
+  const b=new Builder(), g=-hip;
+  const coat=col.coat.clone().multiply(new THREE.Color().setRGB(1.27,1.03,.88));
+  if(col.coat.r<.05) coat.setHex(0x393234);
+  const leg=hind ? [
+    [.38,-.024,.092,.078],[.22,-.035,.205,.139],[.056,-.028,.199,.143],
+    [-.11,.012,.165,.112],[-.22,-.013,.127,.091],[g+.476,-.112,.092,.077],
+    [g+.404,-.12,.071,.061],[g+.246,-.076,.053,.048],[g+.176,-.063,.068,.064],
+    [g+.122,-.035,.061,.058],[g+.074,-.012,.058,.057]
+  ] : [
+    [.36,-.01,.095,.074],[.19,-.053,.17,.126],[.023,-.062,.164,.125],
+    [-.115,-.024,.122,.092],[-.253,.008,.083,.07],[g+.48,.022,.079,.072],
+    [g+.416,.016,.058,.053],[g+.239,.002,.049,.046],[g+.166,.002,.063,.058],
+    [g+.116,.018,.056,.052],[g+.077,.032,.055,.053]
+  ];
+  cattleLoft(b,leg,8,false,(p,i,k)=>rgb(sock && p.y<g+.32+.062*Math.sin(k) ? col.white : coat.clone().multiplyScalar(p.y<g+.5?.78:1)),.9);
+  const x=hind ? -.01 : .034;
+  for(const sign of [-1,1]){
+    cattleLoft(b,[[g+.108,x,.06,.032],[g+.065,x+.014,.088,.039],[g+.018,x+.036,.106,.04],[g,x+.036,.106,.039]],
+      7,false,(p,i)=>i>2 ? rgb(col.hoof) : rgb(col.hoof.clone().multiplyScalar(1.7)),.74,.041*sign);
+  }
+  return b.geometry();
 }
 
 // ---- extruded shapes for machinery and bodywork ----
