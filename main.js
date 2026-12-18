@@ -400,11 +400,10 @@ const TYPES = {
     const B = LATHE('longBone', [[0, 0], [0.42, 0.005], [0.62, 0.05], [0.58, 0.12], [0.36, 0.22], [0.27, 0.4], [0.25, 0.5], [0.27, 0.6], [0.36, 0.78], [0.58, 0.88], [0.62, 0.95], [0.42, 0.995], [0, 1]], 8);
     return [P(B, c, -l / 2, top, 0, s, l, s * 1.3, 0, 0, -Math.PI / 2)];   // ends broader across than up
   } },
-  // a sun-bleached longhorn skull lying in the grass, nose along +x: one shape (models.js) with a flat forehead and
-  // the poll across its back, raised rims round dark eye sockets, a long narrowing face to the dark nasal opening,
-  // and horns sweeping wide
-  skull: { req: 0, gain: 1.2, r: 0.5, build: () => {
-    return [P(shape('cowSkull', cowSkullGeometry), pick(BONE), 0, 0, 0, 1, 1, 1)];
+  // Keep the single colour draw so the other prairie props stay in place.
+  skull: { req: 0, gain: 1.2, r: 0.5, build: ({ variant } = {}) => {
+    const colour = pick(BONE), style = variant ?? BONE.indexOf(colour);
+    return [P(shape('cowSkull:' + style, () => cowSkullGeometry(style)), colour, 0, 0, 0, 1, 1, 1)];
   } },
   // scattered wreckage: a broken board with a jagged end and a nail in it, or a piece of corrugated sheet
   debris: { req: 0, gain: 0.5, r: 0.5, build: () => {

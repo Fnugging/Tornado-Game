@@ -702,44 +702,123 @@ export function cinderGeometry() {
 }
 
 // ---- cow skull ----
-// A longhorn's skull, bleached and lying on the ground, nose along +x, in one piece: a broad flat forehead with a
-// ridge (the poll) across the back between the horn bases, raised rims round the eye sockets, the face narrowing
-// down the long nasal bones to the nose and its dark opening, cheek ridges, and horns sweeping far out sideways,
-// then forward and up to dark tips. Tones are relative to the bone colour the part is painted.
-export function cowSkullGeometry() {
-  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-  const DARK = [0.2, 0.17, 0.15], SHADOW = [0.62, 0.58, 0.52];
-  // the skull, a broad wedge seen from above: [t, above, below, half-width] along the path. Widest across the horn
-  // bases and the eye sockets, then tapering fairly straight to a blunt snout. Flat-topped (a squarer curve on top).
-  const K = [[0, 0.085, 0.11, 0.2], [0.12, 0.13, 0.14, 0.255], [0.34, 0.12, 0.13, 0.27], [0.5, 0.1, 0.115, 0.21],
-    [0.75, 0.075, 0.09, 0.15], [0.92, 0.062, 0.075, 0.12], [1, 0.05, 0.06, 0.105]];
-  const path = smoothPath([V(-0.18, 0.18), V(0, 0.168), V(0.25, 0.15), V(0.52, 0.115)], 12);
-  const SIDES = 12, sq = (A, B, k, n) => { const a = (k / SIDES) * Math.PI * 2; return 1 / (Math.abs(Math.cos(a) / A) ** n + Math.abs(Math.sin(a) / B) ** n) ** (1 / n); };
-  tube(bld, path, { sides: SIDES, radius: (t, k) => { const [up, dn, w] = lerpT(K, t), top = Math.cos((k / SIDES) * Math.PI * 2) > 0; return sq(top ? up : dn, w, k, top ? 3.5 : 2.2); },
-    faceTone: (p, t) => (p.y < 0.075 && t > 0.15 && t < 0.7 ? SHADOW : 1), capTone: DARK });
-  for (const s of [1, -1]) {
-    // the nasal openings: two long dark slots down the snout either side of the middle
-    tube(bld, [V(0.3, 0.2, s * 0.06), V(0.4, 0.18, s * 0.058), V(0.535, 0.152, s * 0.05)], { sides: 5, radius: (t) => 0.02 + t * 0.008, tone: () => DARK });
-    // the eye socket: a raised rim, a dark hollow in it, facing out and a little up and forward
-    const c = V(0.1, 0.22, s * 0.25), n = V(0.3, 0.55, s * 1).normalize(), u = V(1, 0, 0).sub(n.clone().multiplyScalar(n.x)).normalize(), w = new THREE.Vector3().crossVectors(n, u);
-    const rim = [];
-    for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI * 2; rim.push(c.clone().addScaledVector(u, Math.cos(a) * 0.075).addScaledVector(w, Math.sin(a) * 0.066)); }
-    tube(bld, rim, { sides: 5, radius: () => 0.022, tone: () => 1.04, caps: [false, false] });
-    const hc = c.clone().addScaledVector(n, -0.006);
-    for (let i = 0; i < 10; i++) bld.tri(hc, rim[i].clone().addScaledVector(n, 0.004), rim[i + 1].clone().addScaledVector(n, 0.004), DARK, n);
-    // the cheek ridge under the socket, running forward down the face
-    tube(bld, [V(0.08, 0.12, s * 0.25), V(0.22, 0.11, s * 0.21), V(0.36, 0.1, s * 0.16)], { sides: 6, radius: (t) => 0.032 * (1 - t * 0.5), tone: () => 0.96 });
-    // horns: thick and rough at the base, straight out sideways from the corners of the poll, then sweeping
-    // forward and up; cream, going amber, then black at the tips
-    const horn = smoothPath([V(-0.09, 0.27, s * 0.2), V(-0.1, 0.27, s * 0.45), V(-0.09, 0.27, s * 0.72), V(-0.03, 0.3, s * 0.95),
-      V(0.07, 0.4, s * 1.1), V(0.15, 0.56, s * 1.16)], 10);
-    tube(bld, horn, { sides: 8, radius: (t) => 0.085 * (1 - t * 0.82) + (t < 0.1 ? 0.012 : 0),
-      tone: (t) => (t < 0.1 ? [0.84, 0.78, 0.64] : t > 0.85 ? [0.26, 0.22, 0.2] : t > 0.68 ? [0.66, 0.5, 0.32] : t > 0.45 ? [0.86, 0.72, 0.5] : [0.96, 0.9, 0.76]),
-      capTone: [0.26, 0.22, 0.2] });
+// Half sections from the poll towards the muzzle. The eye sockets replace
+// part of each cheek, so the rim, inner walls and brow share their edges.
+export function cowSkullGeometry(style = 0) {
+  const b = new Builder(), V = (x,y,z=0) => new THREE.Vector3(x,y,z);
+  const bone = [1,.978,.925], face = [.91,.864,.78], ledge = [1.13,1.095,1.02];
+  const old = [.64,.522,.393], shade = [.38,.285,.194], deep = [.087,.059,.043], pit = [.026,.016,.012];
+  const rows = [ // x, crown, floor, breadth on one side
+    [-.224,.261,.103,.102],[-.181,.331,.054,.184],[-.12,.355,.022,.213],
+    [-.052,.326,.012,.218],[.008,.316,.019,.244],[.07,.31,.031,.261],
+    [.134,.292,.037,.245],[.196,.271,.036,.212],[.244,.255,.033,.177],
+    [.294,.238,.028,.149]
+  ];
+  const edge = [[0,1],[.31,.996],[.62,.957],[.905,.819],[1,.563],[.965,.354],[.78,.124],[.39,.045],[0,0]];
+  const up=V(0,1), down=V(0,-1), front=V(1,0), back=V(-1,0);
+  const scale = (c,f) => c.map(v=>v*f);
+  for (const s of [-1,1]) {
+    const side = V(0,0,s);
+    const shell = rows.map(([x,top,floor,w],i)=>edge.map(([z,y],j)=>{
+      const flute = j===0 && i>2 ? -.008 : j===1 && i>4 ? .009 : 0;
+      const notch = j===3 && i===8 ? -.017 : 0;
+      return V(x, floor+(top-floor)*y+flute, s*(z*w+notch));
+    }));
+    for(let i=0;i<rows.length-1;i++) for(let j=0;j<8;j++){
+      if(i>=3 && i<7 && j>=2 && j<5) continue;
+      const tone = j<2 ? (i===1 ? ledge:bone) : j<4 ? face : j===4 ? bone : j<7 ? old:shade;
+      const out=V(0,1-j/3.6,s*Math.sin((j+.5)*Math.PI/8));
+      b.quad(shell[i][j],shell[i+1][j],shell[i+1][j+1],shell[i][j+1],
+        scale(tone,1+.035*Math.sin(i*9+j*2+s)),out);
+    }
+    for(const i of [0,9]){
+      const c=V(rows[i][0],i ? .128:.182);
+      for(let j=0;j<8;j++) b.tri(c,shell[i][j],shell[i][j+1],i ? deep : old,i ? front:back);
+    }
+    const border = [];
+    for(let i=3;i<7;i++) border.push(shell[i][2]);
+    for(let j=2;j<5;j++) border.push(shell[7][j]);
+    for(let i=7;i>3;i--) border.push(shell[i][5]);
+    for(let j=5;j>2;j--) border.push(shell[3][j]);
+    const centre=V(.075,.227,.249*s), n=V(.22,.714,.77*s).normalize();
+    const u=front.clone().addScaledVector(n,-n.x).normalize();
+    const v=V(0,-.77,.714*s).normalize();
+    const radial=border.map((_,k)=>{
+      const theta=k<4 ? -2.39+k*.41 : k<7 ? -.75+(k-4)*.50 :
+        k<11 ? .75+(k-7)*.41 : 2.39+(k-11)*.50;
+      return u.clone().multiplyScalar(.106*Math.cos(theta)).addScaledVector(v,.091*Math.sin(theta));
+    });
+    let last=border;
+    for(const [r,d,tone] of [[1.02,.017,face],[.9,.036,ledge],[.736,.03,bone],[.57,-.033,deep],[.31,-.073,pit]]){
+      const ring=radial.map(q=>centre.clone().addScaledVector(q,r).addScaledVector(n,d));
+      for(let k=0;k<ring.length;k++){
+        const j=(k+1)%ring.length;
+        const out=n.clone().addScaledVector(radial[k],r>.9 ? 8 : r<.736 ? -18 : 0);
+        b.quad(last[k],last[j],ring[j],ring[k],tone,out);
+      }
+      last=ring;
+    }
+    const bottom=centre.clone().addScaledVector(n,-.085);
+    last.forEach((p,k)=>b.tri(p,last[(k+1)%last.length],bottom,pit,n));
+
+    // Thin nasal bones over a shadowed, open cavity. The side rails of
+    // the upper jaw continue beyond the broken end of the nasal bridge.
+    const lip=shell[9];
+    const bridge=[
+      [lip[0],lip[1],lip[2],lip[3]],
+      [V(.36,.217),V(.36,.226,s*.042),V(.36,.207,s*.075),V(.35,.183,s*.089)],
+      [V(.433,.191),V(.43,.201,s*.031),V(.416,.188,s*.055),V(.397,.166,s*.065)],
+      [V(.456,.176),V(.482+s*.012,.182,s*.019),V(.464+s*.009,.172,s*.037),V(.433,.153,s*.048)]
+    ];
+    const rail=[
+      [lip[4],lip[5],lip[6],lip[7],lip[8]],
+      [V(.381,.133,s*.125),V(.383,.089,s*.128),V(.382,.049,s*.105),V(.382,.032,s*.058),V(.382,.035)],
+      [V(.471,.102,s*.102),V(.48,.062,s*.117),V(.479,.028,s*.10),V(.472,.016,s*.048),V(.47,.018)],
+      [V(.543,.094,s*.075),V(.556,.057,s*.097),V(.546,.017,s*.08),V(.513,.006,s*.049),V(.481,.009)]
+    ];
+    function plate(grid,roof) {
+      const end=grid.length-1, width=grid[0].length-1;
+      const inner=grid.map(row=>row.map((p,j)=>V(p.x,p.y+(roof ? -.018:.017*j/width),p.z-s*.019*(roof ? j/width : 1-j/width))));
+      for(let i=0;i<end;i++) {
+        for(let j=0;j<width;j++){
+          const normal=V(0,roof ? 1:-j*.5,s*(roof ? j*.4:1-j*.32));
+          b.quad(grid[i][j],grid[i+1][j],grid[i+1][j+1],grid[i][j+1],
+            roof ? [bone,ledge,face][j] : [bone,face,old,shade][j],normal);
+          b.quad(inner[i][j],inner[i+1][j],inner[i+1][j+1],inner[i][j+1],
+            i===0 ? pit : j>0 ? deep:shade,normal.negate());
+        }
+        const j=roof ? width:0;
+        b.quad(grid[i][j],grid[i+1][j],inner[i+1][j],inner[i][j],face,roof?side:up);
+      }
+      for(let j=0;j<width;j++) b.quad(grid[end][j],grid[end][j+1],inner[end][j+1],inner[end][j],face,front);
+    }
+    plate(bridge,true);plate(rail,false);
+    // The zygomatic arch ties the rear of the socket into the tooth bed.
+    tube(b,[V(.007,.126,s*.194),V(.064,.113,s*.245),V(.133,.101,s*.24),V(.206,.115,s*.207),V(.287,.113,s*.131)],
+      {sides:6,radius:t=>.024+.012*Math.sin(Math.PI*t),tone:t=>t<.3?face:bone,caps:[false,false]});
+    for(let j=0;j<5;j++){
+      const x=.088+.047*j,z=s*(.154-.011*j), y=.004*(j%2);
+      tube(b,[V(x,.089,z),V(x+.004,y,z)],
+        {sides:4,radius:t=>.026-.005*t,tone:()=>face,capTone:old,caps:[false,true]});
+    }
+    // Ridged horn cores, sun-faded ivory sheaths and dark keratin tips.
+    const high=style===1, broken=style===2 && s===1;
+    const horn=smoothPath([V(-.112,.24,.102*s),V(-.133,.286,.268*s),
+      V(-.164,.26,.462*s),V(-.185,high ? .278:.187,.685*s),V(-.149,high ? .368:.219,.882*s),
+      V(-.063,high ? .508:.293,1.043*s),V(high ? -.045:.054,high ? .64:.431,1.135*s),V(high ? -.09:.117,high ? .73:.581,1.15*s)],12);
+    if(broken) horn.splice(8);
+    const bands=[[.61,.493,.33],[.97,.867,.635],[.53,.411,.275],[.814,.681,.483],[.96,.879,.72],
+      [.941,.842,.662],[.89,.735,.506],[.792,.586,.353],[.642,.422,.246],[.489,.294,.165],
+      [.331,.189,.107],[.208,.115,.07],[.107,.066,.048],[.059,.04,.033],[.03,.022,.018]];
+    const count=horn.length-1;
+    tube(b,horn,{sides:8,caps:[true,true],
+      radius:(t,k)=>{const i=Math.round(t*count);return (.099*(1-i/12)**.92+.003+(i===2 ? .011:0))*(1+.035*Math.cos(k*4));},
+      tone:t=>bands[Math.floor(t*count*15/12)],capTone:broken ? old:bands[14],
+      jag:broken ? (end,k)=>end && k>=0 ? .017*Math.sin(k*8):0 : null});
   }
-  // the poll: a rounded ridge straight across the back of the skull between the horn bases
-  tube(bld, smoothPath([V(-0.12, 0.27, -0.22), V(-0.11, 0.295, 0), V(-0.12, 0.27, 0.22)], 6), { sides: 8, radius: () => 0.055, tone: () => 1.02 });
-  return bld.geometry();
+  const skull = b.geometry();
+  skull.computeBoundingBox();
+  return skull.translate(0,-skull.boundingBox.min.y,0);
 }
 
 // ---- the 1940s pickup ----
