@@ -58,6 +58,8 @@ const EDGE_DEFAULTS = { slopeWeaken: EDGES.slope.weaken, slopePush: EDGES.slope.
 const ZONE = { name: 'THE GREAT PLAINS', maxLvl: 2, yield: [[3, 0.25], [2, 0.5]] };   // (growth stops the moment the storm becomes EF1; the next zone takes it on from there)
 document.getElementById('zonebar').textContent = 'ZONE 1 · ' + ZONE.name.replace(/^THE /, '');   // the bar under the compass
 const MASS_CAP = tbl(MASS, ZONE.maxLvl);
+// a silo hurled to the ground bursts into this many pieces of scrap metal (at random, both ends included)
+const SILO_SCRAP = [3, 8];
 
 // ---------- Renderer: low-res scene + 16-bit dither pass ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -3813,9 +3815,9 @@ function smash(m, u) {
   else if (load > 1) D.fx('dust', m.position, Math.min(8, 2 + load * 0.4));
   showImpact(m.position, load, res.n + hits);
   if (BREAKS[u.type]) spill(m.position.clone().setY(0), u.type);   // a hurled trailer or tractor bursts open where it lands
-  else if (u.type === 'silo') {   // a hurled silo bursts into a pile of 3-8 pieces of scrap metal, there to be picked up
+  else if (u.type === 'silo') {   // a hurled silo bursts into a pile of scrap metal (SILO_SCRAP), there to be picked up
     const c = m.position.clone().setY(0);
-    for (let k = 3 + Math.floor(Math.random() * 6); k > 0; k--) toss('scrap', c);
+    for (let k = SILO_SCRAP[0] + Math.floor(Math.random() * (SILO_SCRAP[1] - SILO_SCRAP[0] + 1)); k > 0; k--) toss('scrap', c);
     wrecked(WRECK_MSG.silo);
   }
   else if (WRECK_MSG[u.type]) wrecked(WRECK_MSG[u.type]);   // a hurled silo or water tower smashes
