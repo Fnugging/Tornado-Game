@@ -746,10 +746,10 @@ const TYPES = {
   // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
   // an old water tower. Placed in the world as a destructible structure (structures.js); this is the same model in one
   // piece, for when it's carried off whole and thrown.
-  watertower: { req: 2.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', draws: towerDraws,
+  watertower: { req: 1.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', strMult: 0.4, draws: towerDraws,   // (weak enough for an EF0 to bring down)
     build: ({ decay = rand() } = {}) => defsToParts(STRUCT.waterTower(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
   // an old grain silo, likewise
-  silo: { req: 2.2, gain: 20, r: 2.4, structure: 'silo', draws: siloDraws,
+  silo: { req: 2.0, gain: 20, r: 2.4, structure: 'silo', whole: 's0_0', draws: siloDraws,   // (carried off whole from EF1)
     build: ({ decay = rand() } = {}) => defsToParts(STRUCT.silo(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
   // ----- the coast and the foothills -----
   // a bleached driftwood log half sunk in the sand: a crooked, tapering trunk, a splayed root end and snapped-off limbs
@@ -2523,7 +2523,7 @@ const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
-  if (NOT_HELD.has(type)) return;
+  if (NOT_HELD.has(type) || (!entry && (type === 'silo' || type === 'watertower'))) return;   // (torn down by the wind: counted, not kept; carried off whole, it's for Hurl)
   pickup(type, !!entry?.large);
   if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
   else if (!entry?.large) ammo.push(entry || { type, mesh: null });
@@ -3681,14 +3681,14 @@ function placeImpacts(dt) {
 }
 
 // What reaching level i gives you, listed under its name on the banner
-const WRECK_ONLY = new Set(['barn', 'derrick', 'pumpjack']);   // (torn apart rather than carried off whole)
+const WRECK_ONLY = new Set(['barn', 'derrick', 'pumpjack', 'watertower']);   // (torn apart rather than carried off whole)
 function levelGains(i) {
   const out = ['MOVEMENT SPEED INCREASED', 'FUNNEL SIZE AND PULL RANGE INCREASED'];
   if (BIG_BY_LVL[i] > BIG_BY_LVL[i - 1]) out.push(`HURL CAPACITY INCREASED (${BIG_BY_LVL[i - 1]} → ${BIG_BY_LVL[i]})`);
   const lift = [], wreck = [];
   for (const [k, u] of Object.entries(TYPES)) {
     if (!NAMES[k] || k === 'locomotive' || k === 'freightcar' || !(u.req > i - 1 && u.req <= i)) continue;
-    (u.structure || WRECK_ONLY.has(k) ? wreck : lift).push(NAMES[k].toUpperCase() + 'S');
+    (WRECK_ONLY.has(k) || (u.structure && !u.whole) ? wreck : lift).push(NAMES[k].toUpperCase() + 'S');   // (a building carried off whole counts as lifted)
   }
   if (lift.length) out.push('CAN NOW LIFT: ' + lift.join(', '));
   if (wreck.length) out.push('CAN NOW WRECK: ' + wreck.join(', '));
