@@ -35,6 +35,16 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 6 | Ore cart | 212 → 1324 | 0 → 0 | A flared plank bucket with iron corners and rim, dark inside, heaped with ore; a frame, buffer beams, two axles and four flanged wheels that stand on the ground (they floated 2 cm). |
 | 6 | Wagon wheel | 188 → 864 | 0 → 0 | A round felloe in an iron tyre, twelve tapered spokes (one snapped) into a turned hub on an axle stub. |
 | 6 | Buoy | 88 → 544 | 0 → 0 | A round 12-sided float with a white band, a mooring eye, a three-legged tower with a lamp and a cone top mark. |
+| 7 | Tire | 164 → 672 | 0 → 0 | One closed tyre shape with rounded sidewalls and a tread of raised blocks, a rusty dished rim inside it. |
+| 7 | Sofa | 84 → 636 | 2 → 0 | Rounded seat base and back, rolled arms, two seat and two back cushions, tapered feet; it now stands on the ground instead of floating 10 cm. |
+| 7 | Bed | 72 → 800 | 0 → 0 | Frame on turned corner posts with knobs, head and foot boards, a mattress with rounded edges, a pillow, a blanket hanging over the sides with its top turned down (3 colours); no longer floats. |
+| 7 | Boot | 60 → 432 | 1 → 0 | A moulded sole and heel and the upper as one bent tube from the toe up the shaft, open and dark at the top; a strand of pond weed (3 leathers). |
+| 7 | TV | 72 → 508 | 0 → 0 | A cabinet that narrows to the tube at the back, a bulging bevelled screen in a bezel, knobs, a speaker grille, feet under the cabinet, rabbit ears on a base. |
+| 7 | Fridge | 72 → 480 | 0 → 0 | Rounded-top body, freezer and main doors standing proud of it, chrome handles on stand-offs, kick grille, feet, badge and rust. |
+| 7 | Microwave | 48 → 360 | 0 → 0 | Rounded body on feet, door with a dark window and handle, control panel with clock and keypad. |
+| 7 | Engine block | 208 → 792 | 0 → 0 | A straight six: oil pan, block, head, rounded rocker cover, plugs, exhaust runners into a manifold and downpipe, crank pulley, bellhousing, alternator, oil filter; it sits on the ground. |
+| 7 | Shopping cart | 512 → 1656 | 4 → 0 | A tapered wire basket of round wires (uprights set outside the rails so none cross flat-on-flat) with a wire floor, chassis, uprights, red grip and four swivel casters. |
+| 7 | Rusty bike | 336 → 2400 | 1 → 0 | Round tubes in a diamond frame, spoked wheels with rims, fork, bars and grips, saddle on its post, cranks, pedals and chain. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still

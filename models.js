@@ -422,3 +422,61 @@ export function hopperGeometry(bx, bz, tx, tz, h, w) {
   }
   return bld.geometry();
 }
+
+// ---- tyre ----
+// A car or tractor tyre round the y axis: outer radius 1, a rounded sidewall from the bead (radius `inner`) out to
+// the shoulder, and a tread of raised blocks with grooves between them (n of each, n even), y from -w/2 to w/2.
+// Closed (every edge shared), so it reads solid from any side.
+export function tyreGeometry(inner = 0.62, w = 0.6, n = 24) {
+  const bld = new Builder(), h = w / 2, s = w * 0.36, ctr = (inner + 1) / 2;
+  const R = (k) => (k % 2 ? 0.94 : 1);
+  const prof = (r) => [[inner, -h], [0.9, -h], [r, -s], [r, s], [0.9, h], [inner, h]];
+  const V = (r, y, a) => new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a));
+  const tone = (i, k) => (i === 2 ? (k % 2 ? 0.72 : 0.95) : i === 5 ? 0.6 : i === 1 || i === 3 ? 0.9 : 1);
+  for (let k = 0; k < n; k++) {
+    const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2, p = prof(R(k));
+    for (let i = 0; i < p.length; i++) {
+      const [r1, y1] = p[i], [r2, y2] = p[(i + 1) % p.length], mr = (r1 + r2) / 2 - ctr, my = (y1 + y2) / 2;
+      bld.quad(V(r1, y1, a0), V(r2, y2, a0), V(r2, y2, a1), V(r1, y1, a1), tone(i, k), new THREE.Vector3(mr * Math.cos(am), my, mr * Math.sin(am)));
+    }
+    // the step between this block and the next
+    const ra = R(k), rb = R(k + 1), out = new THREE.Vector3(-Math.sin(a1), 0, Math.cos(a1)).multiplyScalar(ra > rb ? 1 : -1);
+    bld.tri(V(0.9, -h, a1), V(ra, -s, a1), V(rb, -s, a1), 0.8, out);
+    bld.quad(V(ra, -s, a1), V(ra, s, a1), V(rb, s, a1), V(rb, -s, a1), 0.8, out);
+    bld.tri(V(0.9, h, a1), V(ra, s, a1), V(rb, s, a1), 0.8, out);
+  }
+  return bld.geometry();
+}
+
+// ---- boot ----
+// An old work boot, toe along +x, standing on the ground (y = 0): a moulded sole with a heel, and the upper as one
+// bent tube from the rounded toe back through the instep and up the shaft, open at the top (dark inside).
+export function bootGeometry() {
+  const bld = new Builder();
+  // sole and heel: flat-sided prisms from a foot-shaped outline (x-z), y from y0 to y1
+  const slab = (pts, y0, y1, tn) => {
+    const n = pts.length, c = pts.reduce((a, [x, z]) => [a[0] + x / n, a[1] + z / n], [0, 0]);
+    const V = ([x, z], y) => new THREE.Vector3(x, y, z), UPV = new THREE.Vector3(0, 1, 0), DN = new THREE.Vector3(0, -1, 0);
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n], out = new THREE.Vector3(b[1] - a[1], 0, a[0] - b[0]);
+      if (out.x * ((a[0] + b[0]) / 2 - c[0]) + out.z * ((a[1] + b[1]) / 2 - c[1]) < 0) out.negate();
+      bld.quad(V(a, y0), V(b, y0), V(b, y1), V(a, y1), tn * 0.9, out);
+      bld.tri(V(c, y1), V(a, y1), V(b, y1), tn, UPV);
+      bld.tri(V(c, y0), V(a, y0), V(b, y0), tn * 0.8, DN);
+    }
+  };
+  slab([[0.31, 0], [0.29, 0.06], [0.2, 0.09], [0.04, 0.085], [-0.04, 0.075], [-0.04, -0.075], [0.04, -0.085], [0.2, -0.09], [0.29, -0.06]], 0, 0.03, 0.42);
+  slab([[-0.03, 0.078], [-0.15, 0.08], [-0.2, 0.05], [-0.21, 0], [-0.2, -0.05], [-0.15, -0.08], [-0.03, -0.078]], 0, 0.055, 0.42);
+  const path = smoothPath([new THREE.Vector3(0.21, 0.095, 0), new THREE.Vector3(0.08, 0.11, 0), new THREE.Vector3(-0.06, 0.135, 0),
+    new THREE.Vector3(-0.12, 0.24, 0), new THREE.Vector3(-0.115, 0.4, 0), new THREE.Vector3(-0.1, 0.52, 0)], 14);
+  const r = (t) => (t < 0.08 ? 0.035 + t * 0.55 : t < 0.4 ? 0.079 + (t - 0.08) * 0.03 : 0.088 - (t - 0.4) * 0.012);
+  const rings = tube(bld, path, { sides: 10, radius: (t) => r(t), tone: (t) => (t > 0.93 ? 0.82 : 1), caps: [true, false] });
+  // the opening at the top: a dark floor a little way down inside
+  const top = rings[rings.length - 1], lip = path[path.length - 1], dn = path[path.length - 2].clone().sub(lip).normalize().multiplyScalar(0.02);
+  for (let k = 0; k < top.length; k++) {
+    const a = top[k], b = top[(k + 1) % top.length], a2 = a.clone().add(dn).lerp(lip, 0.08), b2 = b.clone().add(dn).lerp(lip, 0.08);
+    bld.quad(a, b, b2, a2, 0.4, lip.clone().sub(a.clone().add(b).multiplyScalar(0.5)));
+    bld.tri(lip.clone().add(dn), a2, b2, 0.22, new THREE.Vector3(0, 1, 0));
+  }
+  return bld.geometry();
+}

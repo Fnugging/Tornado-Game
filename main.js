@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -157,6 +157,14 @@ const SECTOR = (inner, a0, a1, n) => shape(`sec${inner}:${a0}:${a1}:${n}`, () =>
 const PRISM = (key, outline) => shape('pr:' + key, () => prismGeometry(outline));
 const LATHE = (key, profile, n = 12) => shape('la:' + key, () => latheGeometry(profile, n));
 const SACK = () => shape('sack', sackGeometry);
+// a rounded rectangle w by h (in x-y, centred), corner radius r on top and rb at the bottom, run along z from -0.5
+// to 0.5: cushions, a mattress, a fridge body. Sizes in metres, so scale it along z only.
+const RR = (w, h, r, rb = r, n = 3) => PRISM(`rr${w}:${h}:${r}:${rb}`, (() => {
+  const out = [], hw = w / 2, hh = h / 2;
+  const arc = (cx, cy, rad, a0) => { for (let k = 0; k <= n; k++) { const a = a0 + (k / n) * (Math.PI / 2); out.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]); } };
+  arc(hw - rb, -hh + rb, rb, -Math.PI / 2); arc(hw - r, hh - r, r, 0); arc(-hw + r, hh - r, r, Math.PI / 2); arc(-hw + rb, -hh + rb, rb, Math.PI);
+  return out.filter((p, i) => { const q = out[(i + out.length - 1) % out.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; });
+})());
 const RING = (inner, n = 24) => SECTOR(inner, 0, Math.PI * 2, n);   // a flat ring in the x-y plane, z from -0.5 to 0.5
 let HULL = null;
 const hull = () => HULL || (HULL = hullGeometry(), BASE.hull = HULL.geometry, HULL);
@@ -407,34 +415,78 @@ const TYPES = {
       P('box', shade(c, 0.75), -0.02, 0.27, 0, 0.18, 0.08, 0.02),                       // dorsal fin
       P('box', 0x1a1a1a, 0.22, 0.18, 0.07, 0.04, 0.04, 0.02), P('box', 0x1a1a1a, 0.22, 0.18, -0.07, 0.04, 0.04, 0.02)];
   } },
-  boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => [
-    P('box', 0x4a3a2a, -0.08, 0.3, 0, 0.2, 0.5, 0.18), P('box', 0x4a3a2a, 0.08, 0.09, 0, 0.42, 0.18, 0.18),   // shaft and foot
-    P('box', 0x1e1a16, 0.08, 0.01, 0, 0.44, 0.03, 0.2), P('box', 0x5a5e3a, 0.12, 0.17, 0.08, 0.2, 0.06, 0.03),   // sole, pond slime
-    P('box', 0x4e5e2e, -0.05, 0.55, 0.05, 0.03, 0.25, 0.03, 0.3, 0, 0.3)] },                                  // a strand of weed
+  // an old work boot (models.js): sole and heel, the upper as one bent tube, open at the top; a strand of pond weed
+  boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => {
+    const c = pick([0x4a3a2a, 0x5a4632, 0x3e342c]), V = (x, y, z) => new THREE.Vector3(x, y, z);
+    return [P(shape('boot', bootGeometry), c, 0, 0, 0, 1, 1, 1),
+      rod('cyl6', 0x4e5e2e, V(-0.1, 0.48, 0.03), V(-0.03, 0.64, 0.07), 0.009), rod('cyl6', 0x56682e, V(-0.03, 0.64, 0.07), V(0.05, 0.57, 0.1), 0.008)];
+  } },
+  // a rusty bicycle standing on its wheels, front along +x: round tubes in a proper diamond frame, spoked wheels,
+  // fork, bars with grips, a saddle on its post, cranks, pedals and chain
   bike: { req: 0, gain: 2, r: 0.8, noSpawn: true, build: () => {
-    const f = pick([0x8a4a3a, 0x6a5a48, 0x4a5a6a]), rust = 0x7a4a2a, tyre = 0x3a3430;
-    const parts = [];
-    for (const x of [0.55, -0.55]) parts.push(P('torus', tyre, x, 0.36, 0, 0.36, 0.36, 0.6), P('box', rust, x, 0.36, 0, 0.06, 0.06, 0.08));   // wheels and hubs
-    parts.push(P('box', f, 0.1, 0.76, 0, 0.62, 0.05, 0.05), P('box', f, 0.12, 0.55, 0, 0.6, 0.05, 0.05, 0, 0, 0.7),   // top and down tube
-      P('box', f, -0.15, 0.57, 0, 0.05, 0.42, 0.05, 0, 0, -0.25), P('box', rust, -0.36, 0.37, 0, 0.42, 0.04, 0.04),   // seat tube, chain stay
-      P('box', rust, -0.35, 0.56, 0, 0.46, 0.04, 0.04, 0, 0, 0.75), P('box', f, 0.48, 0.58, 0, 0.04, 0.48, 0.04, 0, 0, 0.3),   // seat stay, fork
-      P('box', 0x5a5450, 0.42, 0.9, 0, 0.05, 0.05, 0.5), P('box', 0x2a2420, -0.2, 0.8, 0, 0.26, 0.06, 0.13),   // handlebar, seat
-      P('box', rust, 0.2, 0.77, 0.03, 0.14, 0.03, 0.02), P('box', rust, -0.05, 0.6, 0.03, 0.1, 0.12, 0.02));   // rust spots
+    const f = pick([0x8a4a3a, 0x6a5a48, 0x4a5a6a]), rust = 0x7a4a2a, tyre = 0x3a3430, steel = 0x8a8680, dark = 0x2a2622;
+    const V = (x, y, z = 0) => new THREE.Vector3(x, y, z), parts = [], T = (hex, a, b, r) => parts.push(rod('cyl8', hex, a, b, r));
+    const TY = shape('bikeTyre', () => new THREE.TorusGeometry(1, 0.085, 6, 24).toNonIndexed());
+    const WR = 0.34, cy = WR + WR * 0.085, RX = 0.52;
+    for (const x of [RX, -RX]) {
+      parts.push(P(TY, tyre, x, cy, 0, WR, WR, WR), P(RING(0.9, 24), steel, x, cy, 0, 0.31, 0.31, 0.02), P('cyl8', 0x5a5450, x, cy, 0, 0.03, 0.1, 0.03, Math.PI / 2));
+      for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4 + 0.2; T(steel, V(x, cy), V(x + 0.28 * Math.cos(a), cy + 0.28 * Math.sin(a)), 0.005); }
+    }
+    const R = V(-RX, cy), F = V(RX, cy), BB = V(-0.06, 0.32), S = V(-0.18, 0.8), H1 = V(0.33, 0.8), H2 = V(0.37, 0.66);
+    T(f, S, H1, 0.018); T(f, BB, H2, 0.02); T(f, BB, S, 0.018); T(f, H2, V(0.32, 0.86), 0.024);   // top, down, seat and head tubes
+    for (const s of [1, -1]) {
+      T(rust, V(BB.x, BB.y, s * 0.03), V(R.x, R.y, s * 0.045), 0.012);   // chain stays
+      T(rust, V(S.x, S.y, s * 0.02), V(R.x, R.y, s * 0.045), 0.011);    // seat stays
+      T(f, V(H2.x, H2.y, s * 0.025), V(F.x, F.y, s * 0.045), 0.013);     // fork blades
+    }
+    T(0x5a5450, V(0.32, 0.86), V(0.3, 0.92), 0.014);                    // stem
+    T(steel, V(0.3, 0.92, -0.24), V(0.3, 0.92, 0.24), 0.012);           // handlebar
+    for (const s of [1, -1]) T(dark, V(0.3, 0.92, s * 0.17), V(0.3, 0.92, s * 0.26), 0.02);   // grips
+    T(steel, S, V(-0.205, 0.915), 0.013);                                // seat post
+    parts.push(P(PRISM('saddle', [[0.15, 0], [0.11, 0.035], [-0.07, 0.075], [-0.12, 0.05], [-0.12, -0.05], [-0.07, -0.075], [0.11, -0.035]]), dark, -0.2, 0.93, 0, 1, 1, 0.04, -Math.PI / 2, 0, 0));
+    parts.push(P('cyl8', 0x5a5450, BB.x, BB.y, 0, 0.032, 0.09, 0.032, Math.PI / 2),   // bottom bracket
+      P(RING(0.78, 16), 0x6e6a64, BB.x, BB.y, 0.055, 0.1, 0.1, 0.01), P('cyl8', 0x6e6a64, R.x, R.y, 0.05, 0.04, 0.012, 0.04, Math.PI / 2));   // chainring, cog
+    T(dark, V(BB.x, BB.y + 0.095, 0.055), V(R.x, R.y + 0.038, 0.05), 0.005); T(dark, V(BB.x, BB.y - 0.095, 0.055), V(R.x, R.y - 0.038, 0.05), 0.005);   // chain
+    for (const s of [1, -1]) {
+      const end = V(BB.x + s * 0.05, BB.y - s * 0.15, s * 0.075);
+      T(steel, V(BB.x, BB.y, s * 0.07), end, 0.012);                                   // crank arm
+      parts.push(P('box', dark, end.x, end.y, s * 0.11, 0.09, 0.02, 0.06));            // pedal
+    }
     return parts;
   } },
+  // a shopping cart, handle at -x: a tapered wire basket (rails round it, uprights set just outside the rails so
+  // nothing crosses flat-on-flat, a wire floor), the chassis and uprights, a red grip and four swivel casters
   cart: { req: 0, gain: 2.5, r: 0.8, noSpawn: true, build: () => {
-    const metal = () => pick([0x8a8478, 0x7a4a2a, 0x8a8478, 0x6e5a48]), parts = [];
-    parts.push(P('box', 0x7a4a2a, 0, 0.5, 0, 0.9, 0.04, 0.55));   // basket floor
-    for (const z of [0.27, -0.27]) {
-      for (let x = -0.4; x <= 0.41; x += 0.16) parts.push(P('box', metal(), x, 0.75, z, 0.03, 0.5, 0.03));
-      parts.push(P('box', metal(), 0, 1.0, z, 0.9, 0.04, 0.04));
+    const metal = () => pick([0x8a8478, 0x7a4a2a, 0x8a8478, 0x6e5a48]), parts = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const W = (a, b, r = 0.008) => parts.push(rod('cyl6', metal(), a, b, r));
+    const yb = 0.46, yt = 1.0, bx0 = -0.42, bx1 = 0.3, tx0 = -0.47, tx1 = 0.45, bz = 0.22, tz = 0.27;
+    const bot = (u, s) => V(bx0 + (bx1 - bx0) * u, yb, s * bz), top = (u, s) => V(tx0 + (tx1 - tx0) * u, yt, s * tz);
+    for (const [fr, r] of [[0, 0.01], [0.5, 0.008], [1, 0.014]]) {   // rails: bottom, middle, top
+      const c = (u, s) => bot(u, s).lerp(top(u, s), fr);
+      W(c(0, -1), c(1, -1), r); W(c(0, 1), c(1, 1), r); W(c(0, -1), c(0, 1), r); W(c(1, -1), c(1, 1), r);
     }
-    for (const x of [0.45, -0.45]) {
-      for (let z = -0.2; z <= 0.21; z += 0.13) parts.push(P('box', metal(), x, 0.75, z, 0.03, 0.5, 0.03));
-      parts.push(P('box', metal(), x, 1.0, 0, 0.04, 0.04, 0.55));
+    for (const s of [1, -1]) for (let i = 1; i < 7; i++) {   // side uprights
+      const u = i / 7; W(bot(u, s).add(V(0, 0, s * 0.016)), top(u, s).add(V(0, 0, s * 0.016)));
     }
-    parts.push(P('box', 0x8a3a2a, -0.58, 1.08, 0, 0.06, 0.06, 0.6), P('box', metal(), -0.52, 1.04, 0.27, 0.14, 0.03, 0.03), P('box', metal(), -0.52, 1.04, -0.27, 0.14, 0.03, 0.03));   // handle
-    for (const x of [0.35, -0.35]) for (const z of [0.22, -0.22]) parts.push(P('box', metal(), x, 0.27, z, 0.04, 0.45, 0.04), P('cyl8', 0x2a2622, x, 0.07, z, 0.07, 0.04, 0.07, Math.PI / 2));
+    for (const [u, dx] of [[0, -0.016], [1, 0.016]]) for (let j = -2; j <= 2; j++) {   // end uprights
+      const b = bot(u, 1), t = top(u, 1);
+      W(V(b.x + dx, yb, (j / 3) * bz), V(t.x + dx, yt, (j / 3) * tz));
+    }
+    for (let j = -3; j <= 3; j++) W(V(bx0, yb - 0.016, (j / 3.4) * bz), V(bx1, yb - 0.016, (j / 3.4) * bz), 0.006);   // floor wires
+    const cx0 = -0.44, cx1 = 0.34, cz = 0.2, cyy = 0.13;
+    for (const s of [1, -1]) {
+      W(V(cx0, cyy, s * cz), V(cx1, cyy, s * cz), 0.015);                         // chassis rails
+      W(V(cx0, cyy, s * cz), V(tx0 - 0.03, yt + 0.04, s * tz), 0.015);            // back uprights
+      W(V(cx1, cyy, s * cz), V(bx1, yb, s * bz), 0.012);                          // front struts
+      W(V(tx0 - 0.03, yt + 0.04, s * tz), V(-0.57, 1.08, s * tz), 0.013);         // handle brackets
+    }
+    W(V(cx0, cyy, -cz), V(cx0, cyy, cz), 0.013); W(V(cx1, cyy, -cz), V(cx1, cyy, cz), 0.013);
+    parts.push(rod('cyl12', 0x8a3a2a, V(-0.57, 1.08, -0.3), V(-0.57, 1.08, 0.3), 0.024));   // grip
+    for (const x of [cx0, cx1]) for (const s of [1, -1]) {   // casters: a swivel stem, fork plates and a wheel
+      W(V(x, cyy, s * cz), V(x, 0.105, s * cz), 0.01);
+      for (const d of [0.023, -0.023]) parts.push(P('box', 0x6e6a64, x, 0.075, s * cz + d, 0.05, 0.06, 0.006));
+      parts.push(P('cyl12', 0x2a2622, x, 0.055, s * cz, 0.055, 0.03, 0.055, Math.PI / 2));
+    }
     return parts;
   } },
   // torn off dead trees by a storm too small to take the whole tree (never placed on the map). Lies along x.
@@ -445,17 +497,32 @@ const TYPES = {
       P('cyl6', c, 0.72, 0, 0.12, 0.04, 0.35, 0.04, 0, 0.5, Math.PI / 2)];
   } },
   // what a tractor breaks into when thrown things wreck it (never placed on the map)
+  // a tyre lying flat (models.js): rounded sidewalls and a tread of raised blocks, with a rusty dished rim in it
   tire: { req: 0, gain: 1, r: 0.6, noSpawn: true, build: () => [
-    P('cyl8', 0x2a2622, 0, 0.18, 0, 0.6, 0.36, 0.6), P('cyl8', 0x1e1c1a, 0, 0.18, 0, 0.42, 0.37, 0.42),   // tread, sidewall
-    P('cyl8', 0x6e3a22, 0, 0.18, 0, 0.26, 0.38, 0.26), P('cyl8', 0x5a2e1c, 0, 0.18, 0, 0.08, 0.42, 0.08),   // rusty rim, hub
-    P('box', 0x3a3430, 0.5, 0.37, 0, 0.12, 0.02, 0.5), P('box', 0x3a3430, -0.5, 0.37, 0, 0.12, 0.02, 0.5), P('box', 0x3a3430, 0, 0.37, 0.5, 0.5, 0.02, 0.12)] },   // lugs
-  engine: { req: 0, gain: 3, r: 0.6, noSpawn: true, build: () => [
-    P('box', 0x4a4440, 0, 0.35, 0, 1.0, 0.55, 0.6), P('box', 0x5a2e1c, 0, 0.12, 0, 0.9, 0.2, 0.5),   // block, oil pan
-    P('box', 0x6e3a22, 0, 0.68, 0, 0.9, 0.12, 0.45),                                                    // rusty head
-    P('cyl8', 0x3e342e, -0.25, 0.82, 0, 0.07, 0.2, 0.07), P('cyl8', 0x3e342e, 0.05, 0.82, 0, 0.07, 0.2, 0.07), P('cyl8', 0x3e342e, 0.35, 0.82, 0, 0.07, 0.2, 0.07),   // plugs
-    P('cyl8', 0x2a2622, -0.58, 0.35, 0, 0.22, 0.08, 0.22, 0, 0, Math.PI / 2),                          // pulley
-    P('cyl8', 0x5a2e1c, 0.2, 0.55, 0.36, 0.06, 0.4, 0.06, Math.PI / 2.4, 0, 0),                          // manifold pipe
-    P('box', 0x7a4a2a, 0.3, 0.45, -0.31, 0.3, 0.2, 0.02)] },                                             // rust streak
+    P(shape('tyre', () => tyreGeometry(0.62, 0.6, 24)), 0x2e2a26, 0, 0.18, 0, 0.6, 0.6, 0.6),
+    P(LATHE('wheelDish', [[0, -0.05], [0.45, -0.05], [0.56, -0.2], [0.615, -0.26], [0.615, 0.26], [0.58, 0.24], [0.5, 0.05], [0.22, 0.02], [0.17, 0.1], [0, 0.1]], 16), 0x6e3a22, 0, 0.18, 0, 0.6, 0.6, 0.6)] },
+  // a straight-six engine block, crank pulley at -x (no random draws: it's placed with the map's own numbers):
+  // oil pan, block, head and a rounded rocker cover, spark plugs along one side and the exhaust manifold on the other,
+  // the bellhousing at the back, an alternator and an oil filter
+  engine: { req: 0, gain: 3, r: 0.6, noSpawn: true, build: () => {
+    const iron = 0x4a4440, rust = 0x6e3a22, V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const parts = [P(RR(0.72, 0.14, 0.04, 0.03), 0x5a2e1c, 0, 0.07, 0, 1, 1, 0.36),   // oil pan
+      P('box', iron, 0, 0.365, 0, 0.8, 0.45, 0.42),                                       // block
+      P('box', rust, 0, 0.65, 0, 0.82, 0.12, 0.38),                                       // head
+      P(RTOP(0.6), 0x5a524a, 0, 0.76, 0, 0.3, 0.1, 0.76, 0, Math.PI / 2, 0),              // rocker cover
+      P('cyl12', 0x2a2622, -0.43, 0.3, 0, 0.14, 0.06, 0.14, 0, 0, Math.PI / 2),          // crank pulley
+      P(LATHE('bell', [[0, 0], [0.62, 0], [1, 1], [0, 1]], 12), iron, 0.4, 0.36, 0, 0.3, 0.16, 0.3, 0, 0, -Math.PI / 2),   // bellhousing
+      P('cyl12', 0x6e6a64, -0.24, 0.3, 0.3, 0.08, 0.14, 0.08, 0, 0, Math.PI / 2),       // alternator
+      P('cyl8', 0x2e4a6a, 0.12, 0.24, 0.25, 0.05, 0.1, 0.05, Math.PI / 2, 0, 0)];      // oil filter
+    for (let i = 0; i < 6; i++) {
+      const x = -0.3 + i * 0.12;
+      parts.push(P('cyl8', 0xd8d0c0, x, 0.65, 0.22, 0.016, 0.06, 0.016, Math.PI / 2, 0, 0));   // plug
+      parts.push(rod('cyl8', rust, V(x, 0.62, -0.18), V(x, 0.6, -0.25), 0.03));                // exhaust runner
+    }
+    parts.push(rod('cyl8', rust, V(-0.36, 0.58, -0.26), V(0.38, 0.58, -0.26), 0.045), rod('cyl8', rust, V(0.38, 0.58, -0.26), V(0.46, 0.2, -0.26), 0.04));   // manifold, downpipe
+    parts.push(P('box', 0x7a4a2a, 0.25, 0.3, 0.212, 0.3, 0.18, 0.004));   // rust streak
+    return parts;
+  } },
   // salvaged from log cabins as they come apart (never placed on the map). Lies along x.
   log: { req: 0, gain: 1, r: 0.4, noSpawn: true, build: () => {
     const bark = pick([0x6e5236, 0x7a5a3e, 0x5e4630]);
@@ -470,30 +537,83 @@ const TYPES = {
   // salvaged from barns as their boards tear loose (never placed on the map)
   plank: { req: 0, gain: 0.5, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
   // furniture spilled out of a mobile home broken open by thrown things (never placed on the map). Front faces +x.
-  tv: { req: 0, gain: 1, r: 0.5, noSpawn: true, build: () => [
-    P('box', 0x3a3a3e, 0, 0.3, 0, 0.55, 0.55, 0.7), P('box', 0x2e3a3a, 0.28, 0.32, -0.06, 0.02, 0.4, 0.5),   // cabinet, screen
-    P('box', 0x8a8a8a, 0.28, 0.4, 0.27, 0.02, 0.05, 0.05), P('box', 0x8a8a8a, 0.28, 0.28, 0.27, 0.02, 0.05, 0.05),   // knobs
-    P('box', 0x9a9a9a, 0, 0.72, 0.1, 0.02, 0.4, 0.02, 0.5, 0, 0), P('box', 0x9a9a9a, 0, 0.72, -0.1, 0.02, 0.4, 0.02, -0.5, 0, 0)] },   // rabbit ears
+  // a console TV: a cabinet that narrows to the tube at the back, a bulging bevelled screen in a dark bezel,
+  // knobs and a speaker grille, feet, and rabbit ears
+  tv: { req: 0, gain: 1, r: 0.5, noSpawn: true, build: () => {
+    const cab = pick([0x6e5038, 0x3a3a3e]), bez = 0x2a2a2c, V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const SCREEN = shape('crtScreen', () => { const g = latheGeometry([[0, 0.03], [0.8, 0.024], [1, 0]], 4); g.rotateY(Math.PI / 4); return g; });
+    const parts = [P(PRISM('crt', [[0.26, 0.03], [0.26, 0.57], [-0.04, 0.57], [-0.27, 0.49], [-0.27, 0.13], [-0.04, 0.03]]), cab, 0, 0, 0, 1, 1, 0.7),
+      P(SCREEN, 0x2e3a3a, 0.26, 0.31, -0.07, 0.255, 1, 0.297, 0, 0, -Math.PI / 2)];
+    parts.push(P('box', bez, 0.266, 0.515, -0.07, 0.012, 0.03, 0.5), P('box', bez, 0.266, 0.105, -0.07, 0.012, 0.03, 0.5),   // bezel
+      P('box', bez, 0.266, 0.31, -0.305, 0.012, 0.38, 0.03), P('box', bez, 0.266, 0.31, 0.165, 0.012, 0.38, 0.03));
+    for (const y of [0.45, 0.36]) parts.push(P('cyl12', 0x8a8a8a, 0.275, y, 0.245, 0.03, 0.03, 0.03, 0, 0, Math.PI / 2));   // knobs
+    for (let i = 0; i < 5; i++) parts.push(P('box', bez, 0.263, 0.12 + i * 0.035, 0.245, 0.006, 0.012, 0.1));               // grille
+    for (const x of [0.2, -0.01]) for (const z of [0.28, -0.28]) parts.push(P('cyl8', 0x2a2622, x, 0.015, z, 0.025, 0.03, 0.025));   // feet
+    parts.push(P(LATHE('antBase', [[0, 0], [1, 0], [0.7, 0.5], [0, 0.6]], 8), bez, -0.08, 0.57, 0, 0.06, 0.06, 0.06));
+    for (const s of [1, -1]) parts.push(rod('cyl6', 0x9a9a9a, V(-0.08, 0.59, s * 0.015), V(-0.13, 0.95, s * 0.2), 0.006), P('ico', 0x9a9a9a, -0.13, 0.95, s * 0.2, 0.012, 0.012, 0.012));
+    return parts;
+  } },
+  // a sofa on short feet: rounded seat base, rolled arms, a back with two seat and two back cushions, a worn patch
   sofa: { req: 0, gain: 2, r: 1.1, noSpawn: true, build: () => {
-    const f = pick([0x8a6a4a, 0x6a7a5a, 0x8a5a5a, 0x7a6a7a]);
-    return [P('box', f, 0, 0.3, 0, 0.9, 0.4, 2.0), P('box', f, -0.35, 0.65, 0, 0.25, 0.6, 2.0),   // seat base, back
-      P('box', shade(f, 0.9), 0, 0.45, 0.9, 0.9, 0.55, 0.22), P('box', shade(f, 0.9), 0, 0.45, -0.9, 0.9, 0.55, 0.22),   // arms
-      P('box', shade(f, 1.1), 0.05, 0.53, 0.4, 0.75, 0.1, 0.75), P('box', shade(f, 1.1), 0.05, 0.53, -0.4, 0.75, 0.1, 0.75),   // cushions
-      P('box', 0x5e4e3a, 0.1, 0.59, 0.2, 0.3, 0.01, 0.25)];   // a stain
+    const f = pick([0x8a6a4a, 0x6a7a5a, 0x8a5a5a, 0x7a6a7a]), parts = [];
+    for (const x of [0.36, -0.36]) for (const z of [0.9, -0.9]) parts.push(P('taper', 0x4a3a2a, x, 0.04, z, 0.035, 0.08, 0.035, Math.PI, 0, 0));
+    parts.push(P(RR(0.9, 0.3, 0.04, 0.02), f, 0, 0.23, 0, 1, 1, 1.56),                    // seat base
+      P(RR(0.22, 0.52, 0.09, 0.02), f, -0.335, 0.62, 0, 1, 1, 1.55));                       // back
+    for (const s of [1, -1]) {
+      parts.push(P(RR(0.22, 0.64, 0.1, 0.02), shade(f, 0.92), 0, 0.4, s * 0.89, 1, 1, 0.9, 0, Math.PI / 2, 0),   // arm
+        P(RR(0.66, 0.15, 0.05), shade(f, 1.08), 0.1, 0.455, s * 0.39, 1, 1, 0.76),                               // seat cushion
+        P(RR(0.16, 0.4, 0.06), shade(f, 1.04), -0.15, 0.73, s * 0.39, 1, 1, 0.76, 0, 0, 0.12));                  // back cushion
+    }
+    parts.push(P('box', shade(f, 0.8), 0.12, 0.532, 0.3, 0.25, 0.004, 0.2));   // worn patch
+    return parts;
   } },
-  bed: { req: 0, gain: 2.5, r: 1.2, noSpawn: true, build: () => [
-    P('box', 0x6e5a48, 0, 0.18, 0, 2.0, 0.25, 1.4), P('box', 0xd8d0c0, 0, 0.42, 0, 1.95, 0.25, 1.35),   // frame, mattress
-    P('box', 0x6e5a48, -1.02, 0.6, 0, 0.08, 0.9, 1.45), P('box', 0xece6d8, -0.75, 0.6, 0, 0.35, 0.12, 0.9),   // headboard, pillow
-    P('box', 0x8a9ab0, 0.35, 0.56, 0, 1.15, 0.04, 1.38), P('box', 0xb0a478, 0.6, 0.585, 0.3, 0.4, 0.01, 0.3)] },   // blanket, stain
+  // a bed: frame on its corner posts, a mattress with rounded edges, turned posts with knobs, head and foot boards, a pillow
+  // and a blanket hanging over the sides with its top turned down
+  bed: { req: 0, gain: 2.5, r: 1.2, noSpawn: true, build: () => {
+    const wood = 0x6e5a48, blanket = pick([0x8a9ab0, 0x9a7a6a, 0x7a8a6a]), parts = [];
+    parts.push(P(RR(1.95, 0.18, 0.02), wood, 0, 0.21, 0, 1, 1, 1.4),                                  // frame
+      P(RR(1.34, 0.24, 0.06), 0xd8d0c0, 0.02, 0.42, 0, 1, 1, 1.9, 0, Math.PI / 2, 0));               // mattress
+    for (const [x, h] of [[-1.0, 1.0], [1.0, 0.6]]) for (const s of [1, -1]) {
+      parts.push(P('cyl8', shade(wood, 1.05), x, h / 2, s * 0.68, 0.045, h, 0.045), P('ico', shade(wood, 1.1), x, h + 0.03, s * 0.68, 0.05, 0.05, 0.05));
+    }
+    parts.push(P(RR(0.05, 0.55, 0.01), wood, -1.0, 0.65, 0, 1, 1, 1.27), P(RR(0.07, 0.07, 0.03), shade(wood, 1.1), -1.0, 0.94, 0, 1, 1, 1.36),   // headboard
+      P(RR(0.05, 0.26, 0.01), wood, 1.0, 0.43, 0, 1, 1, 1.27));                                                                               // footboard
+    parts.push(P(LATHE('pillow', [[0, -0.5], [0.7, -0.4], [1, 0], [0.7, 0.4], [0, 0.5]], 8), 0xece6d8, -0.7, 0.6, 0, 0.22, 0.12, 0.36));
+    parts.push(P('box', blanket, 0.33, 0.551, 0, 1.25, 0.02, 1.37),                                    // blanket
+      P('box', shade(blanket, 0.9), 0.33, 0.45, 0.685, 1.24, 0.2, 0.02), P('box', shade(blanket, 0.9), 0.33, 0.45, -0.685, 1.24, 0.2, 0.02),
+      P(RR(0.08, 0.05, 0.025), shade(blanket, 1.15), -0.29, 0.575, 0, 1, 1, 1.36),                      // turned-down top
+      P('box', 0xb0a478, 0.6, 0.5625, 0.3, 0.4, 0.004, 0.3));                                          // stain
+    return parts;
+  } },
+  // an old fridge: rounded top, freezer and main doors standing proud of the front, chrome handles on stand-offs,
+  // a kick grille, feet, a badge and rust
   fridge: { req: 0, gain: 2.5, r: 0.6, noSpawn: true, build: () => {
-    const c = pick([0xe8e2d0, 0xd8d2a8, 0x9aa890]);   // white, almond, avocado
-    return [P('box', c, 0, 0.9, 0, 0.75, 1.8, 0.8), P('box', 0x5a5a5a, 0.38, 1.25, 0, 0.01, 0.03, 0.78),   // body, door seam
-      P('box', 0x8a8a8a, 0.4, 1.45, 0.3, 0.04, 0.3, 0.05), P('box', 0x8a8a8a, 0.4, 0.95, 0.3, 0.04, 0.3, 0.05),   // handles
-      P('box', 0x7a4a2a, 0.38, 0.15, -0.2, 0.01, 0.25, 0.3), P('box', 0x7a4a2a, 0.2, 1.81, 0.1, 0.3, 0.01, 0.25)];   // rust
+    const c = pick([0xe8e2d0, 0xd8d2a8, 0x9aa890]), chrome = 0x9a9a9a, V = (x, y, z) => new THREE.Vector3(x, y, z);   // white, almond, avocado
+    const parts = [P(RR(0.75, 1.76, 0.12, 0.02), c, 0, 0.92, 0, 1, 1, 0.8)];
+    for (const x of [0.3, -0.3]) for (const z of [0.32, -0.32]) parts.push(P('box', 0x2a2622, x, 0.02, z, 0.06, 0.04, 0.06));
+    parts.push(P(RR(0.76, 0.44, 0.03), shade(c, 1.03), 0.395, 1.47, 0, 1, 1, 0.04, 0, Math.PI / 2, 0),   // freezer door
+      P(RR(0.76, 1.06, 0.03), shade(c, 1.03), 0.395, 0.68, 0, 1, 1, 0.04, 0, Math.PI / 2, 0));          // main door
+    for (const [y0, y1] of [[1.3, 1.5], [0.95, 1.17]]) {
+      parts.push(rod('cyl8', chrome, V(0.45, y0, 0.3), V(0.45, y1, 0.3), 0.016));
+      for (const y of [y0 + 0.02, y1 - 0.02]) parts.push(rod('cyl8', chrome, V(0.41, y, 0.3), V(0.45, y, 0.3), 0.01));
+    }
+    parts.push(P('box', 0x3a3632, 0.38, 0.1, 0, 0.012, 0.08, 0.66),                 // kick grille
+      P('box', chrome, 0.417, 1.6, -0.25, 0.004, 0.03, 0.12),                         // badge
+      P('box', 0x7a4a2a, 0.2, 0.2, -0.403, 0.25, 0.22, 0.004),                        // rust on the side
+      P('box', 0x7a4a2a, 0.417, 0.22, -0.25, 0.004, 0.1, 0.18));                      // and on the door
+    return parts;
   } },
-  microwave: { req: 0, gain: 0.6, r: 0.35, noSpawn: true, build: () => [
-    P('box', 0xd8d2c4, 0, 0.16, 0, 0.4, 0.32, 0.55), P('box', 0x2a2e30, 0.2, 0.17, -0.06, 0.01, 0.22, 0.32),   // body, window
-    P('box', 0x4a4a4a, 0.2, 0.17, 0.19, 0.01, 0.24, 0.12), P('box', 0x8ad0a0, 0.205, 0.25, 0.19, 0.01, 0.04, 0.08)] },   // panel, clock
+  // a microwave: rounded body on little feet, a door with a dark window and a handle, a control panel with a clock
+  // and keypad
+  microwave: { req: 0, gain: 0.6, r: 0.35, noSpawn: true, build: () => {
+    const parts = [P(RR(0.4, 0.3, 0.02), 0xd8d2c4, 0, 0.17, 0, 1, 1, 0.55)];
+    for (const x of [0.15, -0.15]) for (const z of [0.22, -0.22]) parts.push(P('cyl8', 0x2a2622, x, 0.01, z, 0.015, 0.02, 0.015));
+    parts.push(P('box', 0xc8c2b4, 0.21, 0.17, -0.072, 0.02, 0.27, 0.385), P('box', 0x2a2e30, 0.221, 0.18, -0.09, 0.004, 0.18, 0.27),   // door, window
+      P('box', 0x8a8a8a, 0.235, 0.17, 0.1, 0.03, 0.2, 0.025),                                                                         // handle
+      P('box', 0x4a4a4a, 0.205, 0.17, 0.2, 0.01, 0.27, 0.13), P('box', 0x8ad0a0, 0.212, 0.27, 0.2, 0.004, 0.035, 0.09));              // panel, clock
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) parts.push(P('box', 0x8a8a8a, 0.212, 0.12 + r * 0.035, 0.17 + k * 0.03, 0.006, 0.02, 0.022));
+    return parts;
+  } },
   barn: { req: 2.4, gain: 20, r: 7.5, noSpawn: true, build: () => {
     const w = [0x8a7866, 0x7a6858, 0x968574, 0x84705c], roof = pick([0x6e5a4a, 0x7a5a44, 0x5e544e]);
     const W = () => pick(w);
