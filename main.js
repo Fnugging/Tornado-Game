@@ -2760,9 +2760,10 @@ const crowded = (g, c) => {   // another beast of its herd (or, free, any free o
   return herd.some((o) => o !== g && o.userData.cow.pen === c.pen && Math.abs(o.position.x - g.position.x) < lim && Math.abs(o.position.z - g.position.z) < lim && Math.hypot(o.position.x - g.position.x, o.position.z - g.position.z) < lim);
 };
 // Cattle and fences: every fence piece still standing (posts, wires, caps, on paddocks and fence lines alike) is a
-// line in plan view, and a free beast's body (the capsule herdApart uses) may not come within COW_FENCE of one.
+// line in plan view, and no beast (penned or free; its body and the bar across its horns, as herdApart uses) may come
+// within COW_FENCE of one.
 // So cattle only get through where a fence is actually broken. The pieces are sorted into a grid once per map.
-const COW_FENCE = 0.45, FENCE_CELL = 8, fenceGrid = new Map(), _fenceAway = [0, 0];
+const COW_FENCE = 0.3, FENCE_CELL = 8, fenceGrid = new Map(), _fenceAway = [0, 0];
 let fenceSrc = null;
 function fenceCells() {
   const fs = D.structures.filter((S) => S.name === 'fence');
@@ -2799,9 +2800,12 @@ function fenceGap(ax, az, bx, bz) {   // how far the segment a-b stays from the 
     }
   return best;
 }
-function cowFence(g, x, z, ry = g.rotation.y) {   // the same for a beast's body standing at x, z
-  const fx = Math.cos(ry), fz = -Math.sin(ry);
-  return fenceGap(x + fx * COW_BODY[0], z + fz * COW_BODY[0], x + fx * COW_BODY[1], z + fz * COW_BODY[1]) - COW_BODY[2];
+function cowFence(g, x, z, ry = g.rotation.y) {   // the same for a beast standing at x, z: its body, and the wide horns too
+  const fx = Math.cos(ry), fz = -Math.sin(ry), hx = x + fx * COW_HORN[0], hz = z + fz * COW_HORN[0];
+  const body = fenceGap(x + fx * COW_BODY[0], z + fz * COW_BODY[0], x + fx * COW_BODY[1], z + fz * COW_BODY[1]) - COW_BODY[2], ba = [_fenceAway[0], _fenceAway[1]];
+  const horns = fenceGap(hx + fz * COW_HORN[1], hz - fx * COW_HORN[1], hx - fz * COW_HORN[1], hz + fx * COW_HORN[1]) - COW_HORN[2];
+  if (body < horns) { _fenceAway[0] = ba[0]; _fenceAway[1] = ba[1]; return body; }
+  return horns;
 }
 // Where a broken paddock can be walked out of: points along its fence with room for a beast to pass straight
 // through, each as a spot just inside and one just outside. Looked over again every second or so.
@@ -2814,7 +2818,11 @@ function penGaps(P) {
     const lx = ax ? s : sgn * off, lz = ax ? sgn * off : s, nlx = ax ? 0 : sgn, nlz = ax ? sgn : 0;
     const [ox, oz] = penToWorld(P, lx + nlx * 2.6, lz + nlz * 2.6);
     const [ix, iz] = penToWorld(P, clamp(lx - nlx * 3.5, -P.hw + 3.5, P.hw - 3.5), clamp(lz - nlz * 3.5, -P.hd + 3.5, P.hd - 3.5));   // (well in, clear of the next side too)
-    if (fenceGap(ix, iz, ox, oz) > COW_BODY[2] + COW_FENCE + 0.1) gaps.push([ix, iz, ox, oz]);
+    if (fenceGap(ix, iz, ox, oz) > COW_HORN[1] + COW_HORN[2] + COW_FENCE + 0.1) gaps.push([ix, iz, ox, oz]);   // (room for the horns)
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {   // a corner gone: out across it, on the slant
+    const [ix, iz] = penToWorld(P, sx * (P.hw - 3.5), sz * (P.hd - 3.5)), [ox, oz] = penToWorld(P, sx * (P.hw + 2), sz * (P.hd + 2));
+    if (fenceGap(ix, iz, ox, oz) > COW_HORN[1] + COW_HORN[2] + COW_FENCE + 0.1) gaps.push([ix, iz, ox, oz]);
   }
   P.gaps = gaps; P.gapT = now;
   return gaps;
@@ -2907,9 +2915,9 @@ function wander(g, u, dt, t) {
   let da = Math.atan2(-dz, dx) - g.rotation.y;
   da = Math.atan2(Math.sin(da), Math.cos(da));
   const turn = clamp(da, -(quick ? 4 : 1.5) * dt, (quick ? 4 : 1.5) * dt);
-  if (!P && turn !== 0) {   // free: never swing head or rump into a fence; too close to turn, first step back off it
+  if (turn !== 0) {   // never swing head, horns or rump into a fence; too close to turn, first step back off it
     const now = cowFence(g, g.position.x, g.position.z), then = cowFence(g, g.position.x, g.position.z, g.rotation.y + turn);
-    if (then < COW_FENCE * 0.4 && then < now) {   // (turning, a closer brush is let go)
+    if (then < COW_FENCE * 0.5 && then < now) {   // (turning, a closer brush is let go)
       cowFence(g, g.position.x, g.position.z, g.rotation.y + turn);   // (where the swing would touch, into _fenceAway)
       const al = Math.hypot(_fenceAway[0], _fenceAway[1]) || 1, s = 1.2 * dt / al;
       const px = g.position.x + _fenceAway[0] * s, pz = g.position.z + _fenceAway[1] * s;
@@ -2932,10 +2940,11 @@ function wander(g, u, dt, t) {
   if (c.stuck > 0.8 && running) { c.lastStep = 0; if ((c.stuck += dt) > 1.3) c.stuck = 0; stride(u, 0, dt); return; }
   c.lx = g.position.x; c.lz = g.position.z; c.lastStep = step;
   let nx = g.position.x + Math.cos(g.rotation.y) * step, nz = g.position.z - Math.sin(g.rotation.y) * step;
-  if (P) {   // stay inside the fence whatever happens
+  if (P) {   // stay inside the fence whatever happens, horns and all
     const qx = nx - P.x, qz = nz - P.z;
     [nx, nz] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
-  } else if ((!c.route && !roamOk(nx, nz) && roamOk(g.position.x, g.position.z))   // free, at a pond, a paddock or the plains' edge
+  }
+  if ((!P && !c.route && !roamOk(nx, nz) && roamOk(g.position.x, g.position.z))   // free, at a pond, a paddock or the plains' edge
     || cowFence(g, nx, nz) < Math.min(COW_FENCE, cowFence(g, g.position.x, g.position.z))) {   // or a standing fence in the way
     c.lastStep = 0; c.route = null;   // turn off another way (a beast heading for a gap looks again)
     if (!running) { c.wait = 0.3 + Math.random(); cowSpot(g, c); }
@@ -3014,12 +3023,13 @@ function herdRound() {
     if (px === 0 && pz === 0) continue;
     const m = Math.hypot(px, pz); if (m > 0.3) { px *= 0.3 / m; pz *= 0.3 / m; }   // ease apart, never jump
     const g = herd[k], P = g.userData.cow.pen;
-    if (!P) {   // free: eased apart, but never into a fence
-      if (cowFence(g, g.position.x + px, g.position.z + pz) >= Math.min(COW_FENCE, cowFence(g, g.position.x, g.position.z))) { g.position.x += px; g.position.z += pz; }
-      continue;
+    let nx = g.position.x + px, nz = g.position.z + pz;
+    if (P) {   // penned: kept inside
+      const qx = nx - P.x, qz = nz - P.z;
+      [nx, nz] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
     }
-    const qx = g.position.x + px - P.x, qz = g.position.z + pz - P.z;
-    [g.position.x, g.position.z] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
+    // eased apart, but never into a fence
+    if (cowFence(g, nx, nz) >= Math.min(COW_FENCE, cowFence(g, g.position.x, g.position.z))) { g.position.x = nx; g.position.z = nz; }
   }
   return any;
 }
