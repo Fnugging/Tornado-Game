@@ -1,5 +1,59 @@
 # Model style guide
 
+## Quick rules
+
+TORNADO GAME — RULES FOR BUILDING MODELS AND ASSETS
+
+### Look and style
+1. Low-poly, flat-shaded, in the game's palette. No textures; colour comes from parts and per-face tones.
+2. Build it like the real object. Work out how the real thing is put together (a boot is a sole, a foot and a shaft; a tractor has a hood, radiator, axles and fenders) and model those pieces. Never approximate with one bent tube or a pile of boxes.
+3. Get proportions from reference photos. Measure head to body, wheel to cab, horn to skull against real pictures before building. Guessed proportions always look off.
+4. One smooth shape beats a stack of parts. Bodies, hulls, hoods, cabs, fenders, bones and horns are a single lofted/tapered shape along a smooth path. Keep separate parts only for things that break off or move.
+5. Curves must read as curves: 8–12 sides round (big round things 12–16), enough rings along a bend to look smooth. Tiny things (twigs) can use 3–4 sides.
+6. Colour the faces, don't add parts. Bellies, spots, stripes, rust, plates, muzzles and markings are face colours on the main shape, not stuck-on boxes.
+7. Slight colour variation between parts and faces so nothing looks like a plain box. Set every colour you use (no accidental white end caps).
+8. Detail that reads at play distance: trim, frames, bands, handles, tread, plank lines. Skip detail too small to see from the game camera.
+9. Make 2–3 variations of common props (shape, colour or wear) so the map doesn't look copy-pasted.
+10. Match the rest: check new models side by side with existing ones for the same level of detail, palette and scale (Model viewer → Show all models).
+
+### Clean geometry
+11. No overlapping or z-fighting faces. Two visible faces never share a plane. Keep parallel faces of touching parts at least 3–5 mm apart; bands, trim and decals sit at least 3 mm off the surface.
+12. Joins line up exactly: parts butt against each other (a slat ends at the post's face), with no gaps and no clipping. Size fittings from the shape they sit on.
+13. No stray or floating pieces: every part touches what holds it up.
+14. All faces point outward: nothing inside-out, no dark backwards triangles. Check with Back faces in the viewer (red = problem).
+15. Sloped and curved assemblies are laid out along the slope or curve (roofs in along-slope/out-of-slope coordinates; ring pieces placed round the ring), so they line up by construction.
+16. Overlapping sheets (shingles, clapboard) are tipped slightly so no two lie in one plane.
+17. Where one board tucks under another, make it thinner, and anything crossing it thinner still.
+
+### Ground and placement
+18. Pivot at the base, y = 0 is the ground. Wheels touch the ground or rails; flat things lie on it; things in sand or mud sink 1–3 cm. Measure the lowest point, don't guess.
+19. Never change the map's random numbers: a builder keeps the same number of `rand()`/`rr()`/`pick()` draws. Use `seeded(n)` for any new variety.
+20. Keep each object's size and footprint so the map layout and gameplay don't shift.
+
+### Gameplay and destruction
+21. Keep behaviour identical: pickup size, lift threshold, weight, growth value, Fling/Hurl roles.
+22. Destructible structures keep a sensible piece breakdown with support links (roof → rafters → beams → posts → foundation), so they still strip, collapse and take impact damage as before. Compare old and new at a few storm sizes.
+23. Things that break off or move (mirrors, rust patches, doors, wheels, rods, legs) stay separate parts. Moving parts get a pivot and reach into the body so no gap opens when they swing.
+24. Watch weight balance: a thin model can lose most of its mass early and fall apart too soon.
+
+### Performance
+25. One draw call per object (merge parts); share repeated shapes so they're built once.
+26. Triangle budget: small props 200–1,500; animals and vehicles 1,500–4,500; the biggest buildings and the locomotive up to ~7,000.
+
+### Process
+27. Register every model in `registry.js` (name, category, variations) so it shows in the Model viewer.
+28. Check every model in the viewer from all angles with Wireframe, Normals and Back faces, plus Animate for moving models.
+29. Test in game: pickups, Fling/Hurl, destruction, collapse and impact damage still work, and no errors.
+30. Show before/after screenshots and triangle counts. Don't change models that are already approved unless asked.
+
+### Tornado and approved models
+31. The tornado is built from shaders and particles, never blocks or cubes, and must look right at every stage from Dust Devil to EF5.
+32. Approved models (don't change without asking): tumbleweed, rowboat, driftwood, lily pads, crates, plus any others approved since. Keep this list up to date.
+
+---
+
+The sections below are the detailed technical notes behind these rules.
+
 Every object in the game is built in code: from boxes, cylinders and the other shapes in `BASE`
 (`main.js`), or from the hand-built shapes in `models.js` (curved tubes, the boat hull, lily pads).
 `bake()` merges an object's parts into one mesh (one draw call); the parts are kept so the object
