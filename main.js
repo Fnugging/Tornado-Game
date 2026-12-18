@@ -2627,7 +2627,7 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
-  if (e.code === 'Digit3' && !e.repeat && started) useSpecial();
+  if (e.code === 'Digit3' && !e.repeat) toggleArmed('special');
   if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);   // the Composition window
   if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
@@ -2938,7 +2938,8 @@ const hurlMenu = chamberMenu(hurlBtn, document.getElementById('hurlMenu'), big, 
 const specials = [], specialBtn = $('special');
 const specialMenu = chamberMenu(specialBtn, document.getElementById('specialMenu'), specials, 'No special abilities yet');
 function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'cooldown'); }
-specialBtn.addEventListener('click', useSpecial);
+specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
+specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
 chamberMenus.push(flingMenu, hurlMenu, specialMenu);
 const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMenu.update(); };
 function updateBar() {
@@ -2954,6 +2955,7 @@ function updateBar() {
   bigEl.textContent = `${big.length}/${bigMax()}`;
   hurlBtn.classList.toggle('empty', !big.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
+  $('special').classList.toggle('armed', armed === 'special');
   hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
   document.body.classList.toggle('aiming', !!armed);
   updateInventory();
@@ -3187,6 +3189,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   return ray.ray.intersectPlane(groundPlane, out);
 }
 function fireAt(cx, cy, mode = 'fling') {
+  if (mode === 'special') { useSpecial(); return; }   // (no special abilities yet: just says so)
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
