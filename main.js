@@ -2651,6 +2651,7 @@ const typing = (e) => e.target instanceof Element && e.target.closest('input:not
 addEventListener('keydown', (e) => {
   if (typing(e)) return;
   if (e.code === 'F3') { e.preventDefault(); D.toggleDebug(); return; }
+  if (annHold) { e.preventDefault(); if (!e.repeat) continueAnn(); return; }   // the level-up banner is waiting: this key only dismisses it
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
@@ -2692,6 +2693,7 @@ addEventListener('wheel', (e) => {
 addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
+  if (annHold) { if (e.button === 0) continueAnn(); return; }
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
   if (armed) { fireAt(e.clientX, e.clientY, armed); return; }
   if (e.pointerType === 'mouse') return;   // with a mouse: WASD moves, right-drag turns the camera
@@ -2993,11 +2995,13 @@ const nameOf = (type) => NAMES[type] || type;
 // ---------- Surge (Shift): 50% faster for 5 seconds, usable once every 10 seconds ----------
 const SURGE_BOOST = 1.5, SURGE_TIME = 5, SURGE_COOLDOWN = 10;
 const surgeBtn = $('surge'), surgeCd = $('surgeCd'), surgeCdTxt = $('surgeCdTxt'), surgeDur = $('surgeDur');
-const clockNow = () => performance.now() / 1000;
+// the level-up banner holds the game until a key is pressed; the clock (cooldowns, Surge, alerts) stands still meanwhile
+let annHold = false, heldSince = 0, heldTotal = 0;
+const clockNow = () => (annHold ? heldSince : performance.now() / 1000) - heldTotal;
 let surgeEnd = -1, surgeReady = 0;
 const surging = () => clockNow() < surgeEnd;
 function surge() {
-  if (!started) return;
+  if (!started || annHold) return;
   const now = clockNow();
   if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`, 'cooldown'); return; }
   surgeEnd = now + SURGE_TIME;
@@ -3201,7 +3205,7 @@ invBtn.addEventListener('click', (e) => { if (e.detail === 0) setInventory(!invO
 $('invClose').addEventListener('click', () => { setInventory(false); invBtn.focus(); });
 invEl.addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks in the window never steer or throw
 function setArmed(mode) { armed = mode || ''; updateBar(); }
-const toggleArmed = (mode) => setArmed(armed === mode ? '' : mode);
+const toggleArmed = (mode) => { if (!annHold) setArmed(armed === mode ? '' : mode); };
 flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
 hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('hurl'); } });
 $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
@@ -3690,12 +3694,19 @@ function levelGains(i) {
   if (wreck.length) out.push('CAN NOW WRECK: ' + wreck.join(', '));
   return out;
 }
+// a key (or a click) lets the waiting level-up banner fly off to the left and the game carry on
+function continueAnn() {
+  if (!annHold) return;
+  heldTotal += performance.now() / 1000 - heldSince; annHold = false;
+  const el = $('announce'); el.classList.remove('go'); void el.offsetWidth; el.classList.add('leave');
+}
 function announce(i) {
   const c = CATS[i], el = $('announce');
   $('annName').textContent = c.name;
   $('annSub').textContent = i === 6 ? 'OVER 200 MPH' : `${c.lo}–${c.hi} MPH`;
   $('annStats').replaceChildren(...levelGains(i).map((s) => { const li = document.createElement('li'), a = document.createElement('i'); a.textContent = '▲'; li.append(a, s); return li; }));
-  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  el.classList.remove('go', 'leave'); void el.offsetWidth; el.classList.add('go');
+  annHold = true; heldSince = performance.now() / 1000; keys.clear();   // the game waits here until a key is pressed
   st.shake = 1;
   sting(i);
 }
@@ -4199,7 +4210,7 @@ renderer.setAnimationLoop(() => {
   last = now;
   renderer.info.reset();
   // game time: paused, one step at a time, slowed down or sped up (in steps of at most 0.05 s)
-  const dt = TUNE.paused ? (stepOnce ? 1 / 60 : 0) : real * TUNE.timeScale;
+  const dt = annHold ? 0 : TUNE.paused ? (stepOnce ? 1 / 60 : 0) : real * TUNE.timeScale;
   stepOnce = false;
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   updateCamera(real);
