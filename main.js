@@ -2811,7 +2811,7 @@ const typing = (e) => e.target instanceof Element && e.target.closest('input:not
 addEventListener('keydown', (e) => {
   if (typing(e)) return;
   if (e.code === 'F3') { e.preventDefault(); D.toggleDebug(); return; }
-  if (annHold) { e.preventDefault(); if (!e.repeat) continueAnn(); return; }   // the level-up banner is waiting: this key only dismisses it
+  if (annHold) { e.preventDefault(); if (e.code === 'Space' && !e.repeat) continueAnn(); return; }   // the level-up banner is waiting: only Space dismisses it, every other key does nothing
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
@@ -2853,7 +2853,7 @@ addEventListener('wheel', (e) => {
 addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
-  if (annHold) { if (e.button === 0) continueAnn(); return; }
+  if (annHold) return;   // (clicks do nothing while the level-up banner waits for Space)
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
   if (armed) { fireAt(e.clientX, e.clientY, armed); return; }
   if (e.pointerType === 'mouse') return;   // with a mouse: WASD moves, right-drag turns the camera
