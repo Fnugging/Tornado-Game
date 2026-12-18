@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT from './structures.js';
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, skullHornGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, pickupHoodGeometry, pickupCabGeometry, fenderGeometry, LONGHORN_LIFT, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture } from './railway.js';
@@ -323,20 +323,11 @@ const TYPES = {
     const B = LATHE('longBone', [[0, 0], [0.42, 0.005], [0.62, 0.05], [0.58, 0.12], [0.36, 0.22], [0.27, 0.4], [0.25, 0.5], [0.27, 0.6], [0.36, 0.78], [0.58, 0.88], [0.62, 0.95], [0.42, 0.995], [0, 1]], 8);
     return [P(B, c, -l / 2, top, 0, s, l, s * 1.3, 0, 0, -Math.PI / 2)];   // ends broader across than up
   } },
-  // a sun-bleached cow skull lying in the grass, nose along +x: a rounded braincase and brow, a long tapering muzzle
-  // with dark eye sockets and nasal opening, a row of worn teeth, and horns curving out and up to dark tips
+  // a sun-bleached longhorn skull lying in the grass, nose along +x: one shape (models.js) with a flat forehead and
+  // the poll across its back, raised rims round dark eye sockets, a long narrowing face to the dark nasal opening,
+  // and horns sweeping wide
   skull: { req: 0, gain: 1.2, r: 0.5, build: () => {
-    const c = pick(BONE), dk = 0x2e2622, horn = 0xd8ccb0, tip = 0x8a7a62;
-    const parts = [
-      P('ico', c, -0.06, 0.17, 0, 0.19, 0.16, 0.21), P('box', c, 0.04, 0.25, 0, 0.18, 0.07, 0.36),          // braincase, brow
-      P('taper', c, 0.3, 0.13, 0, 0.13, 0.5, 0.1, 0, 0, -Math.PI / 2 - 0.08),                              // muzzle
-      P('box', shade(c, 0.9), 0.32, 0.05, 0, 0.42, 0.05, 0.14),                                            // teeth
-      P('box', dk, 0.55, 0.11, 0, 0.04, 0.06, 0.08), P('box', dk, 0.42, 0.17, 0, 0.16, 0.025, 0.05),      // nasal opening
-      P('box', dk, 0.1, 0.22, 0.14, 0.1, 0.08, 0.06, 0, -0.35, 0), P('box', dk, 0.1, 0.22, -0.14, 0.1, 0.08, 0.06, 0, 0.35, 0),   // eye sockets
-    ];
-    // horns: out from the poll, curving forward and up, each one smooth tapering piece (models.js)
-    for (const z of [1, -1]) parts.push(P(shape('skullHorn' + z, () => skullHornGeometry(z, horn, tip)), 0xffffff, 0, 0, 0, 1, 1, 1));
-    return parts;
+    return [P(shape('cowSkull', cowSkullGeometry), pick(BONE), 0, 0, 0, 1, 1, 1)];
   } },
   // scattered wreckage: a broken board with a jagged end and a nail in it, or a piece of corrugated sheet
   debris: { req: 0, gain: 0.5, r: 0.5, build: () => {
@@ -1384,52 +1375,62 @@ const TYPES = {
       LOOSE(P('box', rust, -0.6, cb[3][1] + 0.02, 0.3, 0.5, 0.02, 0.5, 0, 0, Math.atan2(cb[3][1] - cb[2][1], cb[3][0] - cb[2][0]) + Math.PI)));
     return parts;
   } },
-  // a 1940s pickup: tall narrow hood and upright grille, separate rounded fenders with headlamps on them, running boards,
-  // a rounded cab and a short wooden bed. Faded red or green, with rust coming through. Front is +x.
+  // a 1940s pickup, front +x: a rounded hood between pontoon fenders that sweep over the front wheels and run back
+  // into the running boards, an upright grille with chrome bars and headlamps on the fenders, a cab with flat sides,
+  // a rounded roof and a leaning windshield, a short bed with rolled rails and a tailgate, and rear fenders bulging
+  // out of the bed sides. Faded red or green, with rust coming through (that and the mirror come loose first).
   pickup: { req: 0.8, gain: 8, r: 2.1, large: true, build: ({ tone }) => {
     const paint = tone === 'green' ? pick([0x5a6a4a, 0x4e6048, 0x56664e]) : pick([0x8a3e34, 0x7a3a30, 0x84443a]);
-    const rust = 0x6e3a22, iron = 0x2e2a26, tyre = 0x2a2622, chrome = 0x8a867a, glass = 0x2e3640, cream = 0xcfc6a8, dark = shade(paint, 0.7);
+    const rust = 0x6e3a22, iron = 0x2e2a26, tyre = 0x2a2622, chrome = 0x9a968a, glass = 0x2e3640, cream = 0xd8d0b4, dark = shade(paint, 0.72), wood = 0x6a5238;
     const ZX = Math.PI / 2, FX = 1.45, RX = -1.45, WR = 0.4;
-    const parts = [P('box', iron, -0.05, 0.45, 0, 4.3, 0.16, 0.9)];   // frame
-    for (const [x, z] of [[FX, 0.74], [FX, -0.74], [RX, 0.74], [RX, -0.74]]) {   // wheels: tyre, rim, hubcap
-      parts.push(P('cyl12', tyre, x, WR, z, WR, 0.24, WR, ZX), P('cyl12', dark, x, WR, z * 1.15, 0.24, 0.03, 0.24, ZX), P('cyl8', cream, x, WR, z * 1.18, 0.12, 0.03, 0.12, ZX));
+    const TYRE = shape('tyre16', () => tyreGeometry(0.62, 0.6, 16));
+    const parts = [P('box', iron, -0.05, 0.45, 0, 4.3, 0.16, 0.9), P('box', 0x262422, 1.4, 0.62, 0, 1.3, 0.18, 0.62)];   // frame, engine underneath
+    for (const [x, z] of [[FX, 0.74], [FX, -0.74], [RX, 0.74], [RX, -0.74]]) {   // wheels: tyre with its tread, painted rim, cream hubcap
+      const s = Math.sign(z);
+      parts.push(P(TYRE, tyre, x, WR, z, WR, WR, WR, ZX, 0, 0), P('cyl12', dark, x, WR, z, 0.25, 0.16, 0.25, ZX, 0, 0));
+      parts.push(P('cyl12', shade(dark, 0.8), x, WR, z + s * 0.084, 0.19, 0.008, 0.19, ZX, 0, 0), P('cyl8', cream, x, WR, z + s * 0.1, 0.11, 0.03, 0.11, ZX, 0, 0));
     }
     parts.push(
-      // hood: a narrow box with a rounded top, running back into the cowl
-      P(RTOP(0.32), paint, 1.42, 1.065, 0, 0.76, 0.53, 1.4, 0, ZX, 0),
-      P('box', iron, 1.42, 1.2, 0.385, 1.2, 0.02, 0.01), P('box', iron, 1.42, 1.2, -0.385, 1.2, 0.02, 0.01),   // hood seams
-      P('box', paint, 0.72, 1.08, 0, 0.36, 0.5, 1.42),                                                       // cowl
-      // the upright grille shell, its chrome grille and bars, and the bumper on brackets
-      P(RTOP(0.32), paint, 2.1, 1.075, 0, 0.62, 0.97, 0.16, 0, ZX, 0),
-      P('box', chrome, 2.19, 0.9, 0, 0.03, 0.52, 0.44),
-      ...[-0.15, -0.075, 0, 0.075, 0.15].map((z) => P('box', iron, 2.21, 0.9, z, 0.02, 0.48, 0.03)),
-      P('box', chrome, 2.42, 0.5, 0, 0.14, 0.14, 1.78), P('box', iron, 2.28, 0.5, 0.4, 0.26, 0.06, 0.06), P('box', iron, 2.28, 0.5, -0.4, 0.26, 0.06, 0.06),
-      // cab: a body to the belt line, a slightly narrower top with a rounded roof, the glass set into it
-      P('box', paint, 0.12, 0.98, 0, 1.0, 0.76, 1.48), P(RTOP(0.21), paint, 0.08, 1.665, 0, 0.93, 0.63, 1.4),
-      P('box', glass, 0.55, 1.6, 0, 0.04, 0.36, 1.22, 0, 0, -0.12),                                         // windshield
-      P('box', glass, -0.39, 1.6, 0, 0.03, 0.3, 0.9),                                                        // back window
-      // bed: floor, sides with a rail along the top, the front wall and the tailgate, two red tail lamps
-      P('box', 0x5a4632, RX, 0.8, 0, 1.95, 0.08, 1.34), P('box', paint, -0.46, 1.02, 0, 0.06, 0.44, 1.34),
-      P('box', paint, -2.42, 1.0, 0, 0.06, 0.42, 1.28), P('box', iron, -2.45, 1.0, 0, 0.02, 0.04, 1.2),
-      P('box', 0x8a2a22, -2.44, 0.9, 0.58, 0.04, 0.1, 0.08), P('box', 0x8a2a22, -2.44, 0.9, -0.58, 0.04, 0.1, 0.08),
+      P(shape('pkHood', pickupHoodGeometry), paint, 0, 0, 0, 1, 1, 1),                                   // hood
+      P('ico', chrome, 2.1, 1.215, 0, 0.09, 0.035, 0.03),                                                  // hood ornament
+      P(shape('pkCab', pickupCabGeometry), paint, 0, 0, 0, 1, 1, 1),                                       // cab
+      // the grille: a painted shield, a dark opening in it, chrome bars across
+      P(PRISM('pkGrille', [[-0.42, -0.5], [0.42, -0.5], [0.42, 0.18], [0.36, 0.36], [0.2, 0.46], [-0.2, 0.46], [-0.36, 0.36], [-0.42, 0.18]]), paint, 2.22, 1.0, 0, 1, 0.68, 0.08, 0, ZX, 0),
+      P(PRISM('pkGrille', [[-0.42, -0.5], [0.42, -0.5], [0.42, 0.18], [0.36, 0.36], [0.2, 0.46], [-0.2, 0.46], [-0.36, 0.36], [-0.42, 0.18]]), 0x1e1c1a, 2.262, 1.01, 0, 0.84, 0.58, 0.012, 0, ZX, 0),
+      ...[0.74, 0.82, 0.9, 0.98, 1.06, 1.14].map((y) => P('box', chrome, 2.275, y, 0, 0.012, 0.026, y > 1.1 ? 0.44 : 0.66)),
+      // bumpers on brackets
+      P(RR(0.12, 0.15, 0.05), chrome, 2.47, 0.5, 0, 1, 1, 1.86), P('box', iron, 2.33, 0.5, 0.4, 0.18, 0.06, 0.06), P('box', iron, 2.33, 0.5, -0.4, 0.18, 0.06, 0.06),
+      P(RR(0.12, 0.13, 0.05), chrome, -2.53, 0.52, 0, 1, 1, 1.76), P('box', iron, -2.46, 0.52, 0.4, 0.12, 0.06, 0.06), P('box', iron, -2.46, 0.52, -0.4, 0.12, 0.06, 0.06),
+      // glass: the windshield leaning back, the back window
+      P('box', glass, 0.572, 1.745, 0, 0.3, 0.012, 1.02, 0, 0, -1.254),
+      P('box', glass, -0.446, 1.6, 0, 0.012, 0.24, 0.86),
+      P('box', 0x1e1c1a, 0.66, 1.46, 0, 0.03, 0.03, 1.1),                                                  // the cowl vent at the windshield's foot
+      // the bed: a floor of four boards, painted sides with rolled rails, a front wall and the tailgate with its plate
+      ...[-0.48, -0.16, 0.16, 0.48].map((z, i) => P('box', shade(wood, [1, 0.92, 1.05, 0.96][i]), RX, 0.8, z, 1.94, 0.06, 0.3)),
+      P('box', paint, -0.48, 1.01, 0, 0.05, 0.46, 1.29),
+      P('box', paint, -2.42, 1.01, 0, 0.05, 0.46, 1.286), P('box', dark, -2.448, 1.12, 0, 0.008, 0.04, 1.0),
+      P('box', 0xd8b848, -2.455, 0.9, 0, 0.01, 0.15, 0.3),
     );
+    const FENDER_F = shape('pkFenderF', () => fenderGeometry(0.56, 0.2, 2.75, [-0.7, 0.17], 0.24, 0.07));
+    const FENDER_R = shape('pkFenderR', () => fenderGeometry(0.54, 0.25, 2.9, null, 0.16, 0.06));
     for (const s of [1, -1]) {
-      // front fender: a curved wing over the wheel sweeping down to the running board, an apron joining it to the hood,
-      // and a headlamp on top of it
-      parts.push(P(SECTOR(0.8, 0.25, 3.09, 10), paint, FX, WR, s * 0.74, 0.6, 0.6, 0.38));
-      parts.push(P('box', paint, FX - 0.15, 0.7, s * 0.5, 1.1, 0.34, 0.12));
-      parts.push(P('box', paint, 0.82, 0.62, s * 0.74, 0.3, 0.12, 0.36, 0, 0, 0.25));
-      parts.push(P('cyl8', paint, 1.82, 1.0, s * 0.66, 0.13, 0.16, 0.13, 0, 0, ZX), P('cyl8', cream, 1.91, 1.0, s * 0.66, 0.1, 0.03, 0.1, 0, 0, ZX));
-      parts.push(P('box', iron, 0.05, 0.52, s * 0.84, 1.5, 0.05, 0.3));                                       // running board
-      // rear fender: a rounded wing bulging out of the bed side
-      parts.push(P(SECTOR(0.76, 0.2, 2.94, 9), paint, RX, WR, s * 0.8, 0.59, 0.59, 0.26));
-      parts.push(P('box', paint, RX, 1.02, s * 0.67, 1.95, 0.44, 0.06), P('box', iron, RX, 1.25, s * 0.68, 1.97, 0.04, 0.1));   // bed side, rail
-      // cab side: the window, the door's seams and its handle
-      parts.push(P('box', glass, 0.08, 1.6, s * 0.705, 0.62, 0.32, 0.02));
-      parts.push(P('box', dark, 0.6, 1.0, s * 0.745, 0.02, 0.7, 0.01), P('box', dark, -0.36, 1.0, s * 0.745, 0.02, 0.7, 0.01));
-      parts.push(P('box', chrome, -0.22, 1.25, s * 0.755, 0.12, 0.03, 0.02));
+      parts.push(P(FENDER_F, paint, FX, WR, s * 0.7, 1, 1, 1), P(FENDER_R, paint, RX, WR, s * 0.82, 1, 1, 1));
+      // headlamps in pods on the front fenders, a chrome rim round the lens
+      parts.push(P('ico', paint, 1.85, 0.98, s * 0.6, 0.12, 0.12, 0.12), P('cyl12', chrome, 1.965, 0.98, s * 0.6, 0.095, 0.02, 0.095, 0, 0, ZX),
+        P('cyl12', cream, 1.98, 0.98, s * 0.6, 0.075, 0.012, 0.075, 0, 0, ZX));
+      parts.push(P('box', 0x34302c, -0.05, 0.55, s * 0.82, 1.66, 0.04, 0.26));                              // running board
+      // bed side and its rolled rail, three stake pockets, a red tail lamp
+      parts.push(P('box', paint, RX, 1.01, s * 0.67, 1.94, 0.46, 0.05), P('cyl8', paint, RX, 1.265, s * 0.67, 0.036, 1.98, 0.036, 0, 0, ZX));
+      for (const x of [-0.62, -1.45, -2.28]) parts.push(P('box', dark, x, 1.18, s * 0.7, 0.07, 0.1, 0.012));
+      parts.push(P('cyl8', 0x9a2a22, -2.46, 1.12, s * 0.6, 0.05, 0.03, 0.05, 0, 0, ZX));
+      // the cab side: the door window (rounded corners), the door's seams and its handle
+      parts.push(P(RR(0.7, 0.32, 0.06), glass, 0.04, 1.6, s * 0.726, 1, 1, 0.008));
+      parts.push(P('box', dark, 0.54, 1.02, s * 0.724, 0.014, 0.74, 0.004), P('box', dark, -0.34, 1.02, s * 0.724, 0.014, 0.74, 0.004));
+      parts.push(P('box', chrome, -0.24, 1.33, s * 0.735, 0.12, 0.025, 0.02));
     }
-    parts.push(LOOSE(P('box', rust, 1.2, 1.335, 0.12, 0.6, 0.02, 0.4)), LOOSE(P('box', rust, 0.2, 0.95, 0.752, 0.5, 0.35, 0.02)), LOOSE(P('box', rust, -1.9, 0.95, -0.705, 0.4, 0.15, 0.02)));
+    // loose first: the driver's mirror on its arm, and rust patches
+    parts.push(LOOSE(P('box', iron, 0.5, 1.47, 0.8, 0.03, 0.03, 0.17, 0.5, 0, 0)), LOOSE(P('box', chrome, 0.5, 1.53, 0.89, 0.02, 0.14, 0.11)));
+    parts.push(LOOSE(P('box', rust, 0.15, 0.85, 0.725, 0.5, 0.3, 0.004)), LOOSE(P('box', rust, -1.9, 0.95, -0.7, 0.42, 0.16, 0.004)), LOOSE(P('box', rust, -2.452, 0.95, 0.45, 0.004, 0.14, 0.3)));
     return parts;
   } },
 };
@@ -1497,7 +1498,7 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
 }
 // Each leg (its parts marked leg: 1..4) becomes its own little mesh hanging from a hip joint on the body, so it can swing.
 // The body mesh has no legs baked in; userData.parts still has them, for anything that rebuilds or smashes the whole animal.
-const HIP_Y = 0.78;
+const HIP_Y = 0.78 + LONGHORN_LIFT;   // (the steer's body is lifted that much in models.js, for longer legs)
 function hangLegs(m, parts) {
   const legs = [];
   for (let k = 1; k <= 4; k++) {

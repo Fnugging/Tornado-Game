@@ -46,13 +46,15 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 7 | Shopping cart | 512 → 1656 | 4 → 0 | A tapered wire basket of round wires (uprights set outside the rails so none cross flat-on-flat) with a wire floor, chassis, uprights, red grip and four swivel casters. |
 | 7 | Rusty bike | 336 → 2400 | 1 → 0 | Round tubes in a diamond frame, spoked wheels with rims, fork, bars and grips, saddle on its post, cranks, pedals and chain. |
 | 8 | Bone | 36 → 192 | 0 → 0 | One turned shaft swelling into broad knobbed ends, instead of a bar with cubes on it. |
-| 8 | Cow skull | 288 → 280 | 0 → 0 | Each horn is now one smooth tapering piece to a dark tip, so there are no steps or clips where the old three segments met. |
+| 8 | Cow skull | 288 → 1128 | 0 → 0 | Rebuilt as one shape from references: a broad wedge with a flat forehead and the poll across its back, raised rims round dark eye sockets, cheek ridges, a short taper to the snout with two dark nasal slots, and thick horns straight out sideways then up, cream going amber to dark tips. |
 | 8 | Fish | 88 → 408 | 0 → 0 | A spindle-shaped body lying on its side on the ground (it floated 4 cm), pale belly, forked tail, dorsal and anal fins, a gold eye. |
 | 8 | Branch | 96 → 308 | 0 → 0 | One tapering, gently bent limb snapped jagged at the thick end, with 2–3 twigs growing out of it (3 shapes). |
 | 8 | Log | 96 → 264 | 0 → 0 | 12-sided barked log with sawn ends showing pale wood and a darker heart, and a knot. |
 | 8 | Scrap metal | 24 → 340–512 | 0 → 0 | A corrugated sheet with one end folded up, or angle iron kinked in the middle (was a flat slab). |
 | 8 | Cinder block | 36 → 44 | 0 → 0 | One block with its two cores going right through (they were dark boxes laid on top). |
 | 8 | Debris | 12 → 36–340 | 0 → 0 | A broken board with a jagged end and a nail, or a flat piece of corrugated sheet. |
+| 8+ | Vintage pickup | 1608 → 4448 | 0 → 0 | Redone to the junk car's level: a one-piece rounded hood, a cab with flat sides, a rounded roof and leaning windshield, pontoon fenders sweeping over the wheels into the running boards, a shield grille with chrome bars, headlamp pods, tyres with tread, a planked bed with rolled rails, stake pockets and a plated tailgate. |
+| 8+ | Longhorn | 1378 → 2502 | 0 → 0 | Redone from references: deep chest and brisket, withers, shoulder and thigh muscle, hip and pin bones, a spine ridge; a thick neck and dewlap; a shorter, broader head with eyes, muzzle and nostrils; wider horns going amber to dark tips; flat ears; longer legs (body lifted 14 cm) with knees, hocks, fetlocks, cloven hooves and dewclaws. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still
