@@ -35,6 +35,28 @@ This is the list of problems and the order to fix them in. Fixed batches are lis
 | 6 | Ore cart | 212 → 1324 | 0 → 0 | A flared plank bucket with iron corners and rim, dark inside, heaped with ore; a frame, buffer beams, two axles and four flanged wheels that stand on the ground (they floated 2 cm). |
 | 6 | Wagon wheel | 188 → 864 | 0 → 0 | A round felloe in an iron tyre, twelve tapered spokes (one snapped) into a turned hub on an axle stub. |
 | 6 | Buoy | 88 → 544 | 0 → 0 | A round 12-sided float with a white band, a mooring eye, a three-legged tower with a lamp and a cone top mark. |
+| 7 | Tire | 164 → 672 | 0 → 0 | One closed tyre shape with rounded sidewalls and a tread of raised blocks, a rusty dished rim inside it. |
+| 7 | Sofa | 84 → 636 | 2 → 0 | Rounded seat base and back, rolled arms, two seat and two back cushions, tapered feet; it now stands on the ground instead of floating 10 cm. |
+| 7 | Bed | 72 → 800 | 0 → 0 | Frame on turned corner posts with knobs, head and foot boards, a mattress with rounded edges, a pillow, a blanket hanging over the sides with its top turned down (3 colours); no longer floats. |
+| 7 | Boot | 60 → 862 | 1 → 0 | A sole a little wider than the foot with a waist under the arch, the foot lofted flat-bottomed from a rounded toe cap to a square heel with a welt strip, an oval shaft straight up from the heel with a collar, dark inside and a pull tab; a strand of pond weed (3 leathers). |
+| 7 | TV | 72 → 508 | 0 → 0 | A cabinet that narrows to the tube at the back, a bulging bevelled screen in a bezel, knobs, a speaker grille, feet under the cabinet, rabbit ears on a base. |
+| 7 | Fridge | 72 → 480 | 0 → 0 | Rounded-top body, freezer and main doors standing proud of it, chrome handles on stand-offs, kick grille, feet, badge and rust. |
+| 7 | Microwave | 48 → 360 | 0 → 0 | Rounded body on feet, door with a dark window and handle, control panel with clock and keypad. |
+| 7 | Engine block | 208 → 792 | 0 → 0 | A straight six: oil pan, block, head, rounded rocker cover, plugs, exhaust runners into a manifold and downpipe, crank pulley, bellhousing, alternator, oil filter; it sits on the ground. |
+| 7 | Shopping cart | 512 → 1656 | 4 → 0 | A tapered wire basket of round wires (uprights set outside the rails so none cross flat-on-flat) with a wire floor, chassis, uprights, red grip and four swivel casters. |
+| 7 | Rusty bike | 336 → 2400 | 1 → 0 | Round tubes in a diamond frame, spoked wheels with rims, fork, bars and grips, saddle on its post, cranks, pedals and chain. |
+| 8 | Bone | 36 → 192 | 0 → 0 | One turned shaft swelling into broad knobbed ends, instead of a bar with cubes on it. |
+| 8 | Cow skull | 288 → 1128 | 0 → 0 | Rebuilt as one shape from references: a broad wedge with a flat forehead and the poll across its back, raised rims round dark eye sockets, cheek ridges, a short taper to the snout with two dark nasal slots, and thick horns straight out sideways then up, cream going amber to dark tips. |
+| 8 | Fish | 88 → 408 | 0 → 0 | A spindle-shaped body lying on its side on the ground (it floated 4 cm), pale belly, forked tail, dorsal and anal fins, a gold eye. |
+| 8 | Branch | 96 → 308 | 0 → 0 | One tapering, gently bent limb snapped jagged at the thick end, with 2–3 twigs growing out of it (3 shapes). |
+| 8 | Log | 96 → 264 | 0 → 0 | 12-sided barked log with sawn ends showing pale wood and a darker heart, and a knot. |
+| 8 | Scrap metal | 24 → 340–512 | 0 → 0 | A corrugated sheet with one end folded up, or angle iron kinked in the middle (was a flat slab). |
+| 8 | Cinder block | 36 → 44 | 0 → 0 | One block with its two cores going right through (they were dark boxes laid on top). |
+| 8 | Debris | 12 → 36–340 | 0 → 0 | A broken board with a jagged end and a nail, or a flat piece of corrugated sheet. |
+| 8+ | Vintage pickup | 1608 → 4448 | 0 → 0 | Redone to the junk car's level: a one-piece rounded hood, a cab with flat sides, a rounded roof and leaning windshield, pontoon fenders sweeping over the wheels into the running boards, a shield grille with chrome bars, headlamp pods, tyres with tread, a planked bed with rolled rails, stake pockets and a plated tailgate. |
+| 8+ | Longhorn | 1378 → 2502 | 0 → 0 | Redone from references: deep chest and brisket, withers, shoulder and thigh muscle, hip and pin bones, a spine ridge; a thick neck and dewlap; a shorter, broader head with eyes, muzzle and nostrils; wider horns going amber to dark tips; flat ears; longer legs (body lifted 14 cm) with knees, hocks, fetlocks, cloven hooves and dewclaws. |
+| 8+ | Frog | ~300 → 2140 | 0 → 0 | One smooth wide flat body and head with a pale belly, dark spots and a lip line; bulging gold eyes with dark pupils; hind legs folded thigh-forward and shin-back with barred markings and long webbed feet; small front legs with fingers. 3 colours. Now in the model viewer. |
+| 8+ | Turtle | ~300 → 1814 | 0 → 0 | One domed shell with its plates marked in colour (a row down the middle, four a side, edge plates), a lip and a pale plastron; a striped head and neck with a red patch behind the eye; flattened flipper legs with dark claws; a short tail. 3 shell colours. Now in the model viewer. |
 
 In batch 2 the farmhouses have far more parts (360 and 463, up from 132 and 170). The wind still takes them in about the
 same order and at about the same sizes (checked against the old ones at three storm sizes). A hurled tractor still
@@ -142,6 +164,20 @@ Not planned unless you want them included.
 
 In **Show all variations**, hay bales overlap each other. The layout spaces models by their size before rotation, so long
 models lying across the row collide. This will be fixed with the "show all models" grid in step 3.
+
+**Fixed in step 3:** models are now spaced by their footprint's diagonal, the circle they sweep on the turntable, so
+nothing passes through its neighbour however it turns.
+
+## Step 3: consistency check
+
+**Show all models** in the viewer lays out all 59 models at true size, grouped by folder (87,756 triangles in all;
+the heaviest is the locomotive at 6,728). Looked at side by side:
+- **Style:** every model the game draws now uses the same flat-shaded low-poly look, smooth curved shapes where
+  something is round, slight colour variation and baked tones. The frog and turtle were the last ones made of blobs
+  and boxes; they were rebuilt to match.
+- **Scale:** vehicles, animals, buildings and props read at believable sizes against each other and the 1.8 m figure.
+- **Left as is:** *Barn (carried whole)* is still a plain grey block. The game never draws it (barns are always torn
+  apart piece by piece), so it only shows in the viewer.
 
 ---
 

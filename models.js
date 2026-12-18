@@ -195,40 +195,74 @@ const inSpot = (p, spots) => spots.some(({ c, r }) => ((p.x - c[0]) / r[0]) ** 2
 export function longhornGeometry({ col, spots = [], span = 0.85, blaze = false, muzzleWhite = false }) {
   const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
   const coatAt = (p) => rgb(inSpot(p, spots) ? col.white : col.coat);
-  // body: a deep barrel, flatter along the back than under the belly, narrowing to the neck
-  const body = smoothPath([V(-1.08, 1.15), V(-0.85, 1.15), V(-0.3, 1.11), V(0.3, 1.11), V(0.78, 1.17), V(1.06, 1.31)], 12);
-  const R = [[0, 0.17, 0.2, 0.15], [0.1, 0.34, 0.42, 0.35], [0.32, 0.38, 0.47, 0.43], [0.55, 0.39, 0.48, 0.44], [0.8, 0.36, 0.42, 0.36], [1, 0.22, 0.26, 0.19]];
-  tube(bld, body, { sides: 12, radius: (t, k) => { const [up, down, w] = lerpT(R, t); return ell(Math.cos((k / 12) * Math.PI * 2) > 0 ? up : down, w, k, 12); },
-    faceTone: (p) => coatAt(p), capTone: rgb(col.coat) });
-  // dewlap: a fold of skin hanging under the neck
-  tube(bld, smoothPath([V(0.55, 0.86), V(0.85, 0.92), V(1.08, 1.1)], 4), { sides: 6, radius: (t, k) => ell(0.13 * (1 - Math.abs(t - 0.45)), 0.06, k, 6), faceTone: (p) => coatAt(p) });
-  // head: long, dropping to the muzzle; a white blaze down the face on the splashed ones; the nose dark
-  const head = smoothPath([V(1.0, 1.38), V(1.3, 1.34), V(1.58, 1.17), V(1.76, 1.06)], 6);
-  tube(bld, head, { sides: 8, radius: (t, k) => { const [a, b] = lerpT([[0, 0.2, 0.17], [0.55, 0.17, 0.15], [1, 0.12, 0.13]], t); return ell(a, b, k, 8); },
-    faceTone: (p, t) => rgb(t > 0.82 ? (muzzleWhite ? col.white : col.coat.clone().multiplyScalar(1.12)) : blaze && Math.abs(p.z) < 0.08 && t > 0.25 && p.y > 1.18 - (t - 0.25) * 0.25 ? col.white : col.coat),
-    capTone: rgb(col.nose) });
+  const g = (x, m, sd) => Math.exp(-(((x - m) / sd) ** 2));
+  // body: a long, fairly level back over a deep barrel and brisket, a sloping rump; the hip bones (hooks) and pin
+  // bones stand out at the top corners of the rump, the withers and shoulder blades over the front legs, and a
+  // faint ridge runs down the spine. Keys: [t, above, below, half-width].
+  const body = smoothPath([V(-1.1, 1.15), V(-0.82, 1.2), V(-0.3, 1.13), V(0.3, 1.14), V(0.72, 1.2), V(0.95, 1.18)], 14);
+  const R = [[0, 0.22, 0.3, 0.2], [0.07, 0.3, 0.38, 0.33], [0.2, 0.33, 0.36, 0.4], [0.45, 0.33, 0.5, 0.47], [0.62, 0.34, 0.54, 0.46],
+    [0.8, 0.38, 0.56, 0.4], [0.93, 0.32, 0.52, 0.3], [1, 0.22, 0.4, 0.2]];
+  const SIDES = 16;
+  tube(bld, body, { sides: SIDES, radius: (t, k) => {
+    const [up, dn, w] = lerpT(R, t), a = (k / SIDES) * Math.PI * 2, c = Math.cos(a), sa = Math.abs(Math.atan2(Math.sin(a), c));   // sa: 0 on top, pi underneath
+    const base = 1 / Math.sqrt((c / (c > 0 ? up : dn)) ** 2 + (Math.sin(a) / w) ** 2);
+    return base + 0.07 * g(t, 0.2, 0.06) * g(sa, 0.85, 0.3) + 0.04 * g(t, 0.05, 0.04) * g(sa, 0.5, 0.3)   // hooks, pins
+      + 0.05 * g(t, 0.82, 0.07) * g(sa, 0, 0.35) + 0.03 * g(t, 0.76, 0.08) * g(sa, 1.05, 0.4)             // withers, shoulder blades
+      + 0.045 * g(t, 0.8, 0.07) * g(sa, 1.45, 0.35) + 0.045 * g(t, 0.1, 0.06) * g(sa, 1.6, 0.4)                 // shoulder, thigh muscles
+      + 0.015 * g(sa, 0, 0.2) * (t > 0.08 && t < 0.9 ? 1 : 0);                                              // the spine
+  }, faceTone: (p) => coatAt(p), capTone: rgb(col.coat) });
+  // neck: thick, rising from the shoulders to the head, a crest along its top; the dewlap hangs in a deep fold under it
+  tube(bld, smoothPath([V(0.66, 1.2), V(0.92, 1.3), V(1.12, 1.4)], 6), { sides: 12, radius: (t, k) => {
+    const a = (k / 12) * Math.PI * 2, c = Math.cos(a), [up, dn, w] = lerpT([[0, 0.3, 0.36, 0.28], [1, 0.17, 0.18, 0.15]], t);
+    return 1 / Math.sqrt((c / (c > 0 ? up : dn)) ** 2 + (Math.sin(a) / w) ** 2); }, faceTone: (p) => coatAt(p), caps: [false, true], capTone: rgb(col.coat) });
+  tube(bld, smoothPath([V(0.7, 0.72), V(0.92, 0.86), V(1.1, 1.08)], 6), { sides: 8, radius: (t, k) => ell(0.15 * (1 - Math.abs(t - 0.4) * 1.2), 0.05, k, 8), faceTone: (p) => coatAt(p) });
+  // head: a broad flat forehead between the eyes, the long face sloping down to a wider muzzle and the dark nose
+  const head = smoothPath([V(1.1, 1.5), V(1.26, 1.45), V(1.41, 1.31), V(1.53, 1.17), V(1.56, 1.13)], 8);
+  const HK = [[0, 0.14, 0.18, 0.19], [0.25, 0.12, 0.18, 0.215], [0.55, 0.105, 0.15, 0.155], [0.82, 0.1, 0.14, 0.145], [1, 0.09, 0.125, 0.155]];
+  tube(bld, head, { sides: 12, radius: (t, k) => {
+    const [up, dn, w] = lerpT(HK, t), a = (k / 12) * Math.PI * 2, c = Math.cos(a), n = c > 0 ? 3 : 2;
+    return 1 / (Math.abs(c / (c > 0 ? up : dn)) ** n + Math.abs(Math.sin(a) / w) ** n) ** (1 / n); },
+    faceTone: (p, t) => rgb(t > 0.84 ? (muzzleWhite ? col.white : col.coat.clone().multiplyScalar(1.12))
+      : blaze && Math.abs(p.z) < 0.08 && t > 0.12 && p.y > 1.53 - t * 0.38 ? col.white : col.coat),
+    capTone: rgb(muzzleWhite ? col.white.clone().multiplyScalar(0.9) : col.coat.clone().multiplyScalar(1.12)) });
   for (const s of [1, -1]) {
-    // horns: out sideways from the poll, sweeping forward and up at the tips, which darken
-    const horn = smoothPath([V(1.18, 1.46, s * 0.08), V(1.21, 1.5, s * (0.2 + span * 0.3)), V(1.24, 1.53, s * (0.2 + span * 0.65)),
-      V(1.3, 1.59, s * (0.2 + span * 0.92)), V(1.4, 1.71, s * (0.2 + span * 1.02)), V(1.48, 1.83, s * (0.17 + span))], 9);
-    tube(bld, horn, { sides: 6, radius: (t) => 0.07 * (1 - t * 0.82), tone: (t) => rgb(t > 0.8 ? col.tip : col.horn), capTone: rgb(col.tip) });
-    // ears: short and flat, below the horns
-    tube(bld, [V(1.17, 1.38, s * 0.12), V(1.15, 1.35, s * 0.3), V(1.12, 1.31, s * 0.42)], { sides: 4, radius: (t, k) => ell(0.075 * (1 - t * 0.6), 0.025, k, 4), tone: () => rgb(col.coat) });
+    // the nostrils, dark, on the front of the muzzle
+    tube(bld, [V(1.545, 1.13, s * 0.05), V(1.575, 1.125, s * 0.055)], { sides: 6, radius: () => 0.028, tone: () => rgb(col.nose) });
+    // eyes, dark, set wide on the sides of the forehead
+    tube(bld, [V(1.27, 1.45, s * 0.17), V(1.27, 1.45, s * 0.222)], { sides: 6, radius: () => 0.028, tone: () => rgb(col.nose) });
+    // horns: thick at the poll, straight out sideways and a little forward, then sweeping forward and up; cream at
+    // the base, going amber, dark at the tips
+    const horn = smoothPath([V(1.12, 1.52, s * 0.1), V(1.15, 1.52, s * 0.3), V(1.19, 1.5, s * (0.2 + span * 0.55)), V(1.25, 1.52, s * (0.2 + span * 0.9)),
+      V(1.33, 1.62, s * (0.2 + span * 1.12)), V(1.41, 1.8, s * (0.2 + span * 1.22))], 9);
+    tube(bld, horn, { sides: 8, radius: (t) => 0.08 * (1 - t * 0.84),
+      tone: (t) => rgb(t > 0.84 ? col.tip : t > 0.6 ? col.horn.clone().lerp(new THREE.Color(0x9a6a3a), (t - 0.6) * 2.5) : col.horn), capTone: rgb(col.tip) });
+    // ears: broad and held out flat under the horns, a little down and back
+    tube(bld, [V(1.15, 1.43, s * 0.13), V(1.12, 1.41, s * 0.28), V(1.08, 1.37, s * 0.4)], { sides: 6, radius: (t, k) => ell(0.025, 0.085 * (1 - t * 0.55), k, 6),
+      tone: () => rgb(col.coat) });
   }
-  // tail: from the top of the rump down past the hocks, ending in a dark switch
-  tube(bld, smoothPath([V(-1.02, 1.4), V(-1.15, 1.25), V(-1.15, 0.9), V(-1.12, 0.62)], 5), { sides: 4, radius: () => 0.035, faceTone: (p) => coatAt(p) });
-  tube(bld, [V(-1.12, 0.7), V(-1.12, 0.55), V(-1.12, 0.42)], { sides: 5, radius: (t) => 0.07 * (1 - t * 0.6) + 0.015, tone: () => rgb(col.nose) });
-  return bld.geometry();
+  // tail: set high at the top of the rump, hanging down past the hocks to a long dark switch
+  tube(bld, smoothPath([V(-1.06, 1.36), V(-1.17, 1.24), V(-1.2, 0.95), V(-1.19, 0.62)], 6), { sides: 5, radius: (t) => 0.045 - t * 0.015, faceTone: (p) => coatAt(p) });
+  tube(bld, [V(-1.19, 0.7), V(-1.19, 0.55), V(-1.19, 0.4)], { sides: 6, radius: (t) => 0.055 * (1 - t * 0.6) + 0.018, tone: () => rgb(col.nose) });
+  // built at the old height (where the spots are given), then lifted so the legs below come out long, as a longhorn's are
+  return bld.geometry().translate(0, LONGHORN_LIFT, 0);
 }
-// One leg, its top at the hip (y = 0) reaching up into the body, the hoof on the ground at y = -hip.
-// Hind legs bend back at the hock. `sock`: white below the knee.
+export const LONGHORN_LIFT = 0.14;
+// One leg, its top at the hip (y = 0) reaching up into the body, the hoof on the ground at y = -hip. A front leg:
+// forearm down to a knobbly knee, a slim cannon to the fetlock, the pastern angling forward. A hind leg: thigh and
+// gaskin back to the point of the hock, then down the cannon. Each ends in a cloven hoof with dewclaws behind.
+// `sock`: white below the knee.
 export function longhornLegGeometry({ col, hind = false, sock = false, hip = 0.78 }) {
-  const bld = new Builder(), V = (x, y) => new THREE.Vector3(x, y, 0), g = -hip;
-  const path = hind ? [V(0, 0.3), V(-0.02, -0.05), V(-0.09, g + 0.42), V(-0.03, g + 0.2), V(0, g + 0.09)]
-    : [V(0, 0.3), V(0.01, -0.08), V(0.02, g + 0.34), V(0, g + 0.18), V(0, g + 0.09)];
-  tube(bld, smoothPath(path, 7), { sides: 6, radius: (t) => lerpT([[0, 0.15], [0.3, 0.125], [0.62, 0.085], [0.75, 0.09], [1, 0.072]], t)[0],
-    tone: (t) => rgb(sock && t > 0.55 ? col.white : col.coat) });
-  tube(bld, [V(0, g + 0.11), V(0, g + 0.05), V(0, g)], { sides: 6, radius: (t) => 0.076 + t * 0.012, tone: () => rgb(col.hoof) });   // hoof
+  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z), g = -hip;
+  const path = hind ? [V(0, 0.3), V(-0.04, -0.06), V(-0.13, g + 0.5), V(-0.08, g + 0.32), V(-0.04, g + 0.15), V(0, g + 0.07)]
+    : [V(0, 0.3), V(0.02, -0.06), V(0.03, g + 0.45), V(0.03, g + 0.36), V(0.02, g + 0.15), V(0.04, g + 0.07)];
+  const RK = hind ? [[0, 0.2], [0.28, 0.14], [0.5, 0.09], [0.58, 0.075], [0.8, 0.06], [0.9, 0.068], [1, 0.056]]
+    : [[0, 0.18], [0.3, 0.13], [0.48, 0.085], [0.56, 0.09], [0.64, 0.06], [0.88, 0.068], [1, 0.056]];
+  tube(bld, smoothPath(path, 8), { sides: 8, radius: (t) => lerpT(RK, t)[0], tone: (t) => rgb(sock && t > 0.55 ? col.white : col.coat) });
+  const hx = hind ? 0 : 0.04;
+  for (const z of [0.03, -0.03]) {   // the two toes of the hoof, and a dewclaw above each at the back
+    tube(bld, [V(hx - 0.01, g + 0.075, z), V(hx + 0.02, g + 0.035, z), V(hx + 0.04, g + 0.002, z * 1.15)], { sides: 5, radius: (t) => 0.034 + t * 0.012, tone: () => rgb(col.hoof) });
+    tube(bld, [V(hx - 0.05, g + 0.12, z * 1.3), V(hx - 0.075, g + 0.1, z * 1.4)], { sides: 4, radius: () => 0.014, tone: () => rgb(col.hoof) });
+  }
   return bld.geometry();
 }
 
@@ -420,5 +454,388 @@ export function hopperGeometry(bx, bz, tx, tz, h, w) {
     bld.quad(ib[s], ib[s2], it[s2], it[s], 0.62, V(0, m.y, 0).sub(m));
     bld.quad(ot[s], ot[s2], it[s2], it[s], 1.12, V(0, 1, 0));
   }
+  return bld.geometry();
+}
+
+// ---- tyre ----
+// A car or tractor tyre round the y axis: outer radius 1, a rounded sidewall from the bead (radius `inner`) out to
+// the shoulder, and a tread of raised blocks with grooves between them (n of each, n even), y from -w/2 to w/2.
+// Closed (every edge shared), so it reads solid from any side.
+export function tyreGeometry(inner = 0.62, w = 0.6, n = 24) {
+  const bld = new Builder(), h = w / 2, s = w * 0.36, ctr = (inner + 1) / 2;
+  const R = (k) => (k % 2 ? 0.94 : 1);
+  const prof = (r) => [[inner, -h], [0.9, -h], [r, -s], [r, s], [0.9, h], [inner, h]];
+  const V = (r, y, a) => new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a));
+  const tone = (i, k) => (i === 2 ? (k % 2 ? 0.72 : 0.95) : i === 5 ? 0.6 : i === 1 || i === 3 ? 0.9 : 1);
+  for (let k = 0; k < n; k++) {
+    const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2, p = prof(R(k));
+    for (let i = 0; i < p.length; i++) {
+      const [r1, y1] = p[i], [r2, y2] = p[(i + 1) % p.length], mr = (r1 + r2) / 2 - ctr, my = (y1 + y2) / 2;
+      bld.quad(V(r1, y1, a0), V(r2, y2, a0), V(r2, y2, a1), V(r1, y1, a1), tone(i, k), new THREE.Vector3(mr * Math.cos(am), my, mr * Math.sin(am)));
+    }
+    // the step between this block and the next
+    const ra = R(k), rb = R(k + 1), out = new THREE.Vector3(-Math.sin(a1), 0, Math.cos(a1)).multiplyScalar(ra > rb ? 1 : -1);
+    bld.tri(V(0.9, -h, a1), V(ra, -s, a1), V(rb, -s, a1), 0.8, out);
+    bld.quad(V(ra, -s, a1), V(ra, s, a1), V(rb, s, a1), V(rb, -s, a1), 0.8, out);
+    bld.tri(V(0.9, h, a1), V(ra, s, a1), V(rb, s, a1), 0.8, out);
+  }
+  return bld.geometry();
+}
+
+// ---- boot ----
+// An old work boot, toe along +x, standing on the ground (y = 0). Built the way a boot is: a sole a little wider
+// than the foot, with a waist under the arch; the foot as one flat-bottomed loft from a rounded toe cap back to a
+// square heel, rising over the instep; and the shaft as an oval tube standing straight up from the heel, its back
+// in line with the heel, open at the top with a turned collar and a dark inside.
+export function bootGeometry() {
+  const bld = new Builder(), Y0 = 0.03, X1 = 0.28, X0 = -0.14;
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const W = (x) => (x > 0.17 ? 0.012 + 0.066 * Math.sqrt(Math.max(0, 1 - ((x - 0.17) / (X1 - 0.17)) ** 2)) : 0.078 - 0.012 * sm(0.0, X0, x));
+  const H = (x) => 0.025 + 0.06 * sm(X1, 0.15, x) + 0.05 * sm(0.12, -0.04, x);
+  const xs = [];
+  for (let i = 0; i <= 18; i++) xs.push(X1 + (X0 - X1) * (1 - Math.cos((i / 18) * Math.PI / 2)) ** 0.9);
+  const m = 10, sec = xs.map((x) => {
+    const w = W(x), h = H(x), pts = [];
+    for (let j = 0; j <= m; j++) { const th = (j / m) * Math.PI, sn = Math.sin(th); pts.push(new THREE.Vector3(x, Y0 + h * Math.pow(sn, 0.55), w * Math.cos(th))); }
+    return pts;
+  });
+  for (let i = 0; i < xs.length - 1; i++) {
+    const A = sec[i], Bs = sec[i + 1], cx = (xs[i] + xs[i + 1]) / 2, c = new THREE.Vector3(cx, Y0 + H(cx) * 0.3, 0);
+    for (let j = 0; j < m; j++) {
+      const mid = A[j].clone().add(A[j + 1]).add(Bs[j]).add(Bs[j + 1]).multiplyScalar(0.25);
+      const tn = (j === 0 || j === m - 1 ? 0.72 : 1) * (cx > 0.16 ? 0.9 : 1);   // a welt strip along the bottom, the toe cap a shade darker
+      bld.quad(A[j], A[j + 1], Bs[j + 1], Bs[j], tn, mid.clone().sub(c));
+    }
+    bld.quad(A[0], A[m], Bs[m], Bs[0], 0.5, new THREE.Vector3(0, -1, 0));   // underside, on the sole
+  }
+  for (const [S, x, dir] of [[sec[0], X1, 1], [sec[sec.length - 1], X0, -1]]) {   // toe tip and heel back
+    const ctr = new THREE.Vector3(x, Y0 + H(x) * 0.4, 0), out = new THREE.Vector3(dir, 0, 0);
+    for (let j = 0; j < m; j++) bld.tri(ctr, S[j], S[j + 1], 0.95, out);
+    bld.tri(ctr, S[m], S[0], 0.95, out);
+  }
+  // the sole: the foot's outline, 8 mm proud of it, pinched in under the arch; flat-sided, from the ground to Y0
+  const ring = [];
+  for (const x of xs) ring.push([x, W(x) + 0.008 - 0.012 * sm(0.06, -0.01, x) * sm(-0.09, -0.03, x)]);
+  ring[0][0] += 0.008;
+  const order = [...ring.map(([x, z]) => [x, z]), [X0 - 0.008, 0], ...ring.slice().reverse().map(([x, z]) => [x, -z]), [X1 + 0.012, 0]];
+  const cz = [0.07, 0], V2 = ([x, z], y) => new THREE.Vector3(x, y, z);
+  for (let i = 0; i < order.length; i++) {
+    const p = order[i], q = order[(i + 1) % order.length], out = new THREE.Vector3(q[1] - p[1], 0, p[0] - q[0]);
+    if (out.x * ((p[0] + q[0]) / 2 - cz[0]) + out.z * ((p[1] + q[1]) / 2 - cz[1]) < 0) out.negate();
+    bld.quad(V2(p, 0), V2(q, 0), V2(q, Y0), V2(p, Y0), 0.38, out);
+    bld.tri(V2(cz, Y0), V2(p, Y0), V2(q, Y0), 0.45, new THREE.Vector3(0, 1, 0));
+    bld.tri(V2(cz, 0), V2(p, 0), V2(q, 0), 0.3, new THREE.Vector3(0, -1, 0));
+  }
+  // the shaft: oval rings straight up from inside the heel, its back in line with the heel's, flaring a little
+  const n = 14, ys = [0.07, 0.14, 0.22, 0.3, 0.38, 0.44, 0.47], CX = X0 + 0.074;
+  const rings = ys.map((y) => {
+    const f = (y - 0.07) / 0.4, ax = 0.072 + 0.008 * f, az = 0.066 + 0.012 * f, out = [];
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; out.push(new THREE.Vector3(CX + 0.004 * f + ax * Math.cos(a), y, az * Math.sin(a))); }
+    return out;
+  });
+  for (let i = 0; i < ys.length - 1; i++) {
+    const c = new THREE.Vector3(CX, (ys[i] + ys[i + 1]) / 2, 0), tn = i >= ys.length - 2 ? 0.82 : 1;
+    for (let k = 0; k < n; k++) {
+      const a = rings[i][k], b = rings[i][(k + 1) % n], cc = rings[i + 1][(k + 1) % n], d = rings[i + 1][k];
+      bld.quad(a, b, cc, d, tn, a.clone().add(cc).multiplyScalar(0.5).sub(c));
+    }
+  }
+  const bot = rings[0], bc = new THREE.Vector3(CX, ys[0], 0);
+  for (let k = 0; k < n; k++) bld.tri(bc, bot[k], bot[(k + 1) % n], 0.5, new THREE.Vector3(0, -1, 0));
+  // the opening: a lip turning in, then a dark floor a little way down inside
+  const top = rings[rings.length - 1], tc = new THREE.Vector3(CX + 0.004, ys[ys.length - 1], 0);
+  const inner = top.map((p) => p.clone().lerp(tc, 0.14).add(new THREE.Vector3(0, -0.025, 0)));
+  for (let k = 0; k < n; k++) {
+    const a = top[k], b = top[(k + 1) % n], a2 = inner[k], b2 = inner[(k + 1) % n];
+    bld.quad(a, b, b2, a2, 0.5, tc.clone().sub(a.clone().add(b).multiplyScalar(0.5)).setY(0.01));
+    bld.tri(tc.clone().setY(tc.y - 0.025), a2, b2, 0.2, new THREE.Vector3(0, 1, 0));
+  }
+  return bld.geometry();
+}
+
+// ---- scrap and debris ----
+// A sheet of corrugated metal, x from -0.5 to 0.5 and z from -0.5 to 0.5, ribs running along x (7 of them),
+// thickness 0.01; `bend` folds the end past x = 0.1 up by that many radians (0: flat). Top and underside are
+// separate faces with closed edges, so it reads as a thin sheet from either side.
+export function corrugatedGeometry(bend = 0, ribs = 7) {
+  const bld = new Builder(), nz = ribs * 6, amp = 0.012, T = 0.008;
+  const P = (x, z, up) => {
+    let y = amp * Math.sin((z + 0.5) * ribs * Math.PI * 2) + (up ? T / 2 : -T / 2), xx = x;
+    if (bend && x > 0.1) { const d = x - 0.1; xx = 0.1 + d * Math.cos(bend) - y * Math.sin(bend); y = d * Math.sin(bend) + y * Math.cos(bend); }
+    return new THREE.Vector3(xx, y, z);
+  };
+  const xs = bend ? [-0.5, 0.1, 0.5] : [-0.5, 0.5], UPV = new THREE.Vector3(0, 1, 0);
+  const up = (x) => (bend && x > 0.1 ? new THREE.Vector3(-Math.sin(bend), Math.cos(bend), 0) : UPV);
+  for (let i = 0; i < xs.length - 1; i++) for (let k = 0; k < nz; k++) {
+    const z0 = -0.5 + k / nz, z1 = -0.5 + (k + 1) / nz, xm = (xs[i] + xs[i + 1]) / 2, tn = 0.86 + 0.14 * Math.cos(((k + 0.5) / nz) * ribs * Math.PI * 2 - Math.PI / 2) ** 2;
+    bld.quad(P(xs[i], z0, 1), P(xs[i + 1], z0, 1), P(xs[i + 1], z1, 1), P(xs[i], z1, 1), tn, up(xm));
+    bld.quad(P(xs[i], z0, 0), P(xs[i + 1], z0, 0), P(xs[i + 1], z1, 0), P(xs[i], z1, 0), 0.7, up(xm).clone().negate());
+  }
+  for (const [z, s] of [[-0.5, -1], [0.5, 1]]) for (let i = 0; i < xs.length - 1; i++)   // side edges
+    bld.quad(P(xs[i], z, 1), P(xs[i + 1], z, 1), P(xs[i + 1], z, 0), P(xs[i], z, 0), 0.8, new THREE.Vector3(0, 0, s));
+  for (const [x, s] of [[-0.5, -1], [0.5, 1]]) for (let k = 0; k < nz; k++) {   // end edges
+    const z0 = -0.5 + k / nz, z1 = -0.5 + (k + 1) / nz;
+    const out = x > 0 && bend ? new THREE.Vector3(Math.cos(bend), Math.sin(bend), 0) : new THREE.Vector3(s, 0, 0);
+    bld.quad(P(x, z0, 1), P(x, z1, 1), P(x, z1, 0), P(x, z0, 0), 0.8, out);
+  }
+  return bld.geometry();
+}
+
+// A broken branch lying along x: one tapering, gently bent limb (thick end snapped, jagged) with two or three
+// twigs growing out of it. About 1.5 long; it rests on the ground (y = 0).
+export function branchGeometry(seed) {
+  const r = rng(seed), bld = new Builder();
+  const ctrl = [];
+  for (let i = 0; i <= 4; i++) ctrl.push(new THREE.Vector3(-0.75 + i * 0.375, 0, (r() - 0.5) * 0.12));
+  const path = smoothPath(ctrl, 12);
+  const rad = (t) => 0.09 - 0.055 * t;
+  for (const p of path) p.y = rad(0) * 0.9;
+  tube(bld, path, { sides: 8, radius: (t) => rad(t), tone: (t) => 0.92 + 0.08 * Math.sin(t * 9), capTone: 1.35,
+    jag: (end, k) => (end === 0 ? (k < 0 ? 0.05 : ((k * 7) % 3) * 0.018) : 0) });
+  const n = 2 + Math.floor(r() * 2);
+  for (let j = 0; j < n; j++) {
+    const t = 0.25 + (j / n) * 0.6 + r() * 0.08, i = Math.round(t * (path.length - 1)), base = path[i].clone();
+    const side = j % 2 ? 1 : -1, len = 0.25 + r() * 0.25, ang = 0.5 + r() * 0.5;
+    const dir = new THREE.Vector3(Math.cos(ang), 0.15 + r() * 0.2, side * Math.sin(ang)).normalize();
+    const pts = [base, base.clone().addScaledVector(dir, len * 0.5).add(new THREE.Vector3(0, 0, side * 0.03)), base.clone().addScaledVector(dir, len)];
+    tube(bld, smoothPath(pts, 4), { sides: 5, radius: (u) => rad(t) * 0.55 * (1 - u * 0.7), tone: () => 0.95, capTone: 1.2 });
+  }
+  return bld.geometry();
+}
+
+// A cinder block, 0.4 x 0.2 x 0.2, two square cores going right through it (dark inside), standing on the ground.
+export function cinderGeometry() {
+  const bld = new Builder(), W = 0.2, H = 0.2, D = 0.1, hw = 0.065, hd = 0.055, cx = [-0.09, 0.09];
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const rect = (x0, x1, z0, z1, y, out, tn) => bld.quad(V(x0, y, z0), V(x1, y, z0), V(x1, y, z1), V(x0, y, z1), tn, out);
+  for (const [y, out, tn] of [[H, new THREE.Vector3(0, 1, 0), 1], [0, new THREE.Vector3(0, -1, 0), 0.7]]) {   // top and bottom, round the cores
+    rect(-W, W, hd, D, y, out, tn); rect(-W, W, -D, -hd, y, out, tn);
+    rect(-W, cx[0] - hw, -hd, hd, y, out, tn); rect(cx[0] + hw, cx[1] - hw, -hd, hd, y, out, tn); rect(cx[1] + hw, W, -hd, hd, y, out, tn);
+  }
+  for (const [a, b, out] of [[V(-W, 0, D), V(W, 0, D), V(0, 0, 1)], [V(W, 0, -D), V(-W, 0, -D), V(0, 0, -1)], [V(W, 0, D), V(W, 0, -D), V(1, 0, 0)], [V(-W, 0, -D), V(-W, 0, D), V(-1, 0, 0)]])
+    bld.quad(a, b, b.clone().setY(H), a.clone().setY(H), 0.9, out);   // outer sides
+  for (const c of cx) {   // the cores' walls, facing in
+    const x0 = c - hw, x1 = c + hw;
+    for (const [a, b, out] of [[V(x0, 0, hd), V(x1, 0, hd), V(0, 0, -1)], [V(x1, 0, -hd), V(x0, 0, -hd), V(0, 0, 1)], [V(x1, 0, hd), V(x1, 0, -hd), V(-1, 0, 0)], [V(x0, 0, -hd), V(x0, 0, hd), V(1, 0, 0)]])
+      bld.quad(a, b, b.clone().setY(H), a.clone().setY(H), 0.45, out);
+  }
+  return bld.geometry();
+}
+
+// ---- cow skull ----
+// A longhorn's skull, bleached and lying on the ground, nose along +x, in one piece: a broad flat forehead with a
+// ridge (the poll) across the back between the horn bases, raised rims round the eye sockets, the face narrowing
+// down the long nasal bones to the nose and its dark opening, cheek ridges, and horns sweeping far out sideways,
+// then forward and up to dark tips. Tones are relative to the bone colour the part is painted.
+export function cowSkullGeometry() {
+  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+  const DARK = [0.2, 0.17, 0.15], SHADOW = [0.62, 0.58, 0.52];
+  // the skull, a broad wedge seen from above: [t, above, below, half-width] along the path. Widest across the horn
+  // bases and the eye sockets, then tapering fairly straight to a blunt snout. Flat-topped (a squarer curve on top).
+  const K = [[0, 0.085, 0.11, 0.2], [0.12, 0.13, 0.14, 0.255], [0.34, 0.12, 0.13, 0.27], [0.5, 0.1, 0.115, 0.21],
+    [0.75, 0.075, 0.09, 0.15], [0.92, 0.062, 0.075, 0.12], [1, 0.05, 0.06, 0.105]];
+  const path = smoothPath([V(-0.18, 0.18), V(0, 0.168), V(0.25, 0.15), V(0.52, 0.115)], 12);
+  const SIDES = 12, sq = (A, B, k, n) => { const a = (k / SIDES) * Math.PI * 2; return 1 / (Math.abs(Math.cos(a) / A) ** n + Math.abs(Math.sin(a) / B) ** n) ** (1 / n); };
+  tube(bld, path, { sides: SIDES, radius: (t, k) => { const [up, dn, w] = lerpT(K, t), top = Math.cos((k / SIDES) * Math.PI * 2) > 0; return sq(top ? up : dn, w, k, top ? 3.5 : 2.2); },
+    faceTone: (p, t) => (p.y < 0.075 && t > 0.15 && t < 0.7 ? SHADOW : 1), capTone: DARK });
+  for (const s of [1, -1]) {
+    // the nasal openings: two long dark slots down the snout either side of the middle
+    tube(bld, [V(0.3, 0.2, s * 0.06), V(0.4, 0.18, s * 0.058), V(0.535, 0.152, s * 0.05)], { sides: 5, radius: (t) => 0.02 + t * 0.008, tone: () => DARK });
+    // the eye socket: a raised rim, a dark hollow in it, facing out and a little up and forward
+    const c = V(0.1, 0.22, s * 0.25), n = V(0.3, 0.55, s * 1).normalize(), u = V(1, 0, 0).sub(n.clone().multiplyScalar(n.x)).normalize(), w = new THREE.Vector3().crossVectors(n, u);
+    const rim = [];
+    for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI * 2; rim.push(c.clone().addScaledVector(u, Math.cos(a) * 0.075).addScaledVector(w, Math.sin(a) * 0.066)); }
+    tube(bld, rim, { sides: 5, radius: () => 0.022, tone: () => 1.04, caps: [false, false] });
+    const hc = c.clone().addScaledVector(n, -0.006);
+    for (let i = 0; i < 10; i++) bld.tri(hc, rim[i].clone().addScaledVector(n, 0.004), rim[i + 1].clone().addScaledVector(n, 0.004), DARK, n);
+    // the cheek ridge under the socket, running forward down the face
+    tube(bld, [V(0.08, 0.12, s * 0.25), V(0.22, 0.11, s * 0.21), V(0.36, 0.1, s * 0.16)], { sides: 6, radius: (t) => 0.032 * (1 - t * 0.5), tone: () => 0.96 });
+    // horns: thick and rough at the base, straight out sideways from the corners of the poll, then sweeping
+    // forward and up; cream, going amber, then black at the tips
+    const horn = smoothPath([V(-0.09, 0.27, s * 0.2), V(-0.1, 0.27, s * 0.45), V(-0.09, 0.27, s * 0.72), V(-0.03, 0.3, s * 0.95),
+      V(0.07, 0.4, s * 1.1), V(0.15, 0.56, s * 1.16)], 10);
+    tube(bld, horn, { sides: 8, radius: (t) => 0.085 * (1 - t * 0.82) + (t < 0.1 ? 0.012 : 0),
+      tone: (t) => (t < 0.1 ? [0.84, 0.78, 0.64] : t > 0.85 ? [0.26, 0.22, 0.2] : t > 0.68 ? [0.66, 0.5, 0.32] : t > 0.45 ? [0.86, 0.72, 0.5] : [0.96, 0.9, 0.76]),
+      capTone: [0.26, 0.22, 0.2] });
+  }
+  // the poll: a rounded ridge straight across the back of the skull between the horn bases
+  tube(bld, smoothPath([V(-0.12, 0.27, -0.22), V(-0.11, 0.295, 0), V(-0.12, 0.27, 0.22)], 6), { sides: 8, radius: () => 0.055, tone: () => 1.02 });
+  return bld.geometry();
+}
+
+// ---- the 1940s pickup ----
+// Lofted along x like the skull: [t, above, below, half-width] keys, a rounder curve over the top and a squarer one
+// underneath. One shape per body panel, each closed, painted by its part's colour.
+function loftX(bld, pts, keys, { sides = 16, top = 2.6, bottom = 5, tone = () => 1, capTone } = {}) {
+  const sq = (A, B, k, n) => { const a = (k / sides) * Math.PI * 2; return 1 / (Math.abs(Math.cos(a) / A) ** n + Math.abs(Math.sin(a) / B) ** n) ** (1 / n); };
+  return tube(bld, pts, { sides, radius: (t, k) => { const [up, dn, w] = lerpT(keys, t), u = Math.cos((k / sides) * Math.PI * 2) > 0; return sq(u ? up : dn, w, k, u ? top : bottom); },
+    faceTone: tone, capTone });
+}
+// The hood: rounded over the top, its nose dropping toward the grille, the sides straight down. x from 0.62 to 2.2.
+export function pickupHoodGeometry() {
+  const bld = new Builder(), V = (x, y) => new THREE.Vector3(x, y, 0);
+  loftX(bld, smoothPath([V(0.62, 1.04), V(1.4, 1.03), V(2.2, 0.98)], 10),
+    [[0, 0.36, 0.34, 0.46], [0.5, 0.34, 0.33, 0.45], [0.8, 0.3, 0.3, 0.43], [1, 0.22, 0.26, 0.4]], { sides: 14, capTone: 0.9 });
+  return bld.geometry();
+}
+// The cab: straight sides (so the door windows lie flat on them), the roof rounding over at the edges, the back
+// sloping in at the top and the windshield leaning back. x from -0.44 to 0.66, floor at y 0.62, half-width 0.72.
+export function pickupCabGeometry() {
+  const bld = new Builder(), HW = 0.72, YB = 0.62, RT = 0.2, RB = 0.04, N = 5;
+  // a rounded-rectangle section at x, top at yt: corners of radius RT over the roof and RB along the floor
+  const sec = (x, yt) => {
+    const out = [], arc = (cy, cz, r, a0) => { for (let k = 0; k <= N; k++) { const a = a0 + (k / N) * (Math.PI / 2); out.push(new THREE.Vector3(x, cy + r * Math.sin(a), cz + r * Math.cos(a))); } };
+    arc(yt - RT, HW - RT, RT, 0); arc(yt - RT, -HW + RT, RT, Math.PI / 2); arc(YB + RB, -HW + RB, RB, Math.PI); arc(YB + RB, HW - RB, RB, Math.PI * 1.5);
+    return out;
+  };
+  const xs = [-0.44, -0.4, -0.34, 0.3, 0.5, 0.58, 0.66];
+  const yt = (x) => (x < -0.34 ? 1.84 + (x + 0.44) * 1.2 : x > 0.5 ? 1.96 - (x - 0.5) * 3.1 : 1.96);
+  const rings = xs.map((x) => sec(x, yt(x))), n = rings[0].length;
+  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < n; k++) {
+    const k1 = (k + 1) % n, a = rings[i][k], b = rings[i][k1], c = rings[i + 1][k1], d = rings[i + 1][k];
+    const mid = a.clone().add(b).add(c).add(d).multiplyScalar(0.25);
+    bld.quad(a, b, c, d, 1, mid.clone().sub(new THREE.Vector3(mid.x, 1.28, 0)));
+  }
+  for (const [i, s] of [[0, -1], [rings.length - 1, 1]]) {
+    const r = rings[i], ctr = new THREE.Vector3(xs[i], 1.28, 0);
+    for (let k = 0; k < n; k++) bld.tri(ctr, r[k], r[(k + 1) % n], 1, new THREE.Vector3(s, 0, 0));
+  }
+  return bld.geometry();
+}
+// A pontoon fender: a flattened tube sweeping in an arc over a wheel (wheel centre at the origin, radius r of the
+// arc), from angle a0 at the front to a1 at the back (radians from +x), its back end trailing down to `tail` (or
+// closed straight off), wide across and thin through.
+export function fenderGeometry(r, a0, a1, tail, wide, thick) {
+  const bld = new Builder(), pts = [];
+  for (let i = 0; i <= 10; i++) { const a = a0 + ((a1 - a0) * i) / 10; pts.push(new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), 0)); }
+  if (tail) pts.push(new THREE.Vector3(tail[0], tail[1], 0));
+  const path = smoothPath(pts, 12);
+  const ell = (A, B, k, n) => { const a = (k / n) * Math.PI * 2, c = Math.cos(a) / A, s = Math.sin(a) / B; return 1 / Math.sqrt(c * c + s * s); };
+  tube(bld, path, { sides: 10, radius: (t, k) => ell(thick * (t < 0.06 ? 0.6 + t * 6.6 : 1), wide * (t < 0.06 ? 0.75 + t * 4 : 1), k, 12), tone: () => 1 });
+  return bld.geometry();
+}
+
+// ---- pond animals ----
+// Frog: sitting, facing +x, about 0.42 m long. One smooth body and head (wide and flat, a pale belly, dark spots on the
+// back, a lip line round the snout), bulging gold eyes with dark pupils, hind legs folded thigh-forward / shin-back with
+// long webbed feet, small front legs with fingers. col: { body, belly, spot, eye } (THREE.Color); seed places the spots.
+export function frogGeometry(col, seed = 1) {
+  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z), rnd = rng(seed);
+  const path = smoothPath([V(-0.17, 0.085), V(-0.07, 0.105), V(0.05, 0.112), V(0.15, 0.112), V(0.215, 0.098)], 10), last = path.length - 1;
+  const cAt = (t) => { const f = t * last, i = Math.min(last - 1, Math.floor(f)); return path[i].clone().lerp(path[i + 1], f - i); };
+  const spots = Array.from({ length: 4 + Math.floor(rnd() * 3) }, () => [-0.13 + rnd() * 0.2, (rnd() - 0.5) * 0.12, 0.018 + rnd() * 0.012]);
+  const K = [[0, 0.025, 0.025, 0.035], [0.14, 0.06, 0.06, 0.095], [0.4, 0.074, 0.066, 0.122], [0.64, 0.06, 0.05, 0.112], [0.86, 0.045, 0.038, 0.088], [1, 0.02, 0.018, 0.04]];
+  const shell = (t, k, sides) => { const [up, dn, w] = lerpT(K, t), a = (k / sides) * Math.PI * 2, c = Math.cos(a);
+    return 1 / Math.sqrt((c / (c > 0 ? up : dn)) ** 2 + (Math.sin(a) / w) ** 2); };
+  tube(bld, path, { sides: 14, radius: (t, k) => shell(t, k, 14), faceTone: (p, t) => {
+    const d = p.clone().sub(cAt(t));
+    if (d.y < -0.012) return rgb(col.belly);
+    if (d.y > 0.02 && spots.some(([x, z, r]) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r)) return rgb(col.spot);
+    return rgb(col.body.clone().multiplyScalar(d.y > 0.03 ? 0.94 : 1.04));
+  }, capTone: rgb(col.body) });
+  // lip line: just outside the skin, from the corner of the mouth round the snout
+  for (const s of [1, -1]) {
+    const pts = [];
+    for (let i = 0; i <= 5; i++) { const t = 0.68 + i * 0.064, c = cAt(Math.min(1, t)), w = lerpT(K, Math.min(1, t))[2];
+      pts.push(V(c.x, c.y - 0.006, s * (w + 0.003) * (i === 5 ? 0.3 : 1))); }
+    pts.push(V(path[last].x + 0.006, path[last].y - 0.006, 0));
+    tube(bld, pts, { sides: 4, radius: () => 0.0035, tone: () => rgb(col.spot.clone().multiplyScalar(0.6)) });
+  }
+  // eyes: bulging up and out on top of the head, gold with a dark pupil facing out
+  for (const s of [1, -1]) {
+    const a = V(0.125, 0.14, s * 0.04), b = V(0.13, 0.172, s * 0.078), pts = [];
+    for (let i = 0; i <= 6; i++) pts.push(a.clone().lerp(b, i / 6));
+    tube(bld, pts, { sides: 10, radius: (t) => 0.004 + 0.03 * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)),
+      tone: (t) => rgb(t > 0.8 ? new THREE.Color(0x141210) : col.eye), capTone: rgb(new THREE.Color(0x141210)) });
+  }
+  // legs: flattened tubes with dark bars across the thighs and shins
+  const barred = (n) => (p, t) => rgb(Math.floor(t * n) % 2 ? col.body.clone().multiplyScalar(0.72) : col.body);
+  const limb = (ctrl, n, r0, r1, flat, bars) => tube(bld, smoothPath(ctrl, n), { sides: 8,
+    radius: (t, k) => ell(r0 + (r1 - r0) * t, (r0 + (r1 - r0) * t) * flat, k, 8), faceTone: bars ? barred(bars) : () => rgb(col.body), capTone: rgb(col.body) });
+  const toe = (from, to, r) => { tube(bld, [from, from.clone().lerp(to, 0.5), to], { sides: 5, radius: (t) => r * (1 - t * 0.5), tone: () => rgb(col.body.clone().multiplyScalar(0.9)) });
+    tube(bld, [to, to.clone().add(V(0, 0.002, 0))], { sides: 5, radius: () => r * 0.9, tone: () => rgb(col.body.clone().lerp(col.belly, 0.35)) }); };
+  for (const s of [1, -1]) {
+    // hind: thigh forward from the hip, shin back beside it, the foot out and forward along the ground
+    limb([V(-0.13, 0.075, s * 0.07), V(-0.06, 0.07, s * 0.12), V(0.0, 0.05, s * 0.15)], 6, 0.04, 0.026, 0.8, 4);
+    limb([V(0.0, 0.05, s * 0.15), V(-0.08, 0.04, s * 0.17), V(-0.15, 0.025, s * 0.165)], 6, 0.026, 0.017, 0.8, 4);
+    limb([V(-0.15, 0.025, s * 0.165), V(-0.1, 0.014, s * 0.2), V(-0.04, 0.01, s * 0.225)], 5, 0.016, 0.01, 0.55, 0);
+    const heel = V(-0.04, 0.01, s * 0.225), tips = [V(0.02, 0.008, s * 0.205), V(0.03, 0.008, s * 0.235), V(0.015, 0.008, s * 0.27)];
+    for (const tip of tips) toe(heel, tip, 0.007);
+    for (let i = 0; i < 2; i++) {   // webbing between the toes: a thin wedge, faces up and down
+      const a = tips[i], b = tips[i + 1], h = heel.clone().lerp(a.clone().add(b).multiplyScalar(0.5), 0.35);
+      const up = V(0, 0.0025, 0), web = rgb(col.body.clone().multiplyScalar(0.85));
+      bld.tri(h.clone().add(up), a.clone().add(up), b.clone().add(up), web, V(0, 1, 0));
+      bld.tri(h.clone().sub(up), a.clone().sub(up), b.clone().sub(up), web, V(0, -1, 0));
+    }
+    // front: shoulder down to the elbow, forearm to the hand, three short fingers splayed
+    limb([V(0.07, 0.075, s * 0.075), V(0.08, 0.045, s * 0.105), V(0.1, 0.016, s * 0.1)], 5, 0.017, 0.011, 0.9, 0);
+    const hand = V(0.1, 0.012, s * 0.1);
+    for (const [dx, dz] of [[0.035, -0.012], [0.04, 0.008], [0.03, 0.028]]) toe(hand, V(hand.x + dx, 0.008, hand.z + s * dz), 0.0055);
+  }
+  return bld.geometry();
+}
+
+// Turtle: a pond slider facing +x, shell about 0.6 m long. One domed shell with its plates (scutes) marked in colour:
+// a row down the middle, four a side, small edge plates with pale marks; a lip round the edge and a pale plastron
+// underneath. Head and neck with pale stripes, flattened flipper legs with claws, a short tail.
+// col: { shell, skin, stripe, belly, rim } (THREE.Color); seed varies the plate tones.
+export function turtleGeometry(col, seed = 1) {
+  const bld = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z), rnd = rng(seed);
+  const A = 0.3, Bz = 0.23, Y0 = 0.065, H = 0.15, N = 32, J = 10, dark = new THREE.Color(0x141210);
+  const P = (u, th) => V(A * u * Math.cos(th), Y0 + H * Math.pow(Math.max(0, 1 - u * u), 0.62), Bz * u * Math.sin(th));
+  const plateTone = Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.78 : 1.0) + rnd() * 0.14);
+  const scute = (u, th) => {   // which plate a point of the dome lies in
+    const x = Math.cos(th) * u, z = Math.sin(th) * u;
+    if (u > 0.84) return 100 + Math.floor(((th + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 22);   // edge plates
+    if (Math.abs(z) < 0.26) return Math.min(4, Math.floor((x + 0.84) / 1.68 * 5));                       // the middle row
+    return (z > 0 ? 5 : 9) + Math.min(3, Math.floor((x + 0.8) / 1.6 * 4));                                // four a side
+  };
+  const toneAt = (u, th) => { const id = scute(u, th);
+    if (id >= 100) return rgb(col.shell.clone().lerp(col.rim, u > 0.95 && id % 2 ? 0.45 : 0.12).multiplyScalar(id % 2 ? 0.95 : 0.8));
+    return rgb(col.shell.clone().multiplyScalar(plateTone[id] * (0.92 + 0.12 * (1 - u)))); };
+  const out = (v) => V(v.x, v.y - 0.02, v.z);
+  for (let j = 0; j < J; j++) {
+    const u0 = j / J, u1 = (j + 1) / J;
+    for (let i = 0; i < N; i++) {
+      const t0 = (i / N) * Math.PI * 2, t1 = ((i + 1) / N) * Math.PI * 2, um = (u0 + u1) / 2, tm = (t0 + t1) / 2;
+      const a = P(u0, t0), b = P(u0, t1), c = P(u1, t1), d = P(u1, t0), tn = toneAt(um, tm), o = out(P(um, tm));
+      if (j === 0) bld.tri(a, c, d, tn, o); else bld.quad(a, b, c, d, tn, o);
+    }
+  }
+  // the lip round the edge, the bridge down to the plastron, and the plastron itself
+  const ring = (u, y) => Array.from({ length: N }, (_, i) => { const th = (i / N) * Math.PI * 2; return V(A * u * Math.cos(th), y, Bz * u * Math.sin(th)); });
+  const r0 = Array.from({ length: N }, (_, i) => P(1, (i / N) * Math.PI * 2)), lip = ring(1.045, Y0 - 0.008), lipU = ring(1.0, Y0 - 0.02), pl = ring(0.88, 0.034);
+  const band = (r1, r2, tone, oy) => { for (let i = 0; i < N; i++) { const i1 = (i + 1) % N, m = r1[i].clone().add(r2[i1]).multiplyScalar(0.5);
+    bld.quad(r1[i], r1[i1], r2[i1], r2[i], tone, V(m.x, oy, m.z)); } };
+  band(r0, lip, rgb(col.shell.clone().lerp(col.rim, 0.35).multiplyScalar(0.85)), 0.3);
+  band(lip, lipU, rgb(col.shell.clone().multiplyScalar(0.7)), -0.3);
+  band(lipU, pl, rgb(col.belly.clone().multiplyScalar(0.9)), -0.6);
+  for (let i = 0; i < N; i++) bld.tri(V(0, 0.034, 0), pl[i], pl[(i + 1) % N], rgb(col.belly), V(0, -1, 0));
+  // head and neck: pale stripes run along the neck and head
+  const neck = smoothPath([V(0.2, 0.075), V(0.3, 0.095), V(0.37, 0.108), V(0.43, 0.102)], 8), nl = neck.length - 1;
+  const nc = (t) => { const f = t * nl, i = Math.min(nl - 1, Math.floor(f)); return neck[i].clone().lerp(neck[i + 1], f - i); };
+  tube(bld, neck, { sides: 10, radius: (t, k) => { const [w, h] = lerpT([[0, 0.042, 0.036], [0.5, 0.04, 0.034], [0.72, 0.046, 0.038], [1, 0.022, 0.018]], t); return ell(h, w, k, 10); },
+    faceTone: (p, t) => { const d = p.clone().sub(nc(t)), a = Math.atan2(d.z, d.y);
+      if (d.y < -0.02) return rgb(col.belly);
+      return rgb(Math.floor((a + Math.PI) / (Math.PI * 2) * 10) % 2 ? col.skin.clone().lerp(col.stripe, 0.6) : col.skin); }, capTone: rgb(col.skin) });
+  for (const s of [1, -1]) {   // eyes, and the red-orange patch behind each
+    const e = nc(0.72);
+    tube(bld, [V(e.x + 0.012, e.y + 0.012, s * 0.03), V(e.x + 0.012, e.y + 0.014, s * 0.045)], { sides: 6, radius: () => 0.009, tone: () => rgb(dark) });
+    tube(bld, [V(e.x - 0.028, e.y + 0.004, s * 0.032), V(e.x - 0.028, e.y + 0.004, s * 0.045)], { sides: 6, radius: () => 0.011, tone: () => rgb(new THREE.Color(0xa8442a)) });
+  }
+  // flipper legs: a short limb out from under the shell, a broad flat foot, three dark claws
+  const leg = (ctrl, toes) => {
+    tube(bld, smoothPath(ctrl, 6), { sides: 8, radius: (t, k) => { const w = 0.034 - t * 0.004 + (t > 0.6 ? (t - 0.6) * 0.03 : 0), h = 0.024 - t * 0.012; return ell(h, w, k, 8); },
+      faceTone: (p, t) => rgb(t > 0.55 && Math.floor(t * 9) % 2 ? col.stripe.clone().multiplyScalar(0.85) : col.skin), capTone: rgb(col.skin) });
+    const end = ctrl[ctrl.length - 1], dir = end.clone().sub(ctrl[ctrl.length - 2]).setY(0).normalize(), side = V(-dir.z, 0, dir.x);
+    for (const k of toes) tube(bld, [end.clone().addScaledVector(side, k * 0.014), end.clone().addScaledVector(side, k * 0.016).addScaledVector(dir, 0.022).setY(0.008)],
+      { sides: 4, radius: (t) => 0.005 * (1 - t), tone: () => rgb(dark) });
+  };
+  for (const s of [1, -1]) {
+    leg([V(0.15, 0.05, s * 0.12), V(0.2, 0.04, s * 0.2), V(0.25, 0.02, s * 0.27)], [-1, 0, 1]);
+    leg([V(-0.15, 0.05, s * 0.12), V(-0.21, 0.035, s * 0.19), V(-0.27, 0.018, s * 0.24)], [-1, 0, 1]);
+  }
+  // tail
+  tube(bld, smoothPath([V(-0.26, 0.05), V(-0.32, 0.042), V(-0.37, 0.03)], 5), { sides: 6, radius: (t) => 0.026 * (1 - t) + 0.002, tone: () => rgb(col.skin), caps: [false, true] });
   return bld.geometry();
 }

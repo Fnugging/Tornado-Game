@@ -29,6 +29,28 @@ can break apart into them.
 - **Share repeated shapes.** `shape(key, make)` builds a shape once and shares it, which is how the
   tumbleweeds, logs and lily pads come in 4 variations each.
 
+## Lessons from the model pass
+
+What made the difference across the 8 batches (see `MODEL_AUDIT.md` for every model's before and after):
+
+- **One smooth shape beats a stack of parts.** Animals, hulls, hoods, cabs, fenders, bones and horns read best
+  as a single `tube()` along a smoothed path (`smoothPath`) with a radius that changes along it (`lerpT` keys),
+  not as boxes and balls pushed together. Keep separate parts for what breaks off or moves.
+- **Colour the faces, not extra parts.** Bellies, spots, plates, stripes, rust and muzzles are vertex tones
+  picked per face (`faceTone(p, t)`), so they can't flicker against the surface under them. A face's colour
+  can depend on where it is round the tube: subtract the path's centre at `t` and look at the offset.
+- **Set every colour you use.** A tube with `faceTone` and no `capTone` gets white end caps.
+- **Flicker comes from faces only a hair apart.** Bands, trim and decals on a surface sit at least 3 mm off
+  it, and two parts that meet never share a face plane.
+- **Proportions come from references.** The skull, pickup and longhorn only looked right once they were
+  measured against photos: head length to body, wheel size to cab, horn thickness to skull.
+- **Ground contact.** Wheels touch the ground or rails, flat things lie on it, things in sand or mud sink
+  1–3 cm. Measure the lowest point instead of guessing.
+- **Budget:** small props 200–1,500 triangles, animals and vehicles 1,500–4,500, the biggest buildings and
+  the locomotive up to ~7,000. One draw call per object either way.
+- **Check in the overview.** **Show all models** puts everything side by side at true size; anything plainer,
+  busier or the wrong size next to its neighbours stands out at once.
+
 ## Structure pieces
 
 Structures (`structures.js`) are lists of pieces, and every piece is one of the shapes in `SHAPES`
@@ -112,6 +134,8 @@ Open the dev menu (P), then **Model viewer** → **Open model viewer** (the game
 - **Move the view:** drag to orbit, right-drag or two fingers to pan, wheel or pinch to zoom.
 - **Variations:** the strip underneath shows every one; ← → step through them. **Show all variations**
   puts them side by side, and **Random seed** makes a new one for procedural models.
+- **Show all models** lays out every model at its true size, grouped by folder, with the triangle totals
+  and the heaviest models in the right-hand panel. Labels show once a model is big enough on screen.
 - **Wireframe** shows its faces. **Normals** draws a line out of each face, the way it really faces.
   **Back faces** paints in red anything seen from behind: a gap, or an inside-out face.
 - **▶ Animate** plays a model's movement as the game moves it (the pumpjack nodding, the longhorn walking
