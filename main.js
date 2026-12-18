@@ -1974,7 +1974,7 @@ function stride(u, swing, dt) {
   const bob = move*(walkBob*(1-run)+bound*run);
   m.position.y = (u.y0 || 0)+bob;
   // Distant herds keep their clocks in sync without skinning hidden legs.
-  if (c.pen && m.position.distanceToSquared(camera.position)>100*100) return;
+  if ((c.pen || c.free) && m.position.distanceToSquared(camera.position)>100*100) return;
   const idle = c.time+phase;
   const flick = Math.pow(Math.max(0,Math.sin(idle*1.54)),8)*Math.sin(idle*8.5);
   cattleGesture(m, .018*Math.sin(idle*2.1) + move*(.04*Math.sin(2*angle)*(1-run)
@@ -2734,7 +2734,7 @@ function buildPen(P) {
   posts[posts.length - 1].loop = 0;   // the last span closes the loop
   const defs = fencePosts(posts, span);
   for (const d of defs) if (d.sup) d.sup = d.sup.map((s) => (s === `p${i}` ? 'p0' : s));
-  D.add(defs, null, { units: true, name: 'fence', unitType: 'post' });
+  P.S = D.add(defs, null, { units: true, name: 'fence', unitType: 'post' }); P.open = false;   // (open: a post or wire gone, the herd goes free)
   placed.push({ x: P.x, z: P.z, r: Math.hypot(P.hw, P.hd) });
   // the herd, each standing somewhere inside, facing any way
   for (let n = 0; n < HERD; n++) {
@@ -2745,28 +2745,57 @@ function buildPen(P) {
 }
 // cattle amble about their paddock: pick a spot, turn, walk there, stand a while, repeat.
 // When the storm comes close they bolt away from it, as far as the paddock lets them.
+// Once a post or wire of their fence is gone the herd is free: each beast wanders off over the open plains on
+// its own (keeping out of ponds and out of any paddock still fenced), and is never held to its old paddock again.
 const COW_RUN = 5.5;   // m/s at a run
 const fleeRange = () => 14 + W * 2.5;
+const COW_ROAM = [12, 42], COW_AMBLE = 15, COW_GAP = [5, 10], COW_ELBOW = [3.5, 6];   // a free beast's next spot this far off (m), a penned one's at most this; the room each wants from the rest, and how close one may stand before it moves off (in a paddock, free)
+const penHolds = (P, x, z, pad) => { const dx = x - P.x, dz = z - P.z; return Math.abs(dx * P.c + dz * P.s) < P.hw + pad && Math.abs(-dx * P.s + dz * P.c) < P.hd + pad; };
+function roamOk(x, z) {   // somewhere a free beast may stand or walk
+  return x > PLAINS.x0 + 12 && x < PLAINS.x1 - 12 && z > PLAINS.z0 + 12 && z < PLAINS.z1 - 12
+    && !pens.some((P) => !P.open && penHolds(P, x, z, 1.5)) && !ponds.some((p) => inPond(p, x, z, 2));
+}
+const crowded = (g, c) => {   // another beast of its herd (or, free, any free one) standing too close
+  const lim = c.pen ? COW_ELBOW[0] : COW_ELBOW[1];
+  return herd.some((o) => o !== g && o.userData.cow.pen === c.pen && Math.abs(o.position.x - g.position.x) < lim && Math.abs(o.position.z - g.position.z) < lim && Math.hypot(o.position.x - g.position.x, o.position.z - g.position.z) < lim);
+};
 function wander(g, u, dt, t) {
-  const c = u.cow, P = c.pen;
+  const c = u.cow;
+  let P = c.pen;
+  if (P && !P.open && P.S && P.S.attached < P.S.pieces.length) P.open = true;   // the fence has a gap
+  if (P && P.open) {   // free: off it goes, each its own way
+    c.pen = P = null; c.free = true;
+    c.wait = Math.min(c.wait, Math.random() * 3);
+    cowSpot(g, c);
+  }
+  c.fan ??= (Math.random() * 2 - 1) * 0.9;   // which way, off straight away from the storm, this one bolts
   const sx = g.position.x - st.p.x, sz = g.position.z - st.p.z, sd = Math.hypot(sx, sz);
   const fleeing = started && sd < fleeRange();
   if (fleeing) {
-    // aim for a spot well away from the storm, kept inside the fence; a corner just makes them slide along it
-    const ax = g.position.x + (sx / (sd || 1)) * 10, az = g.position.z + (sz / (sd || 1)) * 10;
-    const dx = ax - P.x, dz = az - P.z;
-    const lx = clamp(dx * P.c + dz * P.s, -P.hw + 1.5, P.hw - 1.5), lz = clamp(-dx * P.s + dz * P.c, -P.hd + 1.5, P.hd - 1.5);
-    [c.tx, c.tz] = penToWorld(P, lx, lz);
+    // aim for a spot well away from the storm, each beast a little to one side, so the herd scatters
+    const cf = Math.cos(c.fan), sf = Math.sin(c.fan), ux = sx / (sd || 1), uz = sz / (sd || 1);
+    const ax = g.position.x + (ux * cf - uz * sf) * 10, az = g.position.z + (ux * sf + uz * cf) * 10;
+    if (P) {   // kept inside the fence; a corner just makes them slide along it
+      const dx = ax - P.x, dz = az - P.z;
+      const lx = clamp(dx * P.c + dz * P.s, -P.hw + 1.5, P.hw - 1.5), lz = clamp(-dx * P.s + dz * P.c, -P.hd + 1.5, P.hd - 1.5);
+      [c.tx, c.tz] = penToWorld(P, lx, lz);
+    } else { c.tx = ax; c.tz = az; }
     c.wait = 0;
     c.scared = 2 + Math.random() * 2;   // keeps running a little after the storm has passed
   } else if (c.scared > 0) c.scared -= dt;
   const running = fleeing || c.scared > 0;
-  if (c.wait > 0) { c.wait -= dt; stride(u, 0, dt); return; }
+  if (c.wait > 0) {
+    c.wait -= dt;
+    if (c.wait > 0.5 && !running && crowded(g, c)) c.wait = 0.5;   // another stands too close: move off soon, somewhere roomier
+    if (c.wait <= 0 && c.pick) { c.pick = false; cowSpot(g, c); }   // rested: choose where next, from where the others are now
+    stride(u, 0, dt);
+    return;
+  }
   const dx = c.tx - g.position.x, dz = c.tz - g.position.z;
   if (dx * dx + dz * dz < (running ? 1 : 0.25)) {
     if (running) { stride(u, 0, dt); return; }   // backed into the fence: stand and tremble there
     c.wait = 1.5 + Math.random() * 6;
-    cowSpot(g, c);
+    c.pick = true;
     g.position.y = u.y0;
     stride(u, 0, dt);
     return;
@@ -2783,17 +2812,23 @@ function wander(g, u, dt, t) {
   if (c.stuck > 1.2 && !running) { c.stuck = 0; c.lastStep = 0; c.wait = 0.5 + Math.random() * 2; cowSpot(g, c); stride(u, 0, dt); return; }
   if (c.stuck > 0.8 && running) { c.lastStep = 0; if ((c.stuck += dt) > 1.3) c.stuck = 0; stride(u, 0, dt); return; }
   c.lx = g.position.x; c.lz = g.position.z; c.lastStep = step;
-  // stay inside the fence whatever happens
   let nx = g.position.x + Math.cos(g.rotation.y) * step, nz = g.position.z - Math.sin(g.rotation.y) * step;
-  const qx = nx - P.x, qz = nz - P.z;
-  [nx, nz] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
+  if (P) {   // stay inside the fence whatever happens
+    const qx = nx - P.x, qz = nz - P.z;
+    [nx, nz] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
+  } else if (!roamOk(nx, nz) && roamOk(g.position.x, g.position.z)) {   // free, at a pond, a fence or the plains' edge: turn off another way
+    c.lastStep = 0;
+    if (!running) { c.wait = 0.3 + Math.random(); cowSpot(g, c); }
+    stride(u, 0, dt);
+    return;
+  }
   const travel = Math.hypot(nx-g.position.x,nz-g.position.z);
   g.position.x = nx; g.position.z = nz;
   stride(u, dt>0 ? travel/(dt*COW_RUN) : 0, dt);
 }
 // Cattle never walk into each other. In plan view each beast is a capsule from rump to poll plus a thin bar
 // across its horns (measured off the model, which faces +x); every frame overlapping
-// pairs in a paddock are eased apart, mostly the one that is walking, and kept inside the fence (run after they move).
+// pairs in a paddock (or both free) are eased apart, mostly the one that is walking, and kept inside the fence (run after they move).
 const COW_BODY = [-0.85, 1.15, 0.48], COW_HORN = [1.05, 1.18, 0.12];   // [from, to, radius] / [x, half span, radius]
 const herd = [], _cs = new Float32Array(8 * 64), _cp = [0, 0, 0, 0], _push = new Float32Array(2 * 64);
 function cowSegs(g, k) {   // body and horn segments of cow k into _cs
@@ -2811,7 +2846,7 @@ function segSeg(ax, az, bx, bz, cx, cz, dx, dz) {   // closest points of two seg
 }
 function herdApart() {
   herd.length = 0;
-  for (const g of things) if (g.userData.cow?.pen && herd.length < 64) herd.push(g);
+  for (const g of things) if ((g.userData.cow?.pen || g.userData.cow?.free) && herd.length < 64) herd.push(g);
   // a few quick rounds, so a crowd pressed into a corner of the fence settles too
   for (let round = 0; round < 4; round++) if (!herdRound()) break;
 }
@@ -2848,18 +2883,47 @@ function herdRound() {
     let px = _push[2 * k], pz = _push[2 * k + 1];
     if (px === 0 && pz === 0) continue;
     const m = Math.hypot(px, pz); if (m > 0.3) { px *= 0.3 / m; pz *= 0.3 / m; }   // ease apart, never jump
-    const g = herd[k], P = g.userData.cow.pen, qx = g.position.x + px - P.x, qz = g.position.z + pz - P.z;
+    const g = herd[k], P = g.userData.cow.pen;
+    if (!P) { g.position.x += px; g.position.z += pz; continue; }   // free: nothing to keep it in
+    const qx = g.position.x + px - P.x, qz = g.position.z + pz - P.z;
     [g.position.x, g.position.z] = penToWorld(P, clamp(qx * P.c + qz * P.s, -P.hw + 1, P.hw - 1), clamp(-qx * P.s + qz * P.c, -P.hd + 1, P.hd - 1));
   }
   return any;
 }
-// somewhere free to amble to: clear of where the others stand and of where they are heading
+// somewhere to amble to, well clear of where the others stand and of where they are heading, so the herd spreads
+// out instead of trailing after one another. In a paddock, anywhere inside; free, a spot some way off in any direction.
+// Of twenty tries it takes the first with room enough, or else the roomiest.
 function cowSpot(g, c) {
-  const P = c.pen;
-  for (let k = 0; k < 8; k++) {
-    [c.tx, c.tz] = penToWorld(P, (Math.random() * 2 - 1) * (P.hw - 2.5), (Math.random() * 2 - 1) * (P.hd - 2.5));
-    if (!herd.some((o) => o !== g && o.userData.cow.pen === P && (Math.hypot(o.position.x - c.tx, o.position.z - c.tz) < 3.2 || Math.hypot(o.userData.cow.tx - c.tx, o.userData.cow.tz - c.tz) < 3.2))) return;
+  const P = c.pen, gap = P ? COW_GAP[0] : COW_GAP[1];
+  let bx = c.tx, bz = c.tz, best = -1;
+  for (let k = 0; k < 20; k++) {
+    let x, z;
+    if (P) {   // a short amble, not across the whole paddock, so paths cross less
+      [x, z] = penToWorld(P, (Math.random() * 2 - 1) * (P.hw - 2.5), (Math.random() * 2 - 1) * (P.hd - 2.5));
+      if (Math.hypot(x - g.position.x, z - g.position.z) > COW_AMBLE) continue;
+    }
+    else {
+      const a = Math.random() * Math.PI * 2, d = COW_ROAM[0] + Math.random() * (COW_ROAM[1] - COW_ROAM[0]);
+      x = g.position.x + Math.cos(a) * d; z = g.position.z + Math.sin(a) * d;
+      if (!roamOk(x, z)) continue;
+    }
+    let room = Infinity;
+    const head = Math.atan2(z - g.position.z, x - g.position.x);
+    for (const o of herd) {
+      const oc = o.userData.cow;
+      if (o === g || oc.pen !== P) continue;
+      room = Math.min(room, Math.hypot(o.position.x - x, o.position.z - z), Math.hypot(oc.tx - x, oc.tz - z));
+      // one walking close by the same way: going along with it would be following it, so count that as no room
+      const ox = o.position.x - g.position.x, oz = o.position.z - g.position.z;
+      if (oc.wait <= 0 && ox * ox + oz * oz < 12 * 12) {
+        const dh = Math.atan2(oc.tz - o.position.z, oc.tx - o.position.x) - head;
+        if (Math.cos(dh) > 0.8) room = Math.min(room, gap * 0.4);
+      }
+    }
+    if (room >= gap) { c.tx = x; c.tz = z; return; }
+    if (room > best) { best = room; bx = x; bz = z; }
   }
+  c.tx = bx; c.tz = bz;
 }
 buildWorld();
 
