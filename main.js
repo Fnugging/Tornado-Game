@@ -4001,10 +4001,10 @@ addEventListener('keydown', (e) => {
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   // 1, 2 and R only ever arm Fling, Hurl or Special (pressing the key again keeps it armed); clicking the button still toggles
-  if (e.code === 'Digit1' && !e.repeat && !annHold) setArmed('fling');
-  if (e.code === 'Digit2' && !e.repeat && !annHold) setArmed('hurl');
+  if (e.code === 'Digit1' && !e.repeat && !annHold) { setArmed('fling'); relock('fling'); }
+  if (e.code === 'Digit2' && !e.repeat && !annHold) { setArmed('hurl'); relock('hurl'); }
   if (e.code === 'Digit3' && !e.repeat) discharge();
-  if (e.code === 'KeyR' && !e.repeat && !annHold) setArmed('special');
+  if (e.code === 'KeyR' && !e.repeat && !annHold) { setArmed('special'); relock('special'); }
   // the Composition window: C opens its Composition tab, K its Achievements tab; the same key again closes it
   if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
   if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'ach'), 'ach');
@@ -4575,7 +4575,9 @@ function setArmed(mode) {
   if (mode && mode !== armed) toast(mode.toUpperCase() + ' ENGAGED', 'arm-' + mode, 'toast', ARM_SHOW * 1000, true);   // FLING / HURL / SPECIAL ENGAGED, a new line on every swap
   armed = mode || ''; updateBar();
 }
-const toggleArmed = (mode) => { if (!annHold) setArmed(armed === mode ? '' : mode); };
+const toggleArmed = (mode) => { if (!annHold) { setArmed(armed === mode ? '' : mode); if (armed) relock(mode); } };
+// replays the lock-on snap on an engaged button (Fling, Hurl, Special), on every press of its key or click that arms it
+function relock(mode) { const b = $(mode); b.classList.remove('relock'); void b.offsetWidth; b.classList.add('relock'); }
 flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
 hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('hurl'); } });
 $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
