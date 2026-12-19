@@ -30,7 +30,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #toast .toast.leaving{max-height:0;margin-bottom:-6px}   /* fades, then folds away so the ones below slide up */
 #toast .arm-fling,#toast .arm-hurl,#toast .arm-special{font-size:12.4px;animation:modein .25s ease-out}   /* now armed / ENGAGED: pop in */
 #toast .arm-fling{color:#17bf1b}#toast .arm-hurl{color:#1e5bff}#toast .arm-special{color:#ff2a9d}
-#zonetoast{position:fixed;left:50%;top:calc(24% - 20px);transform:translate(-50%,-100%);pointer-events:none}   /* the zone title: its bottom 20px above the alert list (#toast at 24%) */
+#zonetoast{position:fixed;left:50%;top:calc(24% - 59px);transform:translate(-50%,-100%);pointer-events:none}   /* the zone title: above SURGE! (.modes), with the same 14px gap SURGE! has to the alert list, so the three never overlap */
 #zonetoast .toast{font-size:24.8px;color:#e0b26a;text-shadow:3px 3px 0 #140e1c;transition:opacity 1.2s}   /* twice the alerts' size, sandy brown, a darker shadow to read over the sand */
 .toast{font-size:11px;text-shadow:2px 2px 0 #2a2238;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
 .toast.cooldown{color:#ffe600;font-size:12.4px}   /* the warnings, the same size as the "now armed" notes */
@@ -79,7 +79,7 @@ body:not(.playing) .wrecks{display:none}
 #surge .cd,#hurl .cd,#discharge .cd{position:absolute;left:0;right:0;bottom:0;height:0;border-radius:0 0 8px 8px;background:rgba(20,16,30,.72);pointer-events:none}
 #surge .cdtxt,#hurl .cdtxt,#discharge .cdtxt{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
 /* what's switched on, in the middle of the screen: SURGE! while it runs, FLING or HURL while armed, one under another */
-.modes{position:fixed;left:50%;top:calc(24% - 16px);transform:translate(-50%,-100%);text-align:center;font-size:22px;line-height:1.6;color:#ff1414;text-shadow:3px 3px 0 #2a2238;pointer-events:none;white-space:nowrap}   /* SURGE!: fixed, its bottom just above the alert list (#toast at 24%), so neither ever moves the other */
+.modes{position:fixed;left:50%;top:calc(24% - 14px);transform:translate(-50%,-100%);text-align:center;font-size:22px;line-height:1.6;color:#ff1414;text-shadow:3px 3px 0 #2a2238;pointer-events:none;white-space:nowrap}   /* SURGE!: fixed, 14px above the alert list (#toast at 24%) and 14px below the zone title */
 .modes div{animation:modein .25s ease-out}
 .modes div[hidden]{display:none}
 .modes div.fading{opacity:0;transition:opacity 1s linear}
