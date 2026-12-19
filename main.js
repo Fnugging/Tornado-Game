@@ -4089,9 +4089,9 @@ function updateSurgeUI() {
   surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';
   updateModes(on);
 }
-// SURGE! keeps its own place, a quarter of the way down, with its draining bar for as long as it runs; the
-// alert list (toast) sits just under it while it's up, and slides back up when it ends
-const modeSurge = $('modeSurge'), modesEl = $('modes'), surgeBar = $('surgeBar');
+// SURGE! keeps its own fixed place, just above the alert list, with its draining bar for as long as it runs;
+// neither moves the other (.modes and #toast in index.html)
+const modeSurge = $('modeSurge'), surgeBar = $('surgeBar');
 const ARM_SHOW = 3;   // seconds an ENGAGED note stays
 let modesKey = '';
 function updateModes(surgeOn) {
@@ -4099,7 +4099,6 @@ function updateModes(surgeOn) {
   if (key === modesKey) return;
   modesKey = key;
   modeSurge.hidden = !surgeOn;
-  $('toast').style.top = key ? `calc(24% + ${modesEl.offsetHeight + 10}px)` : '';
 }
 
 // ---------- Inventory window (I): everything the storm is holding ----------
