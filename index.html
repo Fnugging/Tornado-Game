@@ -26,6 +26,8 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .bar i{position:relative;display:block;height:100%;width:0;min-width:10px;border-radius:999px;
   background:linear-gradient(#f7ecbc 0 2px,#e6cc66 2px 55%,#d6b552 55% calc(100% - 3px),#bf9a42 calc(100% - 3px))}
 #toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}   /* messages stack, newest below */
+#zonetoast{position:fixed;left:50%;top:68px;transform:translateX(-50%);pointer-events:none}   /* the zone title, just under the growth bar */
+#zonetoast .toast{font-size:12.4px}   /* the size of the Surge and other alerts */
 .toast{font-size:11px;text-shadow:2px 2px 0 #2a2238;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
 .toast.cooldown{color:#ffe600;font-size:12.4px}   /* the warnings, the same size as the "now armed" notes */
 /* destruction announcements: bright orange, left of the funnel, the same size as the pickup list and pulsing like it */
@@ -389,6 +391,7 @@ body:not(.playing) .mapbtn{display:none}
 <div class="zonebar" id="zonebar" role="status" aria-label="Current zone"></div>
 <div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!<div class="surgebar"><i id="surgeBar"></i></div></div><div id="modeReady" hidden>FLING IS NOW ARMED. FLING SOMETHING!</div><div id="modeHurlReady" hidden>HURL IS NOW ARMED. HURL SOMETHING!</div><div id="modeArm" hidden></div></div>
 <div id="toast"></div>
+<div id="zonetoast"></div>
 <div class="pickups" id="pickups"></div>
 <div class="wrecks" id="wrecks" aria-live="polite"></div>
 <div class="actionbar" id="actionbar">

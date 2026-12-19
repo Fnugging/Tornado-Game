@@ -3555,7 +3555,7 @@ function start() {
   $('minimap').hidden = false;   // the minimap only appears once the game is on
   document.body.classList.add('playing');   // and so do the action bar, statistics and inventory buttons
   initAudio();
-  toast('ZONE 1 · ' + ZONE.name);
+  toast('ZONE 1 · ' + ZONE.name, '', 'zonetoast');
 }
 const typing = (e) => e.target instanceof Element && e.target.closest('input:not([type=range]):not([type=checkbox]), select, textarea');   // dev-menu fields
 addEventListener('keydown', (e) => {
@@ -3681,8 +3681,8 @@ function sting(level) {
 let tooBigAt = -99, fullAt = -99, shownCat = 0;
 // On-screen messages stack, newest beneath; each fades on its own. The same message again (its numbers aside)
 // refreshes its own line where it is rather than adding another.
-function toast(msg, cls = '') {
-  const box = $('toast'), key = cls + '|' + msg.replace(/[0-9]+/g, '#');
+function toast(msg, cls = '', boxId = 'toast') {   // boxId 'zonetoast': under the growth bar instead (the zone title)
+  const box = $(boxId), key = cls + '|' + msg.replace(/[0-9]+/g, '#');
   let el = [...box.children].find((e) => e.dataset.key === key);
   if (!el) {
     el = document.createElement('div'); el.dataset.key = key; el.className = 'toast ' + cls;
