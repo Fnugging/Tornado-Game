@@ -172,8 +172,8 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .i
 .sidebtn::after{content:attr(data-tip);position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:10px;padding:5px 7px 4px;font-size:8px;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s}
 .sidebtn:hover::after{opacity:1}
 /* the side buttons: the zone label's colour, outline and shadow (.slot gives the round corners) */
-.sidebtn{background:rgba(42,34,56,.85);box-shadow:3px 3px 0 #2a2238}
-.sidebtn:hover{background:rgba(74,62,96,.88)}
+.sidebtn{background:#392e3e;box-shadow:3px 3px 0 #2a2238}   /* solid: the colour the zone label shows on screen */
+.sidebtn:hover{background:#4a3e52}
 /* map: a globe above the info button; its window, in the middle of the screen, shows the whole zone from above */
 .mapbtn{position:fixed;right:16px;bottom:172px;z-index:2}
 body:not(.playing) .mapbtn{display:none}
@@ -523,57 +523,39 @@ body:not(.playing) .mapbtn{display:none}
 </div>
 <button class="slot invbtn sidebtn" id="invBtn" type="button" aria-label="Composition (C)" aria-expanded="false" aria-controls="inv" data-tip="Composition">
   <span class="key">C</span>
-  <!-- a tornado in storm grey under a puffy storm cloud: the funnel steps in from wide at the top to a thin tip, each
-       row lit on its left edge and shaded on its right; stepped swirl bands wrap round it (lower on the left, with a
-       pale line above), white highlights near the top, dust kicked up wide at its foot, a dark drop shadow
-       (16x16 grid, detail on half-cells) -->
+  <!-- a ring chart of what the storm is made of, in the Composition window's category colours (wood, metal, organic,
+       bone, stone), with dark lines between the slices, a soft shadow on the lower right and a shine at the top; a small
+       grey tornado sits in the hole; a dark drop shadow behind it (16x16 grid) -->
   <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path fill="#2a2238" d="M1.45 1.45h13v1.5h-13zM3.45 2.45h10v2h-10zM4.45 4.45h8v1h-8zM5.45 5.45h7v1h-7zM5.45 6.45h6v1h-6zM6.45 7.45h5v1h-5zM6.45 8.45h4v1h-4zM7.45 9.45h3v1h-3zM7.45 10.45h2v2h-2zM8.45 12.45h1v1h-1z"/>
-    <path fill="#b8b2c6" d="M3 2h10v2h-10zM4 4h8v1h-8zM5 5h7v1h-7zM5 6h6v1h-6zM6 7h5v1h-5zM6 8h4v1h-4zM7 9h3v1h-3zM7 10h2v2h-2zM8 12h1v1h-1z"/>
-    <path fill="#948ea6" d="M11 2h2v2h-2zM10 4h2v1h-2zM10 5h2v1h-2zM9 6h2v1h-2zM9.25 7h1.75v1h-1.75zM8.6 8h1.4v1h-1.4zM8.95 9h1.05v1h-1.05zM8.3 10h.7v2h-.7zM8.65 12h.35v1h-.35z"/>
-    <path fill="#6e6880" d="M12.5 2h.5v2h-.5zM11.5 4h.5v1h-.5zM11.5 5h.5v1h-.5zM10.5 6h.5v1h-.5zM10.5 7h.5v1h-.5zM9.5 8h.5v1h-.5zM9.5 9h.5v1h-.5zM8.5 10h.5v2h-.5zM8.5 12h.5v1h-.5z"/>
-    <path fill="#d8d4e0" d="M3 2h.5v2h-.5zM4 4h.5v1h-.5zM5 5h.5v1h-.5zM5 6h.5v1h-.5zM6 7h.5v1h-.5zM6 8h.5v1h-.5zM7 9h.5v1h-.5z"/>
-    <path fill="#6e6880" d="M3.5 3.5h4v.5h-4zM7.5 3h3v.5h-3zM5.5 5.5h2.5v.5h-2.5zM8 5h2.5v.5h-2.5zM6.5 7.5h2v.5h-2zM7 9.5h1.5v.5h-1.5zM7 11.5h1v.5h-1z"/>
-    <path fill="#544e68" d="M10.5 2.5h2v.5h-2zM10.5 4.5h1v.5h-1zM8.5 7h2v.5h-2zM8.5 9h1v.5h-1zM8 11h1v.5h-1z"/>
-    <path fill="#e4e0ec" d="M4 3h3v.5h-3zM5.5 5h2v.5h-2zM6.5 7h1.5v.5h-1.5z"/>
-    <path fill="#5a5470" d="M1 1h14v1.5h-14zM1.5 .5h4v.5h-4zM6 0h4v1h-4zM10.5 .5h4v.5h-4z"/>
-    <path fill="#7a7494" d="M2.5 .5h2v.5h-2zM11.5 .5h2v.5h-2z"/>
-    <path fill="#847ea0" d="M7 0h2v.5h-2z"/>
-    <path fill="#47415a" d="M1 2h14v.5h-14zM.5 1.5h.5v.5h-.5zM15 1.5h.5v.5h-.5z"/>
-    <path fill="#fff" d="M4 3h2.5v.5h-2.5z"/>
-    <path fill="#f4f2f8" d="M6 5h1.5v.5h-1.5z"/>
-    <path fill="#b08a52" d="M5 13h2v1h-2zM9 13h2v1h-2zM7 14h3v1h-3zM4 14h1v1h-1zM11 14h1v1h-1z"/>
-    <path fill="#d2ad6e" d="M6.5 13.5h4v.5h-4zM5.5 13h1v.5h-1zM9.5 13h1v.5h-1zM7.5 12.5h1.5v.5h-1.5zM1.5 14h1v.5h-1zM13.5 14h1v.5h-1z"/>
-    <path fill="#8a6a3a" d="M3.5 14.5h1v.5h-1zM12 14.5h1v.5h-1zM8 14.5h1.5v.5h-1.5z"/>
-    <path fill="#c09a62" d="M2.5 13.5h1.5v.5h-1.5zM12.5 13.5h1.5v.5h-1.5z"/>
+    <circle cx="8.45" cy="8.45" r="6.4" fill="#1c1626"/>
+    <path d="M8 8 L8 1.6 A6.4 6.4 0 0 1 13.4 11.43Z" fill="#b47a42"/>
+    <path d="M8 8 L13.4 11.43 A6.4 6.4 0 0 1 4.24 13.18Z" fill="#c9ccd4"/>
+    <path d="M8 8 L4.24 13.18 A6.4 6.4 0 0 1 1.91 6.02Z" fill="#8ea57a"/>
+    <path d="M8 8 L1.91 6.02 A6.4 6.4 0 0 1 4.92 2.39Z" fill="#efe6cf"/>
+    <path d="M8 8 L4.92 2.39 A6.4 6.4 0 0 1 8 1.6Z" fill="#7c7c86"/>
+    <path d="M8 8 L8 1.6M8 8 L13.4 11.43M8 8 L4.24 13.18M8 8 L1.91 6.02M8 8 L4.92 2.39" stroke="#1c1626" stroke-width=".3"/>
+    <path d="M14.4 8 A6.4 6.4 0 0 1 3.5 12.5 A7.2 7.2 0 0 0 14.4 8Z" fill="#000" opacity=".22"/>
+    <circle cx="8" cy="8" r="3.2" fill="#392e3e" stroke="#1c1626" stroke-width=".4"/>
+    <g fill="#d8d4e0"><rect x="6.2" y="6.2" width="3.6" height=".8"/><rect x="6.6" y="7" width="2.8" height=".7"/><rect x="7.1" y="7.7" width="1.9" height=".7"/><rect x="7.5" y="8.4" width="1.2" height=".8"/><rect x="7.9" y="9.2" width=".6" height=".7"/></g>
+    <g fill="#8a8496"><rect x="8.6" y="6.2" width="1.2" height=".8"/><rect x="8.6" y="7" width=".8" height=".7"/><rect x="8.4" y="7.7" width=".6" height=".7"/></g>
+    <path d="M8 1.6 A6.4 6.4 0 0 1 12.8 3.8" fill="none" stroke="#fff" stroke-width=".4" opacity=".55"/>
   </svg>
 </button>
 <button class="slot mapbtn sidebtn" id="mapBtn" type="button" aria-label="Map (M)" aria-expanded="false" aria-controls="zoneMap" data-tip="Map">
   <span class="key">M</span>
-  <!-- a desk globe (24x24 pixel grid): a lit sphere with continents, a desert, ice caps and a shine, turning in a
-       brass meridian ring on a stem and a round wooden foot, outlined dark -->
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path fill="#2a2238" d="M9 0h1v1h-1zM15 0h2v1h-2zM9 1h5v1h-5zM17 1h1v1h-1zM7 2h2v1h-2zM14 2h2v1h-2zM18 2h1v1h-1zM6 3h1v1h-1zM16 3h2v1h-2zM19 3h1v1h-1zM5 4h1v1h-1zM17 4h2v1h-2zM20 4h1v1h-1zM4 5h1v1h-1zM18 5h1v1h-1zM21 5h1v1h-1zM3 6h1v1h-1zM19 6h1v1h-1zM21 6h1v1h-1zM3 7h1v1h-1zM19 7h1v1h-1zM22 7h1v1h-1zM2 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM2 9h1v1h-1zM20 9h1v1h-1zM22 9h1v1h-1zM2 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM2 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM2 12h1v1h-1zM20 12h1v1h-1zM22 12h1v1h-1zM3 13h1v1h-1zM19 13h1v1h-1zM22 13h1v1h-1zM3 14h1v1h-1zM19 14h1v1h-1zM21 14h2v1h-2zM4 15h1v1h-1zM18 15h1v1h-1zM21 15h1v1h-1zM5 16h1v1h-1zM17 16h2v1h-2zM20 16h2v1h-2zM6 17h1v1h-1zM16 17h2v1h-2zM19 17h2v1h-2zM7 18h2v1h-2zM14 18h2v1h-2zM18 18h2v1h-2zM9 19h5v1h-5zM17 19h2v1h-2zM9 20h1v1h-1zM15 20h3v1h-3zM7 21h2v1h-2zM15 21h2v1h-2zM6 22h1v1h-1zM17 22h1v1h-1zM7 23h11v1h-11z"/>
-    <path fill="#f0cc6a" d="M10 0h5v1h-5zM14 1h3v1h-3zM16 2h2v1h-2zM18 3h1v1h-1zM19 4h1v1h-1zM19 5h2v1h-2zM20 6h1v1h-1z"/>
-    <path fill="#eef4fa" d="M9 2h5v1h-5z"/>
-    <path fill="#8ad86e" d="M7 3h3v1h-3zM6 4h5v1h-5zM6 5h5v1h-5zM6 6h4v1h-4zM8 8h1v1h-1zM7 9h3v1h-3zM7 10h2v1h-2z"/>
-    <path fill="#5c9ee8" d="M10 3h2v1h-2zM11 4h1v1h-1zM11 5h1v1h-1zM4 6h1v1h-1zM10 6h2v1h-2zM4 7h1v1h-1zM7 7h4v1h-4zM4 8h4v1h-4zM9 8h1v1h-1zM4 9h3v1h-3zM5 10h2v1h-2z"/>
-    <path fill="#3478d2" d="M12 3h3v1h-3zM12 4h3v1h-3zM12 5h4v1h-4zM12 6h4v1h-4zM11 7h4v1h-4zM3 8h1v1h-1zM10 8h5v1h-5zM3 9h1v1h-1zM10 9h4v1h-4zM3 10h2v1h-2zM11 10h3v1h-3zM3 11h4v1h-4zM11 11h2v1h-2zM3 12h4v1h-4zM11 12h1v1h-1zM4 13h3v1h-3z"/>
-    <path fill="#255da8" d="M15 3h1v1h-1zM16 5h1v1h-1zM16 6h1v1h-1zM15 7h2v1h-2zM15 8h2v1h-2zM14 9h3v1h-3zM14 10h3v1h-3zM13 11h3v1h-3zM12 12h4v1h-4zM11 13h4v1h-4zM4 14h4v1h-4zM11 14h2v1h-2zM5 15h4v1h-4zM11 15h1v1h-1zM6 16h4v1h-4z"/>
-    <path fill="#4cae52" d="M15 4h1v1h-1zM9 10h2v1h-2zM7 11h4v1h-4zM7 12h4v1h-4zM7 13h4v1h-4zM8 14h1v1h-1z"/>
-    <path fill="#2f8a40" d="M16 4h1v1h-1zM17 5h1v1h-1zM17 8h1v1h-1zM17 9h1v1h-1zM9 14h2v1h-2zM9 15h2v1h-2z"/>
-    <path fill="#d6ecff" d="M5 5h1v1h-1zM5 6h1v1h-1zM5 7h2v1h-2z"/>
-    <path fill="#c09a52" d="M17 6h1v1h-1zM17 7h1v1h-1z"/>
-    <path fill="#21602e" d="M18 6h1v1h-1zM18 8h1v1h-1zM18 9h2v1h-2zM17 10h3v1h-3zM17 11h3v1h-3zM18 12h1v1h-1z"/>
-    <path fill="#8a6c3a" d="M18 7h1v1h-1z"/>
-    <path fill="#c8993a" d="M20 7h2v1h-2zM21 8h1v1h-1zM21 9h1v1h-1zM21 10h1v1h-1zM21 11h1v1h-1zM21 12h1v1h-1zM20 13h2v1h-2zM20 14h1v1h-1zM19 15h2v1h-2zM19 16h1v1h-1zM12 20h1v1h-1zM12 21h1v1h-1z"/>
-    <path fill="#1b427c" d="M19 8h1v1h-1zM16 11h1v1h-1zM16 12h2v1h-2zM19 12h1v1h-1zM15 13h4v1h-4zM13 14h6v1h-6zM12 15h6v1h-6zM10 16h7v1h-7zM7 17h9v1h-9z"/>
-    <path fill="#8a6420" d="M18 17h1v1h-1zM16 18h2v1h-2zM14 19h3v1h-3zM10 20h2v1h-2zM13 20h2v1h-2zM11 21h1v1h-1z"/>
-    <path fill="#b8c8da" d="M9 18h5v1h-5z"/>
-    <path fill="#c8996a" d="M9 21h2v1h-2z"/>
-    <path fill="#a8784a" d="M13 21h2v1h-2zM7 22h3v1h-3z"/>
-    <path fill="#7a5230" d="M10 22h4v1h-4z"/>
-    <path fill="#5a3a20" d="M14 22h3v1h-3z"/>
+  <!-- a folded paper map in three panels (the middle one in shade), with a river, fields, a dotted red route ending at
+       a red X, fold lines and a dark drop shadow (16x16 grid) -->
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <polygon points="1.6,3.4 5.6,2.2 10.4,3.4 14.6,2.2 14.6,13.4 10.4,14.6 5.6,13.4 1.6,14.6" fill="#1c1626" transform="translate(.45 .45)"/>
+    <polygon points="1.4,3.2 5.4,2 5.4,13.2 1.4,14.4" fill="#e8d8a8"/>
+    <polygon points="5.4,2 10.2,3.2 10.2,14.4 5.4,13.2" fill="#d4c290"/>
+    <polygon points="10.2,3.2 14.4,2 14.4,13.2 10.2,14.4" fill="#ecdcae"/>
+    <path d="M1.4 9 Q3.6 8 5.4 9.4 Q7.6 11 10.2 9.6 Q12.4 8.4 14.4 9.6" fill="none" stroke="#5c9ee8" stroke-width=".8"/>
+    <g fill="#9cc47a"><polygon points="2.2,4.4 4.6,3.8 4.6,6 2.2,6.6"/><polygon points="11,5 13.6,4.2 13.6,6.6 11,7.4"/></g>
+    <polygon points="6.2,11 8.6,11.6 8.6,12.8 6.2,12.2" fill="#b4a070"/>
+    <path d="M3 12.6 Q4.6 10.6 6.8 7 Q8.4 4.6 11.6 4" fill="none" stroke="#d83030" stroke-width=".55" stroke-dasharray=".8 .6"/>
+    <g stroke="#d83030" stroke-width=".7"><line x1="11" y1="3.4" x2="12.4" y2="4.8"/><line x1="12.4" y1="3.4" x2="11" y2="4.8"/></g>
+    <g fill="#b49c66"><rect x="5.3" y="2" width=".2" height="11.2"/><rect x="10.1" y="3.2" width=".2" height="11.2"/></g>
   </svg>
 </button>
 <div class="zonemap" id="zoneMap" role="dialog" aria-label="Map of the zone" hidden>
@@ -582,30 +564,19 @@ body:not(.playing) .mapbtn{display:none}
 </div>
 <button class="slot infobtn sidebtn" id="infoBtn" type="button" aria-label="Info (I)" aria-expanded="false" aria-controls="info" data-tip="Information">
   <span class="key">I</span>
-  <!-- a magnifying glass (24x24 pixel grid): a round silver rim lit from the top left with a darker inner bevel, a
-       pale blue lens shaded across with a glare streak, a metal collar, and a wooden handle with a light edge, a dark
-       edge and an end cap, outlined dark -->
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path fill="#2a2238" d="M7 1h5v1h-5zM5 2h2v1h-2zM12 2h2v1h-2zM4 3h1v1h-1zM14 3h1v1h-1zM3 4h1v1h-1zM15 4h1v1h-1zM2 5h1v1h-1zM16 5h1v1h-1zM2 6h1v1h-1zM16 6h1v1h-1zM1 7h1v1h-1zM17 7h1v1h-1zM1 8h1v1h-1zM17 8h1v1h-1zM1 9h1v1h-1zM17 9h1v1h-1zM1 10h1v1h-1zM17 10h1v1h-1zM1 11h1v1h-1zM17 11h1v1h-1zM2 12h1v1h-1zM16 12h2v1h-2zM2 13h1v1h-1zM16 13h1v1h-1zM3 14h1v1h-1zM17 14h1v1h-1zM4 15h1v1h-1zM18 15h1v1h-1zM5 16h2v1h-2zM12 16h2v1h-2zM19 16h1v1h-1zM7 17h6v1h-6zM14 17h1v1h-1zM20 17h1v1h-1zM15 18h1v1h-1zM21 18h1v1h-1zM16 19h1v1h-1zM22 19h1v1h-1zM17 20h1v1h-1zM22 20h1v1h-1zM18 21h1v1h-1zM22 21h1v1h-1zM19 22h4v1h-4z"/>
-    <path fill="#ffffff" d="M7 2h4v1h-4zM5 3h3v1h-3zM4 4h2v1h-2zM3 5h2v1h-2zM3 6h1v1h-1zM2 7h2v1h-2zM2 8h1v1h-1zM2 9h1v1h-1zM2 10h1v1h-1z"/>
-    <path fill="#d4d4e0" d="M11 2h1v1h-1zM11 3h3v1h-3zM13 4h2v1h-2zM2 11h2v1h-2zM3 12h1v1h-1zM3 13h2v1h-2z"/>
-    <path fill="#8a8a9c" d="M8 3h3v1h-3zM6 4h1v1h-1zM12 4h1v1h-1zM5 5h1v1h-1zM13 5h1v1h-1zM4 6h1v1h-1zM3 8h1v1h-1zM3 9h1v1h-1zM3 10h1v1h-1zM4 12h1v1h-1z"/>
-    <path fill="#c4ecfb" d="M7 4h4v1h-4zM6 5h4v1h-4zM5 6h3v1h-3zM4 7h3v1h-3zM4 8h2v1h-2zM4 9h2v1h-2zM4 10h1v1h-1z"/>
-    <path fill="#9ad8f2" d="M11 4h1v1h-1zM10 5h3v1h-3zM10 6h3v1h-3zM9 7h2v1h-2zM8 8h3v1h-3zM7 9h3v1h-3zM5 10h4v1h-4zM4 11h4v1h-4zM5 12h2v1h-2z"/>
-    <path fill="#a8a8b8" d="M14 5h2v1h-2zM15 6h1v1h-1zM15 7h2v1h-2zM16 8h1v1h-1zM4 14h2v1h-2zM5 15h3v1h-3zM7 16h2v1h-2z"/>
-    <path fill="#f4fcff" d="M8 6h2v1h-2zM7 7h2v1h-2zM6 8h2v1h-2zM6 9h1v1h-1z"/>
-    <path fill="#76bfe4" d="M13 6h1v1h-1zM12 7h3v1h-3zM11 8h4v1h-4zM10 9h4v1h-4zM9 10h4v1h-4zM8 11h4v1h-4zM7 12h4v1h-4zM6 13h4v1h-4zM7 14h2v1h-2z"/>
-    <path fill="#6e6e80" d="M14 6h1v1h-1zM15 8h1v1h-1zM15 9h1v1h-1zM15 10h1v1h-1zM14 12h1v1h-1zM5 13h1v1h-1zM13 13h1v1h-1zM6 14h1v1h-1zM12 14h1v1h-1zM8 15h3v1h-3z"/>
-    <path fill="#e0f6ff" d="M11 7h1v1h-1z"/>
-    <path fill="#5aa4d0" d="M14 9h1v1h-1zM13 10h2v1h-2zM12 11h3v1h-3zM11 12h3v1h-3zM10 13h3v1h-3zM9 14h3v1h-3z"/>
-    <path fill="#84849a" d="M16 9h1v1h-1zM16 10h1v1h-1zM15 11h2v1h-2zM15 12h1v1h-1zM14 13h2v1h-2zM13 14h2v1h-2zM11 15h3v1h-3zM9 16h3v1h-3z"/>
-    <path fill="#80809a" d="M15 14h2v1h-2zM16 15h1v1h-1z"/>
-    <path fill="#e8e8f0" d="M14 15h1v1h-1zM14 16h2v1h-2z"/>
-    <path fill="#b4b4c4" d="M15 15h1v1h-1z"/>
-    <path fill="#6a4020" d="M17 15h1v1h-1zM17 16h2v1h-2zM18 17h2v1h-2zM19 18h2v1h-2zM20 19h2v1h-2z"/>
-    <path fill="#9a6430" d="M16 16h1v1h-1zM17 17h1v1h-1zM18 18h1v1h-1zM19 19h1v1h-1zM20 20h1v1h-1z"/>
-    <path fill="#c08850" d="M15 17h2v1h-2zM16 18h2v1h-2zM17 19h2v1h-2zM18 20h2v1h-2zM19 21h1v1h-1z"/>
-    <path fill="#4a2c18" d="M21 20h1v1h-1zM20 21h2v1h-2z"/>
+  <!-- an open guide book: cream pages (the right one in shade) over a red cover, lines of text, a blue "?" heading, a
+       red bookmark and a dark drop shadow (16x16 grid) -->
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M1.2 4 Q4.6 2.8 8 4 Q11.4 2.8 14.8 4 L14.8 13.4 Q11.4 12.2 8 13.4 Q4.6 12.2 1.2 13.4Z" fill="#1c1626" transform="translate(.45 .45)"/>
+    <path d="M1.2 4.6 Q4.6 3.4 8 4.6 L8 14 Q4.6 12.8 1.2 14Z" fill="#8a3a2a"/>
+    <path d="M1.6 4 Q4.8 2.8 8 4 L8 13.2 Q4.8 12 1.6 13.2Z" fill="#f2ead6"/>
+    <path d="M8 4 Q11.2 2.8 14.4 4 L14.4 13.2 Q11.2 12 8 13.2Z" fill="#e4dac0"/>
+    <rect x="7.8" y="3.8" width=".4" height="9.6" fill="#c0b494"/>
+    <g fill="#8a8496"><rect x="2.6" y="7.2" width="4.2" height=".4"/><rect x="2.6" y="8.6" width="3.6" height=".4"/><rect x="2.6" y="10" width="4" height=".4"/>
+      <rect x="9.2" y="5.4" width="4" height=".4"/><rect x="9.2" y="6.8" width="3.4" height=".4"/><rect x="9.2" y="8.2" width="4" height=".4"/><rect x="9.2" y="9.6" width="3" height=".4"/></g>
+    <path d="M3.4 5.6 Q3.4 4.4 4.4 4.4 Q5.4 4.4 5.4 5.2 Q5.4 5.8 4.6 6 L4.6 6.4" fill="none" stroke="#1e5bff" stroke-width=".5"/>
+    <rect x="4.35" y="6.7" width=".5" height=".45" fill="#1e5bff"/>
+    <polygon points="11.4,11.6 12.6,11.6 12.6,14.8 12,14.2 11.4,14.8" fill="#d83030"/>
   </svg>
 </button>
 <div class="inv info" id="info" role="dialog" aria-label="Info" hidden>
