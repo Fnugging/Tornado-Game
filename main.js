@@ -3572,8 +3572,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'ach'), 'ach');
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
+  if (e.code === 'KeyO' && !e.repeat) setOptions(!optsOpen);
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
-  if (e.code === 'Escape') { setInventory(false); setInfo(false); setMap(false); }
+  if (e.code === 'Escape') { setInventory(false); setInfo(false); setOptions(false); setMap(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -3982,7 +3983,7 @@ const stats = new Map();
 function stat(type) {
   stats.set(type, (stats.get(type) || 0) + 1);
 }
-// ---------- Info window (O): the controls and what each ability does ----------
+// ---------- Info window (I): the controls and what each ability does ----------
 const infoEl = $('info'), infoBtn = $('infoBtn');
 let infoOpen = false;
 function setInfo(open) {
@@ -3991,11 +3992,27 @@ function setInfo(open) {
   infoBtn.setAttribute('aria-expanded', open);
   infoBtn.classList.toggle('armed', open);
   if (open && invOpen) setInventory(false);   // one window at a time, they share a spot
+  if (open && optsOpen) setOptions(false);
 }
 infoBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setInfo(!infoOpen); });
 infoBtn.addEventListener('click', (e) => { if (e.detail === 0) setInfo(!infoOpen); });   // keyboard
 $('infoClose').addEventListener('click', () => { setInfo(false); infoBtn.focus(); });
 infoEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+// ---------- Options window (O): empty until the options are decided; shares the Info window's spot ----------
+const optsEl = $('opts'), optBtn = $('optBtn');
+let optsOpen = false;
+function setOptions(open) {
+  optsOpen = open;
+  optsEl.hidden = !open;
+  optBtn.setAttribute('aria-expanded', open);
+  optBtn.classList.toggle('armed', open);
+  if (open && invOpen) setInventory(false);   // one window at a time
+  if (open && infoOpen) setInfo(false);
+}
+optBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setOptions(!optsOpen); });
+optBtn.addEventListener('click', (e) => { if (e.detail === 0) setOptions(!optsOpen); });   // keyboard
+$('optsClose').addEventListener('click', () => { setOptions(false); optBtn.focus(); });
+optsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 // ---------- Map window (M): the whole zone from above, in the middle of the screen ----------
 const zoneMapEl = $('zoneMap'), mapBtn = $('mapBtn');
 let mapOpen = false;
@@ -4017,6 +4034,7 @@ function setInventory(open, tab) {
   invOpen = open;
   if (tab) invTab = tab;
   if (open && infoOpen) setInfo(false);
+  if (open && optsOpen) setOptions(false);
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);
