@@ -135,6 +135,14 @@ body:not(.playing) .zonebar{display:none}
 .inv[hidden]{display:none}
 .invhead{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 6px 12px;border-bottom:3px solid rgba(255,255,255,.25)}
 .invhead b{font-weight:400;font-size:12px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
+/* the Composition window's two tabs, in its header: smaller than the old title so both fit beside the close button */
+.invtabs{display:flex;gap:4px;min-width:0}
+.invtab{padding:5px 7px 4px;background:none;border:2px solid rgba(255,255,255,.35);color:#fff;opacity:.7;font:inherit;font-size:8px;cursor:var(--cur-hand)}
+.invtab:hover{opacity:1;background:rgba(255,255,255,.08)}
+.invtab.on{opacity:1;border-color:#fff;color:#ffe27a;text-shadow:1px 1px 0 #8a3a2a;background:rgba(255,255,255,.08)}
+.invtab:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.invpanel{display:flex;flex-direction:column;min-height:0;flex:1}
+.invpanel[hidden]{display:none}
 .invclose{width:26px;height:26px;padding:0;background:none;border:2px solid #fff;color:#fff;font:inherit;font-size:10px;cursor:var(--cur-hand)}
 .invclose:hover{background:rgba(255,255,255,.15)}
 .invclose:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
@@ -147,12 +155,10 @@ body:not(.playing) .zonebar{display:none}
 .invitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .invitem b{font-weight:400;color:#ffe27a}
 .invempty{padding:14px 12px 16px;opacity:.75;line-height:2}
-/* statistics: a % button above the inventory, and a window in the same place listing lifetime totals */
-.statsbtn{position:fixed;right:16px;bottom:94px;z-index:2}
 /* the buttons only appear once the game is on, not over the start screen */
-body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .statsbtn, body:not(.playing) .infobtn, body:not(.playing) .hud{display:none}
-/* info: a magnifying glass above the statistics button; its window lists the controls */
-.infobtn{position:fixed;right:16px;bottom:172px;z-index:2}
+body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .infobtn, body:not(.playing) .hud{display:none}
+/* info: a magnifying glass above the composition button; its window lists the controls */
+.infobtn{position:fixed;right:16px;bottom:94px;z-index:2}
 .info{width:min(400px,calc(100vw - 128px));max-height:min(72vh,560px)}
 .infogrid .invitem{align-items:flex-start;gap:10px}
 .infogrid .invitem span{white-space:normal;overflow:visible;line-height:1.7}
@@ -162,7 +168,7 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 /* the points under an ability: each on its own line, a small square bullet, wrapped lines indented past it */
 .infogrid .pt{display:block;position:relative;padding-left:14px;margin-top:4px}
 .infogrid .pt::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;background:#ffe27a;box-shadow:1px 1px 0 #2a2238}
-.stats{max-height:min(70vh,520px)}
+.inv.statsmode{max-height:min(70vh,520px)}
 /* the right-hand column's buttons: a small label to their left on hover */
 .sidebtn::after{content:attr(data-tip);position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:10px;padding:5px 7px 4px;font-size:8px;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s}
 .sidebtn:hover::after{opacity:1}
@@ -170,7 +176,7 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .s
 .sidebtn{background:rgba(42,34,56,.85);box-shadow:3px 3px 0 #2a2238}
 .sidebtn:hover{background:rgba(74,62,96,.88)}
 /* map: a globe above the info button; its window, in the middle of the screen, shows the whole zone from above */
-.mapbtn{position:fixed;right:16px;bottom:250px;z-index:2}
+.mapbtn{position:fixed;right:16px;bottom:172px;z-index:2}
 body:not(.playing) .mapbtn{display:none}
 .zonemap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;display:flex;flex-direction:column;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px}
 .zonemap[hidden]{display:none}
@@ -234,8 +240,8 @@ body:not(.playing) .mapbtn{display:none}
 .compitem i{flex:none;width:12px;height:12px;box-shadow:inset -3px -3px 0 rgba(0,0,0,.3),1px 1px 0 #2a2238}
 .compitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .compitem b{font-weight:400;color:#ffe27a}
-.stats .invitem{padding:4px 6px}
-.stats .invitem.zero{opacity:.45}
+#statsPanel .invitem{padding:4px 6px}
+#statsPanel .invitem.zero{opacity:.45}
 /* A new category: a band of rushing wind sweeps in from the right, spans the whole screen with the category in
    bold red (which pulses before it goes), then rushes off to the left. The band is many streaks of every
    thickness (blacks, greys, browns, pale dust) racing left at different speeds over a dark core. */
@@ -618,7 +624,7 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: what the storm is made of, by material, with each one's share</span></div>
-    <div class="invitem"><kbd>K</kbd><span>Statistics: totals for the game</span></div>
+    <div class="invitem"><kbd>K</kbd><span>Statistics: totals for the game (the second tab of the Composition window)</span></div>
     <div class="invitem"><kbd>M</kbd><span>Map: the whole zone from above, and where you are</span></div>
     <div class="invitem"><kbd>I</kbd><span>Info: this window</span></div>
     <div class="invitem"><kbd>ESC</kbd><span>Disarm Fling or Hurl and close windows</span></div>
@@ -626,28 +632,16 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><span><b class="g">GREEN</b> can be flung · <b class="b">BLUE</b> can be hurled · <b class="r">RED</b> only feeds the storm</span></div>
   </div>
 </div>
-<button class="slot statsbtn sidebtn" id="statsBtn" type="button" aria-label="Statistics (K)" aria-expanded="false" aria-controls="stats" data-tip="Statistics">
-  <span class="key">K</span>
-  <!-- a percent sign: two rings and a slash (16x16 pixel grid) -->
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <defs><g id="pct">
-      <path d="M2 2h4v1h-3v2h3v1h-4zM5 3h1v2h-1z"/>
-      <path d="M10 10h4v1h-3v2h3v1h-4zM13 11h1v2h-1z"/>
-      <path d="M12 2h2v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-2v-2h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1z"/>
-    </g></defs>
-    <use href="#pct" x="1" y="1" fill="#2a2238"/>
-    <use href="#pct" fill="#fff"/>
-  </svg>
-</button>
-<div class="inv stats" id="stats" role="dialog" aria-label="Statistics" hidden>
-  <div class="invhead"><b>STATISTICS</b><button class="invclose" id="statsClose" type="button" aria-label="Close statistics">X</button></div>
-  <div class="invgrid" id="statsGrid"></div>
-</div>
-<div class="inv" id="inv" role="dialog" aria-label="Composition" hidden>
-  <div class="invhead"><b>COMPOSITION</b><button class="invclose" id="invClose" type="button" aria-label="Close composition">X</button></div>
-  <div class="invsub" id="invSub"></div>
-  <div class="invempty" id="invEmpty">Nothing collected yet.<br>Pass over things to suck them in.</div>
-  <div class="invgrid" id="invGrid"></div>
+<div class="inv" id="inv" role="dialog" aria-label="Composition and statistics" hidden>
+  <div class="invhead"><div class="invtabs" role="tablist"><button class="invtab on" type="button" role="tab" data-tab="comp" aria-selected="true" aria-controls="compPanel">COMPOSITION</button><button class="invtab" type="button" role="tab" data-tab="stats" aria-selected="false" aria-controls="statsPanel">STATISTICS</button></div><button class="invclose" id="invClose" type="button" aria-label="Close composition">X</button></div>
+  <div class="invpanel" id="compPanel" role="tabpanel">
+    <div class="invsub" id="invSub"></div>
+    <div class="invempty" id="invEmpty">Nothing collected yet.<br>Pass over things to suck them in.</div>
+    <div class="invgrid" id="invGrid"></div>
+  </div>
+  <div class="invpanel" id="statsPanel" role="tabpanel" hidden>
+    <div class="invgrid" id="statsGrid"></div>
+  </div>
 </div>
 <div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span><ul id="annStats"></ul><p class="blink anncont">PRESS SPACE TO CONTINUE</p></div>
 <div class="stick" id="stick"><i></i></div>

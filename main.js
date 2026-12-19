@@ -3567,12 +3567,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
   if (e.code === 'Digit3' && !e.repeat) toggleArmed('special');
-  if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);   // the Composition window
-  if (e.code === 'KeyK' && !e.repeat) setStats(!statsOpen);
+  // the Composition window: C opens its Composition tab, K its Statistics tab; the same key again closes it
+  if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
+  if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'stats'), 'stats');
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
-  if (e.code === 'Escape') { setInventory(false); setStats(false); setInfo(false); setMap(false); }
+  if (e.code === 'Escape') { setInventory(false); setInfo(false); setMap(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -3986,12 +3987,10 @@ const STAT_GROUPS = [
 const STRUCTURES = new Set(STAT_GROUPS[3][1]);
 const STAT_NAMES = { mobilehome: 'Trailer', shack: 'Fishing Shack (house)', cabin: 'Log Cabin (house)' };
 const stats = new Map();
-let statsOpen = false;
 function stat(type) {
   stats.set(type, (stats.get(type) || 0) + 1);
-  if (statsOpen) updateStats();
+  updateStats();
 }
-const statsEl = $('stats'), statsBtn = $('statsBtn');
 // ---------- Info window (O): the controls and what each ability does ----------
 const infoEl = $('info'), infoBtn = $('infoBtn');
 let infoOpen = false;
@@ -4000,7 +3999,7 @@ function setInfo(open) {
   infoEl.hidden = !open;
   infoBtn.setAttribute('aria-expanded', open);
   infoBtn.classList.toggle('armed', open);
-  if (open) { if (invOpen) setInventory(false); if (statsOpen) setStats(false); }   // one window at a time, they share a spot
+  if (open && invOpen) setInventory(false);   // one window at a time, they share a spot
 }
 infoBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setInfo(!infoOpen); });
 infoBtn.addEventListener('click', (e) => { if (e.detail === 0) setInfo(!infoOpen); });   // keyboard
@@ -4021,17 +4020,9 @@ mapBtn.addEventListener('click', (e) => { if (e.detail === 0) setMap(!mapOpen); 
 $('zoneMapClose').addEventListener('click', () => { setMap(false); mapBtn.focus(); });
 zoneMapEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
-function setStats(open) {
-  statsOpen = open;
-  statsEl.hidden = !open;
-  statsBtn.setAttribute('aria-expanded', open);
-  statsBtn.classList.toggle('armed', open);
-  if (open && invOpen) setInventory(false);   // they open in the same spot
-  if (open && infoOpen) setInfo(false);
-  updateStats();
-}
+// the Statistics tab of the Composition window: lifetime totals, kept up to date while it's showing
 function updateStats() {
-  if (!statsOpen) return;
+  if (!invOpen || invTab !== 'stats') return;
   const known = new Set(STAT_GROUPS.flatMap((g) => g[1]));
   const extra = [...stats.keys()].filter((k) => !known.has(k));   // anything new that isn't sorted yet goes under Scrap
   $('statsGrid').innerHTML = STAT_GROUPS.map(([title, types], k) => {
@@ -4042,22 +4033,27 @@ function updateStats() {
       .map(([t, n]) => `<div class="invitem${n ? '' : ' zero'}"><i style="background:${SWATCH[t] || '#fff'}"></i><span>${STAT_NAMES[t] || nameOf(t)}</span><b>${n}</b></div>`).join('');
   }).join('');
 }
-statsBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.button === 0) setStats(!statsOpen); });
-statsBtn.addEventListener('click', (e) => { if (e.detail === 0) setStats(!statsOpen); });   // keyboard
-$('statsClose').addEventListener('click', () => { setStats(false); statsBtn.focus(); });
-statsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
-
 const invEl = $('inv'), invBtn = $('invBtn');
-let invOpen = false;
-function setInventory(open) {
+let invOpen = false, invTab = 'comp';   // which tab shows: 'comp' (what the storm is made of) or 'stats' (lifetime totals)
+function setInventory(open, tab) {
   invOpen = open;
-  if (open && statsOpen) setStats(false);
+  if (tab) invTab = tab;
   if (open && infoOpen) setInfo(false);
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);
+  for (const b of invEl.querySelectorAll('.invtab')) {
+    const on = b.dataset.tab === invTab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  $('compPanel').hidden = invTab !== 'comp';
+  $('statsPanel').hidden = invTab !== 'stats';
+  invEl.classList.toggle('statsmode', invTab === 'stats');
   updateInventory();
+  updateStats();
 }
+for (const b of invEl.querySelectorAll('.invtab')) b.addEventListener('click', () => setInventory(true, b.dataset.tab));
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
