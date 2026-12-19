@@ -71,6 +71,7 @@ export const MODELS = [
   { id: 'thing:cow', name: 'Longhorn', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:fish', name: 'Fish', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:frog', name: 'Frog', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
+  { id: 'thing:cattail', name: 'Cattails', cat: 'Nature', sub: 'Ponds' },
   { id: 'thing:turtle', name: 'Turtle', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:skull', name: 'Cow skull', cat: 'Animals & bones', sub: 'Bones', variants: 3, labels: ['Prairie', 'High sweep', 'Broken horn'] },
   { id: 'thing:bone', name: 'Bone', cat: 'Animals & bones', sub: 'Bones', seeds: 3 },

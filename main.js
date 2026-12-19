@@ -715,6 +715,18 @@ const TYPES = {
     const col = { shell: new THREE.Color(sh), skin: new THREE.Color(0x5e6440), stripe: new THREE.Color(0xc0b464), belly: new THREE.Color(0xc8b070), rim: new THREE.Color(0xb89a48) };
     return [P(shape(`turtle${i}`, () => turtleGeometry(col, 5 + i * 13)), 0xffffff, 0, 0, 0, 1, 1, 1)];
   } },
+  // a pond's lily pad and a clump of reeds and cattails from its edge: placed by the ponds themselves (pondThings),
+  // never on their own; they only feed the storm (NO_AMMO). The builds here are for the model viewer.
+  lilypad: { req: 0, gain: 0.2, r: 0.45, noSpawn: true, build: () => lilyPad(seeded(77), 0, 0.08, 0, 0.5, 0, 0x6a7240) },
+  cattail: { req: 0, gain: 0.3, r: 0.8, noSpawn: true, build: () => {
+    const q = seeded(4421), qr = (a, b) => a + q() * (b - a), parts = [];
+    for (let k = 0; k < 6; k++) {
+      const h = qr(0.8, 1.8), rx = qr(-0.7, 0.7), rz = qr(-0.7, 0.7), lx = qr(-0.15, 0.15), lz = qr(-0.15, 0.15);
+      parts.push(P('box', [0x5a6a34, 0x4e5e2e, 0x6a7238][k % 3], rx, h / 2, rz, 0.07, h, 0.07, lx, 0, lz));
+      if (k % 2 === 0) parts.push(P('box', 0x5a3a24, rx + lz * -h * 0.5, h + 0.12, rz + lx * h * 0.5, 0.14, 0.3, 0.14, lx, 0, lz));   // cattail head
+    }
+    return parts;
+  } },
   // an old work boot (models.js): a sole, the foot lofted from toe cap to heel, an upright shaft open at the top;
   // a pull tab and a strand of pond weed
   boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => {
@@ -3584,44 +3596,49 @@ function inPond(p, x, z, margin = 0) {
       land.push(P('cyl24', 0x5a4a32, bx, 0.035, bz, sx + 0.6, 0.04, sz + 0.6));  // wet mud at the edge
       wet.push(P('cyl24', water, bx, 0.05, bz, sx, 0.04, sz));
     }
-    // lily pads: round leaves with a real slit cut in them (models.js), never overlapping, a few with a flower; they
-    // float in their own mesh so they can bob. (The same draws, in the same order, as the old algae patches, so
-    // everything placed after them stays where it was.)
-    const pads = [], padParts = [], lr = seeded(9001 + ponds.length * 131);
+    // lily pads: round leaves with a real slit cut in them (models.js), never overlapping, a few with a flower. Each
+    // is its own thing the storm can pick up (growth only), and bobs. (The same draws, in the same order, as the old
+    // algae patches, so everything placed after them stays where it was.)
+    const pads = [], loose = [], lr = seeded(9001 + ponds.length * 131);
     for (let n = 0; n < Math.round(5 * k); n++) {
       const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2, d = prr(0, 0.65), hex = ppick([0x6a7240, 0x737a44, 0x5e6a3a]);
       const r = (prr(0.4, 1.2) + prr(0.3, 0.9)) * 0.42, turn = pr() * 6.28;
       const px = bx + Math.cos(a) * sx * d, pz = bz + Math.sin(a) * sz * d;
       if (pads.some((q) => Math.hypot(q[0] - px, q[1] - pz) < q[2] + r + 0.05)) continue;
       pads.push([px, pz, r]);
-      padParts.push(...lilyPad(lr, px, 0.072 + r * 0.035 + pads.length * 0.002, pz, r, turn, hex));
+      loose.push(['lilypad', px, pz, lilyPad(lr, px, 0.072 + r * 0.035 + pads.length * 0.002, pz, r, turn, hex)]);
     }
-    // reeds and cattails in clumps around the edge
+    // reeds and cattails in clumps around the edge: each clump is one thing the storm can pick up (growth only)
     for (let c = 0; c < Math.round(4 * k); c++) {
       const [bx, bz, sx, sz] = ppick(blobs), a = pr() * Math.PI * 2;
-      const cx = bx + Math.cos(a) * (sx + 0.3), cz = bz + Math.sin(a) * (sz + 0.3);
+      const cx = bx + Math.cos(a) * (sx + 0.3), cz = bz + Math.sin(a) * (sz + 0.3), clump = [];
       for (let k = 0; k < 6; k++) {
         const h = prr(0.8, 1.8), rx = cx + prr(-0.7, 0.7), rz = cz + prr(-0.7, 0.7), lx = prr(-0.15, 0.15), lz = prr(-0.15, 0.15);
-        land.push(P('box', ppick([0x5a6a34, 0x4e5e2e, 0x6a7238]), rx, h / 2, rz, 0.07, h, 0.07, lx, 0, lz));
-        if (pr() < 0.4) land.push(P('box', 0x5a3a24, rx + lz * -h * 0.5, h + 0.12, rz + lx * h * 0.5, 0.14, 0.3, 0.14, lx, 0, lz));   // cattail head
+        clump.push(P('box', ppick([0x5a6a34, 0x4e5e2e, 0x6a7238]), rx, h / 2, rz, 0.07, h, 0.07, lx, 0, lz));
+        if (pr() < 0.4) clump.push(P('box', 0x5a3a24, rx + lz * -h * 0.5, h + 0.12, rz + lx * h * 0.5, 0.14, 0.3, 0.14, lx, 0, lz));   // cattail head
       }
+      loose.push(['cattail', cx, cz, clump]);
     }
     const ry = pr() * Math.PI * 2;
     const g = new THREE.Group();
     const lm = new THREE.Mesh(bake(land), objMat), wm = new THREE.Mesh(bake(wet), waterMat);
     lm.receiveShadow = wm.receiveShadow = true; lm.castShadow = true;
     g.add(lm, wm);
-    let padMesh = null;
-    if (padParts.length) { padMesh = new THREE.Mesh(bake(padParts), objMat); padMesh.receiveShadow = true; g.add(padMesh); }
     g.position.set(x, 0, z); g.rotation.y = ry;
     scene.add(g);
     g.updateMatrixWorld();
+    // each pad and clump, recentred on its own spot, to be placed as a thing (pondThings, again on every reset)
+    const loosen = loose.map(([type, lx, lz, parts]) => {
+      const c = new THREE.Vector3(lx, 0, lz);
+      return { type, parts: parts.map((p) => ({ ...p, pos: p.pos.clone().sub(c) })), at: g.localToWorld(c.clone()), ry, ph: Math.abs(lx * 7.3 + lz * 3.1) % 6 };
+    });
     // what's in it: 1-5 fish; in some ponds 1-3 frogs and in some 1-2 turtles; maybe one each of a soggy boot, a rusty bike, a rusty shopping cart
     const stock = Array(1 + Math.floor(cr() * 5)).fill('fish');
     for (const junk of ['boot', 'bike', 'cart']) if (cr() < 0.4) stock.push(junk);
     if (cr() < 0.6) stock.push(...Array(1 + Math.floor(cr() * 3)).fill('frog'));
     if (cr() < 0.45) stock.push(...Array(1 + Math.floor(cr() * 2)).fill('turtle'));
-    ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0, pads: padMesh });
+    ponds.push({ x, z, R: ext, shape, size, g, blobs, stock, items: [...stock], timer: 0, loose: loosen, pads: [] });
+    pondThings(ponds[ponds.length - 1]);
     i++;
   }
   }
@@ -3632,6 +3649,21 @@ function inPond(p, x, z, margin = 0) {
     if (ponds.some((o) => inPond(o, p.x, p.z, 1.4))) { s.setScalar(0); tuftMesh.setMatrixAt(i, m.compose(p, q, s)); }
   }
   tuftMesh.instanceMatrix.needsUpdate = true;
+}
+
+// A pond's lily pads and reed clumps, each a thing of its own the storm can pick up (growth only), placed where
+// the pond's builder put them (no draws from the map's random numbers). Built again when the zone is reset.
+function pondThings(p) {
+  p.pads = [];
+  for (const { type, parts, at, ry, ph } of p.loose) {
+    const T = TYPES[type], m = new THREE.Mesh(bake(parts), objMat);
+    m.castShadow = type === 'cattail'; m.receiveShadow = true;
+    m.position.set(at.x, 0, at.z); m.rotation.y = ry;
+    m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, y0: 0, roll: 0, ph, scrap: 0 };
+    scene.add(m);
+    things.push(m);
+    if (type === 'lilypad') p.pads.push(m);
+  }
 }
 
 // ---------- Tornado ----------
@@ -3833,7 +3865,7 @@ function gather(type, at) {
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set([]);   // (empty for now: tumbleweed, bone, debris, fish, frog and turtle went back to Fling)
+const NO_AMMO = new Set(['bone', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
 const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
@@ -4118,7 +4150,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn', farmhouse: 'Farmhouse',
   semi: 'Semi truck', tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
-  fish: 'Fish', frog: 'Frog', turtle: 'Turtle', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
+  fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattails', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
@@ -4389,7 +4421,7 @@ function updateModes(surgeOn) {
 const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', grain: '#c8a868', tumbleweed: '#b08a52', bone: '#ece4d2', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866', farmhouse: '#b4aa98',
   semi: '#56616a', tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
-  fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
+  fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', lilypad: '#6a7240', cattail: '#5a3a24', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
@@ -4484,7 +4516,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
   ['Bone', ['bone', 'skull']],
-  ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'boot', 'cow', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'grain']],
   ['Stone', ['boulder', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
@@ -5348,7 +5380,7 @@ function step(dt, t) {
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
   liftWhole(t, reach0);
-  for (const p of ponds) if (p.pads && p.g.visible) p.pads.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob
+  for (const p of ponds) for (const m of p.pads) if (!m.userData.caught) m.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob (until the storm takes them)
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if (u.cow) wander(g, u, dt, t);
@@ -5708,7 +5740,7 @@ function resetEnvironment() {
   clearDebris();
   D.reset();
   buildWorld();
-  for (const p of ponds) { p.items = [...p.stock]; p.timer = 0; }   // ponds restocked
+  for (const p of ponds) { p.items = [...p.stock]; p.timer = 0; pondThings(p); }   // ponds restocked, their pads and reeds back
 }
 // world, tornado, counters and collected things back to the start
 function resetAll() {
@@ -5776,7 +5808,7 @@ const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmh
 const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence',
   gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
 const MODEL_IDS = [
-  ...Object.keys(TYPES).filter((k) => !TYPES[k].structure || k === 'silo' || k === 'watertower').map((k) => 'thing:' + k),
+  ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
   ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad', 'scenery:portal',
 ];
 // piece definitions -> parts (the shapes bake() takes), in the structure's own space
