@@ -3681,7 +3681,7 @@ function sting(level) {
 let tooBigAt = -99, fullAt = -99, shownCat = 0;
 // On-screen messages stack, newest beneath; each fades on its own. The same message again (its numbers aside)
 // refreshes its own line where it is rather than adding another.
-function toast(msg, cls = '', boxId = 'toast') {   // boxId 'zonetoast': under the growth bar instead (the zone title)
+function toast(msg, cls = '', boxId = 'toast') {   // boxId 'zonetoast': the zone title, a quarter down the screen
   const box = $(boxId), key = cls + '|' + msg.replace(/[0-9]+/g, '#');
   let el = [...box.children].find((e) => e.dataset.key === key);
   if (!el) {
@@ -3692,7 +3692,8 @@ function toast(msg, cls = '', boxId = 'toast') {   // boxId 'zonetoast': under t
   }
   el.textContent = msg; el.style.opacity = 1;
   clearTimeout(el.fadeT); clearTimeout(el.goneT);
-  el.fadeT = setTimeout(() => { el.style.opacity = 0; el.goneT = setTimeout(() => el.remove(), 450); }, 2200);
+  const zone = boxId === 'zonetoast';   // the zone title stays a second longer and fades out slower (see #zonetoast in index.html)
+  el.fadeT = setTimeout(() => { el.style.opacity = 0; el.goneT = setTimeout(() => el.remove(), zone ? 1250 : 450); }, zone ? 3200 : 2200);
 }
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
