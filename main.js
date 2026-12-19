@@ -3492,10 +3492,7 @@ function liftWhole(t, reach0) {
     if (!S.calm || !started) continue;
     const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) continue;
-    if (bigAboard() >= bigMax()) {
-      if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
-      continue;
-    }
+    if (bigAboard() >= bigMax()) continue;   // (Hurl full: it stays standing)
     const { parts, gain } = D.takeWhole(S, S.origin);
     const g = new THREE.Mesh(bake(parts), objMat);
     g.castShadow = true;
@@ -3805,22 +3802,32 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let tooBigAt = -99, fullAt = -99, shownCat = 0;
-// On-screen messages stack, newest beneath; each fades on its own. The same message again (its numbers aside)
-// refreshes its own line where it is rather than adding another.
-function toast(msg, cls = '', boxId = 'toast') {   // boxId 'zonetoast': the zone title, a quarter down the screen
-  const box = $(boxId), key = cls + '|' + msg.replace(/[0-9]+/g, '#');
-  let el = [...box.children].find((e) => e.dataset.key === key);
+let tooBigAt = -99, shownCat = 0;
+// The alert list above the storm: every alert (warnings, "now armed", ENGAGED) in one scrolling list, newest at the
+// bottom, never more than TOAST_MAX at once. A new one past that fades the top one out, and the rest slide up into
+// its place (#toast .toast.leaving in index.html); each also fades on its own after `hold` ms. The same alert again
+// (its numbers aside) refreshes its own line where it is rather than taking another. (SURGE! has its own place.)
+const TOAST_MAX = 3;
+function dropToast(el) {
+  clearTimeout(el.fadeT); clearTimeout(el.goneT);
+  el.classList.add('leaving'); el.style.opacity = 0;
+  el.goneT = setTimeout(() => el.remove(), 700);
+}
+function toast(msg, cls = '', boxId = 'toast', hold = 2200) {   // boxId 'zonetoast': the zone title, a quarter down the screen
+  const box = $(boxId), key = cls + '|' + msg.replace(/[0-9]+/g, '#'), zone = boxId === 'zonetoast';
+  let el = [...box.children].find((e) => e.dataset.key === key && !e.classList.contains('leaving'));
   if (!el) {
     el = document.createElement('div'); el.dataset.key = key; el.className = 'toast ' + cls;
     box.appendChild(el);
-    while (box.children.length > 4) box.firstChild.remove();
+    const live = [...box.children].filter((e) => !e.classList.contains('leaving'));
+    for (let i = 0; i < live.length - (zone ? 1 : TOAST_MAX); i++) dropToast(live[i]);   // the oldest make room
     void el.offsetWidth;   // (so it fades in)
   }
   el.textContent = msg; el.style.opacity = 1;
   clearTimeout(el.fadeT); clearTimeout(el.goneT);
-  const zone = boxId === 'zonetoast';   // the zone title stays a second longer and fades out slower (see #zonetoast in index.html)
-  el.fadeT = setTimeout(() => { el.style.opacity = 0; el.goneT = setTimeout(() => el.remove(), zone ? 1250 : 450); }, zone ? 3200 : 2200);
+  // the zone title stays a second longer and fades out slower (see #zonetoast in index.html)
+  if (zone) el.fadeT = setTimeout(() => { el.style.opacity = 0; el.goneT = setTimeout(() => el.remove(), 1250); }, 3200);
+  else el.fadeT = setTimeout(() => dropToast(el), hold);
 }
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
@@ -3940,16 +3947,15 @@ function updateHurlCd(dt) {
   $('dischargeCd').style.height = dischargeCd > 0 ? (dischargeCd / DISCHARGE.cooldown * 100).toFixed(1) + '%' : '0';
   $('dischargeCdTxt').textContent = dischargeCd > 0 ? Math.ceil(dischargeCd) : '';
 }
-// Each time Fling ammo goes from empty to one: a green "Fling is now armed" in the middle stack, right under SURGE!.
-// It stays 3 s, then fades (updateModes shows it, so it never overlaps the other lines).
+// Each time Fling ammo goes from empty to one: a green "Fling is now armed" in the alert list (toast), for 3 s.
+// (Hurl the same, in blue, each time its storage goes from empty to one.)
 const ARMED_SHOW = 3;
-let armedReadyShown = false, armedReadyAt = -1;
-const modeReady = $('modeReady'), modeHurlReady = $('modeHurlReady');
-// the same for Hurl, in blue, each time its storage goes from empty to one
-let hurlReadyAt = -1, bigWas = 0;
+let armedReadyShown = false;
+
+let bigWas = 0;
 function announceArmed() {
   armedReadyShown = true;
-  armedReadyAt = clockNow();
+  toast('FLING IS NOW ARMED. FLING SOMETHING!', 'arm-fling', 'toast', ARMED_SHOW * 1000);
 }
 // The hover lists over the Fling and Hurl buttons: what each holds, with the kind it throws next in its own
 // "Chambered" slot on top. A click on a kind in the list chambers it. Until something is picked it's the newest thing
@@ -4037,7 +4043,7 @@ const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMe
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
   armedReadyShown = ammo.length > 0;
-  if (big.length && !bigWas) hurlReadyAt = clockNow();   // Hurl went from empty to holding something: say so, every time
+  if (big.length && !bigWas) toast('HURL IS NOW ARMED. HURL SOMETHING!', 'arm-hurl', 'toast', ARMED_SHOW * 1000);   // Hurl went from empty to holding something: say so, every time
   bigWas = big.length;
   ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
@@ -4083,32 +4089,16 @@ function updateSurgeUI() {
   surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';
   updateModes(on);
 }
-// SURGE! for as long as it runs, and FLING or HURL for 3 seconds after arming (then it fades out), stacked in
-// the middle of the screen; other messages move down below them so nothing overlaps
-const modeSurge = $('modeSurge'), modeArm = $('modeArm'), modesEl = $('modes'), surgeBar = $('surgeBar');
-const ARM_SHOW = 3, ARM_FADE = 1;
-let modesKey = '', armedWas = '', armedAt = 0;
+// SURGE! keeps its own place, a quarter of the way down, with its draining bar for as long as it runs; the
+// alert list (toast) sits just under it while it's up, and slides back up when it ends
+const modeSurge = $('modeSurge'), modesEl = $('modes'), surgeBar = $('surgeBar');
+const ARM_SHOW = 3;   // seconds an ENGAGED note stays
+let modesKey = '';
 function updateModes(surgeOn) {
-  const now = clockNow();
-  if (armed !== armedWas) { armedWas = armed; armedAt = now; }
-  const age = now - armedAt;
-  const arm = !armed || age >= ARM_SHOW + ARM_FADE ? '' : age >= ARM_SHOW ? armed + '-fading' : armed;
-  const rAge = now - armedReadyAt;
-  const ready = armedReadyAt < 0 || rAge >= ARMED_SHOW + 1 ? '' : rAge >= ARMED_SHOW ? 'R-fading' : 'R';
-  const hAge = now - hurlReadyAt;
-  const hready = hurlReadyAt < 0 || hAge >= ARMED_SHOW + 1 ? '' : hAge >= ARMED_SHOW ? 'H-fading' : 'H';
-  const key = (surgeOn ? 'S' : '') + ready + hready + arm;
+  const key = surgeOn ? 'S' : '';
   if (key === modesKey) return;
   modesKey = key;
   modeSurge.hidden = !surgeOn;
-  modeReady.hidden = !ready;
-  modeReady.classList.toggle('fading', ready === 'R-fading');
-  modeHurlReady.hidden = !hready;
-  modeHurlReady.classList.toggle('fading', hready === 'H-fading');
-  modeArm.hidden = !arm;
-  modeArm.classList.toggle('fading', arm.endsWith('-fading'));
-  if (arm) { modeArm.textContent = armed.toUpperCase() + ' ENGAGED'; modeArm.className = 'arm-' + armed + (arm.endsWith('-fading') ? ' fading' : ''); }
-  if (arm === armed && armed && age < 0.2) { modeArm.style.animation = 'none'; void modeArm.offsetWidth; modeArm.style.animation = ''; }   // pops in again on each arming
   $('toast').style.top = key ? `calc(24% + ${modesEl.offsetHeight + 10}px)` : '';
 }
 
@@ -4265,7 +4255,10 @@ invBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.butto
 invBtn.addEventListener('click', (e) => { if (e.detail === 0) setInventory(!invOpen); });   // keyboard
 $('invClose').addEventListener('click', () => { setInventory(false); invBtn.focus(); });
 invEl.addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks in the window never steer or throw
-function setArmed(mode) { armed = mode || ''; updateBar(); }
+function setArmed(mode) {
+  if (mode && mode !== armed) toast(mode.toUpperCase() + ' ENGAGED', 'arm-' + mode, 'toast', ARM_SHOW * 1000);   // FLING / HURL / SPECIAL ENGAGED, in the alert list
+  armed = mode || ''; updateBar();
+}
 const toggleArmed = (mode) => { if (!annHold) setArmed(armed === mode ? '' : mode); };
 flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
 hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('hurl'); } });
@@ -5092,7 +5085,6 @@ function step(dt, t) {
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
-        if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
       }
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
@@ -5442,7 +5434,7 @@ function resetAll() {
   ammo.length = 0;
   kept.length = 0;
   flingMenu.kind = hurlMenu.kind = '';
-  armedReadyShown = false; armedReadyAt = -1; hurlReadyAt = -1; bigWas = 0;
+  armedReadyShown = false; bigWas = 0;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;

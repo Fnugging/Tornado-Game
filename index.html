@@ -25,7 +25,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
   background-size:4px 4px;background-position:0 0,2px 2px}
 .bar i{position:relative;display:block;height:100%;width:0;min-width:10px;border-radius:999px;
   background:linear-gradient(#f7ecbc 0 2px,#e6cc66 2px 55%,#d6b552 55% calc(100% - 3px),#bf9a42 calc(100% - 3px))}
-#toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}   /* messages stack, newest below */
+#toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;transition:top .25s ease-out}   /* the alert list: max 3, newest below (toast() in main.js); under SURGE! while it runs */
+#toast .toast{max-height:2.4em;transition:opacity .4s,max-height .3s ease-out .2s,margin-bottom .3s ease-out .2s}
+#toast .toast.leaving{max-height:0;margin-bottom:-6px}   /* fades, then folds away so the ones below slide up */
+#toast .arm-fling,#toast .arm-hurl,#toast .arm-special{font-size:12.4px;animation:modein .25s ease-out}   /* now armed / ENGAGED: pop in */
+#toast .arm-fling{color:#17bf1b}#toast .arm-hurl{color:#1e5bff}#toast .arm-special{color:#ff2a9d}
 #zonetoast{position:fixed;left:50%;top:calc(24% - 20px);transform:translate(-50%,-100%);pointer-events:none}   /* the zone title: its bottom 20px above the top of the alert stacks (SURGE! and #toast start at 24%), so it never covers an alert */
 #zonetoast .toast{font-size:24.8px;color:#e0b26a;text-shadow:3px 3px 0 #140e1c;transition:opacity 1.2s}   /* twice the alerts' size, sandy brown, a darker shadow to read over the sand */
 .toast{font-size:11px;text-shadow:2px 2px 0 #2a2238;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
@@ -43,17 +47,11 @@ body:not(.playing) .wrecks{display:none}
 .pickups .use-hurl{color:#1e5bff}
 .pickups .use-feed{color:#c8c8c8}   /* growth only (not for Fling or Hurl): light grey */
 .pickups div.pulse{animation:pp .35s ease-out}
-#modeReady,#modeArm.arm-fling{color:#17bf1b}
 /* the Fling / Hurl "now armed" notes: one line in the middle stack, 25% larger than the warning messages */
-#modeReady,#modeHurlReady{font-size:12.4px;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
-#modeHurlReady{color:#1e5bff}
-#modeArm{font-size:12.4px;text-shadow:2px 2px 0 #2a2238}   /* FLING / HURL ENGAGED: the warning size */
 /* under SURGE!: an electric-blue bar exactly as wide as the word, running down over the boost */
 #modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;margin-bottom:.45em;color:#2ee8ff}   /* electric blue */
 .surgebar{height:5px;margin-top:1px;background:rgba(42,34,56,.75);box-shadow:2px 2px 0 #2a2238;line-height:0}
 .surgebar i{display:block;height:100%;width:100%;background:#2ee8ff}
-#modeArm.arm-hurl{color:#1e5bff}
-#modeArm.arm-special{color:#ff2a9d}   /* SPECIAL ENGAGED: the hot pink of the Special list title */
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
 .actionbar{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);display:flex;gap:12px;z-index:2}
 .slot{position:relative;width:62px;height:62px;padding:0;display:grid;place-items:center;background:rgba(42,34,56,.72);border:2px solid #fff;border-radius:10px;box-shadow:3px 3px 0 #2a2238;color:#fff;font:inherit;cursor:var(--cur-hand)}
@@ -400,7 +398,7 @@ body:not(.playing) .mapbtn{display:none}
   <b class="n">N</b><b class="e">E</b><b class="s">S</b><b class="w">W</b>
 </div>
 <div class="zonebar" id="zonebar" role="status" aria-label="Current zone"></div>
-<div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!<div class="surgebar"><i id="surgeBar"></i></div></div><div id="modeReady" hidden>FLING IS NOW ARMED. FLING SOMETHING!</div><div id="modeHurlReady" hidden>HURL IS NOW ARMED. HURL SOMETHING!</div><div id="modeArm" hidden></div></div>
+<div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!<div class="surgebar"><i id="surgeBar"></i></div></div></div>
 <div id="toast"></div>
 <div id="zonetoast"></div>
 <div class="pickups" id="pickups"></div>
