@@ -5,7 +5,7 @@ import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, hullGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, pineTierGeometry, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, pickupHoodGeometry, pickupCabGeometry, fenderGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
-import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, PRAIRIE } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads } from './roads.js';
 import { createLook } from './look.js';
@@ -594,7 +594,7 @@ function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
   return out;
 }
 // hay bales: [roll, ends, twine] for each look, and a count to take them in turn
-const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0 };   // take each model's looks in turn (no draws from the map's numbers)
+const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0 };   // take each model's looks in turn (no draws from the map's numbers)
 const HAY = { n: 0, looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 const TYPES = {
   // a tumbleweed: an airy ball of thin curved twigs (one of 4 shapes, models.js), any way up
@@ -1782,8 +1782,107 @@ const TYPES = {
     parts.push(LOOSE(P('box', rust, 0.15, 0.85, 0.725, 0.5, 0.3, 0.004)), LOOSE(P('box', rust, -1.9, 0.95, -0.7, 0.42, 0.16, 0.004)), LOOSE(P('box', rust, -2.452, 0.95, 0.45, 0.004, 0.14, 0.3)));
     return parts;
   } },
+  // Traffic on the highway (see Traffic): a 1990s four-door sedan and a full-size pickup, front +x, both in clean
+  // paint. Each body is a side outline pushed through its width, sitting on a narrower floor pan so the wheels show
+  // whole in open wheel wells under the body; a greenhouse (or cab) on top with glass on every face, dark trim arches
+  // over the wheels, rockers between them, bumpers, lamps on the sloped front and back faces, door seams and handles.
+  // The mirrors come loose first. Built from no random numbers: the looks are set by `variant`.
+  sedan: { req: 0.8, gain: 8, r: 2.1, large: true, build: ({ variant } = {}) => {
+    const v = (variant ?? LOOKS.sedan++) % 2;
+    const paint = [0x2f5fb8, 0xb8322a][v], trim = 0x26262a, glass = 0x2e3a48, tyre = 0x2a2622, rim = 0xa8acb4, under = 0x1e1c1a;
+    const ZX = Math.PI / 2, W = 1.78, CW = 1.5, WR = 0.3, AX = 1.42, WZ = 0.77;
+    // the body from the side: up from the sills (y 0.6) round a sloping nose and a short square tail
+    const body = [[-2.32, 0.6], [2.32, 0.6], [2.38, 0.72], [2.3, 0.86], [2.0, 0.95], [1.0, 1.0], [-1.7, 1.02], [-2.3, 0.98], [-2.38, 0.8]];
+    const cab = [[-1.5, 0.97], [1.05, 0.97], [0.35, 1.42], [-0.95, 1.44]];
+    return carParts({ paint, trim, glass, tyre, rim, under, W, CW, WR, AX, WZ, body, cab, cabKey: 'sedan', bodyKey: 'sedan',
+      bottom: 0.6, pan: [4.6, 0.22, 0.63, 1.3] });
+  } },
+  truck: { req: 0.8, gain: 8, r: 2.4, large: true, build: () => {
+    const paint = 0x2e4a32, trim = 0x242624, glass = 0x2e3a48, tyre = 0x2a2622, rim = 0x9a9ea4, under = 0x1e1c1a;
+    const W = 1.9, WR = 0.36, AX = 1.72, WZ = 0.812;
+    // the hood and front fenders, then the cab, and the bed behind it
+    const body = [[0.4, 0.74], [2.6, 0.74], [2.66, 0.86], [2.62, 1.15], [2.45, 1.22], [0.4, 1.28]];
+    const cab = [[-0.95, 0.74], [0.62, 0.74], [0.62, 1.28], [0.05, 1.9], [-0.9, 1.92], [-0.95, 1.85]];
+    const parts = carParts({ paint, trim, glass, tyre, rim, under, W, CW: 1.86, WR, AX, WZ, body, cab, cabKey: 'truck', bodyKey: 'truck',
+      bottom: 0.74, pan: [5.2, 0.3, 0.77, 1.3], truck: true });
+    const dark = shade(paint, 0.82);
+    // the bed: two sides with a capped rail, a front wall, the tailgate with its handle and a plate, a dark floor
+    for (const s of [1, -1]) {
+      parts.push(P('box', paint, -1.84, 1.03, s * 0.92, 1.66, 0.58, 0.06), P('box', shade(paint, 1.08), -1.84, 1.33, s * 0.92, 1.68, 0.04, 0.08));
+      parts.push(P('box', 0x9a2a22, -2.693, 1.1, s * 0.82, 0.02, 0.24, 0.14));   // tail lamp
+    }
+    parts.push(P('box', paint, -1.0, 1.03, 0, 0.05, 0.58, 1.8), P('box', paint, -2.65, 1.03, 0, 0.06, 0.58, 1.8));
+    parts.push(P('box', dark, -2.687, 1.2, 0, 0.006, 0.05, 0.3), P('box', 0xd8b848, -2.689, 0.9, 0, 0.006, 0.15, 0.3));
+    parts.push(P('box', under, -1.84, 0.8, 0, 1.6, 0.04, 1.8));
+    parts.push(P(RR(0.16, 0.18, 0.05), trim, -2.76, 0.62, 0, 1, 1, 1.9));   // the rear step bumper
+    return parts;
+  } },
 };
 
+// The shared build of the traffic cars (TYPES.sedan, TYPES.truck), front +x, from a few measurements:
+//   body/cab   side outlines (x, y), convex, pushed through the width W / CW;  bottom: the body's underside
+//   AX, WR, WZ the wheels' distance from the middle, radius and track (the middle of each tyre, ±z)
+//   pan        [length, y0, y1, width] of the floor pan between the wheels (narrower than the track, so the wheels
+//              show whole under the body)
+// Everything that sits on a face is laid on it with a 3 mm gap (see onFace), so no two faces share a plane.
+function carParts(o) {
+  const { paint, trim, glass, tyre, rim, under, W, CW, WR, AX, WZ, body, cab, bottom, truck } = o;
+  const ZX = Math.PI / 2, side = truck ? CW / 2 : W / 2, parts = [];
+  // a box lying on the face from a to b (side outline), t along it, `len` along the face, `thick` out of it,
+  // `wide` across the car, centred at z
+  const onFace = (a, b, t, len, thick, wide, z, hex) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), nx = dy / l, ny = -dx / l, k = thick / 2 + 0.003;
+    return P('box', hex, a[0] + dx * t + nx * k, a[1] + dy * t + ny * k, z, len, thick, wide, 0, 0, Math.atan2(dy, dx));
+  };
+  parts.push(P(PRISM('car:' + o.bodyKey, body), paint, 0, 0, 0, 1, 1, W));
+  parts.push(P(PRISM('cab:' + o.cabKey, cab), truck ? paint : shade(paint, 1.04), 0, 0, 0, 1, 1, CW));
+  parts.push(P('box', under, 0, (o.pan[1] + o.pan[2]) / 2, 0, o.pan[0], o.pan[2] - o.pan[1], o.pan[3]));
+  // wheels: the tyre with its tread, a silver rim in the bead and a dark centre cap
+  const TYRE = shape('tyre16', () => tyreGeometry(0.62, 0.6, 16)), tw = 0.6 * WR;
+  for (const x of [AX, -AX]) for (const s of [1, -1]) {
+    parts.push(P(TYRE, tyre, x, WR, s * WZ, WR, WR, WR, ZX, 0, 0));
+    parts.push(P('cyl12', rim, x, WR, s * WZ, WR * 0.58, tw * 0.7, WR * 0.58, ZX, 0, 0));
+    parts.push(P('cyl8', trim, x, WR, s * (WZ + tw * 0.35 + 0.004), WR * 0.18, 0.008, WR * 0.18, ZX, 0, 0));
+  }
+  // a dark trim arch over each wheel, from the body's underside up round it, and the rocker panels between them
+  const R = WR + 0.08, a0 = Math.asin(clamp((bottom - WR) / R, 0, 0.99));
+  for (const x of [AX, -AX]) for (const s of [1, -1]) {
+    const z = (x < 0 && truck ? 0.95 : W / 2) + 0.01;
+    parts.push(P(SECTOR(0.84, a0, Math.PI - a0, 8), trim, x, WR, s * z, R, R, 0.012));
+  }
+  const rk = AX - WR - 0.06, ry0 = bottom - 0.28;
+  for (const s of [1, -1]) parts.push(P('box', shade(paint, 0.8), 0, (ry0 + bottom + 0.03) / 2, s * (side - 0.07), rk * 2, bottom + 0.03 - ry0, 0.08));
+  // glass: the windshield and back window lying on the cab, side windows standing off its sides
+  const [ws, rw] = truck ? [[cab[1 + 1], cab[3]], [cab[5], [-0.95, 1.3]]] : [[cab[1], cab[2]], [cab[3], cab[0]]];
+  for (const [a, b] of [ws, rw]) parts.push(onFace(a, b, 0.5, Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.12, 0.02, CW - 0.16, 0, glass));
+  const win = truck ? [[-0.82, 1.34], [0.5, 1.34], [0.03, 1.82], [-0.82, 1.84]] : [[-1.36, 1.04], [0.9, 1.04], [0.33, 1.36], [-0.9, 1.37]];
+  for (const s of [1, -1]) {
+    parts.push(P(PRISM('win:' + o.cabKey, win), glass, 0, 0, s * (CW / 2 + 0.01), 1, 1, 0.012));
+    if (!truck) parts.push(P('box', shade(paint, 1.04), -0.22, 1.2, s * (CW / 2 + 0.025), 0.1, 0.34, 0.01));   // the pillar between the doors
+  }
+  // doors: their seams and handles, on the body (the sedan) or the cab (the truck)
+  const [dy0, dy1] = truck ? [bottom + 0.04, 1.27] : [bottom + 0.03, 0.96], seams = truck ? [0.55, -0.88] : [1.0, -0.22, -1.42];
+  for (const s of [1, -1]) {
+    for (const x of seams) parts.push(P('box', shade(paint, 0.7), x, (dy0 + dy1) / 2, s * (side + 0.006), 0.014, dy1 - dy0, 0.006));
+    for (const x of truck ? [-0.7] : [-0.05, -1.25]) parts.push(P('box', trim, x, dy1 - 0.1, s * (side + 0.012), 0.14, 0.03, 0.012));
+  }
+  // front: headlamps either side of the grille, and the bumper
+  const nose = truck ? [body[2], body[3]] : [body[2], body[3]];
+  for (const s of [1, -1]) parts.push(onFace(nose[0], nose[1], 0.55, truck ? 0.2 : 0.11, 0.02, truck ? 0.34 : 0.36, s * (truck ? 0.66 : 0.58), 0xe8e4d0));
+  parts.push(onFace(nose[0], nose[1], 0.5, truck ? 0.24 : 0.07, 0.02, truck ? 0.9 : 0.62, 0, trim));
+  if (truck) for (const t of [0.3, 0.5, 0.7]) parts.push(onFace(nose[0], nose[1], t, 0.015, 0.04, 0.88, 0, rim));   // grille bars
+  parts.push(P(RR(0.2, 0.22, 0.06), truck ? rim : shade(paint, 0.9), (truck ? 2.66 : 2.36) + 0.03, bottom - 0.1, 0, 1, 1, W - 0.02));
+  if (!truck) {   // the back: tail lamps, the plate between them, the bumper
+    const tail = [body[7], body[8]];
+    for (const s of [1, -1]) parts.push(onFace(tail[0], tail[1], 0.4, 0.13, 0.02, 0.42, s * 0.58, 0x9a2a22));
+    parts.push(onFace(tail[0], tail[1], 0.55, 0.12, 0.02, 0.32, 0, 0xd8d0a8));
+    parts.push(P(RR(0.2, 0.22, 0.06), shade(paint, 0.9), -2.39, bottom - 0.1, 0, 1, 1, W - 0.02));
+  }
+  // the side mirrors, on the doors' front corners (these come off first)
+  const mx = truck ? 0.5 : 0.85, my = truck ? 1.36 : 1.04;
+  for (const s of [1, -1]) parts.push(LOOSE(P('box', trim, mx, my, s * (side + 0.07), 0.1, 0.1, 0.14)));
+  return parts;
+}
 // Barns and fences are destructible structures (destruct.js, structures.js): built from pieces that tear off one by one.
 const D = createDestruction({
   scene, CELL,
@@ -3322,6 +3421,7 @@ function pullIn(g) {
   u.pull = { t: 0, v: new THREE.Vector3(), axis: new THREE.Vector3() };
   u.rot0 = g.quaternion.clone();
   u.yaw = g.rotation.y;   // (which way it faced, for fences while it is dragged)
+  delete u.car;   // (a car taken off the road stays off it)
   u.y0 = u.y0 ?? g.position.y;
   u.roll = 0;
   u.shaking = false;
@@ -3728,7 +3828,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
-  tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
+  tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -3998,7 +4098,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
-  tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
+  tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   gasstore: '#7d97a8', gascanopy: '#7d97a8', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
@@ -4087,7 +4187,7 @@ for (const b of invEl.querySelectorAll('.invtab')) b.addEventListener('click', (
 const MAKEUP = [
   ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
   ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy', 'gaspump', 'icebox',
-    'tractor', 'junkcar', 'pickup', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
+    'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Bone', ['bone', 'skull']],
   ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'boot', 'cow', 'grain']],
@@ -4322,6 +4422,8 @@ const BREAKS = {
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
   junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
   pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
+  sedan: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'CAR WRECKED!' },
+  truck: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRUCK WRECKED!' },
   // an oil pump knocked down by thrown things comes apart into 5 scrap metal, lying there for the storm to come and take
   pumpjack: { hp: 3, contents: ['scrap', 'scrap', 'scrap', 'scrap', 'scrap'], msg: 'OIL PUMP WRECKED!' },
   // and an oil derrick into its 8
@@ -4662,6 +4764,94 @@ function hud() {
   $('bar').style.width = (ci < 6 ? (l - ci) * 100 : 100).toFixed(1) + '%';
 }
 
+// ---------- Traffic: cars on the highway ----------
+// Sedans (blue and red) and dark green pickups come out of the tunnel at the road's west end and in off the east
+// edge, drive the right-hand lane to the far end and are gone (into the dark of the tunnel, or off the map). Each
+// end sends one now and then, on its own uneven timer, and never more than MAX on the road at once. They keep their
+// distance from the car ahead, and stop dead when the storm takes hold of them (anything stopped holds up the cars
+// behind it). Once the storm has one it's an ordinary heavy thing: strained, lifted whole from EF0, hurled.
+// Its own random numbers, never the map's.
+const TRAFFIC = {
+  max: 4,                     // cars on the road at once
+  every: [9, 26],             // seconds between cars from each end (picked afresh each time)
+  speed: [11, 15],            // each driver's cruising speed, m/s
+  mix: [['sedan', 0, 0.42], ['sedan', 1, 0.33], ['truck', 0, 0.25]],   // type, look, share: blue sedans most, then red, then trucks
+  lane: 1.8,                  // the middle of the lane from the road's middle line
+  gap: 9,                     // metres a driver keeps behind the car ahead
+};
+const trng = seeded(732101);
+const cars = [];
+const ROAD_LEN = ROAD_PTS[ROAD_PTS.length - 1].s;
+const ROAD_IN = ROAD_LEN + ROAD_TUNNEL.depth - 1, ROAD_OFF = -24;   // (s) deep in the tunnel; past the east edge
+const trafficT = { east: 3 + trng() * 6, west: 8 + trng() * 10 };   // the first cars come soon after the start
+// the point and the way along the road at s metres from its east end (straight on past either end)
+function roadAt(s) {
+  const n = ROAD_PTS.length - 1, f = s / ROAD_PTS[1].s;
+  if (s <= 0 || s >= ROAD_LEN) {
+    const P = s <= 0 ? ROAD_PTS[0] : ROAD_PTS[n], k = s <= 0 ? s : s - ROAD_LEN;
+    return { x: P.x + P.dx * k, z: P.z + P.dz * k, dx: P.dx, dz: P.dz };
+  }
+  const i = Math.min(n - 1, Math.floor(f)), t = f - i, A = ROAD_PTS[i], B = ROAD_PTS[i + 1];
+  const dx = A.dx + (B.dx - A.dx) * t, dz = A.dz + (B.dz - A.dz) * t, l = Math.hypot(dx, dz) || 1;
+  return { x: A.x + (B.x - A.x) * t, z: A.z + (B.z - A.z) * t, dx: dx / l, dz: dz / l };
+}
+// put a car at its place on the road: in its lane, facing the way it drives, on the blacktop
+function placeCar(g) {
+  const c = g.userData.car, R = roadAt(c.s), tx = R.dx * c.dir, tz = R.dz * c.dir;
+  const x = R.x - tz * TRAFFIC.lane, z = R.z + tx * TRAFFIC.lane;   // (the right of the way it's going)
+  g.position.set(x, Math.max(heightAt(x, z), 0) + 0.07, z);
+  g.rotation.y = Math.atan2(-tz, tx);
+  g.userData.y0 = g.position.y;
+}
+function sendCar(from) {
+  const dir = from === 'east' ? 1 : -1, s = dir > 0 ? ROAD_OFF : ROAD_IN;
+  if (cars.some((g) => g.userData.car.dir === dir && Math.abs(g.userData.car.s - s) < 20)) return false;   // its lane is still busy
+  let r = trng(), k = 0;
+  while (k < TRAFFIC.mix.length - 1 && r >= TRAFFIC.mix[k][2]) r -= TRAFFIC.mix[k++][2];
+  const [type, variant] = TRAFFIC.mix[k], g = spawn(type, 0, 0, 0, { variant });
+  placed.pop();   // (spawn noted its spot for the map's layout: a car on the move has none)
+  const v = TRAFFIC.speed[0] + trng() * (TRAFFIC.speed[1] - TRAFFIC.speed[0]);
+  g.userData.car = { s, dir, v, vmax: v };
+  placeCar(g);
+  cars.push(g);
+  return true;
+}
+function updateTraffic(dt) {
+  if (!started) return;
+  for (const end of ['east', 'west']) {
+    if ((trafficT[end] -= dt) > 0) continue;
+    if (cars.length < TRAFFIC.max && sendCar(end)) trafficT[end] = TRAFFIC.every[0] + trng() * (TRAFFIC.every[1] - TRAFFIC.every[0]);
+    else trafficT[end] = 1 + trng() * 2;   // full up, or its lane busy: try again shortly
+  }
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const g = cars[i], u = g.userData, c = u.car;
+    if (!c || !g.parent || !things.includes(g)) { cars.splice(i, 1); if (u.car && !g.parent) delete u.car; continue; }   // taken by the storm, or wrecked
+    // the car ahead in this lane: keep back from it, no faster than it
+    let want = c.vmax;
+    for (const o of cars) {
+      const d = o.userData.car;
+      if (o === g || !d || d.dir !== c.dir) continue;
+      const gap = (d.s - c.s) * c.dir;
+      if (gap > 0 && gap < TRAFFIC.gap * 3) want = Math.min(want, gap < TRAFFIC.gap ? 0 : d.v * (gap - TRAFFIC.gap) / (TRAFFIC.gap * 2) + d.v * 0.5);
+    }
+    if (u.shaking) want = 0;   // the storm has hold of it: it stops where it is
+    c.v += clamp(want - c.v, -9 * dt, 3 * dt);   // brakes hard, pulls away gently
+    if (u.shaking) {   // (the strain moves it) dragged right out of its lane, it's left there, abandoned
+      const R = roadAt(c.s), tx = R.dx * c.dir, tz = R.dz * c.dir;
+      if (Math.hypot(g.position.x - (R.x - tz * TRAFFIC.lane), g.position.z - (R.z + tx * TRAFFIC.lane)) > 1.5) { delete u.car; cars.splice(i, 1); }
+      continue;
+    }
+    c.s += c.v * c.dir * dt;
+    if (c.s > ROAD_IN + 0.5 || c.s < ROAD_OFF - 1) {   // through the tunnel or off the map: gone
+      cars.splice(i, 1);
+      things.splice(things.indexOf(g), 1);
+      scene.remove(g); g.geometry.dispose();
+      continue;
+    }
+    placeCar(g);
+  }
+}
+
 // ---------- Update ----------
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3();
 const camPos = new THREE.Vector3(0, 30, 40), look3 = new THREE.Vector3();
@@ -4884,6 +5074,7 @@ function step(dt, t) {
   updateShots(dt);
   updateSmoke(dt);
   updateTrain(dt);
+  updateTraffic(dt);
   updateTossed(dt);
   updateAfloat(dt, t);
 }
@@ -4966,7 +5157,7 @@ function updateCamera(dt) {
 const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   barn: '#8a3a2a', farmhouse: '#c8bea8', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
-  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', junkcar: '#9aa4b0', pickup: '#c05040', mobilehome: '#f2eee2',
+  deadtree: '#5a3a22', branch: '#5a3a22', tractor: '#c0582d', junkcar: '#9aa4b0', pickup: '#c05040', sedan: '#4a7ad0', truck: '#4a6a4c', mobilehome: '#f2eee2',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
   derrick: '#2a2420', pumpjack: '#2a2420',
@@ -5227,7 +5418,7 @@ function nearestBarn() {
 const SPAWNABLE = {
   barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
-  tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
+  tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Pine tree', boulder: 'Boulder', orecart: 'Ore cart',
   shack: 'Fishing shack', cabin: 'Log cabin',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
