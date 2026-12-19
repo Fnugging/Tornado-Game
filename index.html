@@ -78,8 +78,8 @@ body:not(.playing) .wrecks{display:none}
 #surge,#surge:hover{background:#1f4fe8}
 #surge svg{width:100%;height:100%}
 #surge:hover svg{filter:brightness(1.15)}
-#surge .cd,#hurl .cd{position:absolute;left:0;right:0;bottom:0;height:0;border-radius:0 0 8px 8px;background:rgba(20,16,30,.72);pointer-events:none}
-#surge .cdtxt,#hurl .cdtxt{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
+#surge .cd,#hurl .cd,#discharge .cd{position:absolute;left:0;right:0;bottom:0;height:0;border-radius:0 0 8px 8px;background:rgba(20,16,30,.72);pointer-events:none}
+#surge .cdtxt,#hurl .cdtxt,#discharge .cdtxt{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#ff3b3b;text-shadow:2px 2px 0 #2a2238;pointer-events:none}
 /* what's switched on, in the middle of the screen: SURGE! while it runs, FLING or HURL while armed, one under another */
 .modes{position:fixed;left:50%;top:24%;transform:translateX(-50%);text-align:center;font-size:22px;line-height:1.6;color:#ff1414;text-shadow:3px 3px 0 #2a2238;pointer-events:none;white-space:nowrap}
 .modes div{animation:modein .25s ease-out}
@@ -474,7 +474,7 @@ body:not(.playing) .mapbtn{display:none}
     <span class="count" id="bigCount">0/3</span>
     <span class="label">HURL</span>
   </button>
-  <button class="slot empty" id="discharge" type="button" aria-disabled="true" aria-label="Discharge: a blast wave from the storm (key 3). Not ready yet." title="Discharge (3): a blast wave from the storm. Coming soon">
+  <button class="slot empty" id="discharge" type="button" aria-label="Discharge: blast up to 16 collected objects out of the storm in every direction (key 3)" title="Discharge (3): blast up to 16 of the things you hold most of out in a ring. Recharges in 5 seconds">
     <span class="key">3</span>
     <!-- a blast wave on burnt orange: a jagged cartoon explosion (orange, yellow, a pale core) inside a thick broken
          shock ring with a dark shadow, two rows of swooshing air arcs rushing outward, and debris flung clear on the
@@ -507,6 +507,8 @@ body:not(.playing) .mapbtn{display:none}
       <g fill="#7a5226"><rect x="11.25" y=".65" width=".6" height=".6"/><rect x="4.45" y="14.45" width=".55" height=".55"/></g>
       <g fill="#8f8a96"><rect x="14.55" y="10.9" width=".6" height=".6"/><rect x=".75" y="4.55" width=".55" height=".55"/></g>
     </svg>
+    <span class="cd" id="dischargeCd"></span>
+    <span class="cdtxt" id="dischargeCdTxt"></span>
     <span class="label">DISCHARGE</span>
   </button>
   <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key R). None yet.">
@@ -654,7 +656,7 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><kbd>SHIFT</kbd><span><em class="s">Surge</em>: Increase your movement speed by 50% for 5 seconds. Surge has a 10 second cooldown.</span></div>
     <div class="invitem"><kbd>1</kbd><span><em class="g">Fling</em>: Fling allows you to fire the small objects that you have collected as though they were bullets. Use Fling to destroy larger objects or cause damage to enemies.<span class="pt">Press 1 to arm Fling and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt">Hover over the Fling icon to select which objects you would like to fling. When Fling uses up all of one item type, it will automatically chamber the next item in its inventory.</span><span class="pt">Fling has no cooldown.</span></span></div>
     <div class="invitem"><kbd>2</kbd><span><em class="b">Hurl</em>: Hurl allows you to launch the larger objects that can be found around the map.<span class="pt">Hurl has a shorter range than Fling, but causes area-of-effect damage, so requires less accuracy.</span><span class="pt">The number of objects that can be picked up and hurled starts at 3 and increases as you grow.</span><span class="pt">Hurl has a 3-second cooldown.</span></span></div>
-    <div class="invitem"><kbd>3</kbd><span><em class="d">Discharge</em>: a blast wave from the storm. Coming soon</span></div>
+    <div class="invitem"><kbd>3</kbd><span><em class="d">Discharge</em>: Discharge blasts up to 16 of your Fling objects out of the storm at once, each in a different direction round a full circle. It always throws what you hold the most of. Discharge has a 5 second cooldown.</span></div>
     <div class="invitem"><kbd>R</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: what the storm is made of, by material, with each one's share</span></div>

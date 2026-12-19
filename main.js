@@ -3691,7 +3691,7 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
-  if (e.code === 'Digit3' && !e.repeat) kickSlot('discharge');   // Discharge: no ability behind it yet
+  if (e.code === 'Digit3' && !e.repeat) discharge();
   if (e.code === 'KeyR' && !e.repeat) toggleArmed('special');
   // the Composition window: C opens its Composition tab, K its Achievements tab; the same key again closes it
   if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
@@ -3923,10 +3923,21 @@ let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
 // Hurl recharges for 3 s after each throw: a shade drains off the button with the seconds left on it
 const HURL_COOLDOWN = 3;
 let hurlCd = 0;
+// Discharge (key 3): everything it throws comes from the Fling pool; recharges like Hurl, with the same draining shade
+const DISCHARGE = {
+  count: 16,          // things thrown at once, evenly round the circle (fewer if the storm holds fewer)
+  range: [14, 1.5],   // how far out they land: metres, plus this much per metre of funnel height
+  ring: 4,            // the blast ring round the storm: this far past the funnel's foot (it spreads to twice that)
+  cooldown: 5,        // seconds
+};
+let dischargeCd = 0;
 function updateHurlCd(dt) {
   hurlCd = Math.max(0, hurlCd - dt);
   $('hurlCd').style.height = hurlCd > 0 ? (hurlCd / HURL_COOLDOWN * 100).toFixed(1) + '%' : '0';
   $('hurlCdTxt').textContent = hurlCd > 0 ? Math.ceil(hurlCd) : '';
+  dischargeCd = Math.max(0, dischargeCd - dt);
+  $('dischargeCd').style.height = dischargeCd > 0 ? (dischargeCd / DISCHARGE.cooldown * 100).toFixed(1) + '%' : '0';
+  $('dischargeCdTxt').textContent = dischargeCd > 0 ? Math.ceil(dischargeCd) : '';
 }
 // Each time Fling ammo goes from empty to one: a green "Fling is now armed" in the middle stack, right under SURGE!.
 // It stays 3 s, then fades (updateModes shows it, so it never overlaps the other lines).
@@ -4015,10 +4026,10 @@ function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'c
 specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
 specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
 chamberMenus.push(flingMenu, hurlMenu, specialMenu);
-// Discharge (key 3): the button is in place, with no ability behind it yet, so pressing it only bounces the icon
+// Discharge (key 3, or a click): throws at once, no aiming (discharge())
 function kickSlot(id) { const b = $(id); b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); }
-$('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); kickSlot('discharge'); } });
-$('discharge').addEventListener('click', (e) => { if (e.detail === 0) kickSlot('discharge'); });
+$('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { e.stopPropagation(); start(); discharge(); } });
+$('discharge').addEventListener('click', (e) => { if (e.detail === 0) discharge(); });
 const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMenu.update(); };
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
@@ -4032,6 +4043,7 @@ function updateBar() {
   updateFlingMenu();
   bigEl.textContent = `${big.length}/${bigMax()}`;
   hurlBtn.classList.toggle('empty', !big.length);
+  $('discharge').classList.toggle('empty', !ammo.length);
   hurlBtn.classList.toggle('armed', armed === 'hurl');
   $('special').classList.toggle('armed', armed === 'special');
   hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
@@ -4282,7 +4294,16 @@ function fireAt(cx, cy, mode = 'fling') {
 
   // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
   { const i = (hurl ? hurlMenu : flingMenu).idx(); if (i >= 0 && i !== pool.length - 1) pool.push(pool.splice(i, 1)[0]); }
-  const entry = pool.pop(), type = entry.type, T = TYPES[type];
+  launchShot(pool.pop(), dir, d, hurl);
+  flingCd = hurl ? 0.4 : 0.18;
+  if (hurl) hurlCd = HURL_COOLDOWN;
+  const btn = hurl ? hurlBtn : flingBtn;
+  btn.classList.remove('kick'); void btn.offsetWidth; btn.classList.add('kick');
+  updateBar();
+}
+// One thing out of the storm (an ammo or big entry, already taken out of its pool), thrown along dir to land d metres out
+function launchShot(entry, dir, d, hurl) {
+  const type = entry.type, T = TYPES[type];
   let m = entry.mesh;
   if (m) {   // straight out of the swirl, from where it is
     const k = held.indexOf(m);
@@ -4316,10 +4337,28 @@ function fireAt(cx, cy, mode = 'fling') {
   u.spin = u.arc ? new THREE.Vector3(rr(-2, 2), rr(-1.5, 1.5), rr(-2, 2)) : new THREE.Vector3(rr(-10, 10), rr(-10, 10), rr(-10, 10));   // heavy things tumble slowly
   addOutline(m);   // white edge while it flies, so you can follow it
   shots.push(m);
-  flingCd = hurl ? 0.4 : 0.18;
-  if (hurl) hurlCd = HURL_COOLDOWN;
-  const btn = hurl ? hurlBtn : flingBtn;
-  btn.classList.remove('kick'); void btn.offsetWidth; btn.classList.add('kick');
+}
+// Discharge (3): an area attack. Up to DISCHARGE.count things from the Fling pool burst out of the storm at once,
+// evenly round a circle (each a different way, the circle turned at random each time), with a blast ring on the
+// ground round the storm. No chamber: each pick is whatever the storm holds most of at that moment.
+function discharge() {
+  if (annHold) return;
+  if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
+  if (!ammo.length) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
+  const n = Math.min(DISCHARGE.count, ammo.length), d = DISCHARGE.range[0] + H * DISCHARGE.range[1], turn = Math.random() * Math.PI * 2;
+  for (let k = 0; k < n; k++) {
+    const counts = new Map();
+    for (const e of ammo) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+    let most = null;
+    for (const [t, c] of counts) if (!most || c > counts.get(most)) most = t;
+    let i = ammo.length - 1;
+    while (ammo[i].type !== most) i--;   // (the newest of that kind)
+    const a = turn + (k / n) * Math.PI * 2;
+    launchShot(ammo.splice(i, 1)[0], new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), d, false);
+  }
+  impactBurst(st.p.clone().setY(0), funnelR(0) + DISCHARGE.ring);   // the blast round the storm itself
+  dischargeCd = DISCHARGE.cooldown;
+  kickSlot('discharge');
   updateBar();
 }
 // A storm too small to take a dead tree tears its branches off one at a time, leaving stubs on the trunk.
