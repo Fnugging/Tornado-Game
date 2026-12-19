@@ -3691,7 +3691,8 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
-  if (e.code === 'Digit3' && !e.repeat) toggleArmed('special');
+  if (e.code === 'Digit3' && !e.repeat) kickSlot('discharge');   // Discharge: no ability behind it yet
+  if (e.code === 'KeyR' && !e.repeat) toggleArmed('special');
   // the Composition window: C opens its Composition tab, K its Achievements tab; the same key again closes it
   if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
   if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'ach'), 'ach');
@@ -4014,6 +4015,10 @@ function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'c
 specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
 specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
 chamberMenus.push(flingMenu, hurlMenu, specialMenu);
+// Discharge (key 3): the button is in place, with no ability behind it yet, so pressing it only bounces the icon
+function kickSlot(id) { const b = $(id); b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); }
+$('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); kickSlot('discharge'); } });
+$('discharge').addEventListener('click', (e) => { if (e.detail === 0) kickSlot('discharge'); });
 const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMenu.update(); };
 function updateBar() {
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time

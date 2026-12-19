@@ -92,6 +92,10 @@ body:not(.playing) .wrecks{display:none}
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:var(--cur)}
+#discharge,#discharge:hover{background:#d95a24}   /* burnt orange */
+#discharge svg{width:100%;height:100%}
+#discharge.empty{cursor:var(--cur)}
+#discharge.empty svg{opacity:1;filter:none}
 #special,#special:hover{background:#8a2fe0}
 #special svg{width:100%;height:100%}
 #special.empty{cursor:var(--cur)}
@@ -168,7 +172,7 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .i
 .infogrid .invitem span{white-space:normal;overflow:visible;line-height:1.7}
 .infogrid kbd{flex:none;min-width:58px;padding:2px 4px;border:2px solid #fff;font:inherit;font-size:8px;text-align:center;color:#ffe27a}
 .infogrid em{font-style:normal;color:#ffe27a}
-.infogrid .g{color:#17bf1b}.infogrid .b{color:#1e5bff}.infogrid .r{color:#ff1414}.infogrid .s{color:#2ee8ff}   /* Surge Blue */
+.infogrid .g{color:#17bf1b}.infogrid .b{color:#1e5bff}.infogrid .r{color:#ff1414}.infogrid .s{color:#2ee8ff}.infogrid .d{color:#ff7a3a}   /* Surge Blue; Discharge orange */
 /* the points under an ability: each on its own line, a small square bullet, wrapped lines indented past it */
 .infogrid .pt{display:block;position:relative;padding-left:14px;margin-top:4px}
 .infogrid .pt::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;background:#ffe27a;box-shadow:1px 1px 0 #2a2238}
@@ -395,25 +399,6 @@ body:not(.playing) .mapbtn{display:none}
 <div class="pickups" id="pickups"></div>
 <div class="wrecks" id="wrecks" aria-live="polite"></div>
 <div class="actionbar" id="actionbar">
-  <button class="slot" id="surge" type="button" aria-label="Surge: 50% faster for 5 seconds, every 10 seconds (Shift)"><span class="tipup">Increase movement speed<br>by 50% for 5 seconds</span>
-    <span class="key">SHIFT</span>
-    <!-- a lightning bolt pointed at both ends, on solid blue with a soft glow circle and a thin ring behind it; the
-         bolt has a pale highlight edge, an orange shaded side and a dark drop shadow (16x16 grid) -->
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect width="16" height="16" fill="#1f4fe8"/>
-      <circle cx="8.3" cy="8.2" r="6" fill="none" stroke="#3d6cf2" stroke-width=".6"/>
-      <circle cx="8.3" cy="8.2" r="4.4" fill="#3563f0"/>
-      <polygon points="10.9,1.2 4.5,8.9 7.8,8.9 5.3,15.3 12,6.9 8.7,6.9" fill="#2a2238" transform="translate(.45 .45)"/>
-      <polygon points="10.9,1.2 4.5,8.9 7.8,8.9 5.3,15.3 12,6.9 8.7,6.9" fill="#ffd43a"/>
-      <polygon points="10.9,1.2 8.7,6.9 12,6.9 10.6,8.7 7.8,8.9 9.4,7.6" fill="#f0a020"/>
-      <polygon points="10.9,1.2 5.4,8.1 6.2,8.1" fill="#fff3a0"/>
-      <polygon points="7.8,8.9 5.3,15.3 6.6,11.6" fill="#f0a020"/>
-    </svg>
-    <span class="cd" id="surgeCd"></span>
-    <span class="cdtxt" id="surgeCdTxt"></span>
-    <span class="dur" id="surgeDur"></span>
-    <span class="label">SURGE</span>
-  </button>
   <button class="slot empty" id="fling" type="button" aria-label="Fling: throw what you have collected toward the mouse (key 1)" title="Fling (1): throw what you've collected toward the mouse">
     <span class="key">1</span>
     <!-- a black-and-white cow flat on its back with its legs in the air, hurled right over grass: a rounded body with
@@ -489,8 +474,43 @@ body:not(.playing) .mapbtn{display:none}
     <span class="count" id="bigCount">0/3</span>
     <span class="label">HURL</span>
   </button>
-  <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key 3). None yet.">
+  <button class="slot empty" id="discharge" type="button" aria-disabled="true" aria-label="Discharge: a blast wave from the storm (key 3). Not ready yet." title="Discharge (3): a blast wave from the storm. Coming soon">
     <span class="key">3</span>
+    <!-- a blast wave on burnt orange: a jagged cartoon explosion (orange, yellow, a pale core) inside a thick broken
+         shock ring with a dark shadow, two rows of swooshing air arcs rushing outward, and debris flung clear on the
+         diagonals (planks, a rock, a shingle and chips), each with a dark drop shadow (16x16 grid) -->
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" fill="#d95a24"/>
+      <circle cx="8" cy="8" r="7.2" fill="#e26c2e"/>
+      <circle cx="8" cy="8" r="5.4" fill="#ec8236"/>
+      <g fill="none" stroke-linecap="round">
+        <path d="M5.60 2.61 A5.9 5.9 0 0 1 10.40 2.61 M13.39 5.60 A5.9 5.9 0 0 1 13.39 10.40 M10.40 13.39 A5.9 5.9 0 0 1 5.60 13.39 M2.61 10.40 A5.9 5.9 0 0 1 2.61 5.60" stroke="#fff6dc" stroke-width=".6" opacity=".95"/>
+        <path d="M6.28 1.11 A7.1 7.1 0 0 1 9.72 1.11 M14.89 6.28 A7.1 7.1 0 0 1 14.89 9.72 M9.72 14.89 A7.1 7.1 0 0 1 6.28 14.89 M1.11 9.72 A7.1 7.1 0 0 1 1.11 6.28" stroke="#ffd09a" stroke-width=".45" opacity=".9"/>
+      </g>
+      <circle cx="8.35" cy="8.35" r="4.75" fill="none" stroke="#2a2238" stroke-width="1" stroke-dasharray="4.2 .8"/>
+      <circle cx="8" cy="8" r="4.75" fill="none" stroke="#fff3c8" stroke-width="1" stroke-dasharray="4.2 .8"/>
+      <polygon points="8.35,4.45 8.89,6.32 10.00,5.49 9.83,6.87 11.99,6.25 10.38,7.81 11.85,8.35 10.38,8.89 11.64,10.25 9.83,9.83 9.95,11.12 8.89,10.38 8.35,12.45 7.81,10.38 6.55,11.47 6.87,9.83 5.15,10.20 6.32,8.89 5.05,8.35 6.32,7.81 4.71,6.25 6.87,6.87 6.65,5.41 7.81,6.32" fill="#2a2238"/>
+      <polygon points="8.00,4.10 8.54,5.97 9.65,5.14 9.48,6.52 11.64,5.90 10.03,7.46 11.50,8.00 10.03,8.54 11.29,9.90 9.48,9.48 9.60,10.77 8.54,10.03 8.00,12.10 7.46,10.03 6.20,11.12 6.52,9.48 4.80,9.85 5.97,8.54 4.70,8.00 5.97,7.46 4.36,5.90 6.52,6.52 6.30,5.06 7.46,5.97" fill="#ff8a1e"/>
+      <polygon points="8.00,5.19 8.40,6.50 9.19,5.94 9.10,6.90 10.62,6.49 9.50,7.60 10.52,8.00 9.50,8.40 10.37,9.37 9.10,9.10 9.15,10.00 8.40,9.50 8.00,10.95 7.60,9.50 6.70,10.24 6.90,9.10 5.69,9.33 6.50,8.40 5.62,8.00 6.50,7.60 5.38,6.49 6.90,6.90 6.78,5.88 7.60,6.50" fill="#ffd43a"/>
+      <polygon points="8.00,6.25 8.26,7.03 8.74,6.71 8.71,7.29 9.64,7.05 8.97,7.74 9.57,8.00 8.97,8.26 9.48,8.86 8.71,8.71 8.72,9.25 8.26,8.97 8.00,9.85 7.74,8.97 7.19,9.40 7.29,8.71 6.56,8.83 7.03,8.26 6.52,8.00 7.03,7.74 6.36,7.05 7.29,7.29 7.23,6.67 7.74,7.03" fill="#fff6c0"/>
+      <circle cx="8" cy="8" r=".6" fill="#fff"/>
+      <!-- debris, each piece over its own shadow -->
+      <g transform="rotate(-38 13 2.9)"><rect x="11.95" y="2.75" width="2.6" height=".9" fill="#2a2238"/><rect x="11.6" y="2.4" width="2.6" height=".9" fill="#a8743a"/><rect x="11.6" y="2.4" width="2.6" height=".26" fill="#c99456"/><rect x="12.8" y="2.4" width=".2" height=".9" fill="#7a5226"/></g>
+      <g transform="rotate(30 2.9 13)"><rect x="1.95" y="12.95" width="2.2" height=".8" fill="#2a2238"/><rect x="1.6" y="12.6" width="2.2" height=".8" fill="#a8743a"/><rect x="1.6" y="12.6" width="2.2" height=".24" fill="#c99456"/></g>
+      <polygon points="2.05,2.65 3.15,2.0 4.05,2.85 3.5,3.85 2.4,3.75" fill="#2a2238"/>
+      <polygon points="1.7,2.3 2.8,1.65 3.7,2.5 3.15,3.5 2.05,3.4" fill="#8f8a96"/>
+      <polygon points="1.7,2.3 2.8,1.65 3.7,2.5 2.8,2.5" fill="#b4b0ba"/>
+      <polygon points="12.45,12.55 14.15,12.1 14.5,13.4 12.85,13.9" fill="#2a2238"/>
+      <polygon points="12.1,12.2 13.8,11.75 14.15,13.05 12.5,13.55" fill="#5c4a66"/>
+      <polygon points="12.1,12.2 13.8,11.75 13.88,12.12 12.22,12.58" fill="#7a6886"/>
+      <g fill="#2a2238"><rect x="11.55" y=".95" width=".6" height=".6"/><rect x="14.85" y="11.2" width=".6" height=".6"/><rect x="4.75" y="14.75" width=".55" height=".55"/><rect x="1.05" y="4.85" width=".55" height=".55"/></g>
+      <g fill="#7a5226"><rect x="11.25" y=".65" width=".6" height=".6"/><rect x="4.45" y="14.45" width=".55" height=".55"/></g>
+      <g fill="#8f8a96"><rect x="14.55" y="10.9" width=".6" height=".6"/><rect x=".75" y="4.55" width=".55" height=".55"/></g>
+    </svg>
+    <span class="label">DISCHARGE</span>
+  </button>
+  <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key R). None yet.">
+    <span class="key">R</span>
     <!-- a ringed star on purple: a long four-point star (yellow, a pale inner star) over a smaller diagonal star (yellow,
          an orange inner star), on a soft glow inside a thin ring, a hot orange-and-white core, a few white sparks,
          with a dark drop shadow behind the long star (16x16 grid) -->
@@ -507,6 +527,25 @@ body:not(.playing) .mapbtn{display:none}
       <g fill="#fff"><rect x="2.6" y="4.6" width=".6" height=".6"/><rect x="12.6" y="11" width=".6" height=".6"/><rect x="11.4" y="2.6" width=".5" height=".5"/><rect x="3.8" y="12.2" width=".5" height=".5"/></g>
     </svg>
     <span class="label">SPECIAL</span>
+  </button>
+  <button class="slot" id="surge" type="button" aria-label="Surge: 50% faster for 5 seconds, every 10 seconds (Shift)"><span class="tipup">Increase movement speed<br>by 50% for 5 seconds</span>
+    <span class="key">SHIFT</span>
+    <!-- a lightning bolt pointed at both ends, on solid blue with a soft glow circle and a thin ring behind it; the
+         bolt has a pale highlight edge, an orange shaded side and a dark drop shadow (16x16 grid) -->
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" fill="#1f4fe8"/>
+      <circle cx="8.3" cy="8.2" r="6" fill="none" stroke="#3d6cf2" stroke-width=".6"/>
+      <circle cx="8.3" cy="8.2" r="4.4" fill="#3563f0"/>
+      <polygon points="10.9,1.2 4.5,8.9 7.8,8.9 5.3,15.3 12,6.9 8.7,6.9" fill="#2a2238" transform="translate(.45 .45)"/>
+      <polygon points="10.9,1.2 4.5,8.9 7.8,8.9 5.3,15.3 12,6.9 8.7,6.9" fill="#ffd43a"/>
+      <polygon points="10.9,1.2 8.7,6.9 12,6.9 10.6,8.7 7.8,8.9 9.4,7.6" fill="#f0a020"/>
+      <polygon points="10.9,1.2 5.4,8.1 6.2,8.1" fill="#fff3a0"/>
+      <polygon points="7.8,8.9 5.3,15.3 6.6,11.6" fill="#f0a020"/>
+    </svg>
+    <span class="cd" id="surgeCd"></span>
+    <span class="cdtxt" id="surgeCdTxt"></span>
+    <span class="dur" id="surgeDur"></span>
+    <span class="label">SURGE</span>
   </button>
   <!-- hovering Fling or Hurl pops up its list: what's loaded, and a click picks what goes next -->
   <div class="flingmenu" id="flingMenu" hidden>
@@ -615,7 +654,8 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><kbd>SHIFT</kbd><span><em class="s">Surge</em>: Increase your movement speed by 50% for 5 seconds. Surge has a 10 second cooldown.</span></div>
     <div class="invitem"><kbd>1</kbd><span><em class="g">Fling</em>: Fling allows you to fire the small objects that you have collected as though they were bullets. Use Fling to destroy larger objects or cause damage to enemies.<span class="pt">Press 1 to arm Fling and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt">Hover over the Fling icon to select which objects you would like to fling. When Fling uses up all of one item type, it will automatically chamber the next item in its inventory.</span><span class="pt">Fling has no cooldown.</span></span></div>
     <div class="invitem"><kbd>2</kbd><span><em class="b">Hurl</em>: Hurl allows you to launch the larger objects that can be found around the map.<span class="pt">Hurl has a shorter range than Fling, but causes area-of-effect damage, so requires less accuracy.</span><span class="pt">The number of objects that can be picked up and hurled starts at 3 and increases as you grow.</span><span class="pt">Hurl has a 3-second cooldown.</span></span></div>
-    <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
+    <div class="invitem"><kbd>3</kbd><span><em class="d">Discharge</em>: a blast wave from the storm. Coming soon</span></div>
+    <div class="invitem"><kbd>R</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: what the storm is made of, by material, with each one's share</span></div>
     <div class="invitem"><kbd>K</kbd><span>Achievements (the second tab of the Composition window)</span></div>
