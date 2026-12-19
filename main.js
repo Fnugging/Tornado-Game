@@ -4072,6 +4072,7 @@ let surgeEnd = -1, surgeReady = 0;
 const surging = () => clockNow() < surgeEnd;
 function surge() {
   if (!started || annHold) return;
+  surgeBtn.classList.remove('lockpulse'); void surgeBtn.offsetWidth; surgeBtn.classList.add('lockpulse');   // the lock-on plays once per press, cooldown or not (index.html)
   const now = clockNow();
   if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`, 'cooldown'); return; }
   surgeEnd = now + SURGE_TIME;
