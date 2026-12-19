@@ -1047,7 +1047,7 @@ const TYPES = {
   // A weathered dead tree (MODELS.md rules 2, 4, 6): one smooth trunk that flares into roots diving into the ground,
   // and limbs that each curve a little and taper to a snapped, pale end, with ridged bark that greys toward the tips.
   // The skeleton (and every rand()/rr()/pick() draw) is the one the map was laid out with; only the wood is new.
-  deadtree: { req: 1.6, gain: 7, r: 1.4, build: ({ style, variant }) => {
+  deadtree: { req: 1.6, gain: 7, r: 1.4, large: true, build: ({ style, variant }) => {
     style ??= variant ?? Math.floor(rand() * 3);   // the map passes style; the model viewer passes variant
     const c = pick([0x6e6258, 0x7a6c60, 0x5e544c]), parts = [];
     // Each main branch (with its side branches and twigs) is kept as its own group, so a dust devil
@@ -1224,7 +1224,7 @@ const TYPES = {
   } },
   // a rowboat pulled up on the sand, bow along +z: one continuous lofted hull with a transom (models.js), gunwale
   // rails along its top edge, a keel and stem, ribs, two thwarts that fit wall to wall, and the oars lying on them
-  rowboat: { req: 1.0, gain: 4, r: 1.6, build: () => {
+  rowboat: { req: 1.0, gain: 4, r: 1.6, large: true, build: () => {
     const paint = pick([0x5e7a8a, 0x8a4a3a, 0xd8d0c0, 0x6a7a5a]), wood = 0x8a7862, rail = 0x5e4c3c, H = hull();
     shape('boatFit', () => {   // the rails, keel, stem and ribs, all following the hull exactly
       const b = new Builder(), zs = [];
@@ -1268,7 +1268,7 @@ const TYPES = {
     return parts;
   } },
   // a pine: a straight trunk flaring at the root, four drooping tiers of jagged foliage, darker underneath each tier
-  pine: { req: 1.2, gain: 6, r: 1.4, build: () => {
+  pine: { req: 1.2, gain: 6, r: 1.4, large: true, build: () => {
     const h = rr(5, 8), g = pick([0x3e5a3a, 0x4a6440, 0x36503a]);
     const tiers = [];
     for (let k = 0; k < 3; k++) tiers.push([rr(0.9, 1.1), rr(0.9, 1.1), rand()]);   // (drawn as before, so the woods stand where they did)
@@ -1283,7 +1283,7 @@ const TYPES = {
     return parts;
   } },
   // a weathered boulder, sunk into the ground, with a smaller rock at its foot
-  boulder: { req: 1.4, gain: 5, r: 1.3, build: () => {
+  boulder: { req: 1.4, gain: 5, r: 1.3, large: true, build: () => {
     const s = rr(0.8, 1.5), c = pick([0x8a8278, 0x7a746c, 0x968c80]), v = Math.floor(s * 997) % 4;
     const rock = (k) => shape('boulder' + k, () => boulderGeometry(13 + k * 4441));
     return [P(rock(v), c, 0, s * 0.2, 0, s * 1.2, s * 1.25, s, 0, s * 9, 0), P(rock((v + 2) % 4), shade(c, 0.9), s * 1.05, s * 0.06, s * 0.35, s * 0.45, s * 0.42, s * 0.4, 0, s * 23, 0)];
@@ -5093,6 +5093,10 @@ function step(dt, t) {
         if (t - fullAt > 4) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
       }
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
+      if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
+        if (stripBranch(g, t)) continue;
+        if (st.lvl >= STUMP_LVL && bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+      }
       strain(g, t, dt, need, dx, dz);
       continue;
     }
