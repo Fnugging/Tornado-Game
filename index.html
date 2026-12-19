@@ -26,8 +26,8 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .bar i{position:relative;display:block;height:100%;width:0;min-width:10px;border-radius:999px;
   background:linear-gradient(#f7ecbc 0 2px,#e6cc66 2px 55%,#d6b552 55% calc(100% - 3px),#bf9a42 calc(100% - 3px))}
 #toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}   /* messages stack, newest below */
-#zonetoast{position:fixed;left:50%;top:68px;transform:translateX(-50%);pointer-events:none}   /* the zone title, just under the growth bar */
-#zonetoast .toast{font-size:12.4px}   /* the size of the Surge and other alerts */
+#zonetoast{position:fixed;left:50%;top:25%;transform:translate(-50%,-50%);pointer-events:none}   /* the zone title, a quarter of the way down */
+#zonetoast .toast{font-size:24.8px;color:#e0b26a;text-shadow:3px 3px 0 #140e1c}   /* twice the alerts' size, sandy brown, a darker shadow to read over the sand */
 .toast{font-size:11px;text-shadow:2px 2px 0 #2a2238;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
 .toast.cooldown{color:#ffe600;font-size:12.4px}   /* the warnings, the same size as the "now armed" notes */
 /* destruction announcements: bright orange, left of the funnel, the same size as the pickup list and pulsing like it */
