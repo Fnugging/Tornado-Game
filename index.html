@@ -350,7 +350,10 @@ body:not(.playing) .mapbtn{display:none}
 @keyframes annOut{
   0%{opacity:1;transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
   100%{opacity:1;transform:translateX(-170vw) skewX(14deg)}}
-.announce .anncont{position:relative;margin:22px 0 0;font-size:13px;color:#ff1414;text-shadow:2px 2px 0 #2a2238;visibility:hidden}
+.announce .anncont{position:relative;margin:22px 0 0;font-size:16px;color:#ff1414;text-shadow:3px 3px 0 #140e1c;visibility:hidden}
+/* its own pulse rather than the hard on/off blink: it fades up from faint, holds fully solid, then fades down again */
+.announce .anncont.blink{animation:annBlink 1.6s ease-in-out infinite}
+@keyframes annBlink{0%,100%{opacity:.15}35%,65%{opacity:1}}
 .announce.go .anncont{visibility:visible}
 @keyframes wind{to{background-position:-496px 3.0%,-447px 5.1%,-1341px 7.3%,-1290px 9.4%,-448px 11.5%,-370px 13.7%,-939px 15.8%,-558px 18.0%,-1082px 20.1%,-898px 22.2%,-897px 24.4%,-993px 26.5%,-1056px 28.6%,-480px 30.8%,-471px 32.9%,-536px 35.0%,-1076px 37.2%,-744px 39.3%,-174px 41.5%,-1593px 43.6%,-466px 45.7%,-842px 47.9%,-1722px 50.0%,-1107px 52.1%,-460px 54.3%,-950px 56.4%,-259px 58.5%,-1338px 60.7%,-217px 62.8%,-216px 65.0%,-886px 67.1%,-224px 69.2%,-386px 71.4%,-334px 73.5%,-1096px 75.6%,-800px 77.8%,-1278px 79.9%,-562px 82.0%,-561px 84.2%,-854px 86.3%,-448px 88.5%,-302px 90.6%,-430px 92.7%,-558px 94.9%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand);
