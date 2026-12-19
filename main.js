@@ -3813,9 +3813,10 @@ function dropToast(el) {
   el.classList.add('leaving'); el.style.opacity = 0;
   el.goneT = setTimeout(() => el.remove(), 700);
 }
-function toast(msg, cls = '', boxId = 'toast', hold = 2200) {   // boxId 'zonetoast': the zone title, a quarter down the screen
+function toast(msg, cls = '', boxId = 'toast', hold = 2200, fresh = false) {   // boxId 'zonetoast': the zone title; fresh: always a new line at the bottom (the old one fades out)
   const box = $(boxId), key = cls + '|' + msg.replace(/[0-9]+/g, '#'), zone = boxId === 'zonetoast';
   let el = [...box.children].find((e) => e.dataset.key === key && !e.classList.contains('leaving'));
+  if (el && fresh) { dropToast(el); el = null; }
   if (!el) {
     el = document.createElement('div'); el.dataset.key = key; el.className = 'toast ' + cls;
     box.appendChild(el);
@@ -4255,7 +4256,7 @@ invBtn.addEventListener('click', (e) => { if (e.detail === 0) setInventory(!invO
 $('invClose').addEventListener('click', () => { setInventory(false); invBtn.focus(); });
 invEl.addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks in the window never steer or throw
 function setArmed(mode) {
-  if (mode && mode !== armed) toast(mode.toUpperCase() + ' ENGAGED', 'arm-' + mode, 'toast', ARM_SHOW * 1000);   // FLING / HURL / SPECIAL ENGAGED, in the alert list
+  if (mode && mode !== armed) toast(mode.toUpperCase() + ' ENGAGED', 'arm-' + mode, 'toast', ARM_SHOW * 1000, true);   // FLING / HURL / SPECIAL ENGAGED, a new line on every swap
   armed = mode || ''; updateBar();
 }
 const toggleArmed = (mode) => { if (!annHold) setArmed(armed === mode ? '' : mode); };
