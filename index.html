@@ -124,17 +124,11 @@ body:not(.playing) .wrecks{display:none}
 /* Discharge and Surge aren't held: each press (cooldown or not) plays the lock-on once: the same snap in, a short hold, a fade */
 .actionbar #discharge.lockpulse::after,.actionbar #surge.lockpulse::after{animation:lockpulse .55s ease-out forwards}
 @keyframes lockpulse{0%{inset:-18px;opacity:.5}19%{inset:-5px;opacity:1}27%{inset:-6px;opacity:1}64%{inset:-6px;opacity:1}100%{inset:-6px;opacity:0}}
-/* Fling, Hurl and Special: each press (relock in main.js) plays the Discharge/Surge pulse on a second set of
-   brackets over the ones that stay on while the ability is engaged: snap in, a short hold, a fade */
-.actionbar #fling::before,.actionbar #hurl::before,.actionbar #special::before{content:"";position:absolute;inset:-6px;pointer-events:none;opacity:0;filter:drop-shadow(2px 2px 0 #2a2238);
-  background:linear-gradient(#fff,#fff) 0 0/11px 2px,linear-gradient(#fff,#fff) 0 0/2px 11px,
-    linear-gradient(#fff,#fff) 100% 0/11px 2px,linear-gradient(#fff,#fff) 100% 0/2px 11px,
-    linear-gradient(#fff,#fff) 0 100%/11px 2px,linear-gradient(#fff,#fff) 0 100%/2px 11px,
-    linear-gradient(#fff,#fff) 100% 100%/11px 2px,linear-gradient(#fff,#fff) 100% 100%/2px 11px;background-repeat:no-repeat}
-.actionbar .slot.relock::before{animation:lockecho .55s ease-out forwards}
-/* the same snap, hold and fade as lockpulse, landing 4px further out so it shows round the brackets that stay */
-@keyframes lockecho{0%{inset:-22px;opacity:.5}19%{inset:-9px;opacity:1}27%{inset:-10px;opacity:1}64%{inset:-10px;opacity:1}100%{inset:-10px;opacity:0}}
-@media (prefers-reduced-motion:reduce){.actionbar .slot.armed::after{animation:none}.actionbar .slot.relock::before{animation:lockfade .55s step-end forwards}}
+/* Fling, Hurl and Special: each press of the key (relock in main.js) replays the Discharge/Surge pulse's snap on the
+   one set of brackets, which then stay on (no fade) while the ability is engaged */
+.actionbar .slot.armed.relock::after{animation:relock .55s ease-out forwards}
+@keyframes relock{0%{inset:-18px;opacity:.5}19%{inset:-5px;opacity:1}27%{inset:-6px;opacity:1}100%{inset:-6px;opacity:1}}
+@media (prefers-reduced-motion:reduce){.actionbar .slot.armed::after{animation:none}.actionbar .slot.armed.relock::after{animation:none}}
 @media (prefers-reduced-motion:reduce){.actionbar #discharge.lockpulse::after,.actionbar #surge.lockpulse::after{animation:lockfade .55s step-end forwards}@keyframes lockfade{0%{inset:-6px;opacity:1}100%{inset:-6px;opacity:0}}}
 
 /* Fling / Hurl aim: a red crosshair (the system one can't be coloured), with a thin dark edge so it shows on the sky too */

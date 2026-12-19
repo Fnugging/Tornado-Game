@@ -4575,8 +4575,8 @@ function setArmed(mode) {
   if (mode && mode !== armed) toast(mode.toUpperCase() + ' ENGAGED', 'arm-' + mode, 'toast', ARM_SHOW * 1000, true);   // FLING / HURL / SPECIAL ENGAGED, a new line on every swap
   armed = mode || ''; updateBar();
 }
-const toggleArmed = (mode) => { if (!annHold) { setArmed(armed === mode ? '' : mode); if (armed) relock(mode); } };
-// replays the lock-on snap on an engaged button (Fling, Hurl, Special), on every press of its key or click that arms it
+const toggleArmed = (mode) => { if (!annHold) setArmed(armed === mode ? '' : mode); };
+// replays the lock-on snap on an engaged button (Fling, Hurl, Special), on every press of its key
 function relock(mode) { const b = $(mode); b.classList.remove('relock'); void b.offsetWidth; b.classList.add('relock'); }
 flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
 hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('hurl'); } });
