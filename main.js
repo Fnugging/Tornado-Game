@@ -3551,7 +3551,7 @@ function gather(type, at) {
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'derrick', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set(['tumbleweed', 'bone', 'debris', 'fish', 'frog', 'turtle']);
+const NO_AMMO = new Set([]);   // (empty for now: tumbleweed, bone, debris, fish, frog and turtle went back to Fling)
 const kept = [];
 function collected(type, entry) {
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
