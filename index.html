@@ -127,6 +127,7 @@ body:not(.playing) .wrecks{display:none}
 /* Fling, Hurl and Special: each press of the key (relock in main.js) replays the Discharge/Surge pulse's snap on the
    one set of brackets, which then stay on (no fade) while the ability is engaged */
 .actionbar .slot.armed.relock::after{animation:relock .55s ease-out forwards}
+.actionbar .slot.armed.unlocked::after{opacity:0;animation:none}   /* engaged, but another button was pressed since (lockOnly in main.js) */
 @keyframes relock{0%{inset:-18px;opacity:.5}19%{inset:-5px;opacity:1}27%{inset:-6px;opacity:1}100%{inset:-6px;opacity:1}}
 @media (prefers-reduced-motion:reduce){.actionbar .slot.armed::after{animation:none}.actionbar .slot.armed.relock::after{animation:none}}
 @media (prefers-reduced-motion:reduce){.actionbar #discharge.lockpulse::after,.actionbar #surge.lockpulse::after{animation:lockfade .55s step-end forwards}@keyframes lockfade{0%{inset:-6px;opacity:1}100%{inset:-6px;opacity:0}}}
