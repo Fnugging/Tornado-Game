@@ -3567,9 +3567,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' && !e.repeat) toggleArmed('fling');
   if (e.code === 'Digit2' && !e.repeat) toggleArmed('hurl');
   if (e.code === 'Digit3' && !e.repeat) toggleArmed('special');
-  // the Composition window: C opens its Composition tab, K its Statistics tab; the same key again closes it
+  // the Composition window: C opens its Composition tab, K its Achievements tab; the same key again closes it
   if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
-  if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'stats'), 'stats');
+  if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'ach'), 'ach');
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
   if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
@@ -3974,22 +3974,13 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   gasstore: '#7d97a8', gascanopy: '#7d97a8', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
-// ---------- Statistics window: running totals of everything collected or destroyed this game ----------
-const STAT_GROUPS = [
-  ['Scrap', ['tumbleweed', 'bone', 'skull', 'debris', 'crate', 'wheel', 'post', 'hay', 'trough', 'plank', 'log', 'cinderblock', 'scrap',
-    'deadtree', 'branch', 'fish', 'frog', 'turtle', 'boot', 'bike', 'cart', 'tv', 'sofa', 'bed', 'fridge', 'microwave', 'tire', 'engine',
-    'driftwood', 'rowboat', 'buoy', 'pine', 'boulder', 'orecart', 'coal', 'grain', 'gaspump', 'icebox']],
-  ['Livestock', ['cow']],
-  ['Automobiles', ['tractor', 'junkcar', 'pickup']],
-  ['Structures Destroyed', ['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine', 'dock', 'gasstore', 'gascanopy', 'gassign']],
-  ['Rolling Stock', ['locomotive', 'freightcar']],
-];
-const STRUCTURES = new Set(STAT_GROUPS[3][1]);
-const STAT_NAMES = { mobilehome: 'Trailer', shack: 'Fishing Shack (house)', cabin: 'Log Cabin (house)' };
+// ---------- Running totals of everything collected or destroyed this game ----------
+// (no longer shown anywhere; kept so achievements can be built on them)
+const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'pumpjack', 'mine',
+  'dock', 'gasstore', 'gascanopy', 'gassign']);   // counted when wrecked rather than when picked up
 const stats = new Map();
 function stat(type) {
   stats.set(type, (stats.get(type) || 0) + 1);
-  updateStats();
 }
 // ---------- Info window (O): the controls and what each ability does ----------
 const infoEl = $('info'), infoBtn = $('infoBtn');
@@ -4020,21 +4011,8 @@ mapBtn.addEventListener('click', (e) => { if (e.detail === 0) setMap(!mapOpen); 
 $('zoneMapClose').addEventListener('click', () => { setMap(false); mapBtn.focus(); });
 zoneMapEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
-// the Statistics tab of the Composition window: lifetime totals, kept up to date while it's showing
-function updateStats() {
-  if (!invOpen || invTab !== 'stats') return;
-  const known = new Set(STAT_GROUPS.flatMap((g) => g[1]));
-  const extra = [...stats.keys()].filter((k) => !known.has(k));   // anything new that isn't sorted yet goes under Scrap
-  $('statsGrid').innerHTML = STAT_GROUPS.map(([title, types], k) => {
-    const list = k === 0 ? [...types, ...extra] : types;
-    const sum = list.reduce((s, t) => s + (stats.get(t) || 0), 0);
-    return `<div class="statsec">${title.toUpperCase()}<span>${sum}</span></div>` + list
-      .map((t) => [t, stats.get(t) || 0]).sort((a, b) => b[1] - a[1])
-      .map(([t, n]) => `<div class="invitem${n ? '' : ' zero'}"><i style="background:${SWATCH[t] || '#fff'}"></i><span>${STAT_NAMES[t] || nameOf(t)}</span><b>${n}</b></div>`).join('');
-  }).join('');
-}
 const invEl = $('inv'), invBtn = $('invBtn');
-let invOpen = false, invTab = 'comp';   // which tab shows: 'comp' (what the storm is made of) or 'stats' (lifetime totals)
+let invOpen = false, invTab = 'comp';   // which tab shows: 'comp' (what the storm is made of) or 'ach' (achievements, empty for now)
 function setInventory(open, tab) {
   invOpen = open;
   if (tab) invTab = tab;
@@ -4048,18 +4026,17 @@ function setInventory(open, tab) {
     b.setAttribute('aria-selected', String(on));
   }
   $('compPanel').hidden = invTab !== 'comp';
-  $('statsPanel').hidden = invTab !== 'stats';
-  invEl.classList.toggle('statsmode', invTab === 'stats');
+  $('achPanel').hidden = invTab !== 'ach';
   updateInventory();
-  updateStats();
 }
 for (const b of invEl.querySelectorAll('.invtab')) b.addEventListener('click', () => setInventory(true, b.dataset.tab));
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
   ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
-  ['Metal', ['scrap', 'engine', 'tire', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy', 'gaspump', 'icebox',
+  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy', 'gaspump', 'icebox',
     'tractor', 'junkcar', 'pickup', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
+  ['Rubber', ['tire']],
   ['Bone', ['bone', 'skull']],
   ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'boot', 'cow', 'grain']],
   ['Stone', ['boulder', 'cinderblock', 'coal']],

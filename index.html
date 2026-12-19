@@ -143,6 +143,7 @@ body:not(.playing) .zonebar{display:none}
 .invtab:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
 .invpanel{display:flex;flex-direction:column;min-height:0;flex:1}
 .invpanel[hidden]{display:none}
+#achPanel{min-height:200px}   /* (empty for now, but the window keeps a size) */
 .invclose{width:26px;height:26px;padding:0;background:none;border:2px solid #fff;color:#fff;font:inherit;font-size:10px;cursor:var(--cur-hand)}
 .invclose:hover{background:rgba(255,255,255,.15)}
 .invclose:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
@@ -168,7 +169,6 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .i
 /* the points under an ability: each on its own line, a small square bullet, wrapped lines indented past it */
 .infogrid .pt{display:block;position:relative;padding-left:14px;margin-top:4px}
 .infogrid .pt::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;background:#ffe27a;box-shadow:1px 1px 0 #2a2238}
-.inv.statsmode{max-height:min(70vh,520px)}
 /* the right-hand column's buttons: a small label to their left on hover */
 .sidebtn::after{content:attr(data-tip);position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:10px;padding:5px 7px 4px;font-size:8px;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s}
 .sidebtn:hover::after{opacity:1}
@@ -235,13 +235,12 @@ body:not(.playing) .mapbtn{display:none}
 .cat-metal{color:#c9ccd4}
 .cat-bone{color:#efe6cf}
 .cat-stone{color:#7c7c86}
+.cat-rubber{color:#a8968a}
 .cat-junk{color:#b5532e}
 .compitem{display:flex;align-items:center;gap:8px;padding:2px 0 2px 16px}
 .compitem i{flex:none;width:12px;height:12px;box-shadow:inset -3px -3px 0 rgba(0,0,0,.3),1px 1px 0 #2a2238}
 .compitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .compitem b{font-weight:400;color:#ffe27a}
-#statsPanel .invitem{padding:4px 6px}
-#statsPanel .invitem.zero{opacity:.45}
 /* A new category: a band of rushing wind sweeps in from the right, spans the whole screen with the category in
    bold red (which pulses before it goes), then rushes off to the left. The band is many streaks of every
    thickness (blacks, greys, browns, pale dust) racing left at different speeds over a dark core. */
@@ -624,7 +623,7 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><kbd>3</kbd><span><em>Special</em>: rare, temporary abilities. None yet</span></div>
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: what the storm is made of, by material, with each one's share</span></div>
-    <div class="invitem"><kbd>K</kbd><span>Statistics: totals for the game (the second tab of the Composition window)</span></div>
+    <div class="invitem"><kbd>K</kbd><span>Achievements (the second tab of the Composition window)</span></div>
     <div class="invitem"><kbd>M</kbd><span>Map: the whole zone from above, and where you are</span></div>
     <div class="invitem"><kbd>I</kbd><span>Info: this window</span></div>
     <div class="invitem"><kbd>ESC</kbd><span>Disarm Fling or Hurl and close windows</span></div>
@@ -632,16 +631,14 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><span><b class="g">GREEN</b> can be flung · <b class="b">BLUE</b> can be hurled · <b class="r">RED</b> only feeds the storm</span></div>
   </div>
 </div>
-<div class="inv" id="inv" role="dialog" aria-label="Composition and statistics" hidden>
-  <div class="invhead"><div class="invtabs" role="tablist"><button class="invtab on" type="button" role="tab" data-tab="comp" aria-selected="true" aria-controls="compPanel">COMPOSITION</button><button class="invtab" type="button" role="tab" data-tab="stats" aria-selected="false" aria-controls="statsPanel">STATISTICS</button></div><button class="invclose" id="invClose" type="button" aria-label="Close composition">X</button></div>
+<div class="inv" id="inv" role="dialog" aria-label="Composition and achievements" hidden>
+  <div class="invhead"><div class="invtabs" role="tablist"><button class="invtab on" type="button" role="tab" data-tab="comp" aria-selected="true" aria-controls="compPanel">COMPOSITION</button><button class="invtab" type="button" role="tab" data-tab="ach" aria-selected="false" aria-controls="achPanel">ACHIEVEMENTS</button></div><button class="invclose" id="invClose" type="button" aria-label="Close composition">X</button></div>
   <div class="invpanel" id="compPanel" role="tabpanel">
     <div class="invsub" id="invSub"></div>
     <div class="invempty" id="invEmpty">Nothing collected yet.<br>Pass over things to suck them in.</div>
     <div class="invgrid" id="invGrid"></div>
   </div>
-  <div class="invpanel" id="statsPanel" role="tabpanel" hidden>
-    <div class="invgrid" id="statsGrid"></div>
-  </div>
+  <div class="invpanel" id="achPanel" role="tabpanel" hidden></div>   <!-- achievements: empty until they're decided -->
 </div>
 <div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span><ul id="annStats"></ul><p class="blink anncont">PRESS SPACE TO CONTINUE</p></div>
 <div class="stick" id="stick"><i></i></div>
