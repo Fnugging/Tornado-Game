@@ -3926,7 +3926,7 @@ let hurlCd = 0;
 // Discharge (key 3): everything it throws comes from the Fling pool; recharges like Hurl, with the same draining shade
 const DISCHARGE = {
   count: 16,          // things thrown at once, evenly round the circle (fewer if the storm holds fewer)
-  range: [14, 1.5],   // how far out they land: metres, plus this much per metre of funnel height
+  range: [10.5, 1.125],   // how far out they land: metres, plus this much per metre of funnel height
   ring: 4,            // the blast ring round the storm: this far past the funnel's foot (it spreads to twice that)
   cooldown: 5,        // seconds
 };

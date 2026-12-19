@@ -87,8 +87,11 @@ body:not(.playing) .wrecks{display:none}
 .modes div.fading{opacity:0;transition:opacity 1s linear}
 @keyframes modein{0%{opacity:0;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
 /* Surge: a small label above the button on hover, styled like the side buttons' labels */
-#surge .tipup{position:absolute;right:-3px;bottom:100%;margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:left;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
-#surge:hover .tipup{opacity:1}
+#surge .tipup,#discharge .tipup{position:absolute;right:-3px;bottom:100%;margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:left;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
+#surge:hover .tipup,#discharge:hover .tipup{opacity:1}
+#discharge .tipup{right:auto;left:50%;transform:translateX(-50%)}   /* (centred over its button) */
+.tipup .tipname{font-weight:normal;color:#2ee8ff}   /* Surge Blue */
+#discharge .tipup .tipname{color:#ff7a3a}   /* Discharge orange, as in the Info window */
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ffe27a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:var(--cur)}
@@ -474,7 +477,7 @@ body:not(.playing) .mapbtn{display:none}
     <span class="count" id="bigCount">0/3</span>
     <span class="label">HURL</span>
   </button>
-  <button class="slot empty" id="discharge" type="button" aria-label="Discharge: blast up to 16 collected objects out of the storm in every direction (key 3)" title="Discharge (3): blast up to 16 of the things you hold most of out in a ring. Recharges in 5 seconds">
+  <button class="slot empty" id="discharge" type="button" aria-label="Discharge: blast up to 16 collected objects out of the storm in every direction (key 3)"><span class="tipup"><b class="tipname">Discharge:</b> Send objects flying<br>in all directions</span>
     <span class="key">3</span>
     <!-- a blast wave on burnt orange: a jagged cartoon explosion (orange, yellow, a pale core) inside a thick broken
          shock ring with a dark shadow, two rows of swooshing air arcs rushing outward, and debris flung clear on the
@@ -530,7 +533,7 @@ body:not(.playing) .mapbtn{display:none}
     </svg>
     <span class="label">SPECIAL</span>
   </button>
-  <button class="slot" id="surge" type="button" aria-label="Surge: 50% faster for 5 seconds, every 10 seconds (Shift)"><span class="tipup">Increase movement speed<br>by 50% for 5 seconds</span>
+  <button class="slot" id="surge" type="button" aria-label="Surge: 50% faster for 5 seconds, every 10 seconds (Shift)"><span class="tipup"><b class="tipname">Surge:</b> Increase movement speed<br>by 50% for 5 seconds</span>
     <span class="key">SHIFT</span>
     <!-- a lightning bolt pointed at both ends, on solid blue with a soft glow circle and a thin ring behind it; the
          bolt has a pale highlight edge, an orange shaded side and a dark drop shadow (16x16 grid) -->
