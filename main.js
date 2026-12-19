@@ -4196,10 +4196,10 @@ for (const b of invEl.querySelectorAll('.invtab')) b.addEventListener('click', (
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
   ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine']],
-  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'buoy', 'gaspump', 'icebox',
+  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'gaspump', 'icebox',
     'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
-  ['Plastic', []],   // (nothing yet)
+  ['Plastic', ['buoy']],
   ['Bone', ['bone', 'skull']],
   ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'boot', 'cow', 'grain']],
   ['Stone', ['boulder', 'cinderblock', 'coal']],
