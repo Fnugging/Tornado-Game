@@ -4000,11 +4000,11 @@ addEventListener('keydown', (e) => {
   if (annHold) { e.preventDefault(); if (e.code === 'Space' && !e.repeat) continueAnn(); return; }   // the level-up banner is waiting: only Space dismisses it, every other key does nothing
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-  // 1 and 2 only ever arm Fling or Hurl (pressing the key again keeps it armed); clicking the button still toggles
+  // 1, 2 and R only ever arm Fling, Hurl or Special (pressing the key again keeps it armed); clicking the button still toggles
   if (e.code === 'Digit1' && !e.repeat && !annHold) setArmed('fling');
   if (e.code === 'Digit2' && !e.repeat && !annHold) setArmed('hurl');
   if (e.code === 'Digit3' && !e.repeat) discharge();
-  if (e.code === 'KeyR' && !e.repeat) toggleArmed('special');
+  if (e.code === 'KeyR' && !e.repeat && !annHold) setArmed('special');
   // the Composition window: C opens its Composition tab, K its Achievements tab; the same key again closes it
   if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
   if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'ach'), 'ach');
