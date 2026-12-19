@@ -179,10 +179,11 @@ body:not(.playing) .actionbar, body:not(.playing) .invbtn, body:not(.playing) .i
 /* map: a globe above the info button; its window, in the middle of the screen, shows the whole zone from above */
 .mapbtn{position:fixed;right:16px;bottom:250px;z-index:2}
 body:not(.playing) .mapbtn{display:none}
-.zonemap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;display:flex;flex-direction:column;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px}
+.zonemap{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:4px 4px 0 #2a2238;font-size:9px}
 .zonemap[hidden]{display:none}
 .zmwrap{position:relative;display:flex;justify-content:center;padding:10px 12px 12px}
-.zonemap canvas{position:static;display:block;width:auto;height:min(76vh,680px);aspect-ratio:1/2;border:2px solid rgba(255,255,255,.35);image-rendering:pixelated}
+/* the map hangs under the growth bar and stops above the action buttons (they take the bottom ~125px) */
+.zonemap canvas{position:static;display:block;width:auto;height:max(160px,min(calc(100vh - 280px),680px));aspect-ratio:1/2;border:2px solid rgba(255,255,255,.35);image-rendering:pixelated}
 .zmn{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:10px;color:#ff3b3b;text-shadow:1px 1px 0 #2a2238}
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
