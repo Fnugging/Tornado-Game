@@ -4025,9 +4025,17 @@ function setInventory(open, tab) {
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', String(on));
   }
-  $('compPanel').hidden = invTab !== 'comp';
-  $('achPanel').hidden = invTab !== 'ach';
+  // the window keeps the Composition tab's size on every tab: lay out the Composition tab, measure it, then hold
+  // that height while another tab shows
+  invEl.style.height = '';
+  $('compPanel').hidden = false;
+  $('achPanel').hidden = true;
   updateInventory();
+  if (open && invTab !== 'comp') {
+    invEl.style.height = invEl.offsetHeight + 'px';
+    $('compPanel').hidden = true;
+    $('achPanel').hidden = invTab !== 'ach';
+  }
 }
 for (const b of invEl.querySelectorAll('.invtab')) b.addEventListener('click', () => setInventory(true, b.dataset.tab));
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
