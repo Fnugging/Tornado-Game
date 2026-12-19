@@ -4026,6 +4026,8 @@ function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'c
 specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
 specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
 chamberMenus.push(flingMenu, hurlMenu, specialMenu);
+// a Discharge or Surge tooltip shuts any open list at once (instead of after the usual short pause), so they never overlap
+for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of chamberMenus) if (c.open) c.close(); });
 // Discharge (key 3, or a click): throws at once, no aiming (discharge())
 function kickSlot(id) { const b = $(id); b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); }
 $('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { e.stopPropagation(); start(); discharge(); } });
