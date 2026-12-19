@@ -14,29 +14,32 @@ export const CATEGORIES = ['Nature', 'Structures', 'Vehicles', 'Farm props', 'Be
 
 const D = 'Debris pieces', H = 'Household junk';
 const DECAY = { variants: 3, labels: ['Sound', 'Weathered', 'Falling apart'] };
+const WATER_TOWER = { variants: 3, labels: ['Galvanized', 'Weathered', 'Derelict'] };
+const BARN = { variants: 3, labels: ['Shingles', 'Tin gambrel', 'Lean-to'] };
 export const MODELS = [
   // Nature
   { id: 'thing:deadtree', name: 'Dead tree', cat: 'Nature', sub: 'Trees', variants: 3, labels: ['Forked', 'Leaning snag', 'Spreading'] },
   { id: 'thing:tumbleweed', name: 'Tumbleweed', cat: 'Nature', sub: 'Brush', variants: 4 },
   { id: 'pad:lilypad', name: 'Lily pad', cat: 'Nature', sub: 'Ponds', variants: 4 },
   // Structures
-  { id: 'struct:barn', name: 'Barn', cat: 'Structures', sub: 'Farm buildings', ...DECAY },
+  { id: 'struct:barn', name: 'Barn', cat: 'Structures', sub: 'Farm buildings', ...BARN },
   { id: 'struct:farmhouse', name: 'Farmhouse', cat: 'Structures', sub: 'Farm buildings', ...DECAY },
   { id: 'struct:farmhouse2', name: 'Farmhouse (two-storey)', cat: 'Structures', sub: 'Farm buildings', ...DECAY },
   { id: 'struct:silo', name: 'Grain silo', cat: 'Structures', sub: 'Towers', ...DECAY },
-  { id: 'struct:waterTower', name: 'Water tower', cat: 'Structures', sub: 'Towers', ...DECAY },
+  { id: 'struct:waterTower', name: 'Water tower', cat: 'Structures', sub: 'Towers', ...WATER_TOWER },
   { id: 'struct:cabin', name: 'Log cabin', cat: 'Structures', sub: 'Cabins & sheds', ...DECAY },
   { id: 'struct:gasStore', name: 'Gas station store', cat: 'Structures', sub: 'Gas station', ...DECAY },
   { id: 'struct:gasCanopy', name: 'Pump canopy', cat: 'Structures', sub: 'Gas station', ...DECAY },
   { id: 'struct:gasSign', name: 'GAS sign', cat: 'Structures', sub: 'Gas station', ...DECAY },
-  { id: 'thing:gaspump', name: 'Gas pump', cat: 'Structures', sub: 'Gas station', variants: 3, labels: ['Red', 'Blue', 'Yellow'] },
+  { id: 'thing:gaspump', name: 'Gas pump', cat: 'Structures', sub: 'Gas station', variants: 3, labels: ['Red', 'Green', 'Ochre'] },
   { id: 'thing:icebox', name: 'Ice freezer', cat: 'Structures', sub: 'Gas station', variants: 2, labels: ['White', 'Grey'] },
   { id: 'struct:shack', name: 'Fishing shack', cat: 'Structures', sub: 'Cabins & sheds', ...DECAY },
-  { id: 'thing:barn', name: 'Barn (carried whole)', cat: 'Structures', sub: 'Carried whole', seeds: 3 },
+  { id: 'thing:barn', name: 'Barn (carried whole)', cat: 'Structures', sub: 'Carried whole', ...BARN },
   { id: 'thing:silo', name: 'Silo (carried whole)', cat: 'Structures', sub: 'Carried whole', seeds: 3 },
-  { id: 'thing:watertower', name: 'Water tower (carried whole)', cat: 'Structures', sub: 'Carried whole', seeds: 3 },
+  { id: 'thing:watertower', name: 'Water tower (carried whole)', cat: 'Structures', sub: 'Carried whole', ...WATER_TOWER },
   // Vehicles
-  { id: 'thing:tractor', name: 'Rusty tractor', cat: 'Vehicles', seeds: 4 },
+  { id: 'thing:semi', name: 'Semi truck', cat: 'Vehicles', variants: 2, labels: ['Dry van', 'Tanker'] },
+  { id: 'thing:tractor', name: 'Rusty tractor', cat: 'Vehicles', variants: 3, labels: ['Row crop', 'Wide front', 'Stripped'] },
   { id: 'thing:pickup', name: 'Vintage pickup', cat: 'Vehicles', seeds: 4 },
   { id: 'thing:junkcar', name: 'Junk car', cat: 'Vehicles', variants: 3, labels: ['Sedan', 'Wagon', 'Fastback'] },
   { id: 'thing:sedan', name: 'Sedan (traffic)', cat: 'Vehicles', variants: 2, labels: ['Blue', 'Red'] },

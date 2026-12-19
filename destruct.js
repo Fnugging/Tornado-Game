@@ -161,6 +161,221 @@ export const shapeIndex = (geo) => Math.max(0, SHAPES.findIndex((s) => s.geo ===
 // (their outer radius at the top and bottom edges), and their inner radius
 const ringFit = (r, inner, bulge = 0) => ({ half: r.box.max.x, zMin: r.box.min.z, zMax: r.box.max.z, inner, bulge });
 export const ARC = ringFit(ARC_RING, 0.95), STAVE = ringFit(STAVE_RING, 0.95, 0.015), HOOP = ringFit(HOOP_RING, 0.97);
+// Rolled steel tank panels. Build the paint into the outer faces so it follows the
+// metal when a panel tears free. Keep the original stave's edges and inside wall.
+function tankPanel(stage, upper, pattern) {
+  const pos = [], colors = [], tint = new THREE.Color();
+  const tri = (a, b, c, hex) => {
+    tint.setHex(hex);
+    for (const p of [a, b, c]) { pos.push(...p); colors.push(tint.r, tint.g, tint.b); }
+  };
+  const { geometry, box } = STAVE_RING, { position, normal } = geometry.attributes;
+  const vertex = (i) => [position.getX(i), position.getY(i), position.getZ(i)];
+  for (let i = 0; i < position.count; i += 3) {
+    if (normal.getZ(i) < 0.5) tri(vertex(i), vertex(i + 1), vertex(i + 2), [0x514f47, 0x4f4034, 0x34271f][stage]);
+  }
+
+  // Follow the three flat facets round the curve and the slight bulge at the waist.
+  const point = (u, v, lift = 0) => {
+    const i = Math.min(2, Math.floor(u * 3)), f = u * 3 - i, a = (i - 1.5) * Math.PI / 18, b = a + Math.PI / 18;
+    const r = 1 + STAVE.bulge * (1 - Math.abs(2 * v - 1)) + lift;
+    return [r * ((1 - f) * Math.sin(a) + f * Math.sin(b)) / (2 * box.max.x), v - 0.5,
+      (r * ((1 - f) * Math.cos(a) + f * Math.cos(b)) - box.min.z) / (box.max.z - box.min.z) - 0.5];
+  };
+  const zinc = [0x9c9a8f, 0x969287, 0x8d8576][stage], baseCoat = [0x939187, 0x8d897f, 0x837b6d][stage];
+  const rust = [0x8d7158, 0x765138, 0x623e29, 0x4e3627];
+  // Runoff collects under the hoops and down one side of a riveted lap.
+  const runs = [[.85,.29,.13,.08,.05,.08,.11,.14,.22], [.29,.17,.13,.21,.57,.42,.97,.28,.19], [.61,.42,.18,.17,.24,.11,.06,.05,.15]][pattern];
+  const cols = 9;
+  for (let x = 0; x < cols; x++) {
+    const l = x / cols, r = (x + 1) / cols;
+    const stain = runs[x], foot = runs[8 - x];
+    const depth = stage === 1 ? stain * (upper ? .24 : .44) : stain * (upper ? .54 : .83);
+    const base = stage === 1 ? .1 * foot : .29 * foot;
+    const rows = [0, .5, 1];
+    if (stage) for (const v of [base, 1 - depth, 1 - depth * .78, 1 - depth * .39]) {
+      if (v > 0 && v < 1) rows.push(v);
+    }
+    rows.sort((a, b) => a - b);
+    const paint = (v) => {
+      const metal = upper ? zinc : baseCoat;
+      if (!stage) return metal;
+      const corrosion = Math.max(1 - (1 - v) / depth, 1 - v / base);
+      if (corrosion < 0) return metal;
+      return rust[corrosion < .22 ? 0 : corrosion < .61 ? 1 : corrosion < .88 ? 2 : 3];
+    };
+    // Merge consecutive runs of one colour on each flat face.
+    let start = 0, prev;
+    for (let i = 1; i <= rows.length; i++) {
+      const v = rows[i - 1], color = i < rows.length ? paint((v + rows[i]) / 2) : null;
+      if (v !== .5 && color === prev) continue;
+      if (v > start) {
+        // Jagged edges on the long runs of rust, leaving the rolled edges level.
+        const drift = (h) => upper ? 0 : Math.min(h, 1 - h, Math.abs(h - .5)) * (x % 2 ? .35 : -.42);
+        const a = point(l, start), b = point(r, start + drift(start)), c = point(r, v + drift(v)), d = point(l, v);
+        tri(a, b, c, prev); tri(a, c, d, prev);
+      }
+      start = v; prev = color;
+    }
+  }
+  for (const v of [.17, .5, .83]) {
+    const u = .94, tip = point(u, v, .018), a = point(u - .044, v), b = point(u, v - .03);
+    const c = point(u + .044, v), d = point(u, v + .03), head = [0x686760, 0x67422e, 0x4a3024][stage];
+    tri(a, b, tip, head); tri(b, c, tip, head); tri(c, d, tip, head); tri(d, a, tip, head);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
+for (let age = 0; age < 3; age++) for (const upper of [0, 1]) for (let pattern = 0; pattern < (age ? 3 : 1); pattern++) {
+  const geo = 'tank' + age + upper + pattern, panel = tankPanel(age, upper, pattern);
+  SHAPES.push({ geo, base: geo, fill: 0.6, make: () => panel });
+}
+// Three split boards per wall piece. The grain and rot travel with the boards as debris.
+// The side-wall version keeps the long axis along z so collision boxes stay unchanged.
+function barnBoards(style, side) {
+  const pos = [], colors = [];
+  const face = (a, b, c, d, tone) => {
+    for (const p of [a,b,c,a,c,d]) {
+      pos.push(...p);
+      colors.push(tone, tone, tone);
+    }
+  };
+  const flecks = style === 4;
+  if (flecks) style = 1;
+  const closed = style === 0;
+  for (let i = 0; i < 3; i++) {
+    const l = -.5 + i / 3 + .007, r = l + .319;
+    const j = (i + style) % 3, tint = [.96,.72,1.09][j];
+    const base = closed ? -.5 : -.5 + [[.01,.035,.005],[.09,.016,.041],[.02,.19,.058]][style - 1][i];
+    const cut = closed ? 0 : [.021,.008,.044][j];
+    const top = .5, split = l + [.083,.162,.217][j], foot = base + .056;
+    const p = (x,y,z) => [x,y,z];
+    for (const z of [-.5,.5]) {
+      const a = (x,y) => p(z > 0 ? x : l + r - x, y,z);
+      const toe = z > 0 ? base : base + cut, heel = z > 0 ? base + cut : base;
+      const mid = z > 0 ? split : l + r - split;
+      const edge = foot + (closed ? 0 : .065);
+      const low = closed ? .89 : .49;
+      face(a(l,toe),a(mid,base),a(mid,edge),a(l,foot),tint * low);
+      face(a(mid,base),a(r,heel),a(r,foot),a(mid,edge),tint * low * .81);
+      face(a(l,foot),a(mid,edge),a(mid,top),a(l,top),tint);
+      face(a(mid,edge),a(r,foot),a(r,top),a(mid,top),tint * .86);
+      // Ragged traces of old red oxide pinned to the timber, most of it worn away.
+      if (flecks) {
+        const start = [-.26,.11,-.05][i];
+        for (const [u,v,h] of [[.031,start,.23],[.073,start-.036,.19],[.121,start+.07,.062],[.252,.24-i*.17,.135]]) {
+          const x = l + u, w = .032;
+          for (const point of [a(x,v),a(x+w,v+.03),a(x+w,v+h),a(x,v),a(x+w,v+h),a(x,v+h*.83)]) {
+            point[2] *= 1.012;
+            pos.push(...point); colors.push(.95,.46,.39);
+          }
+        }
+      }
+      // Narrow sun checks taper to a point.
+      const h = edge + .11 + j * .054;
+      for (const v of [a(mid,edge), a(mid+.024,edge), a(mid+.008,h)]) {
+        v[2] *= 1.009;
+        pos.push(...v); colors.push(.24,.24,.24);
+      }
+    }
+    face(p(l,base,-.5),p(l,base,.5),p(l,top,.5),p(l,top,-.5),.46);
+    face(p(r,base+cut,.5),p(r,base+cut,-.5),p(r,top,-.5),p(r,top,.5),.46);
+    face(p(l,top,.5),p(r,top,.5),p(r,top,-.5),p(l,top,-.5),.63);
+    face(p(l,base,-.5),p(split,base,-.5),p(split,base,.5),p(l,base,.5),.36);
+    face(p(split,base,-.5),p(r,base+cut,-.5),p(r,base+cut,.5),p(split,base,.5),.36);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  if (side) g.rotateY(Math.PI / 2);
+  g.computeVertexNormals();
+  return g;
+}
+for (const side of [false,true]) for (const style of [0,1,2,3,4]) {
+  const geo = (side ? 'barnSide' : 'barnEnd') + style, boards = barnBoards(style, side);
+  SHAPES.push({ geo, base: geo, fill: 1, make: () => boards });
+}
+// The storm tears off a sheet at a time. Each sheet shows three staggered courses
+// of split shakes, with raised butt edges, broken corners and missing shingles.
+function barnShakes(style) {
+  const pos = [], col = [];
+  const quad = (a,b,c,d,t) => {
+    for (const p of [a,b,c,a,c,d]) { pos.push(...p); col.push(t,t,t); }
+  };
+  const backing = new THREE.BoxGeometry(1,.62,1).toNonIndexed().translate(0,-.19,0);
+  pos.push(...backing.attributes.position.array);
+  for (let i = 0; i < pos.length; i++) col.push(.31);
+  const width = 7;
+  for (let row = 0; row < 3; row++) {
+    const stagger = (row + style) % 2 ? .5 : 0;
+    for (let i = 0; i < width + stagger; i++) {
+      const index = (i * 13 + row * 17 + style * 7) % 23;
+      if (style > 1 && index < (style === 3 ? 4 : 2)) continue;
+      const l = Math.max(0, i - stagger) / width - .496;
+      const r = Math.min(width, i + 1 - stagger) / width - .504;
+      const x = row / 3 - .5, end = x + .332 - (index % 4) * .006;
+      const h = .7 + (index % 3) * .095, chip = index === 8 ? .092 : .009;
+      const a = [x,.125,l], b = [x,.125,r], c = [end,h,r], d = [end-chip,h,l];
+      const e = [end,.12,r], f = [end-chip,.12,l];
+      const tone = [.85,1.18,.68,.98,1.36,.89,1.07][index % 7];
+      quad(a,b,c,d,tone);
+      quad(d,c,e,f,tone * .46);
+      // Triangular sides of the raised lip.
+      for (const p of [a,d,f,b,e,c]) { pos.push(...p); col.push(.43,.43,.43); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+  g.computeVertexNormals();
+  return g;
+}
+for (let style = 0; style < 4; style++) {
+  const geo = 'barnShake' + style, shakes = barnShakes(style);
+  SHAPES.push({geo, base: geo, fill: 1, make: () => shakes});
+}
+// A strip of standing-seam tin or six rough-sawn roof boards. Local +x runs
+// downhill. Vary the oxidised metal at the seams and along the lower edge.
+function barnRoofStrip(tin, pattern) {
+  const pos = [], col = [];
+  const quad = (a,b,c,d,k) => {
+    for (const p of [a,b,c,a,c,d]) { pos.push(...p); col.push(k,k,k); }
+  };
+  const n = tin ? 8 : 6;
+  for (let i = 0; i < n; i++) {
+    const j = (i * 5 + pattern * 3) % 11;
+    const l = i/n - .5 + (tin ? 0 : .004), r = (i+1)/n - .5 - (tin ? 0 : .004);
+    const x = .5 - (tin ? 0 : [0,.012,.005,.026,.01][j%5]);
+    const y = tin ? .12 : .42 + (j%3)*.06, k = [.84,1.05,.72,.96,1.14][j%5];
+    const a = [-.5,y,l], b = [-.5,y,r], c = [x,y,r], d = [x,y,l];
+    const e = [-.5,-.5,l], f = [-.5,-.5,r], g = [x,-.5,r], h = [x,-.5,l];
+    if (tin) {
+      const u = [.39 - (j%4)*.06,y,l], w = [.48 - (j%5)*.036,y,r];
+      quad(a,b,w,u,k);
+      const stain = .25 + .095*(j%6);
+      for (const p of [u,w,c,u,c,d]) {
+        pos.push(...p); col.push(k*.88,k*stain,k*stain*.74);
+      }
+      const top = [-.5,.82,l+.008], end = [x,.82,l+.008];
+      quad([-.5,y,l],top,end,[x,y,l],.58);
+      quad(top,[-.5,y,l+.016],[x,y,l+.016],end,1.21);
+    } else quad(a,b,c,d,k);
+    quad(d,c,g,h,.58); quad(e,f,b,a,.57); quad(e,h,g,f,.7);
+    if (!tin) { quad(a,d,h,e,.49); quad(b,f,g,c,.49); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.computeVertexNormals();
+  return g;
+}
+for (const tin of [false,true]) for (let i = 0; i < 2; i++) {
+  const geo = (tin ? 'barnTin' : 'barnPlanks') + i, panel = barnRoofStrip(tin,i);
+  SHAPES.push({geo,base:geo,fill: .86,make: () => panel});
+}
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).
@@ -182,6 +397,7 @@ export function createDestruction(ctx) {
   const structures = [], all = [], active = [], events = [];
   const GEO = SHAPES.map((s) => s.make());   // pc.g indexes these (0 is always the box)
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
+  const painted = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
   let meshes = [], built = false;
   let now = 0;
   const tune = { ...TUNE_DEFAULTS };
@@ -458,8 +674,8 @@ export function createDestruction(ctx) {
     const counts = SHAPES.map(() => 0);
     for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
-      const cap = counts[g] + (g ? 48 : 320);
-      const M = new THREE.InstancedMesh(geo, mat, cap);
+      const cap = geo.attributes.color ? Math.max(1, counts[g]) : counts[g] + (g ? 48 : 320);
+      const M = new THREE.InstancedMesh(geo, geo.attributes.color ? painted : mat, cap);
       M.castShadow = M.receiveShadow = true;
       M.frustumCulled = false;
       M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

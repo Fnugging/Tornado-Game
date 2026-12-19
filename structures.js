@@ -24,7 +24,7 @@ const BOARDS = new Set(['plank', 'siding', 'gable', 'door', 'loose', 'post', 'dp
 // and nothing pokes through. The board in the middle of an odd number gets a wedge each way, meeting in a peak.
 // opt: hex(i), name(i), grp, sup, n (face normal), and the boards' thickness.
 function gableEnd(add, n, hw, z, base, apex, k, thick, opt) {
-  const bw = (2 * hw) / n, roofAt = (x) => apex - k * Math.abs(x) - 0.02;
+  const bw = (2 * hw) / n, roofAt = (x) => opt.profile ? opt.profile(Math.abs(x)) : apex - k * Math.abs(x) - 0.02;
   for (let i = 0; i < n; i++) {
     const x0 = -hw + i * bw, x1 = x0 + bw, hex = opt.hex(i), name = opt.name(i);
     const mid = x0 < -1e-6 && x1 > 1e-6, top = roofAt(mid ? Math.max(-x0, x1) : Math.max(Math.abs(x0), Math.abs(x1)));
@@ -33,7 +33,8 @@ function gableEnd(add, n, hw, z, base, apex, k, thick, opt) {
     const on = box ? { sup: [name] } : { name, sup: opt.sup };
     const wedge = (from, to) => {   // a wedge over [from, to], its upright side towards the middle
       const w = to - from, c = (from + to) / 2, right = c > 0;
-      add('gable', hex, [c, Math.max(top, base) + (k * w) / 2, z], [w, k * w, thick], { geo: 'wedge', rot: [0, right ? 0 : Math.PI, 0], grp: opt.grp, n: opt.n, ...on });
+      const rise = opt.profile ? Math.abs(roofAt(from) - roofAt(to)) : k * w;
+      add('gable', hex, [c, Math.max(top, base) + rise / 2, z], [w, rise, thick], { geo: 'wedge', rot: [0, right ? 0 : Math.PI, 0], grp: opt.grp, n: opt.n, ...on });
     };
     if (mid) { wedge(0, x1); wedge(x0, 0); } else wedge(x0, x1);
   }
@@ -62,22 +63,25 @@ function frameDoor(add, d) {
 
 // A barn: board-and-batten walls on a slab, a timber frame, a gambrel-free gable roof of sheathing under four
 // courses of lapped shingle sheets a side, a bent metal ridge cap, barge boards and fascia, X-braced doors and
-// a loft door under a hay beam. About two in five are painted barn red with off-white trim; the rest are bare wood.
-export function barn(rng, decay = 0) {
+// a loft door under a hay beam. Bare wood with split boards and nailed-on repairs.
+export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
+  const roofY = (x) => form === 1 ? (x <= 2 ? 9.5 - x*.5 : 8.5 - (x-2)*1.75) : 7.65 - .6625*x;
   const pick = (a) => a[Math.floor(rng() * a.length)];
-  const red = rng() < 0.4;
-  const WOOD = red ? [0x8e3e30, 0x84392c, 0x96463a, 0x7c3a2e] : [0x8a7866, 0x7a6858, 0x968574, 0x84705c];
+  // Exposed timber, ranging from sun-bleached silver to dark, damp heartwood.
+  const WOOD = pick([[0x968975, 0x82725f, 0x918778, 0x766a58],
+    [0x8d8475, 0x7d7366, 0x9a9081, 0x756d60], [0x8e7a63, 0x837560, 0x706351, 0x978875]]);
   const W = () => pick(WOOD);
-  const roof = red ? pick([0x6a6a66, 0x605e5a, 0x5e544e]) : pick([0x6e5a4a, 0x7a5a44, 0x5e544e]);
-  const FRAME = 0x5e4c3c, GLASS = 0x2c2e36, DARK = 0x2e2620;
-  const TRIM = red ? 0xd2c8b4 : 0xb4a488, EDGE = red ? TRIM : shade(FRAME, 1.25);   // window frames; corner, barge and door boards
+  const roof = pick([0x625c51, 0x62584c, 0x57544e]);
+  const FRAME = 0x514333, GLASS = 0x302f2a, DARK = 0x241f19;
+  const TRIM = 0x776953, EDGE = 0x645744;
+  const wear = .39 + decay * .61;
   const out = [];
   const add = (kind, hex, pos, size, o = {}) => { out.push({ kind, hex, pos, size, ...o }); };
   const SIDES = [['E', 1], ['W', -1]], ENDS = [['N', 1], ['S', -1]];
   const T = 0.16, WALL = 4.86, END = 5;   // slab top; side walls' top (under the eaves); end walls' top (the gables stand on it)
 
   // foundation: stays put
-  add('base', 0x8a8274, [0, T / 2, 0], [8.7, T, 12.7], { name: 'base', ground: true });
+  add('base', 0x726756, [0, T / 2, 0], [8.7, T, 12.7], { name: 'base', ground: true });
 
   // frame: corner and middle posts, door posts, top plates, tie beams, and braces from the corner posts up to the plates
   for (const [s, X] of SIDES) {
@@ -122,56 +126,117 @@ export function barn(rng, decay = 0) {
     add('trim', EDGE, [X * 4.02, y, Z * 6.17], [0.36, h, 0.06], { sup: [endBd], n: [0, 0, Z] });
   }
   // gables: boards up to the roof's underside, each topped with a wedge to follow its slope
-  for (const [e, Z] of ENDS) gableEnd(add, 8, 4, Z * 6.07, END, 9.02, 1, 0.14, { hex: W, name: (i) => `g${e}${i}`, grp: ['gable' + e, 'walls'], sup: ['tie' + e], n: [0, 0, Z] });
-  // loft opening in a frame, its door swung right open, and the hay beam over it
-  const loft = { sup: ['gN3', 'gN4'], n: [0, 0, 1] };
-  add('glass', DARK, [0, 6.3, 6.16], [1.1, 1, 0.04], { name: 'loft', ...loft, str: 3 });
-  for (const y of [5.74, 6.86]) add('trim', EDGE, [0, y, 6.17], [1.34, 0.12, 0.06], loft);
-  for (const x of [-0.61, 0.61]) add('trim', EDGE, [x, 6.3, 6.17], [0.12, 1, 0.06], loft);
-  add('trim', FRAME, [0, 7.25, 6.64], [0.2, 0.2, 1], loft);
-  frameDoor(add, { hx: 0.67, hz: 6.2, y0: 5.8, w: 1.1, h: 1, dir: -1, open: 2, X: false, hex: W(), trim: EDGE, name: 'loftDoor', sup: ['gN4'], str: 2.2 });
+  for (const [e, Z] of ENDS) gableEnd(add, 8, 4, Z * 6.07, END, 9.02, 1, 0.14, { profile: form ? roofY : null, hex: W, name: (i) => `g${e}${i}`, grp: ['gable' + e, 'walls'], sup: ['tie' + e], n: [0, 0, Z] });
+  if (form === 1) {
+    // A torn-open haymow with a remaining stud, sill and a crooked cross rail.
+    const loft = {sup:['tieN']};
+    add('beam',FRAME,[0,5.08,6.19],[2.78,.19,.24],loft);
+    add('post',FRAME,[.55,7.15,5.99],[.13,4.14,.16],{...loft,rot:[0,0,-.05]});
+    add('trim',EDGE,[0,7.34,6.05],[2.07,.1,.14],{...loft,rot:[0,0,-.055]});
+    add('trim',W(),[-.72,7.98,6.08],[.54,2.24,.115],{...loft,rot:[0,0,.026]});
+    for (const x of [-2.61,2.61]) {
+      const sup = ['f'+(x<0?'L':'R')+1];
+      add('trim',0x2c2924,[x,2.51,6.144],[.87,1.46,.024],{sup,str:5});
+      add('glass',0x241f1c,[x,2.51,6.17],[.88,1.47,.05],{sup});
+      for (const y of [1.73,3.29]) add('trim',FRAME,[x,y,6.22],[1.03,.1,.11],{sup});
+      add('trim',EDGE,[x,2.63,6.22],[.93,.065,.08],{sup,rot:[0,0,x<0?.04:-.21]});
+      if (x<0) add('trim',FRAME,[x+.063,2.51,6.22],[.07,1.5,.08],{sup});
+    }
+  } else {
+    // loft opening in a frame, its door swung right open, and the hay beam over it
+    const loft = { sup: ['gN3', 'gN4'], n: [0, 0, 1] };
+    add('trim', DARK, [0, 6.3, 6.16], [1.1, 1, 0.04], { name: 'loft', ...loft, str: 3 });
+    for (const y of [5.74, 6.86]) add('trim', EDGE, [0, y, 6.17], [1.34, 0.12, 0.06], loft);
+    for (const x of [-0.61, 0.61]) add('trim', EDGE, [x, 6.3, 6.17], [0.12, 1, 0.06], loft);
+    add('trim', FRAME, [0, 7.25, 6.64], [0.2, 0.2, 1], loft);
+    frameDoor(add, { hx: 0.67, hz: 6.2, y0: 5.8, w: 1.1, h: 1, dir: -1, open: 2, X: false, hex: W(), trim: EDGE, name: 'loftDoor', sup: ['gN4'], str: 2.2 });
+  }
   // big doors: the left one shut, the right one swung open
   const dh = 3.6 - T;
-  frameDoor(add, { hx: -1.2, hz: 6.14, y0: T, w: 1.2, h: dh, dir: 1, hex: shade(W(), red ? 1 : 0.75), trim: EDGE, name: 'doorL', grp: 'doors', sup: ['dpL'] });
-  frameDoor(add, { hx: 1.2, hz: 6.14, y0: T, w: 1.2, h: dh, dir: -1, open: 1.15, hex: shade(W(), red ? 1 : 0.75), trim: EDGE, name: 'doorR', grp: 'doors', sup: ['dpR'] });
+  frameDoor(add, { hx: -1.2, hz: 6.14, y0: T, w: 1.2, h: dh, dir: 1, open: .08 + rng() * .64, hex: shade(W(), .69), trim: EDGE, name: 'doorL', grp: 'doors', sup: ['dpL'] });
+  frameDoor(add, { hx: 1.2, hz: 6.14, y0: T, w: 1.2, h: dh, dir: -1, open: .73 + rng() * 1.12, hex: shade(W(), .69), trim: EDGE, name: 'doorR', grp: 'doors', sup: ['dpR'] });
 
-  // roof. Each slope is worked out on a plane through (±2, 7) at 45 degrees (y = 9 - |x| at v = 0):
-  // u runs down the slope from there, v out of it. Rafters run up to the ridge beam; the sheathing panels meet at
-  // the peak along their undersides; the shingle sheets lie in four lapped courses, each tipped up a little so its
-  // lower edge rests on the course below (no two faces lie flat on each other); a bent cap covers the peak.
-  const RP = (X, u, v) => [X * (2 + S2 * (u + v)), 7 + S2 * (v - u)];
-  const RZ = [-5.8, -2.9, 0, 2.9, 5.8];
-  add('ridge', FRAME, [0, 8.72, 0], [0.26, 0.3, 12], { name: 'ridge', sup: ['tieN', 'tieS'], cov: ['cap', 'roof'] });
-  const TILT = 0.065, CL = 1.55, CT = 0.08, U0 = -2 / S2, STEP = (3.12 - U0 - CL) / 3;   // shingle courses: tilt, length, thickness
-  for (const [s, X] of SIDES) {
-    const nx = X * S2, ny = S2;
-    const top = (2 - 0.13) / S2, low = 2 / S2;   // rafters: from the ridge beam's face (x 0.13) to the wall's inner face (x 4)
-    RZ.forEach((z, k) => add('rafter', FRAME, [...RP(X, (low - top) / 2, -0.11), z], [top + low, 0.22, 0.2], {
-      name: `r${s}${k}`, rot: [0, 0, -X * Q], sup: ['plate' + s], req: ['ridge'],
-      cov: z > 0 ? [`roof${s}N`] : z < 0 ? [`roof${s}S`] : [`roof${s}N`, `roof${s}S`] }));
-    const pTop = U0, pLow = 2.3 / S2 - 0.15;   // panels: undersides meeting at the peak; top edges out to x 4.3
-    for (const [e, Z] of ENDS) {
-      const raf = RZ.map((z, k) => (z * Z >= 0 ? `r${s}${k}` : null)).filter(Boolean);
-      add('panel', shade(roof, 0.8), [...RP(X, (pTop + pLow) / 2, 0.075), Z * 3.15], [pLow - pTop, 0.15, 6.3], {
-        name: `roof${s}${e}`, grp: ['roof', 'roof' + s], rot: [0, 0, -X * Q], sup: raf, need: 2, cov: [`sh${s}${e}`], n: [nx, ny, 0] });
-      for (let j = 0; j < 4; j++) for (let c = 0; c < 2; c++) {
-        const ua = U0 + j * STEP, u = ua + (CL / 2) * Math.cos(TILT) - (CT / 2) * Math.sin(TILT), v = 0.15 + (CL / 2) * Math.sin(TILT) + (CT / 2) * Math.cos(TILT);
-        add('shingle', shade(roof, (j % 2 ? 1 : 0.9) * (0.95 + rng() * 0.1)), [...RP(X, u, v), Z * (1.575 + c * 3.15)], [CL, CT, 3.15], {
-          grp: [`sh${s}${e}`], rot: [0, 0, -X * (Q - TILT)], sup: [`roof${s}${e}`], n: [nx, ny, 0] });
+  if (form === 0) {
+    // roof. Each slope is worked out on a plane through (±2, 7) at 45 degrees (y = 9 - |x| at v = 0):
+    // u runs down the slope from there, v out of it. Rafters run up to the ridge beam; the sheathing panels meet at
+    // the peak along their undersides; the shingle sheets lie in four lapped courses, each tipped up a little so its
+    // lower edge rests on the course below (no two faces lie flat on each other); a bent cap covers the peak.
+    const RP = (X, u, v) => [X * (2 + S2 * (u + v)), 7 + S2 * (v - u)];
+    const RZ = [-5.8, -2.9, 0, 2.9, 5.8];
+    add('ridge', FRAME, [0, 8.72, 0], [0.26, 0.3, 12], { name: 'ridge', sup: ['tieN', 'tieS'], cov: ['cap', 'roof'] });
+    const TILT = 0.065, CL = 1.55, CT = 0.08, U0 = -2 / S2, STEP = (3.12 - U0 - CL) / 3;   // shingle courses: tilt, length, thickness
+    for (const [s, X] of SIDES) {
+      const nx = X * S2, ny = S2;
+      const top = (2 - 0.13) / S2, low = 2 / S2;   // rafters: from the ridge beam's face (x 0.13) to the wall's inner face (x 4)
+      RZ.forEach((z, k) => add('rafter', FRAME, [...RP(X, (low - top) / 2, -0.11), z], [top + low, 0.22, 0.2], {
+        name: `r${s}${k}`, rot: [0, 0, -X * Q], sup: ['plate' + s], req: ['ridge'],
+        cov: z > 0 ? [`roof${s}N`] : z < 0 ? [`roof${s}S`] : [`roof${s}N`, `roof${s}S`] }));
+      const pTop = U0, pLow = 2.3 / S2 - 0.15;   // panels: undersides meeting at the peak; top edges out to x 4.3
+      for (const [e, Z] of ENDS) {
+        const raf = RZ.map((z, k) => (z * Z >= 0 ? `r${s}${k}` : null)).filter(Boolean);
+        add('panel', shade(roof, 0.53), [...RP(X, (pTop + pLow) / 2, 0.075), Z * 3.15], [pLow - pTop, 0.15, 6.3], {
+          name: `roof${s}${e}`, grp: ['roof', 'roof' + s], rot: [0, 0, -X * Q], sup: raf, need: 2, cov: [`sh${s}${e}`], n: [nx, ny, 0] });
+        for (let j = 0; j < 4; j++) for (let c = 0; c < 2; c++) {
+          const ua = U0 + j * STEP, u = ua + (CL / 2) * Math.cos(TILT) - (CT / 2) * Math.sin(TILT), v = 0.15 + (CL / 2) * Math.sin(TILT) + (CT / 2) * Math.cos(TILT);
+          add('shingle', shade(roof, .92 + rng() * .16), [...RP(X, u, v), Z * (1.575 + c * 3.15)], [CL, CT, 3.15], {
+            barnShakes: true, course: j, grp: [`sh${s}${e}`], rot: [0, 0, -X * (Q - TILT)], sup: [`roof${s}${e}`], n: [nx, ny, 0] });
+        }
+        // barge board along the gable edge, its top just under the cap
+        const bTop = -2 / S2 + 0.02, bLow = 3.12;
+        add('trim', EDGE, [...RP(X, (bTop + bLow) / 2, 0.105), Z * 6.33], [bLow - bTop, 0.25, 0.06], { rot: [0, 0, -X * Q], sup: [`roof${s}${e}`], n: [0, 0, Z] });
       }
-      // barge board along the gable edge, its top just under the cap
-      const bTop = -2 / S2 + 0.02, bLow = 3.12;
-      add('trim', EDGE, [...RP(X, (bTop + bLow) / 2, 0.105), Z * 6.33], [bLow - bTop, 0.25, 0.06], { rot: [0, 0, -X * Q], sup: [`roof${s}${e}`], n: [0, 0, Z] });
+      add('trim', EDGE, [X * 4.325, 4.787, 0], [0.05, 0.25, 12.6], { sup: [`roof${s}N`, `roof${s}S`], n: [X, 0, 0] });   // fascia under the eave
     }
-    add('trim', EDGE, [X * 4.325, 4.787, 0], [0.05, 0.25, 12.6], { sup: [`roof${s}N`, `roof${s}S`], n: [X, 0, 0] });   // fascia under the eave
+    // the cap's arms rest on the top course where they end
+    let vc = 0.25;
+    const armEnd = (VCAP.L - VCAP.t) * S2;
+    for (let k = 0; k < 6; k++) vc = 0.15 + CT / Math.cos(TILT) + ((armEnd - 2) / S2 - vc - U0) * Math.tan(TILT);
+    const capH = (VCAP.L + VCAP.t) * S2, capTop = 9 + Math.SQRT2 * vc + VCAP.t * Math.SQRT2;
+    add('cap', 0x5b5245, [0, capTop - capH / 2, 0], [2 * VCAP.L * S2, capH, 12.72], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
+  } else {
+    // Double-pitch gambrel or low gable. The two runs meet at the knee.
+    const tin = form === 1, ridge = roofY(0);
+    add('ridge', FRAME, [0,ridge-.19,0], [.24,.31,12.3], {name:'ridge',sup:['tieN','tieS'],cov:['roof']});
+    add('cap', tin ? 0x644535 : FRAME, [0,ridge+.077,0], [.35,.17,12.74], {name:'cap',sup:['ridge']});
+    for (const [s,X] of SIDES) {
+      for (let k = 0; k < 2; k++) {
+        const a = 2*k, b = k ? 4.25 : 2, y = roofY(a), drop = y - roofY(b);
+        const len = Math.hypot(b-a,drop), angle = Math.atan2(drop,b-a);
+        const rot = [0,0,-X*angle], n = [X*Math.sin(angle),Math.cos(angle),0];
+        const at = (z,h) => [X*(a+b)/2+n[0]*h, y-drop/2+n[1]*h,z];
+        for (let i = -2; i <= 2; i++) {
+          add('rafter', FRAME, at(i*2.9,-.12), [len+.09,.24,.18], {
+            name:'raf'+s+k+i, rot, sup:['plate'+s], req:['ridge'], cov:['roof'+s]});
+        }
+        for (const [e,Z] of ENDS) {
+          const id = s+e, name = (k ? 'lower' : 'roof')+id;
+          add('beam', FRAME, at(Z*3.14,-.07), [.18,.14,6.28], {
+            name, rot, grp:k ? ['sh'+id] : undefined,
+            sup:[0,Z,2*Z].map(i=>'raf'+s+k+i), need:2});
+          for (let i = 0; i < 3; i++) {
+            const hex = tin ? pick([0x725043,0x655b50,0x865235,0x716e64,0x73523e,0x675b50]) : W();
+            add('shingle', hex, at(Z*(i+.5)*2.1,.044), [len+.045,.088,2.095], {
+              geo:(tin?'barnTin':'barnPlanks')+Math.floor(rng()*2), name:'cover'+id+k+i,
+              grp:['sh'+id,'roof','roof'+s], rot, sup:[name], n, barnShakes:true});
+          }
+          add('trim',EDGE,at(Z*6.31,-.058),[len,.18,.105],{rot,sup:[name]});
+        }
+      }
+      if (tin) add('trim',0x574336,[X*2.035,8.555,0],[.17,.12,12.63],{sup:['roof'+s]});
+    }
+    if (!tin) {
+      // A low open implement shed along the east wall, with a broken outer bay.
+      for (let i = -1; i <= 1; i++) {
+        add('post', FRAME,[6.48,1.37,i*3.85],[.19,2.74,.19],{name:'shed'+i,ground:true});
+        add('brace', W(),[6.48,2.18,i*3.85+(i>0?-.48:.48)],[.13,1.4,.15],{rot:[i>0?-Q:Q,0,0],sup:['shed'+i]});
+      }
+      add('beam',FRAME,[6.48,2.78,0],[.2,.18,8.42],{name:'eave',sup:['shed-1','shed0','shed1'],need:2});
+      for (let i=0; i<4; i++) {
+        add('shingle',W(),[5.5,3.37,(i-1.5)*2.1],[3.15,.11,2.095],{
+          geo:'barnPlanks'+i%2,rot:[0,0,-.42],sup:['eave'],req:['plateE'],barnShakes:true});
+      }
+    }
   }
-  // the cap's arms rest on the top course where they end
-  let vc = 0.25;
-  const armEnd = (VCAP.L - VCAP.t) * S2;
-  for (let k = 0; k < 6; k++) vc = 0.15 + CT / Math.cos(TILT) + ((armEnd - 2) / S2 - vc - U0) * Math.tan(TILT);
-  const capH = (VCAP.L + VCAP.t) * S2, capTop = 9 + Math.SQRT2 * vc + VCAP.t * Math.SQRT2;
-  add('cap', 0x8a8c88, [0, capTop - capH / 2, 0], [2 * VCAP.L * S2, capH, 12.72], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
-
   // loose contents: hay, a crate, a wheelbarrow, and a board leaning on the outside
   const inside = { sup: ['base'], cov: ['walls', 'roof'] };
   add('hay', 0xc9a64e, [-2.3, T + 0.75, -3.6], [0.75, 1.3, 0.75], { name: 'hay1', geo: 'cyl16', rot: [0, 0, Math.PI / 2], ...inside });
@@ -189,7 +254,43 @@ export function barn(rng, decay = 0) {
   add('loose', W(), [-4.657, 1.659, 1.5], [0.2, 3.4, 0.3], { rot: [0, 0, -0.25], sup: ['base'] });
   // wood the storm can salvage as planks (see PLANKS_MAX in destruct.js)
   for (const d of out) if (BOARDS.has(d.kind)) d.salvage = 1;
-  return decayBarn(out, rng, decay);
+  const torn = d => ['gN3','gN4'].includes(d.name) || d.sup?.some(n => ['gN3','gN4'].includes(n));
+  const remains = decayBarn(form === 1 ? out.filter(d => !torn(d)) : out, rng, wear);
+  const byName = new Map(remains.filter((d) => d.name).map((d) => [d.name, d]));
+  for (const d of remains) {
+    if (d.barnShakes && !d.geo) {
+      const stagger = d.course % 2;
+      d.geo = 'barnShake' + (stagger + (rng() < wear * .88 ? 2 : 0));
+    }
+    if (d.geo) continue;
+    if (d.kind === 'plank' || d.kind === 'gable' || d.kind === 'door') {
+      const full = d.kind === 'plank' && d.size[1] > 4;
+      // A handful of boards still have a muted red stain under the eaves.
+      const flecks = form === 1 && ['fL1','fR0','hdR','wE4','wW8','b5','gN2','gS4'].includes(d.name);
+      const style = full ? (rng() < wear * .4 ? 3 : pick([1,1,2])) : 0;
+      d.geo = (d.n[0] && d.kind === 'plank' ? 'barnSide' : 'barnEnd') + (flecks ? 4 : style);
+    }
+    if (d.batten && d.size[1] > 3) {
+      const cut = .18 + rng() * wear * 1.64;
+      d.pos[1] += cut / 2;
+      d.size[1] -= cut;
+    }
+  }
+  // A few repairs still nailed into surviving boards. A missing board leaves a gap.
+  const patch = (hex, pos, size, rot, refs) => {
+    const sup = refs.filter((n) => byName.has(n));
+    if (sup.length) remains.push({kind:'trim', hex, pos, size, rot, sup, salvage:1});
+  };
+  for (const [s,X] of SIDES) {
+    patch(0x594734, [4.236*X,2.95,-2.5], [.09,.2,1.92], [.23*X,0,0], [`w${s}2`,`w${s}3`,`w${s}4`]);
+    patch(W(), [4.225*X,1.31,2.82], [.085,.24,3.5], [.09*X,0,0], [7,8,9,10].map(i => 'w'+s+i));
+  }
+  for (const [sd,x] of [['L',-1],['R',1]]) {
+    patch(0x574a3c,[x*2.67,.92,6.224],[2.35,.22,.085],[0,0,x*.072],['f'+sd+1,'f'+sd+2]);
+    if (form !== 1 && rng() < .63) patch(W(),[x*2.61,2.32,6.228],[2.56,.225,.09],[0,0,x*.53],['f'+sd+1,'f'+sd+2]);
+    for (const y of [.61,3.23]) patch(0x392e23,[x*1.31,y,6.215],[.35,.12,.13],[0,0,0],[x<0?'dpL':'dpR']);
+  }
+  return remains;
 }
 
 // Weather a barn. decay: 0 = old but whole ... 1 = falling apart.
@@ -211,7 +312,7 @@ function decayBarn(out, rng, decay) {
   const CHANCE = { shingle: 0.7, shake: 0.5, siding: 0.14, plank: 0.35, gable: 0.4, glass: 1, trim: 0.3, door: 0.4, loose: 0.5 };
   for (const d of out) {
     if (gone.has(d) || !loose(d) || d.geo === 'wedge') continue;   // (a gable's wedges stay: without one, the step shows)
-    const p = d.name === 'cap' ? 0.6 : CHANCE[d.kind];
+    const p = d.barnShakes ? (d.geo ? .075 : 0) : d.name === 'cap' ? 0.6 : CHANCE[d.kind];
     if (p && rng() < p * decay) gone.add(d);
   }
   // anything left standing on nothing goes too
@@ -352,14 +453,15 @@ export function silo(rng, decay = 0) {
   return out;
 }
 
-// An old water tower: four splayed, tapering wooden legs on concrete piers, each leg in two halves; girts across
+// An old water tower: four splayed, tapering steel legs on concrete piers, each leg in two halves; girts across
 // every side at two heights and an X of diagonal straps between them; a walkway deck with a rim and a railing; a
-// tank of twenty-four curved staves under three iron bands, and a twelve-sheet roof with a finial; a ladder up to
+// tank of twenty-four curved staves under three iron bands, and a vented tin roof; a ladder up to
 // the walkway. An upper leg needs its lower half and at least one girt or strap at its corner; the deck needs all
 // four upper legs. Knock out the bracing at a corner (or a leg) and the tank tips over and comes down.
 export function waterTower(rng, decay = 0) {
   const pick = (a) => a[Math.floor(rng() * a.length)], rr = (a, b) => a + rng() * (b - a);
-  const wood = age(pick([0x6e5c48, 0x766452, 0x5e4e3e]), decay), tankC = age(pick([0x8a8478, 0x7e7464, 0x8a7a62]), decay), iron = 0x3e342e;
+  const stage = decay < .28 ? 0 : decay < .72 ? 1 : 2;
+  const frame = shade([0x66665f, 0x615b50, 0x5d4d41][stage], rr(.87, 1.05)), iron = [0x454238, 0x4a453d, 0x45372d][stage];
   const out = [];
   const add = (kind, hex, pos, size, o = {}) => { out.push({ kind, hex, pos, size, ...o }); };
   const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -395,9 +497,9 @@ export function waterTower(rng, decay = 0) {
   LEGS.forEach((L, k) => {
     const lo = L.c.clone().addScaledVector(L.dir, -1.525), hi = L.c.clone().addScaledVector(L.dir, 1.525);
     add('footing', 0x8a8274, [L.foot.x, 0.21, L.foot.z], [0.62, 0.42, 0.62], { geo: 'taper', name: `f${k}`, ground: true });
-    add('leg', wood, lo.toArray(), [0.3, 3.05, 0.3], { geo: 'taper', name: `ll${k}`, grp: 'lleg', rot: L.rot, sup: [`f${k}`] });
+    add('leg', frame, lo.toArray(), [0.3, 3.05, 0.3], { geo: 'taper', name: `ll${k}`, grp: 'lleg', rot: L.rot, sup: [`f${k}`] });
     const mine = braces.filter((b) => b.keep && b.ends.includes(k)).map((b) => b.name);
-    add('leg', shade(wood, 1.04), hi.toArray(), [0.24, 3.05, 0.24], { geo: 'taper', name: `ul${k}`, grp: 'uleg', rot: L.rot, req: [`ll${k}`], sup: mine, n: [L.sx * 0.7, 0, L.sz * 0.7] });
+    add('leg', shade(frame, 1.04), hi.toArray(), [0.24, 3.05, 0.24], { geo: 'taper', name: `ul${k}`, grp: 'uleg', rot: L.rot, req: [`ll${k}`], sup: mine, n: [L.sx * 0.7, 0, L.sz * 0.7] });
   });
   // girts: on the legs' outer faces, end to end across the side (the next side's girts start beyond them);
   // a broken one hangs from the leg it's still nailed to. Straps: an X between the girts, thinner, ends under them.
@@ -414,21 +516,21 @@ export function waterTower(rng, decay = 0) {
         const q = new THREE.Quaternion().setFromAxisAngle(f.face, sgn * (f.ax === 'z' ? f.s : -f.s) * b.hang);
         pos = new THREE.Vector3(...S.pos).sub(A).applyQuaternion(q).add(A).toArray(); quat = q.multiply(S.quat); sup = [legs[0]]; need = 1;
       }
-      add('tbrace', wood, pos, [S.len, 0.16, 0.08], { name: b.name, quat, sup, need });
+      add('tbrace', frame, pos, [S.len, 0.16, 0.08], { name: b.name, quat, sup, need });
     } else {
       const ya = 1.68, yb = 3.52, xa = along(k0), xb = along(k1);
       const S1 = strut(onSide(f, xa, ya, 0.025), onSide(f, xb, yb, 0.025), f.face);
-      add('tbrace', shade(wood, 0.95), S1.pos, [S1.len, 0.12, 0.05], { name: b.name, quat: S1.quat, sup: [`ll${k0}`, `ll${k1}`], need: 1 });
+      add('tbrace', shade(frame, 0.95), S1.pos, [S1.len, 0.12, 0.05], { name: b.name, quat: S1.quat, sup: [`ll${k0}`, `ll${k1}`], need: 1 });
       const S2_ = strut(onSide(f, xb, ya, 0.02), onSide(f, xa, yb, 0.02), f.face);
-      add('tbrace', shade(wood, 0.95), S2_.pos, [S2_.len, 0.12, 0.04], { quat: S2_.quat, sup: [b.name] });
+      add('tbrace', shade(frame, 0.95), S2_.pos, [S2_.len, 0.12, 0.04], { quat: S2_.quat, sup: [b.name] });
     }
   }
   // walkway deck on the legs' tops, its rim, a railing with a gap where the ladder comes up
   const legTop = LEGS[0].c.y + 3.05 * LEGS[0].dir.y, deckTop = legTop + 0.17;
-  add('deck', wood, [0, deckTop - 0.08, 0], [4, 0.16, 4], { name: 'deck', sup: ['uleg'], need: 4 });   // lose any leg and the tank goes over
+  add('deck', frame, [0, deckTop - 0.08, 0], [4, 0.16, 4], { name: 'deck', sup: ['uleg'], need: 4 });   // lose any leg and the tank goes over
   const dk = { sup: ['deck'] };
-  for (const sx of [-1, 1]) add('trim', shade(wood, 0.85), [sx * 2.03, deckTop - 0.1, 0], [0.06, 0.2, 4.12], dk);
-  for (const sz of [-1, 1]) add('trim', shade(wood, 0.85), [0, deckTop - 0.1, sz * 2.03], [4, 0.2, 0.06], dk);
+  for (const sx of [-1, 1]) add('trim', shade(frame, 0.85), [sx * 2.03, deckTop - 0.1, 0], [0.06, 0.2, 4.12], dk);
+  for (const sz of [-1, 1]) add('trim', shade(frame, 0.85), [0, deckTop - 0.1, sz * 2.03], [4, 0.2, 0.06], dk);
   if (decay > 0.6) add('trim', 0x2a2420, [rr(-0.8, 0.8), deckTop + 0.01, -1.85], [0.9, 0.02, 0.26], dk);   // rotted gap
   const P = 1.94, postsOf = (s) => (s === 'zN' ? [-P, -0.38, 0.38, P] : [-P, 0, P]);
   const posts = new Map();
@@ -443,43 +545,70 @@ export function waterTower(rng, decay = 0) {
       const a = ps[i], b = ps[i + 1];
       const na = ax === 'z' ? post(a, s * P) : post(s * P, a), nb = ax === 'z' ? post(b, s * P) : post(s * P, b);
       if (side === 'zN' && i === 1) continue;   // the gap for the ladder
+      if (stage === 2 && rng() < .38) continue;
       const len = b - a - 0.06, m = (a + b) / 2;
       for (const y of [0.45, 0.92]) add('rail', iron, ax === 'z' ? [m, deckTop + y, s * P] : [s * P, deckTop + y, m], ax === 'z' ? [len, 0.05, 0.05] : [0.05, 0.05, len], { sup: [na, nb] });
     }
   }
-  // the tank: a floor, two rings of staves, iron bands, a twelve-sheet roof and a finial
+  // Steel shoes on the piers and knee braces under the overhanging deck.
+  LEGS.forEach((L, k) => {
+    const foot = legAt(L, .48);
+    add('trim', iron, foot.toArray(), [.39, .14, .39], { sup: [`ll${k}`] });
+    for (const axis of ['x', 'z']) {
+      if (stage === 2 && rng() < .45) continue;
+      const A = legAt(L, 5.08), B = legAt(L, deckTop - .17);
+      B[axis] = Math.sign(A[axis]) * 1.86;
+      const S = strut(A, B, axis === 'x' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0));
+      add('rail', iron, S.pos, [S.len, .12, .09], { quat: S.quat, sup: [`ul${k}`, 'deck'], need: 2 });
+    }
+  });
+  // A bolted riser under the deck. The lower pipe has snapped off on derelict towers.
+  const pipe = [0x777368, 0x686357, 0x58483a][stage];
+  const end = stage === 2 ? 2.75 : 0;
+  add('rail', pipe, [0, (deckTop - 0.16 + end) / 2, 0], [0.16, deckTop - 0.16 - end, 0.16], { geo: 'cyl', name: 'riser', sup: ['deck'] });
+  for (const y of [end + .08, 4.8, deckTop - .26])
+    add('rail', iron, [0, y, 0], [.24, .16, .24], { geo: 'cyl', sup: ['riser'] });
+
   const TR = 1.7, fy = deckTop + 0.1, SH = 1.3;
-  add('tank', shade(tankC, 0.8), [0, deckTop + 0.05, 0], [TR, 0.1, TR], { geo: 'cyl16', name: 'tfloor', sup: ['deck'] });
-  const holed = decay > 0.75 ? Math.floor(rng() * 12) : -1;
+  add('tank', iron, [0, deckTop + 0.05, 0], [TR, 0.1, TR], { geo: 'cyl16', name: 'tfloor', sup: ['deck'] });
+  const hole = stage === 2 ? pick([1, 4, 7, 10]) : -1;
   for (let k = 0; k < 2; k++) for (let j = 0; j < 12; j++) {
-    const S = ringAt(STAVE, j, TR, fy + SH * (k + 0.5));
-    const hex = k === 0 && j === holed ? 0x1e1a18 : rng() < decay * 0.3 ? pick(RUST) : shade(tankC, 0.95 + rng() * 0.1);
-    add('tank', hex, S.pos, S.size(SH), { geo: 'stave', name: `t${k}_${j}`, grp: [`tring${k}`, 'walls'], sup: k ? ['tring0'] : ['tfloor'], need: k ? 8 : 1, rot: S.rot, n: S.n });
+    if (!k && j === hole) continue;
+    const S = ringAt(STAVE, j - 0.5, TR, fy + SH * (k + 0.5));
+    const pattern = !stage ? 0 : k ? 2 - (j % 3) : Math.floor(rng() * 3);
+    const hex = shade(0xffffff, rr(0.86 - stage * 0.045, 1));
+    add('tank', hex, S.pos, S.size(SH), { geo: 'tank' + stage + k + pattern, name: `t${k}_${j}`, grp: [`tring${k}`, 'walls'], sup: k ? ['tring0'] : ['tfloor'], need: k ? 8 : 1, rot: S.rot, n: S.n });
   }
-  // iron bands near the foot, over the joint, and near the top, rusted off on the oldest. Each one's inside sits on
-  // the staves where they're fattest under it.
+  // Steel hoops hugging the foot, the joint and the eaves.
   for (const [y, k] of [[fy + 0.12, 0], [fy + SH, 0], [fy + 2 * SH - 0.12, 1]]) {
-    if (rng() < decay * 0.6) continue;
     const e = Math.min(y - fy, 2 * SH - (y - fy), Math.abs(y - fy - SH)), fat = TR * (1 + (STAVE.bulge * (e + 0.05)) / (SH / 2));
     for (let j = 0; j < 12; j++) {
-      const H = ringAt(HOOP, j, hoopOver(fat), y);
-      add('band', iron, H.pos, H.size(0.1), { geo: 'hoop', sup: [`t${k}_${j}`], rot: H.rot, n: H.n });
+      if ((!k && j === hole) || (stage === 2 && rng() < .12)) continue;
+      const H = ringAt(HOOP, j - 0.5, hoopOver(fat), y);
+      const band = rng() < stage * .16 ? pick(RUST) : iron;
+      add('band', band, H.pos, H.size(0.1), { geo: 'hoop', sup: [`t${k}_${j}`], rot: H.rot, n: H.n });
     }
   }
+  // Standing seams on the tin roof. Missing sheets expose the hollow tank.
   const tTop = fy + 2 * SH, RR = 1.86, t = 0.07, rh = 0.95;
   const rim = rimOn(tTop, RR, TR, facetSheet(0, 12, RR, 0, rh, 0, t).slope, t);
-  const roofs = [];
+  const sheets = [[0x737066, 0x817f74, 0x787569], [0x686960, 0x777369, 0x655f54, 0x716c62], [0x60594d, 0x706759, 0x635749, 0x595448]][stage];
   for (let j = 0; j < 12; j++) {
+    if (stage === 2 && (j === hole || j === (hole + 5) % 12)) continue;
     const C = facetSheet(j, 12, RR, 0, rh, rim, t);
-    roofs.push(C);
-    add('roofsheet', shade(tankC, 0.9 + rng() * 0.1), C.pos, [C.wid, t, C.len], { geo: 'tri', name: `rs${j}`, grp: 'roof', quat: C.quat, sup: ['tring1'], need: 3, n: C.n });
+    const name = `rs${j}`, roof = stage && (j * 5 + 1) % 12 < stage * 2 ? pick([0x704833, 0x795239]) : pick(sheets);
+    add('roofsheet', roof, C.pos, [C.wid, t, C.len], { geo: 'tri', name, grp: 'roof', quat: C.quat, sup: ['tring1'], need: 3, n: C.n });
+    const a = j * Math.PI / 6;
+    const A = new THREE.Vector3(RR * Math.cos(a), rim, RR * Math.sin(a)), B = new THREE.Vector3(0, rim + rh, 0);
+    B.lerp(A, .08);
+    const seam = strut(A, B, new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+    add('trim', shade(roof, 1.2), seam.pos, [seam.len, .045, .05], { quat: seam.quat, sup: [name] });
   }
-  add('vent', iron, [0, rim + rh + 0.12, 0], [0.05, 0.4, 0.05], { geo: 'cyl16', name: 'finial', sup: ['roof'], need: 3 });
-  add('vent', iron, [0, rim + rh + 0.36, 0], [0.1, 0.08, 0.1], { geo: 'cyl16', sup: ['finial'] });
-  for (let k = Math.round(decay * 3); k > 0; k--) {   // holes in the roof: dark patches lying on a sheet
-    const j = Math.floor(rng() * 12), C = roofs[j], q = C.quat, o = new THREE.Vector3(0, t / 2 + 0.01, 0.3).applyQuaternion(q);
-    add('trim', 0x2a2420, [C.pos[0] + o.x, C.pos[1] + o.y, C.pos[2] + o.z], [0.4, 0.02, 0.36], { quat: q, sup: [`rs${j}`] });
-  }
+  const top = rim + rh;
+  add('vent', iron, [0, top + .07, 0], [.19, .36, .19], { geo: 'cyl', name: 'vent', sup: ['roof'], need: 3 });
+  for (const y of [.035, .14, .25])
+    add('vent', sheets[0], [0, top + y, 0], [.24, .05, .24], { geo: 'cyl', sup: ['vent'] });
+  add('vent', iron, [0, top + .31, 0], [.29, .08, .29], { geo: 'cyl', sup: ['vent'] });
   // ladder up the front to above the walkway: two rails in two lengths, rungs between, brackets back to the girts
   const LZ = 2.15, lTop = deckTop + 1;
   for (const s of [0, 1]) {
@@ -496,7 +625,7 @@ export function waterTower(rng, decay = 0) {
   }
   for (let y = 0.4; y < lTop - 0.05; y += 0.4) {
     if (rng() < 0.02 + decay * 0.12) continue;
-    add('rung', iron, [0, y, LZ], [0.44, 0.05, 0.05], { sup: y < 3 ? ['rl0', 'rl1'] : ['ru0', 'ru1'] });
+    add('rung', stage && rng() < .5 ? pick(RUST) : iron, [0, y, LZ], [0.44, 0.05, 0.05], { sup: y < 3 ? ['rl0', 'rl1'] : ['ru0', 'ru1'] });
   }
   for (const d of out) if (d.kind === 'leg' || d.kind === 'tbrace' || d.kind === 'deck') d.salvage = 1;
   return out;
