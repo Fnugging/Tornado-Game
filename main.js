@@ -4345,6 +4345,7 @@ function launchShot(entry, dir, d, hurl) {
 // ground round the storm. No chamber: each pick is whatever the storm holds most of at that moment.
 function discharge() {
   if (annHold) return;
+  { const b = $('discharge'); b.classList.remove('lockpulse'); void b.offsetWidth; b.classList.add('lockpulse'); }   // the lock-on plays once per press, cooldown or not (index.html)
   if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
   if (!ammo.length) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
   const n = Math.min(DISCHARGE.count, ammo.length), d = DISCHARGE.range[0] + H * DISCHARGE.range[1], turn = Math.random() * Math.PI * 2;
