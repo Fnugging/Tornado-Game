@@ -2310,6 +2310,7 @@ function buildWorld() {
   DENSITY = 1; area = PLAINS;
   buildFarmhouses();   // (from their own numbers, so the rest stays where it was)
   clearTrailersFromFarms();
+  clearTrailersFromRoad();
   seed = SOUTH_SEED + 1;
   populateEdges();
   trailerJunk();   // (these two last, from their own numbers, so everything else stays where it was)
@@ -2594,6 +2595,30 @@ function clearTrailersFromFarms() {
     g.position.x = spot[0]; g.position.z = spot[1];
     g.rotation.y += Math.PI / 2;
     if (self) { self.x = spot[0]; self.z = spot[1]; }
+  }
+}
+// Trailers keep well back from the highway: one whose middle is nearer than TRAILER_ROAD to the middle of the road is
+// moved straight away from it (keeping its heading) to the first clear spot that far out. Before trailerJunk(), so
+// its yard comes with it; no draws from the map's numbers.
+const TRAILER_ROAD = 22;
+function clearTrailersFromRoad() {
+  const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
+  for (const g of things) {
+    if (g.userData.type !== 'mobilehome' || !(roadDist(g.position.x, g.position.z) < TRAILER_ROAD)) continue;
+    const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
+    const x0 = g.position.x, z0 = g.position.z, e = 0.5;   // away from the road: the way its distance grows
+    let ax = roadDist(x0 + e, z0) - roadDist(x0 - e, z0), az = roadDist(x0, z0 + e) - roadDist(x0, z0 - e);
+    const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
+    const ok = (x, z) => x > -LIMIT + 8 && x < EAST_X - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
+      && roadDist(x, z) >= TRAILER_ROAD && !farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < TRAILER_CLEAR)
+      && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
+    for (let k = 1; k <= 60; k++) {
+      const x = x0 + ax * k, z = z0 + az * k;
+      if (!ok(x, z)) continue;
+      g.position.x = x; g.position.z = z;
+      if (self) { self.x = x; self.z = z; }
+      break;
+    }
   }
 }
 // Junk in every trailer's yard (in front of its door, local +z): a pile of cinder blocks, often an old engine; every
