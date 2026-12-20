@@ -132,45 +132,52 @@ export function tumbleweedGeometry(seed) {
 // jagged ends and branch stubs growing out of it. Lies along x, its lowest point a little under y = 0 (sunk
 // in the sand). kind: 0 short, 1 long, 2 forked, 3 curved.
 export function driftwoodGeometry(kind, seed) {
-  const rnd = rng(seed), bld = new Builder();
-  const L = [2.4, 3.6, 3.0, 3.0][kind], r0 = [0.2, 0.24, 0.22, 0.2][kind], bendZ = kind === 3 ? 0.55 : 0.18;
-  const ctrl = [];
-  for (let i = 0; i <= 5; i++) {
-    const t = i / 5;
-    ctrl.push(new THREE.Vector3(-L / 2 + L * t, Math.sin(t * Math.PI) * 0.06 + (rnd() - 0.5) * 0.04, Math.sin(t * Math.PI * (kind === 3 ? 1 : 2) + rnd()) * bendZ * (kind === 3 ? 1 : 0.4)));
+  const rnd=rng(seed), b=new Builder(), v=(x,y,z)=>new THREE.Vector3(x,y,z);
+  // Root fan, stripped spar, forked limb and a wave-bent snag.
+  const paths=[
+    [[-1,.05,0],[-.62,.14,.1],[.04,.04,.06],[.6,0,-.1],[1.13,.07,-.12]],
+    [[-1.72,0,-.13],[-1,.06,.05],[-.34,.02,.08],[.54,.09,.02],[1.72,.02,.18]],
+    [[-1.45,.02,-.22],[-.7,.05,-.1],[-.15,.13,.02],[.58,.05,-.19],[1.4,0,-.46]],
+    [[-1.42,.04,-.3],[-.88,.05,.13],[-.19,.27,.34],[.49,.07,.12],[1.38,0,-.37]]
+  ];
+  const spine=paths[kind].map(p=>v(...p));
+  function limb(points,r,tip,n){
+    const path=smoothPath(points,n),sides=n>6?11:7;
+    const grain=Array.from({length:sides},()=>.77+rnd()*.36);
+    const splits=grain.map(()=>rnd()**3*r*1.45);
+    const rings=tube(b,path,{sides,
+      radius:(t,k)=>r*(1-(1-tip)*t)*grain[k]*(1+.05*Math.sin(11*t+k)+.19*Math.exp(-9*t)),
+      faceTone:(p,t)=>p.y<-.015?.4:.84+.12*Math.sin(t*8),
+      jag:(e,k)=>k<0?0:splits[(k+e*3)%sides],capTone:1.19});
+    // Follow the actual surface rings so streaks stay flush around bends.
+    for(let k=0;k<sides;k++){
+      const j=(k+1)%sides,from=Math.floor(rnd()*n*.4),to=n-Math.floor(rnd()*n*.36);
+      const tone=k%4===0?.23:k%3===0?.55:1.23;
+      for(let i=from;i<to;i++){
+        const edge=(q,u)=>rings[q][k].clone().lerp(rings[q][j],u).sub(path[q]).multiplyScalar(1.014).add(path[q]);
+        const width=q=>.02+.34*Math.sin(Math.PI*(q-from)/(to-from));
+        b.quad(edge(i,.16),edge(i,.16+width(i)),edge(i+1,.16+width(i+1)),edge(i+1,.16),tone,edge(i,.3).sub(path[i]));
+      }
+    }
   }
-  const path = smoothPath(ctrl, 14);
-  const knots = [0.3 + rnd() * 0.2, 0.62 + rnd() * 0.2];
-  const rOf = (t) => r0 * (1 - 0.42 * t + 0.32 * Math.max(0, 1 - t * 7) ** 2 + knots.reduce((s, k) => s + 0.14 * Math.exp(-(((t - k) / 0.035) ** 2)), 0));
-  const noise = Array.from({ length: 15 * 8 }, () => 1 + (rnd() - 0.5) * 0.1);
-  const tones = Array.from({ length: 15 }, () => 0.92 + rnd() * 0.12);
-  const jagd = Array.from({ length: 18 }, () => rnd());
-  tube(bld, path, {
-    sides: 8,
-    radius: (t, k) => rOf(t) * noise[Math.round(t * 14) * 8 + k],
-    tone: (t) => tones[Math.min(14, Math.floor(t * 14))],
-    capTone: 1.14,   // the pale wood inside a break
-    jag: (end, k) => (k < 0 ? r0 * (end ? 0.25 : 0.12) : r0 * (end ? 0.5 : 0.25) * jagd[(k + 1) + end * 9]),
-  });
-  // branch stubs: from inside the log out at an angle, tapering to a broken end (never down into the sand)
-  const stubs = kind === 2 ? 2 : 1 + Math.floor(rnd() * 2);
-  for (let s = 0; s < stubs + (kind === 2 ? 1 : 0); s++) {
-    const fork = kind === 2 && s === 0;
-    const t = fork ? 0.62 : 0.25 + rnd() * 0.55, i = Math.round(t * 14), at = path[i];
-    const T = path[Math.min(14, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize();
-    const side = (s % 2 ? 1 : -1), up = new THREE.Vector3(0, 0.35 + rnd() * 0.5, side * (0.6 + rnd() * 0.4)).normalize();
-    const d = T.clone().multiplyScalar(fork ? 0.75 : 0.45).add(up).normalize();
-    const len = fork ? 1.3 : 0.35 + rnd() * 0.45, rb = rOf(t) * (fork ? 0.62 : 0.5);
-    const mid = at.clone().addScaledVector(d, len * 0.5).add(new THREE.Vector3(0, -0.04, side * 0.06));
-    const pts = smoothPath([at.clone(), mid, at.clone().addScaledVector(d, len)], 4);
-    if (fork) pts.forEach((p) => { p.y = Math.min(p.y, at.y + 0.35); });   // a forked log's branch lies along the sand
-    const jg = Array.from({ length: 8 }, () => rnd());
-    tube(bld, pts, { sides: 6, radius: (tt) => rb * (1 - 0.45 * tt), tone: () => 0.95 + rnd() * 0.02, capTone: 1.12,
-      jag: (end, k) => (end ? (k < 0 ? rb * 0.3 : rb * 0.45 * jg[k + 1]) : 0) });
+  limb(spine,[.235,.19,.21,.158][kind],kind===1?.77:.46,14);
+  const sprout=(i,dx,dy,dz,r)=>{
+    const a=spine[i],end=a.clone().add(v(dx,dy,dz));
+    limb([a,a.clone().lerp(end,.48).add(v(.05,.11,-.07)),end],r,.35,5);
+  };
+  if(kind===0){
+    sprout(0,-.48,.04,.68,.142);sprout(0,-.42,.42,-.2,.133);
+    sprout(1,-.39,.01,-.83,.119);sprout(1,.24,.35,.14,.09);
+  }else if(kind===1){
+    sprout(1,.36,.27,-.29,.104);sprout(3,.52,.1,.36,.079);
+  }else if(kind===2){
+    sprout(2,1.37,.03,.83,.151);sprout(3,.43,.29,-.23,.089);
+  }else{
+    sprout(2,.59,.32,.31,.105);sprout(1,-.65,.11,.49,.083);
   }
-  const g = bld.geometry();
+  const g=b.geometry();
   g.computeBoundingBox();
-  g.translate(0, -g.boundingBox.min.y - r0 * 0.3, 0);   // rest on the sand, sunk in a little
+  g.translate(0,-g.boundingBox.min.y-.065,0);
   return g;
 }
 

@@ -337,24 +337,29 @@ function decayBarn(out, rng, decay) {
   });
 }
 
-// One fence post with its top and the barbed wire running to the next post. Three kinds of post, picked from its
-// number and wood so a run doesn't repeat: a round one with a weathered end, a square one with a chamfered top, and
-// a square one sawn off at a slant. Every kind's front face is at z = FENCE_FACE, where the wires are stapled; each
-// wire runs from this post's face to where `toNext(y)` says the next post's face is (in this post's own space), so
-// it meets that post however the two lean. A post with its top and its wires comes to 1 growth in all.
-export const FENCE_FACE = 0.08, FENCE_WIRE = 0.022;
-export function fencePost(i, wood, wireYs, span, toNext = (y) => new THREE.Vector3(span, y, FENCE_FACE + FENCE_WIRE / 2)) {
-  const v = (i * 7 + (wood >> 4)) % 3, top = 1.3, gain = 1 - 0.06 - 0.08 * wireYs.length;
-  const out = v === 0
-    ? [{ name: `p${i}`, kind: 'fpost', hex: wood, pos: [0, top / 2, 0], size: [FENCE_FACE, top, FENCE_FACE], geo: 'cyl', ground: true, unit: true, gain },
-       { kind: 'fcap', hex: shade(wood, 0.8), pos: [0, top + 0.015, 0], size: [FENCE_FACE * 0.8, 0.03, FENCE_FACE * 0.8], geo: 'cyl16', sup: [`p${i}`], gain: 0.06 }]
-    : [{ name: `p${i}`, kind: 'fpost', hex: wood, pos: [0, top / 2, 0], size: [0.16, top, 2 * FENCE_FACE], ground: true, unit: true, gain },
-       v === 1
-         ? { kind: 'fcap', hex: shade(wood, 0.88), pos: [0, top + 0.025, 0], size: [0.16, 0.05, 2 * FENCE_FACE], geo: 'taper', sup: [`p${i}`], gain: 0.06 }
-         : { kind: 'fcap', hex: shade(wood, 0.88), pos: [0, top + 0.03, 0], size: [0.16, 0.06, 2 * FENCE_FACE], geo: 'wedge', sup: [`p${i}`], gain: 0.06 }];
-  for (const y of wireYs) {
-    const W = strut(new THREE.Vector3(0, y, FENCE_FACE + FENCE_WIRE / 2), toNext(y), new THREE.Vector3(0, 0, 1));
-    out.push({ kind: 'wire', hex: 0x4c4848, pos: W.pos, quat: W.quat, size: [W.len, FENCE_WIRE, FENCE_WIRE], sup: [`p${i}`, `p${i + 1}`], need: 2, gain: 0.08 });
+// End and corner assemblies tension three strands between leaning cedar posts.
+export const FENCE_FACE=.094,FENCE_WIRE=.022;
+export function fencePost(i,wood,wireYs,span,toNext=y=>new THREE.Vector3(span,y,.105),anchor=false,brace=false){
+  const style=(i+(wood>>4))%3,top=anchor?1.54:1.29+style*.065;
+  const wide=anchor?.265:.177+style*.009,name='p'+i,links=[name,'p'+(i+1)];
+  const out=[
+    {name,kind:'fpost',hex:wood,pos:[0,top/2,0],size:[wide,top,2*FENCE_FACE],geo:'cedar'+style,ground:true,unit:true,gain:.94-.08*wireYs.length},
+    {kind:'fcap',hex:shade(wood,1.15),pos:[0,top+.026,0],size:[wide*.96,.052,.18],geo:style===1?'wedge':'taper',sup:[name],gain:.06}
+  ];
+  const front=new THREE.Vector3(0,0,1);
+  function between(a,b,hex,thickness,geo,kind,gain){
+    const W=strut(a,b,front);
+    out.push({kind,geo,hex,pos:W.pos,quat:W.quat,size:[W.len,thickness,thickness],sup:links.slice(),need:2,gain});
+  }
+  wireYs.forEach((y,k)=>{
+    const level=(style+k+i)%3;
+    between(new THREE.Vector3(0,y,.105),toNext(y),level===2?0x695143:0x514d44,FENCE_WIRE,'barbs'+level,'wire',.08);
+  });
+  if(brace && wireYs.length){
+    const inset=y=>toNext(y).add(new THREE.Vector3(0,0,-.205));
+    between(new THREE.Vector3(0,1.18,-.1),inset(1.18),shade(wood,.94),.148,'box','fcap',0);
+    between(new THREE.Vector3(0,.19,-.12),inset(1.17),0x51483b,.028,'box','wire',0);
+    for(const y of [.2,1.18])out.push({kind:'fcap',hex:0x554c40,pos:[0,y,0],size:[wide+.023,.055,.212],sup:[name],gain:0});
   }
   return out;
 }
@@ -764,13 +769,65 @@ function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
   add('cap', shade(roofHex, 0.8), [0, capTop - H / 2, 0], [Wc, H, d + 0.7], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
   return out;
 }
-export function shack(rng, decay = 0.5) {
-  const out = hut(rng, decay, { w: 3.2, d: 4, h: 2.4, logs: false, WOOD: [0x8a8a82, 0x7a7a72, 0x968e80], roofHex: 0x8a8c88, sheet: true });
-  // nets and a crate of floats by the door
-  out.push({ kind: 'crate', hex: 0x9a7a4e, pos: [1.2, 0.6, 2.8], size: [0.7, 0.7, 0.7], sup: ['base'] });
-  out.push({ kind: 'loose', hex: 0x4e5a4a, pos: [-1.05, 1.1, 2.205], size: [0.9, 1.4, 0.05], sup: ['base'] });
+export function shack(rng, decay=.5) {
+  const out=[], wood=age(0x67503b,decay), trim=age(0x998974,decay);
+  const paint=age([0x716e62,0x795b4b,0x665d4f][Math.floor(rng()*3)],decay);
+  const add=(kind,hex,pos,size,opt={})=>out.push({kind,hex,pos,size,sup:['base'],...opt});
+  for(const x of [-1.46,1.46]) for(const z of [-1.54,1.52,2.62])
+    add('post',wood,[x,.19,z],[.22,.62,.22],{ground:true,sup:[],name:'foot'+x+z});
+  add('base',wood,[0,.48,.54],[3.46,.18,4.55],{name:'base',ground:true,sup:[]});
+  for(let i=0;i<6;i++) add('plank',shade(0x988065,.8+rng()*.28),[0,.6,1.78+i*.19],[3.46,.08,.18]);
+  for(let i=0;i<2;i++) add('beam',wood,[-.76,.42-i*.21,2.97+i*.32],[1.36,.2,.34]);
+  // Lean-to roof rising toward the water. Cut each side board to its own height.
+  for(const s of [-1,1]){
+    for(let i=0;i<6;i++){
+      const t=(i-2.5)*.56;
+      for(const side of [true,false]){
+        const z=side?t:s*1.68, h=2.55+.22*z+(side?.055:0);
+        const style=rng()<.28?4:rng()<.45+decay*.35?1:0;
+        add('plank',shade(rng()<.84?0x90816f:paint,.78+rng()*.34),
+          side?[s*1.68,.57+h/2,z]:[t,.57+h/2,z],side?[.11,h,.56]:[.56,h,.11],
+          {geo:(side?'barnSide':'barnEnd')+style,n:side?[s,0,0]:[0,0,s]});
+      }
+    }
+    for(const t of [-1,1]){
+      const h=2.55+.37*t;
+      add('post',trim,[s*1.68,.57+h/2,t*1.68],[.16,h,.16],{name:'corner'+s+t});
+    }
+    add('beam',wood,[s*1.72,3.12,0],[.15,.19,4.15],{rot:[-.217,0,0]});
+    add('post',wood,[s*1.51,1.73,2.64],[.13,2.2,.13],{name:'porch'+s});
+    add('brace',wood,[s*1.29,2.54,2.64],[.1,.66,.1],{rot:[0,0,s*.74]});
+  }
+  add('ridge',wood,[0,3.49,1.68],[3.93,.18,.17],{name:'ridge',sup:['corner-11','corner11']});
+  add('beam',wood,[0,2.86,2.64],[3.52,.15,.15],{name:'awning',sup:['porch-1','porch1']});
+  for(let i=0;i<10;i++){
+    const x=(i-4.5)*.39, tin=shade(rng()<decay*.45?0x71513f:0x605c54,.82+rng()*.3);
+    add('roofsheet',tin,[x,3.22,0],[4.22,.063,.389],{geo:'barnTin'+i%2,rot:[-.217,-Math.PI/2,0],name:'tin'+i,sup:['ridge'],n:[0,1,0]});
+    add('trim',shade(tin,1.3),[x-.18,3.27,0],[.034,.055,4.22],{rot:[-.217,0,0],sup:['tin'+i]});
+    add('roofsheet',shade(tin,.93),[x,3.05,2.33],[.388,.065,1.25],{rot:[.24,0,0],sup:['awning'],n:[0,1,0]});
+  }
+  add('door',shade(paint,.75),[-.76,1.65,1.77],[.96,2,.085],{name:'entry',geo:'barnEnd0'});
+  for(const x of [-1.28,-.24]) add('trim',trim,[x,1.65,1.81],[.09,2.1,.12]);
+  add('trim',trim,[-.76,2.66,1.8],[1.16,.1,.14]);
+  add('trim',wood,[-.76,1.16,1.84],[.1,1.19,.06],{rot:[0,0,-.8],sup:['entry']});
+  add('loose',0xc19d62,[-.41,1.59,1.87],[.1,.1,.09],{sup:['entry']});
+  for(const side of [0,1,-1]){
+    const win=(kind,c,x,y,w,h,d)=>add(kind,c,side?[side*1.79,y,x]:[.76+x,y,1.79],side?[d,h,w]:[w,h,d]);
+    win('glass',0x344448,0,2.04,1.18,.88,.08);
+    for(const t of [-1,0,1]){
+      win('trim',trim,t*.59,2.04,t?.08:.04,.95,.13);
+      win('trim',trim,0,2.04+t*.44,1.28,t?.09:.04,t<0?.23:.14);
+    }
+  }
+  add('crate',wood,[1.03,.89,2.17],[.81,.5,.58]);
+  for(let i=0;i<3;i++){
+    const x=.77+i*.25;
+    add('loose',i===1?0xc69a49:0xaf4e31,[x,1.21,2.17],[.11,.32,.11],{geo:'cyl'});
+    add('loose',trim,[x,1.29,2.17],[.114,.08,.114],{geo:'cyl'});
+  }
   return out;
 }
+
 // ---------- Farmhouses ----------
 // Clapboard walls: courses of thin boards, each tipped out at the bottom (CLAP.tilt) so its lower edge laps over the
 // top of the course below. What's laid over the boards (corner boards, shutters) stands off at LIP, past the boards'
@@ -1450,37 +1507,59 @@ export function mineFrame(rng, decay=.4) {
 }
 
 // a jetty from the beach out over the shallows: pairs of round piles down to the bed (opt.piles: the depth of each
-// pair below the deck), cross-braced, stringers on the piles, deck boards, and a railing across the end
-export function dock(rng, decay = 0.4, opt = {}) {
-  const piles = opt.piles || [1, 1.2, 1.5, 1.8, 2.1, 2.4], step = 3, deck = 1.0;
-  const W = [0x8a7862, 0x7a6a58, 0x968a74], pick = (a) => a[Math.floor(rng() * a.length)], PILE = age(0x5e4c3c, decay);
-  const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
-  piles.forEach((dep, i) => {   // each pile's top seated under its stringer
-    for (const sx of [-1, 1]) add('post', PILE, [sx * 0.9, deck - 0.05 - (dep + 0.05) / 2, i * step], [0.14, dep + 0.05, 0.14], { geo: 'cyl', name: `p${i}${sx}`, ground: true });
-    if (dep > 0.6) for (const sz of [1, -1]) {   // an X of braces between the pair, one board on each face
-      const lo = deck - Math.min(dep, 1.6) + 0.15, z = i * step + sz * 0.17;
-      const k = strut(new THREE.Vector3(-0.9 * sz, deck - 0.2, z), new THREE.Vector3(0.9 * sz, lo, z), new THREE.Vector3(0, 0, sz));
-      add('brace', PILE, k.pos, [k.len, 0.16, 0.05], { quat: k.quat, sup: [`p${i}-1`, `p${i}1`], need: 1 });
+// pair below the deck), stringers, deck boards, mooring cleats and rope rails
+export function dock(rng,decay=.4,opt={}){
+  const depths=opt.piles||[1,1.2,1.5,1.8,2.1,2.4],end=depths.length-1;
+  const drop=1.05; // Keep the deck about .77 above the sea.
+  const out=[], timber=age(0x514338,decay), rope=0x8c795e;
+  const add=(kind,hex,pos,size,sup,o={})=>out.push({kind,hex,pos,size,sup,...o});
+  const board=()=>shade(age(rng()<.22?0x655444:0x817564,decay),.75+.44*rng());
+  for(let i=0;i<=end;i++){
+    const z=3*i,depth=depths[i],top=1.65+.32*rng()-drop;
+    for(const s of [-1,1]){
+      const x=s*1.04,id='pile'+i+s;
+      add('post',timber,[x,(top+1-depth)/2,z],[.134,top-1+depth,.134],[],{name:id,geo:'cyl',ground:true});
+      add('cap',0x504941,[x,top,z],[.148,.075,.148],[id],{geo:'cyl'});
+      for(let j=0;j<3;j++)add('trim',rope,[x,top-.14-j*.055,z],[.147,.048,.147],[id],{geo:'cyl'});
+      if(!i)continue;
+      const beam='span'+i+s;
+      add('beam',timber,[s*.83,1,z-1.5],[.18,.26,3.14],[id,'pile'+(i-1)+s],{name:beam});
+      if(i<=2||i===end){
+        for(let j=0;j<2;j++)add('rail',rope,[x,1.58, z-2.25+j*1.5],[.024,1.52,.024],[beam],{geo:'cyl',rot:[Math.PI/2+(j?-.16:.16),0,0]});
+      }
+      if(i%2===0&&s===-1){
+        add('rail',rope,[-1.17,1.13,z-1.47],[.058,.43,.058],[beam]);
+        for(let j=0;j<12;j++){
+          const a=j*Math.PI/6;
+          add('loose',j%2?0x383532:0x32302c,[-1.21,.79+.293*Math.cos(a),z-1.47+.293*Math.sin(a)],[.2,.143,.18],[beam],{rot:[a,0,0]});
+        }
+      }
+      if(i===end&&s===1){
+        for(const dz of [1.82,1.2])add('rail',0x777670,[1.018,1.26,z-dz],[.43,.085,.085],[beam]);
+        for(let j=0;j<2;j++)add('rail',0x777670,[1.19,.76,z-1.82+j*.62],[.047,1.65,.047],[beam],{geo:'cyl'});
+        for(let j=0;j<5;j++)add('rail',0x655e50,[1.19,.08+j*.29,z-1.51],[.043,.69,.043],[beam],{geo:'cyl',rot:[Math.PI/2,0,0]});
+      }
     }
-  });
-  for (let i = 0; i < piles.length - 1; i++) for (const sx of [-1, 1])
-    add('beam', age(0x5e4c3c, decay), [sx * 0.9, deck + 0.05, i * step + step / 2], [0.2, 0.2, step + 0.2], { name: `s${i}${sx}`, sup: [`p${i}${sx}`, `p${i + 1}${sx}`] });
-  const len = (piles.length - 1) * step;
-  for (let k = 0; k < Math.round(len / 0.5); k++) {
-    const z = 0.25 + k * 0.5, i = Math.min(piles.length - 2, Math.floor(z / step));
-    if (rng() < decay * 0.15) continue;   // boards missing
-    add('plank', age(pick(W), decay), [0, deck + 0.18, z], [2.3, 0.06, 0.45], { sup: [`s${i}-1`, `s${i}1`], n: [0, 1, 0] });
+    add('beam',timber,[0,.8,z],[2.34,.16,.19],['pile'+i+'1','pile'+i+'-1'],{need:1});
+    if(!i)continue;
+    const sup=['span'+i+'1','span'+i+'-1'];
+    for(let j=0;j<11;j++){
+      const edge=j===0||j===10;
+      const width=edge?1.8:2.24+rng()*.12-(rng()<.18?.29:0);
+      add('plank',board(),[.1*rng()-.05,1.17+.028*rng(),z-3+(j+.5)*3/11],[width,.095,.242+rng()*.019],sup,{rot:[0,(rng()-.5)*.022,(rng()-.5)*.014],n:[0,1,0]});
+    }
+    if(i%2===0)for(const s of [-1,1]){
+      add('rail',0x423b33,[s*.79,1.295,z-.59],[.085,.17,.11],sup);
+      add('rail',0x494139,[s*.79,1.4,z-.59],[.11,.065,.4],sup);
+    }
   }
-  // a ramp down from the deck to the beach (opt.land: the sand's height where it lands, 3.5 m back)
-  const land = (opt.land ?? 0) + 0.06, rl = 3.5, ang = Math.atan2(deck + 0.21 - land, rl), slen = Math.hypot(rl, deck + 0.21 - land);
-  for (const sx of [-1, 1]) add('beam', age(0x5e4c3c, decay), [sx * 0.9, (deck + land) / 2, -rl / 2], [0.2, 0.18, slen], { name: `rs${sx}`, rot: [-ang, 0, 0], ground: true });
-  for (let k = 0; k < 7; k++) {
-    const f = (k + 0.5) / 7;
-    add('plank', age(pick(W), decay), [0, land + 0.12 + (deck + 0.21 - land) * (1 - f) - 0.06, -rl * f], [2.3, 0.06, 0.48], { rot: [-ang, 0, 0], sup: ['rs-1', 'rs1'], n: [0, 1, 0] });
+  // The piles still reach the seabed. Move the hardware and stringers together.
+  for(const piece of out)if(piece.kind!=='post'&&piece.kind!=='cap'&&piece.kind!=='trim')piece.pos[1]-=drop;
+  const land=(opt.land??0)+.08, rise=1.17-drop-land, angle=-Math.atan2(rise,3.5),len=Math.hypot(rise,3.5);
+  for(const s of [-1,1])add('beam',timber,[s*.78,land+rise/2-.12,-1.75],[.16,.17,len],[],{name:'r'+s,ground:true,rot:[angle,0,0]});
+  for(let i=0;i<13;i++){
+    const f=(i+.5)/13;
+    add('plank',board(),[0,land+rise*f,3.5*(f-1)],[i===12?1.8:2.12,.095,len/13-.015],['r1','r-1'],{rot:[angle,0,0],n:[0,1,0]});
   }
-  const e = piles.length - 1, RAIL = age(0x5e4c3c, decay);
-  for (const sx of [-1, 1]) add('rail', RAIL, [sx * 0.9, deck + 0.75, e * step], [0.14, 1.1, 0.14], { name: 'rp' + sx, sup: [`s${e - 1}${sx}`] });
-  add('rail', RAIL, [0, deck + 1.34, e * step], [1.98, 0.08, 0.12], { sup: ['rp-1', 'rp1'], need: 1 });   // the top rail on the posts
-  add('rail', RAIL, [0, deck + 0.8, e * step], [1.66, 0.07, 0.07], { sup: ['rp-1', 'rp1'], need: 1 });   // and a middle one between them
   return out;
 }

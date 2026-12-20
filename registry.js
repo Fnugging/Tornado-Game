@@ -74,6 +74,7 @@ export const MODELS = [
   { id: 'struct:mineFrame', name: 'Mine entrance', cat: 'Mountains', sub: 'Mine', ...DECAY },
   { id: 'scenery:portal', name: 'Tunnel mouth', cat: 'Mountains', sub: 'Tunnels', variants: 2, labels: ['Railway', 'Road'] },
   // Oil field
+  { id: 'thing:windmill', name: 'Stock windmill', cat: 'Structures', sub: 'Farm', seeds: 3 },
   { id: 'thing:derrick', name: 'Oil derrick', cat: 'Oil field', seeds: 3 },
   { id: 'thing:pumpjack', name: 'Pumpjack', cat: 'Oil field', seeds: 2 },
   // Animals & bones
@@ -83,6 +84,7 @@ export const MODELS = [
   { id: 'thing:cattail', name: 'Cattails', cat: 'Nature', sub: 'Ponds' },
   { id: 'thing:turtle', name: 'Turtle', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:skull', name: 'Cow skull', cat: 'Animals & bones', sub: 'Bones', variants: 3, labels: ['Prairie', 'High sweep', 'Broken horn'] },
+  { id: 'thing:ribs', name: 'Cow ribs', cat: 'Animals & bones', sub: 'Bones', variants: 3, labels: ['Full rack','Weathered','Broken'] },
   { id: 'thing:bone', name: 'Bone', cat: 'Animals & bones', sub: 'Bones', seeds: 3 },
   // Household junk (pulled out of ponds and wrecked homes)
   { id: 'thing:boot', name: 'Soggy boot', cat: H, seeds: 3 },

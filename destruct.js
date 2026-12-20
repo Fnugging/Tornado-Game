@@ -1,3 +1,4 @@
+import { Builder, tube } from './models.js';
 import * as THREE from 'three';
 import { PIECES, PHYS } from './config.js';
 
@@ -215,6 +216,50 @@ function binSkin(stage, pattern) {
 for (let stage=0;stage<3;stage++) for(let i=0;i<(stage?5:1);i++) {
   const geo='bin'+stage+i, panel=binSkin(stage,i);
   SHAPES.push({geo,base:geo,fill:.6,make:()=>panel});
+}
+// Blade-split cedar, dark at the soil line, with long sun-bleached fibres.
+function ranchPost(style){
+  const b=new Builder(),V=THREE.Vector3;
+  const corners=[[-.38,-.5],[.36,-.5],[.5,-.34],[.5,.35],[.34,.5],[-.33,.5],[-.5,.31],[-.5,-.36]];
+  const point=(i,y)=>new V(corners[i%8][0],y,corners[i%8][1]);
+  for(let i=0;i<8;i++){
+    const a=point(i,0),d=point(i+1,0),out=a.clone().add(d);
+    const p=(u,y)=>a.clone().lerp(d,u).setY(y);
+    const n=i%2?1:6;
+    for(let k=0;k<n;k++){
+      const l=k/n,r=(k+1)/n,t=.88+.21*Math.sin(17*k+style*5+i);
+      const foot=x=>-.36+.044*Math.sin(x*13+style+i);
+      b.quad(p(l,-.5),p(r,-.5),p(r,foot(r)),p(l,foot(l)),t*.49,out);
+      b.quad(p(l,foot(l)),p(r,foot(r)),p(r,.5),p(l,.5),t,out);
+    }
+    if(n>1){
+      const u=.25+.17*((i+style)%3);
+      b.tri(p(u,.5),p(u+.085,.5),p(u+.042,.2-style*.047),.32,out);
+      b.tri(p(.14,-.12),p(.21,.23),p(.24,-.02),.61,out);
+    }
+    for(const s of [-1,1])b.tri(point(i,s*.5),point(i+1,s*.5),new V(0,s*.5,0),s>0?1.22:.5,new V(0,s,0));
+  }
+  return b.geometry();
+}
+// Keep one physics piece per strand. Its end points remain at the post faces.
+function ranchWire(style){
+  const b=new Builder(),V=THREE.Vector3;
+  const sag=x=>-(2.1+style*1.66)*(1-4*x*x);
+  const path=Array.from({length:9},(_,i)=>new V(i/8-.5,sag(i/8-.5),0));
+  // Build in metres so the barb angles survive the nonuniform wire scale.
+  const line=(points,r,t)=>tube(b,points,{sides:4,radius:()=>r,tone:()=>t});
+  const at=(x,y,z)=>new V(x*3.2,y*.022,z*.022);
+  line(path.map(p=>at(p.x,p.y,0)),.011,1);
+  for(let i=1;i<8;i++){
+    const x=i/8-.5,y=sag(x),s=i%2?1:-1;
+    line([at(x-.013,y-1.43,-s),at(x+.013,y+1.43,s)],.007,.82);
+    line([at(x-.01,y+1.25,-s),at(x+.01,y-1.25,s)],.007,1.4);
+  }
+  return b.geometry().scale(1/3.2,1/.022,1/.022);
+}
+for(let i=0;i<3;i++)for(const [key,make] of [['cedar',ranchPost],['barbs',ranchWire]]){
+  const geo=key+i;
+  SHAPES.push({geo,base:geo,fill:key==='cedar'?.94:.8,make:()=>make(i)});
 }
 // Rolled steel tank panels. Build the paint into the outer faces so it follows the
 // metal when a panel tears free. Keep the original stave's edges and inside wall.
