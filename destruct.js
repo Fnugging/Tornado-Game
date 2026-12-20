@@ -161,6 +161,61 @@ export const shapeIndex = (geo) => Math.max(0, SHAPES.findIndex((s) => s.geo ===
 // (their outer radius at the top and bottom edges), and their inner radius
 const ringFit = (r, inner, bulge = 0) => ({ half: r.box.max.x, zMin: r.box.min.z, zMax: r.box.max.z, inner, bulge });
 export const ARC = ringFit(ARC_RING, 0.95), STAVE = ringFit(STAVE_RING, 0.95, 0.015), HOOP = ringFit(HOOP_RING, 0.97);
+// Corrugated galvanized steel. Runoff starts at lap joints and spreads around fasteners.
+function binSkin(stage, pattern) {
+  const xyz = [], rgb = [], color = new THREE.Color();
+  const tri = (a, b, c, hex) => {
+    color.setHex(hex);
+    for (const p of [a, b, c]) { xyz.push(...p); rgb.push(color.r, color.g, color.b); }
+  };
+  const quad = (a,b,c,d,h) => { tri(a,b,c,h); tri(a,c,d,h); };
+  const rows = 12, cols = 9, edge = [0x77766e,0x66594a,0x493729][stage];
+  const p = (x,y,lift=0,back=false) => {
+    const i = Math.min(2, Math.floor(x/3)), f = x/3-i, a = (i-1.5)*Math.PI/18, b = a+Math.PI/18;
+    const r = back ? ARC.inner : 1 - .007*(y%2) + lift;
+    return [r*((1-f)*Math.sin(a)+f*Math.sin(b))/(2*ARC.half), y/rows-.5,
+      (r*((1-f)*Math.cos(a)+f*Math.cos(b))-ARC.zMin)/(ARC.zMax-ARC.zMin)-.5];
+  };
+  const inside = (x,y) => p(x,y,0,true);
+  const noise = (x,y) => Math.abs(Math.sin(x*73.4+y*51.3+pattern*37.7)*43758)%1;
+  const oxide = [0x95765a,0x885636,0x70432b,0x4e3326];
+  for (let x=0;x<cols;x++) {
+    // Sparse runoff clusters, including a plate with no long streaks.
+    const distance = Math.abs(x - [1, 5, 8, 3, -5][pattern]);
+    const run = distance === 0 ? [.78,.57,.89,.66,0][pattern]
+      : distance === 1 ? .2 + .26*noise(x,23) : .27*noise(x,23)**3;
+    for (let y=0;y<rows;y++) {
+      const v = (y+.5)/rows, fleck = noise(x,y);
+      const wear = Math.max(run-(1-v)*1.22, noise(x,19)**2*.41-v)
+        + fleck*.21 - [2,.36,.21][stage];
+      const zinc = [0xb6b6ac,0x9b9789,0x898071][stage];
+      const metal = color.setHex(zinc).multiplyScalar(.9+.13*fleck).getHex();
+      const rust = w => w>0 ? oxide[Math.min(3,Math.floor(w*5))] : metal;
+      const a=p(x,y), b=p(x+1,y), c=p(x+1,y+1), d=p(x,y+1);
+      tri(a,b,c,rust(wear-.045)); tri(a,c,d,rust(wear+.045));
+      if (x===0) quad(a,d,inside(0,y+1),inside(0,y),edge);
+      if (x===8) quad(b,inside(9,y),inside(9,y+1),c,edge);
+    }
+  }
+  for (let x=0;x<9;x+=3) {
+    quad(inside(x,0),inside(x,12),inside(x+3,12),inside(x+3,0),edge);
+    quad(p(x,12),p(x+3,12),inside(x+3,12),inside(x,12),edge);
+    quad(p(x,0),inside(x,0),inside(x+3,0),p(x+3,0),edge);
+  }
+  for (const y of [2,6,10]) {
+    const tip=p(8.5,y,.016), corners=[p(8.23,y),p(8.5,y-.24),p(8.77,y),p(8.5,y+.24)];
+    for(let i=0;i<4;i++) tri(corners[i],corners[(i+1)%4],tip,edge);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  g.computeVertexNormals();
+  return g;
+}
+for (let stage=0;stage<3;stage++) for(let i=0;i<(stage?5:1);i++) {
+  const geo='bin'+stage+i, panel=binSkin(stage,i);
+  SHAPES.push({geo,base:geo,fill:.6,make:()=>panel});
+}
 // Rolled steel tank panels. Build the paint into the outer faces so it follows the
 // metal when a panel tears free. Keep the original stave's edges and inside wall.
 function tankPanel(stage, upper, pattern) {

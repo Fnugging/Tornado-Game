@@ -47,8 +47,8 @@ export const MODELS = [
   { id: 'thing:junkcar', name: 'Junk car', cat: 'Vehicles', variants: 3, labels: ['Sedan', 'Wagon', 'Fastback'] },
   { id: 'thing:sedan', name: 'Sedan (traffic)', cat: 'Vehicles', variants: 5, labels: ['Luxury · Slate', 'Luxury · Burgundy', 'Luxury · Black', 'Compact · Red', 'Compact · Ivory'] },
   { id: 'thing:truck', name: 'Long-bed pickup (traffic)', cat: 'Vehicles', variants: 2, labels: ['Open bed', 'Canvas top'] },
-  { id: 'thing:locomotive', name: 'Steam locomotive', cat: 'Vehicles' },
-  { id: 'thing:freightcar', name: 'Freight car', cat: 'Vehicles', variants: 4, labels: ['Coal, faded green', 'Grain, faded red', 'Coal, rust', 'Grain, green'] },
+  { id: 'thing:locomotive', name: 'Diesel locomotive', cat: 'Vehicles' },
+  { id: 'thing:freightcar', name: 'Freight car', cat: 'Vehicles', variants: 4, labels: ['Coal, charcoal', 'Grain, wheat', 'Coal, rust', 'Grain, limestone'] },
   { id: 'thing:mobilehome', name: 'Mobile home', cat: 'Vehicles', variants: 3, labels: ['With an awning', 'With a porch', 'Weathered'] },
   { id: 'thing:rowboat', name: 'Rowboat', cat: 'Vehicles', sub: 'Boats', seeds: 4 },
   // Farm props
@@ -64,6 +64,12 @@ export const MODELS = [
   // Mountains
   { id: 'thing:pine', name: 'Pine tree', cat: 'Mountains', seeds: 4 },
   { id: 'thing:boulder', name: 'Boulder', cat: 'Mountains', seeds: 4 },
+  { id: 'thing:compressor', name: 'Air compressor', cat: 'Mountains', sub: 'Mine' },
+  { id: 'thing:cablereel', name: 'Cable reel', cat: 'Mountains', sub: 'Mine' },
+  { id: 'thing:timberpile', name: 'Pit timbers', cat: 'Mountains', sub: 'Mine' },
+  { id: 'thing:drumpallet', name: 'Fuel drums', cat: 'Mountains', sub: 'Mine' },
+  { id: 'thing:worklight', name: 'Work light', cat: 'Mountains', sub: 'Mine' },
+  { id: 'thing:toolbench', name: 'Tool bench', cat: 'Mountains', sub: 'Mine' },
   { id: 'thing:orecart', name: 'Ore cart', cat: 'Mountains', sub: 'Mine', seeds: 2 },
   { id: 'struct:mineFrame', name: 'Mine entrance', cat: 'Mountains', sub: 'Mine', ...DECAY },
   { id: 'scenery:portal', name: 'Tunnel mouth', cat: 'Mountains', sub: 'Tunnels', variants: 2, labels: ['Railway', 'Road'] },

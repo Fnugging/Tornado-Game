@@ -393,63 +393,81 @@ function strut(A, B, face) {
   return { pos: A.clone().add(B).multiplyScalar(0.5).toArray(), quat, len };
 }
 
-// A grain silo on a concrete pad: rings of curved sheet-metal panels (twelve round, each in three flat facets, so
-// it reads round), a rib band over every joint between rings, a two-pitch domed roof (a ring of steeper sheets, then
-// a shallow cone) with a vent, and a ladder on standoff brackets up one side. Each ring stands on the one below and
-// needs seven of its twelve panels: tear enough out of a low ring and everything above it goes over.
-const SILO_SHEET = 7.2;   // (twelve lighter panels a ring hold as long as the eight heavier ones did)
+// Bolted grain bins. Each course stands on at least seven plates beneath it.
 export function silo(rng, decay = 0) {
-  const pick = (a) => a[Math.floor(rng() * a.length)], rr = (a, b) => a + rng() * (b - a);
-  const metal = age(pick([0x9a9a94, 0x8e8c84, 0xa29c8c]), decay), band = age(pick([0x7a7670, 0x84807a]), decay), iron = 0x3e342e;
-  const R = 2, h = rr(9, 11.5), NR = Math.round(h / 1.4), rh = h / NR, y0 = 0.4, NP = 12;
-  const out = [];
-  const add = (kind, hex, pos, size, o = {}) => { out.push({ kind, hex, pos, size, ...o }); };
-  add('footing', 0x8e8678, [0, 0.2, 0], [2.3, 0.4, 2.3], { geo: 'cyl16', name: 'pad', ground: true });
-  for (let k = 0; k < NR; k++) {
-    let gaps = 0;
-    for (let j = 0; j < NP; j++) {
-      // rusted-through panels: high up only, two a ring at most, never behind the ladder
-      if (k >= 2 && j !== 0 && gaps < 2 && rng() < decay * 0.12) { gaps++; continue; }
-      const P = ringAt(ARC, j, R, y0 + rh * (k + 0.5));
-      const base = shade(metal, (k % 2 ? 1 : 0.94) * (0.97 + rng() * 0.06));   // alternate rings a shade apart, like ribbed sheets
-      const hex = rng() < decay * 0.18 ? new THREE.Color(base).lerp(new THREE.Color(pick(RUST)), 0.45).getHex() : base;   // rust-stained
-      add('sheet', hex, P.pos, P.size(rh), { geo: 'arc', name: `s${k}_${j}`, grp: [`ring${k}`, 'walls'], sup: k ? [`ring${k - 1}`] : ['pad'], need: k ? 7 : 1, rot: P.rot, n: P.n, str: SILO_SHEET });
-      if (k < NR - 1) {   // the rib over the joint above it
-        const H = ringAt(HOOP, j, hoopOver(R), y0 + rh * (k + 1));
-        add('rib', rng() < 0.1 + decay * 0.6 ? pick(RUST) : band, H.pos, H.size(0.12), { geo: 'hoop', sup: [`s${k}_${j}`], rot: H.rot, n: H.n });
-      }
+  const out = [], stage = decay < .28 ? 0 : decay < .72 ? 1 : 2;
+  const add = (kind,hex,pos,size,opts) => out.push({kind,hex,pos,size,...opts});
+  const R = 1.88 + rng()*.28, count = 6 + Math.floor(rng()*3);
+  const course = 1.36, floor = .36, top = floor + count*course;
+  const iron = [0x56574f,0x50493e,0x42342a][stage], trim = [0x82837a,0x776c59,0x674936][stage];
+  const up = new THREE.Vector3(0,1,0);
+  const bar = (a,b,width,hex,sup,face=up) => {
+    const t = strut(new THREE.Vector3(...a),new THREE.Vector3(...b),face);
+    add('rail',hex,t.pos,[t.len,width,width],{quat:t.quat,sup});
+  };
+  add('footing',0x8d8679,[0,floor/2,0],[R+.19,floor,R+.19],{geo:'cyl16',name:'pad',ground:true});
+  const patterns = Array(12).fill(-1);
+  for(let k=0;k<count;k++) {
+    const y=floor+k*course;
+    let gaps=0;
+    for(let j=0;j<12;j++) {
+      if(decay>.84 && k>1 && j>0 && gaps<2 && rng()<.075) { gaps++; continue; }
+      const P=ringAt(ARC,j,R,y+course/2), name='s'+k+'_'+j;
+      const wear=stage===2 && k>0 && rng()<.26 ? 1 : stage;
+      // Avoid repeating the same leak above or beside another one.
+      const choices = [0,1,2,3,4].filter(i => i !== patterns[j] && i !== patterns[j-1] && (j !== 11 || i !== patterns[0]));
+      patterns[j] = wear ? choices[Math.floor(rng()*choices.length)] : 0;
+      const geo='bin'+wear+patterns[j];
+      add('sheet',shade(0xffffff,.86+.14*rng()),P.pos,P.size(course),{
+        name,geo,rot:P.rot,n:P.n,str:7.2,grp:['walls','ring'+k],sup:[k?'ring'+(k-1):'pad'],need:k?7:1
+      });
+      const H=ringAt(HOOP,j,hoopOver(R),y+.044);
+      add('rib',shade(trim,.8+.25*rng()),H.pos,H.size(k?.056:.12),{geo:'hoop',rot:H.rot,n:H.n,sup:[name]});
     }
   }
-  // roof: twelve sheets from the eave to half way in, then twelve to the peak; the eave overhangs the wall a little
-  const top = y0 + h, R1 = 2.16, h1 = 0.75, h2 = 0.45, t = 0.07;
-  const rim = rimOn(top, R1, R, facetSheet(0, NP, R1, R1 / 2, h1, 0, t).slope, t);
-  const sheet = (C, hex, o) => add('roofsheet', hex, C.pos, [C.wid, t, C.len], { geo: C.geo, quat: C.quat, n: C.n, ...o });
-  if (decay < 0.8) {
-    for (let j = 0; j < NP; j++) sheet(facetSheet(j, NP, R1, R1 / 2, h1, rim, t), shade(metal, 0.88 + rng() * 0.1), { name: `rs${j}`, grp: 'roof', sup: [`ring${NR - 1}`], need: 3 });
-    for (let j = 0; j < NP; j++) sheet(facetSheet(j, NP, R1 / 2, 0, h2, rim + h1, t), shade(metal, 0.92 + rng() * 0.1), { grp: 'roofTop', sup: ['roof'], need: 4 });
-    if (decay < 0.5) {   // a round vent on the peak, with its rain cap
-      const pk = rim + h1 + h2;
-      add('vent', iron, [0, pk + 0.1, 0], [0.2, 0.3, 0.2], { geo: 'cyl16', name: 'vent', sup: ['roofTop'], need: 4 });
-      add('vent', shade(metal, 0.85), [0, pk + 0.28, 0], [0.32, 0.06, 0.32], { geo: 'cyl16', sup: ['vent'] });
+  // Steep standing-seam cone with a raised, louvred grain inlet.
+  const eave=R+.19,rise=1.05+rng()*.51,t=.075;
+  const rim=rimOn(top,eave,R,facetSheet(0,12,eave,0,rise,0,t).slope,t), peak=rim+rise;
+  for(let j=0;j<12;j++) {
+    if(stage===2 && j>0 && rng()<(decay-.72)*.63) continue;
+    const C=facetSheet(j,12,eave,0,rise,rim,t), a=j*Math.PI/6;
+    const tin=stage && rng()<decay*.32 ? 0x805941 : [0xa8a69a,0x888275,0x706353][stage];
+    add('roofsheet',shade(tin,.84+.22*rng()),C.pos,[C.wid,t,C.len],{
+      name:'tin'+j,grp:'roof',sup:['ring'+(count-1)],need:4,geo:C.geo,quat:C.quat,n:C.n
+    });
+    const edge = angle => [eave*Math.cos(angle),rim,eave*Math.sin(angle)];
+    bar(edge(a),[0,peak,0],.055,trim,['tin'+j]);
+    bar(edge(a),edge(a+Math.PI/6),.085,iron,['tin'+j]);
+  }
+  if(decay<.94) {
+    add('vent',iron,[0,peak+.03,0],[.34,.5,.34],{geo:'cyl16',name:'inlet',sup:['roof'],need:4});
+    for(const y of [.04,.15,.28]) {
+      const r=y===.28?.46:.37;
+      add('vent',trim,[0,peak+y,0],[r,.054,r],{geo:'cyl16',sup:['inlet']});
     }
-  } else {   // roof mostly torn away: a few of the eave sheets left round an open top
-    for (let j = 0; j < NP; j++) if (rng() < 0.45) sheet(facetSheet(j, NP, R1, R1 / 2, h1, rim, t), shade(metal, 0.85 + rng() * 0.1), { grp: 'roof', sup: [`ring${NR - 1}`], need: 3 });
   }
-  // ladder up the first panel's column: two rails a ring, a bracket from each rail to the wall, rungs between them
-  const a0 = Math.PI / NP, dir = [Math.cos(a0), 0, Math.sin(a0)], tan = [-Math.sin(a0), 0, Math.cos(a0)], rot = [0, Math.PI / 2 - a0, 0];
-  const LR = R + 0.27, wallAt = (R * Math.cos(Math.PI / 36) - 0.25 * Math.sin(Math.PI / 18)) / Math.cos(Math.PI / 18);   // the faceted wall behind each rail
-  const at = (r, o, y) => [dir[0] * r + tan[0] * o, y, dir[2] * r + tan[2] * o];
-  for (let k = 0; k < NR; k++) for (const s of [0, 1]) {
-    const o = s ? 0.25 : -0.25, nm = `lr${k}_${s}`;
-    add('rail', iron, at(LR, o, y0 + rh * (k + 0.5)), [0.06, rh, 0.06], { name: nm, rot, sup: [`s${k}_0`] });
-    const r0 = wallAt, r1 = LR - 0.03;
-    add('rail', iron, at((r0 + r1) / 2, o, y0 + rh * k + 0.3), [0.04, 0.04, r1 - r0], { rot, sup: [nm] });
+  // Ladder with a wraparound safety cage and extended handrails.
+  const a=Math.PI/12, rot=[0,Math.PI/2-a,0];
+  const at=(d,z,y)=>[(R+d)*Math.cos(a)-z*Math.sin(a),y,(R+d)*Math.sin(a)+z*Math.cos(a)];
+  for(let k=0;k<count;k++) {
+    const y=floor+k*course, sup=['s'+k+'_0'], h=course+(k===count-1?.78:0);
+    for(const z of [-.26,.26]) {
+      add('rail',iron,at(.26,z,y+h/2),[.055,h,.055],{rot,sup});
+      add('rail',trim,at(.1,z,y+.22),[.05,.06,.35],{rot,sup});
+    }
+    for(let i=0;i<4;i++) if(stage!==2 || rng()>.12)
+      add('rung',iron,at(.26,0,y+.24+i*course/4),[.52,.048,.048],{rot,sup});
+    if(k<2) continue;
+    const path=[[.26,-.26],[.51,-.4],[.88,-.27],[.98,0],[.88,.27],[.51,.4],[.26,.26]];
+    for(let i=1;i<path.length;i++) bar(at(...path[i-1],y),at(...path[i],y),.04,trim,sup);
+    for(const i of [1,3,5]) add('rail',trim,at(...path[i],y+course/2),[.033,course,.033],{rot,sup});
+    if(k===count-1) for(let i=1;i<path.length;i++) bar(at(...path[i-1],top),at(...path[i],top),.04,trim,sup);
   }
-  for (let y = 0.6; y < top - 0.1; y += 0.4) {
-    if (rng() < 0.02 + decay * 0.12) continue;
-    const k = Math.min(NR - 1, Math.floor((y - y0) / rh));
-    add('rung', iron, at(LR, 0, y), [0.44, 0.05, 0.05], { rot, sup: [`lr${k}_0`, `lr${k}_1`] });
-  }
+  const door={sup:['s0_2','s0_3']};
+  add('sheet',iron,[0,1.02,R],[1.06,1.29,.15],door);
+  add('sheet',shade(trim,1.28),[0,1.02,R+.09],[.92,1.16,.06],door);
+  for(const y of [.65,1.38]) add('rib',iron,[-.17,y,R+.14],[.67,.075,.055],door);
+  add('rail',iron,[.31,1,R+.16],[.065,.48,.1],door);
   return out;
 }
 
@@ -1374,32 +1392,63 @@ function pole(A, B) {
   const d = new THREE.Vector3().subVectors(B, A), len = d.length();
   return { pos: A.clone().add(B).multiplyScalar(0.5).toArray(), quat: new THREE.Quaternion().setFromUnitVectors(_UPV, d.normalize()), len };
 }
-// the timber set at a mine's mouth (the rock face around it is scenery): two round legs, splayed, under a hewn cap
-// with knee braces, a sign board on two posts above it, and a track on sleepers running out of the mouth over a
-// gravel bed
-export function mineFrame(rng, decay = 0.4) {
-  const T = age(0x6e5a44, decay), LOG = age(0x6a5440, decay), out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
-  add('base', 0x5a5048, [0, 0.05, 0], [4, 0.1, 1.2], { name: 'base', ground: true });
-  add('base', 0x6a645a, [0, 0.05, 2.1], [1.8, 0.1, 3.0], { name: 'bed', ground: true });   // gravel under the track, out from the mouth
-  const CAP = 3.2;   // the cap's underside
-  for (const sx of [-1, 1]) {
-    const p = pole(new THREE.Vector3(sx * 1.5, 0.1, 0), new THREE.Vector3(sx * 1.3, CAP + 0.1, 0));   // (its top seated in the cap)
-    add('post', LOG, p.pos, [0.17, p.len, 0.17], { geo: 'cyl', quat: p.quat, name: 'leg' + sx, sup: ['base'] });
+// The timber sets and tramway can break away independently of the rock.
+export function mineFrame(rng, decay=.4) {
+  const out=[], add=(kind,hex,pos,size,opts)=>out.push({kind,hex,pos,size,...opts});
+  const wood=age(0x846140,decay), iron=0x433b33;
+  for(let k=0;k<3;k++){
+    const z=.32-k*1.47,w=1.4-.12*k,h=3.05-.23*k;
+    const oak=shade(wood,[1,.5,.23][k]),cap='cap'+k;
+    for(const s of [-1,1]){
+      const name='post'+k+'_'+s;
+      add('base',shade(0x65594a,1-.24*k),[s*w,.16,z],[.56,.34,.6],{name:'foot'+name,ground:true});
+      add('post',oak,[s*w,(h+.31)/2,z],[.37,h-.31,.43],{name,sup:['foot'+name]});
+      const brace=strut(new THREE.Vector3(s*w,h-.84,z),new THREE.Vector3(s*(w-.81),h,z),new THREE.Vector3(0,0,1));
+      add('brace',shade(oak,.83),brace.pos,[brace.len,.22,.27],{quat:brace.quat,sup:[name,cap]});
+      if(k) continue;
+      for(const y of [.52,2.42,2.9]){
+        add('trim',iron,[s*w,y,z],[.41,.125,.47],{sup:[name]});
+        for(const dx of [-.11,.11]) add('trim',0xa08663,[s*w+dx,y,z+.25],[.047,.047,.041],{sup:[name]});
+      }
+      for(let i=0;i<4;i++) add('trim',shade(oak,.56),[s*w+rng()*.28-.14,.91+rng()*1.1,z+.217],[.012,.24+rng()*.42,.009],{sup:[name]});
+      for(let i=0;i<9;i++) add('plank',shade(oak,.6+rng()*.43),[s*1.94,.32+i*.326,.13],[.85+rng()*.25,.31,.19],{sup:[name]});
+      add('beam',shade(oak,.72),[s*2.2,1.57,.29],[.15,3.07,.18],{sup:[name]});
+    }
+    add('beam',oak,[0,h+.19,z],[k?2*w+.35:4.73,.4,.49],{name:cap,sup:['post'+k+'_-1','post'+k+'_1']});
   }
-  add('beam', T, [0, CAP + 0.18, 0], [3.4, 0.36, 0.42], { name: 'cap', sup: ['leg-1', 'leg1'] });
-  for (const sx of [-1, 1]) {
-    const k = strut(new THREE.Vector3(sx * 1.34, 2.45, 0), new THREE.Vector3(sx * 0.85, CAP + 0.06, 0), new THREE.Vector3(0, 0, 1));
-    add('brace', T, k.pos, [k.len, 0.14, 0.14], { quat: k.quat, sup: ['cap', 'leg' + sx], need: 1 });
+  const mount={sup:['cap0']};
+  for(let i=0;i<9;i++) add('plank',shade(wood,.64+rng()*.32),[(i-4)*.5,3.5,.07],[.495,.12,1.53+rng()*.12],{...mount,rot:[.085,0,0]});
+  add('beam',shade(wood,.76),[0,3.46,.83],[4.69,.16,.16],mount);
+  // Crossed picks on an iron keystone.
+  add('trim',iron,[0,3.19,.61],[.79,.53,.07],mount);
+  for(const s of [-1,1]){
+    add('trim',0xcfac73,[0,3.18,.674],[.055,.58,.04],{...mount,rot:[0,0,s*.86]});
+    add('trim',0xbeb39a,[s*.193,3.34,.684],[.27,.061,.047],{...mount,rot:[0,0,-s*.86]});
   }
-  // the sign: a board on two posts standing on the cap, with a few dark strokes for its lettering
-  for (const sx of [-1, 1]) add('trim', T, [sx * 0.7, CAP + 0.36 + 0.32, 0], [0.08, 0.64, 0.08], { name: 'sp' + sx, sup: ['cap'] });
-  add('plank', age(0x8a7862, decay), [0, CAP + 0.36 + 0.4, 0.065], [1.6, 0.4, 0.05], { name: 'sign', sup: ['sp-1', 'sp1'], n: [0, 0, 1], str: 1.2 });
-  for (let i = 0; i < 5; i++) add('trim', 0x2a2420, [-0.5 + i * 0.25, CAP + 0.76, 0.095], [0.13, 0.18, 0.01], { sup: ['sign'], n: [0, 0, 1] });
-  // the track: sleepers on the footing and the gravel, rails along them
-  for (const z of [-0.4, 0.4, 1.2, 2.0, 2.8, 3.4]) add('rail', 0x5a4636, [0, 0.15, z], [1.4, 0.1, 0.24], { sup: [z < 0.6 ? 'base' : 'bed'] });
-  for (const sx of [-1, 1]) add('rail', 0x3e3a36, [sx * 0.45, 0.24, 1.5], [0.08, 0.08, 4.2], { sup: ['base', 'bed'] });
+  for(const x of [-1,1]){
+    add('trim',iron,[x,3.04,.59],[.32,.07,.33],mount);
+    add('trim',0xffc779,[x,2.897,.59],[.098,.22,.098],{...mount,geo:'cyl'});
+    add('trim',iron,[x,2.77,.59],[.225,.05,.225],mount);
+  }
+  // The cart stands on a level apron. The drift descends beyond the first joint.
+  const joint=1.5, grade=.105, angle=-Math.atan(grade);
+  for(const [a,b,rot,name] of [[-3.92,joint,angle,'drift'],[joint,4,0,'apron']]){
+    const z=(a+b)/2, rise=Math.min(0,z-joint)*grade, length=(b-a)/Math.cos(rot);
+    add('base',name==='drift'?0x40362c:0x534537,[0,.04+rise,z],[2.01,.12,length],{ground:true,name,rot:[rot,0,0]});
+    for(const s of [-1,1]){
+      const mount={sup:[name],rot:[rot,0,0]};
+      add('rail',iron,[s*.45,.23+rise,z],[.089,.06,length],mount);
+      add('rail',name==='drift'?0x746654:0x968470,[s*.45,.27+rise,z],[.106,.02,length],mount);
+    }
+  }
+  for(let i=0;i<15;i++){
+    const z=-3.56+i*.52,inside=z<joint;
+    add('rail',shade(wood,z<0?.34:.64+rng()*.24),[0,.15+Math.min(0,z-joint)*grade,z],[1.56,.1,.19],
+      {sup:[inside?'drift':'apron'],rot:[inside?angle:0,(rng()-.5)*.045,0]});
+  }
   return out;
 }
+
 // a jetty from the beach out over the shallows: pairs of round piles down to the bed (opt.piles: the depth of each
 // pair below the deck), cross-braced, stringers on the piles, deck boards, and a railing across the end
 export function dock(rng, decay = 0.4, opt = {}) {

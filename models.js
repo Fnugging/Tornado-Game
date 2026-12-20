@@ -498,30 +498,83 @@ export function checkGeometry(g) {
   return { tris: p.count / 3, open, volume: vol };
 }
 
-// ---- pine tier ----
-// One tier of a pine's foliage: a drooping skirt with a jagged edge (needle tips hang lowest, the notches
-// between them sit higher), apex at y = 1, rim at y = 0, unit radius. The lower band is darker than the upper
-// part, so the tiers read apart from each other; closed underneath (a dark fan) so nothing shows through.
-export function pineTierGeometry(seed) {
-  const rnd = rng(seed), bld = new Builder(), N = 6, M = N * 2;
-  const top = new THREE.Vector3((rnd() - 0.5) * 0.05, 1, (rnd() - 0.5) * 0.05), under = new THREE.Vector3(0, 0.2, 0);
-  const rim = [], mid = [];
-  for (let i = 0; i < M; i++) {
-    const tip = i % 2 === 0, a = ((i + (rnd() - 0.5) * 0.3) / M) * Math.PI * 2;
-    const r = tip ? 0.92 + rnd() * 0.12 : 0.66 + rnd() * 0.06, y = tip ? -0.02 * rnd() : 0.1;
-    rim.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
-    // a ring a third of the way up, pulled in a little (the skirt droops rather than running straight)
-    mid.push(new THREE.Vector3(Math.cos(a) * r * 0.6, 0.36 + y * 0.5, Math.sin(a) * r * 0.6));
+// Wind-shaped ponderosas. Each branch has a raised spine and staggered sprays.
+export function foothillPine(style) {
+  const b=new Builder(), r=rng(7381+style*941), V=THREE.Vector3;
+  const lean=(r()-.5)*.74, trunk=y=>new V(lean*(y/7)**2,y,.08*Math.sin(y));
+  const bark=[.117,.067,.036], dark=[.066,.039,.024];
+  tube(b,[-.12,.24,2,4,6,6.86].map(trunk),{sides:8,radius:t=>.028+.154*(1-t)+.13*Math.max(0,1-t*5),
+    faceTone:(p,t)=>Math.sin(13*Math.atan2(p.z,p.x))>.1?bark:dark});
+  for(let i=0;i<6;i++){
+    const a=i*1.047+r()*.4, dir=new V(Math.cos(a),0,Math.sin(a));
+    tube(b,[trunk(.39),dir.clone().multiplyScalar(.32).setY(.1),dir.clone().multiplyScalar(.54+r()*.24).setY(-.045)],
+      {sides:4,radius:t=>.124-.105*t,tone:()=>bark});
+    const y=.72+i*.25;
+    tube(b,[trunk(y),trunk(y).addScaledVector(dir,.39).setY(y-.13),trunk(y).addScaledVector(dir,.55+r()*.39).setY(y-.04)],
+      {sides:4,radius:t=>.056-.046*t,tone:()=>dark});
   }
-  const out = (p) => new THREE.Vector3(p.x, 0.25, p.z);
-  for (let i = 0; i < M; i++) {
-    const j = (i + 1) % M, c = rim[i].clone().add(rim[j]).multiplyScalar(0.5);
-    const shadeLow = i % 2 ? 0.76 : 0.82, shadeHigh = i % 2 ? 0.98 : 1.06;
-    bld.quad(rim[i], rim[j], mid[j], mid[i], shadeLow, out(c));
-    bld.tri(mid[i], mid[j], top, shadeHigh, out(c).setY(0.6));
-    bld.tri(rim[i], rim[j], under, 0.58, new THREE.Vector3(0, -1, 0));
+  const start=[1.64,2.52,1.94,1.45,2.21,1.82][style], width=[1.68,1.84,1.36,1.53,1.77,1.45][style];
+  const color=new THREE.Color([0x42583c,0x495d42,0x344f3d,0x405541,0x515f3e,0x3c5440][style]);
+  for(let k=0;k<8;k++){
+    const t=k/8, y=start+(6.86-start)*t, n=7-Math.floor(t*3);
+    for(let i=0;i<n;i++){
+      if(k<5 && r()<.12) continue;
+      const a=6.283*i/n+k*2.39+r()*.32, c=Math.cos(a),s=Math.sin(a);
+      const len=width*(.78+.36*r())*(1-.77*t)*(k===0?.84:1);
+      const drop=(.12+.46*r())*(1-t)-.19*t, origin=trunk(y+r()*.25);
+      const p=(u,w,h)=>origin.clone().add(new V(len*(u*c-w*s),h-u*drop,len*(u*s+w*c)));
+      const tip=p(1,0,.03), ridge=p(.29,0,(.5+r()*.32)*(1-.45*t)), base=p(.34,0,-.18);
+      const rim=[p(-.08,0,.15),p(.28,-.33,.04),p(.68,-.37,-.12),p(.59,-.17,.02),tip,
+        p(.63,.13,.01),p(.78,.32,-.1),p(.31,.38,.09)];
+      const tone=.75+t*.48+r()*.32;
+      for(let j=0;j<rim.length;j++){
+        const A=rim[j],B=rim[(j+1)%rim.length];
+        b.tri(A,B,ridge,color.clone().multiplyScalar(tone*(.76+r()*.42)).toArray(),ridge.clone().sub(base));
+        b.tri(A,B,base,color.clone().multiplyScalar(tone*.48).toArray(),base.clone().sub(ridge));
+      }
+    }
   }
-  return bld.geometry();
+  tube(b,[trunk(5.94),trunk(6.6),trunk(7.24)],{sides:7,radius:(t,k)=>[.21,.32,.012][Math.round(t*2)]*(.75+r()*.4),tone:t=>color.clone().multiplyScalar(.83+t*.53).toArray()});
+  return b.geometry();
+}
+
+// A split outcrop. The two halves share the same fault, with chipped shoulders
+// and tilted mineral beds running through both halves.
+export function foothillRock(style) {
+  const b=new Builder(), r=rng(179+style*859), V=THREE.Vector3, up=new V(0,1,0);
+  const slope=r()*.38-.19, cut=.1+r()*.55, height=[.83,1.29,1.05,1.5,.74,1.21][style];
+  function block(outline,h,cx,cz,scale,light) {
+    const points=outline.map(([x,z])=>[x,z,.69+r()*.25,.61+r()*.18]);
+    const ring=(y,f)=>points.map(([x,z,w,t])=>{
+      const v=f==='shoulder'?w:f==='cap'?w*t:f;
+      const X=cx+(x-cx)*v, Z=cz+(z-cz)*v;
+      return new V(X+y*[-.25,.19,.08,-.19,.28,0][style],y<0?y:y*Math.max(.09,h+slope*X+.09*Z),Z);
+    });
+    const rings=[ring(-.14,.87),ring(.18,1),ring(.68,'shoulder'),ring(1,'cap')];
+    for(let i=0;i<outline.length;i++){
+      const j=(i+1)%outline.length;
+      const side=rings[1][i].clone().lerp(rings[1][j],.5).sub(new V(cx,0,cz)).setY(0);
+      const tint=light*(.82+r()*.22);
+      for(let k=0;k<3;k++){
+        const a=rings[k][i],d=rings[k][j],c=rings[k+1][j],e=rings[k+1][i];
+        const tone=tint*[.46,.77,.98][k];
+        if(k===1 && scale && style%3!==1 && r()>.24){
+          const l=a.clone().lerp(e,.61),q=d.clone().lerp(c,.61);
+          const m=a.clone().lerp(e,.67+r()*.07),n=d.clone().lerp(c,.63+r()*.09);
+          b.quad(a,d,q,l,tone,side); b.quad(l,q,n,m,tone*1.27,side); b.quad(m,n,c,e,tone*.93,side);
+        } else b.quad(a,d,c,e,tone,side);
+      }
+      b.tri(rings[3][i],rings[3][j],ring(1,0)[0],light*1.08,up);
+      b.tri(rings[0][i],rings[0][j],new V(cx,-.14,cz),.42,up.clone().negate());
+    }
+  }
+  block([[-1.21,-.28],[-.73,-.91],[cut-.26,-.83],[cut+.09,.78],[-.55,.96],[-1.08,.52]],height,-.39,0,true,1);
+  block([[cut-.23,-.81],[.91,-.62],[1.23,.04],[.94,.62],[cut+.12,.76]],height*[.84,.33,.64,.28,.91,.78][style],.78,0,true,.9);
+  for(let i=0;i<3+style%3;i++){
+    const a=r()*6.28,x=1.19*Math.cos(a),z=.95*Math.sin(a),s=.12+r()*.22;
+    block(Array.from({length:5},(_,j)=>[x+s*Math.cos(j*1.257),z+s*.8*Math.sin(j*1.257)]),.13+s,x,z,false,.8+r()*.2);
+  }
+  return b.geometry();
 }
 
 // ---- boulder ----
@@ -1040,4 +1093,39 @@ export function turtleGeometry(col, seed = 1) {
   // tail
   tube(bld, smoothPath([V(-0.26, 0.05), V(-0.32, 0.042), V(-0.37, 0.03)], 5), { sides: 6, radius: (t) => 0.026 * (1 - t) + 0.002, tone: () => rgb(col.skin), caps: [false, true] });
   return bld.geometry();
+}
+
+// Continuous cut into bedrock. Each profile runs from the left toe over the
+// ridge to the right toe. The inner profiles recede into a dark drift.
+export function mineCut(style) {
+  const b=new Builder(), V=THREE.Vector3, random=rng(407+style*811);
+  const profile=(points,z)=>points.map(([x,y,d=0])=>new V(x,y,z+d));
+  const arch=profile([[-1.6,-1],[-1.6,1.45],[-1.56,2.67],[-1.32,3.22],[-.56,3.35],[.52,3.36],[1.38,3.22],[1.59,2.69],[1.6,1.4],[1.6,-1]],-.22);
+  const lip=profile([[-3.7,-1,.6],[-3.5,1.23,.53],[-2.85,2.92,.25],[-2.11,3.63],[-.91,4.12,-.18],[.89,4.03],[1.87,3.81],[2.72,2.82,.28],[3.25,1.34,.55],[3.92,-1,.63]],-.46);
+  const crest=profile([[-5.3,-1],[-5,1.27],[-4.2,3.23],[-3.3,4.27],[-1.69,5.39],[.64,5.17],[2.41,4.69],[3.69,3.04],[4.8,1.72],[5.4,-1]],-2.9);
+  const back=profile([[-5,-1],[-4.42,1.1],[-3.82,2.49],[-2.69,3.79],[-1.68,4.37],[.25,4.76],[1.95,3.67],[3.38,2.86],[4.04,1],[4.41,-1]],-5.58);
+  for(const ring of [crest,back]) for(const v of ring){
+    v.x+=random()*.55-.27; v.z+=random()*.94-.47;
+    if(v.y>0) v.y*=.88+random()*.25;
+  }
+  const toe=back.map(v=>new V(v.x*.83,-1.4,-7.2-random()*1.1));
+  function join(a,c,tone,flip=false){
+    for(let i=0;i<a.length-1;i++){
+      const e=a[i],f=a[i+1],g=c[i+1],h=c[i];
+      const tint=tone*(.82+random()*.27);
+      if(flip) b.quad(e,h,g,f,tint);
+      else { b.tri(e,f,g,tint); b.tri(e,g,h,tint*(.85+random()*.26)); }
+    }
+  }
+  join(arch,lip,.73);join(lip,crest,.96);join(crest,back,1.06);
+  const vein=back.map((v,i)=>v.clone().lerp(toe[i],.36+random()*.06));
+  const seam=vein.map((v,i)=>v.clone().lerp(toe[i],.055+random()*.048));
+  join(back,vein,.85);join(vein,seam,1.13);join(seam,toe,.66);
+  let prev=arch;
+  for(const [d,k,tone] of [[-1.25,.96,.23],[-2.55,.9,.092],[-4,.81,.028]]){
+    const next=arch.map(v=>new V(v.x*k,v.y*k,d));
+    join(prev,next,tone,true);prev=next;
+  }
+  for(let i=0;i<prev.length;i++) b.tri(prev[i],prev[(i+1)%prev.length],new V(0,.4,-4.4),.009,new V(0,0,1));
+  return b.geometry();
 }

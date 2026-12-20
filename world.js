@@ -462,8 +462,26 @@ export function buildLand(scene) {
   }
   // the mountain range: a band north of the tiles and a band west of them, meeting at the north-west corner,
   // with the same vertices as the tiles along their edges so there's no seam
+  // Clip just the ground over each drift. The lined floor remains part of the
+  // scenery when the storm breaks the rails and sleepers loose.
+  const driftBounds=[new THREE.Vector4(),new THREE.Vector4()];
+  function setDrifts(sites){
+    driftBounds.forEach((rect,i)=>{
+      const m=sites[i];
+      if(!m){rect.set(0,0,0,0);return;}
+      const sx=Math.abs(Math.sin(m.ry)),sz=Math.abs(Math.cos(m.ry));
+      rect.set(m.x-1.24*sx,m.z-1.24*sz,sx*2.74+sz*1.01,sz*2.74+sx*1.01);
+    });
+  }
   const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   rockMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDrift={value:driftBounds};
+    sh.vertexShader='varying vec2 vDrift;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vDrift=position.xz;');
+    sh.fragmentShader='varying vec2 vDrift; uniform vec4 uDrift[2];\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+      for(int i=0;i<2;i++) {
+        if(all(lessThan(abs(vDrift-uDrift[i].xy),uDrift[i].zw))) discard;
+      }`);
+
     sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
       float fogFactor = smoothstep(fogNear * 1.6, fogFar * 2.6, vFogDepth) * 0.96;
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
@@ -491,7 +509,7 @@ export function buildLand(scene) {
     scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
   const ocean = buildOcean(scene);
-  return { tiles, ocean, mats: [groundMat, rockMat] };
+  return { tiles, ocean, setDrifts, mats: [groundMat, rockMat] };
 }
 
 // ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------

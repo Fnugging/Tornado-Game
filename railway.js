@@ -212,7 +212,7 @@ export function buildRailway(scene) {
   // the rails: rusty sides, a worn top
   for (const s of [-1, 1]) {
     const o = s * GAUGE;
-    ribbon(path, [[o - 0.04, TIE_TOP], [o - 0.04, RAIL_TOP], [o + 0.04, RAIL_TOP], [o + 0.04, TIE_TOP]], [0x5e3e2a, 0x8a7a6a, 0x5e3e2a], pos, col);
+    ribbon(path, [[o - 0.04, TIE_TOP], [o - 0.04, RAIL_TOP], [o + 0.04, RAIL_TOP], [o + 0.04, TIE_TOP]], [0x613f2e, 0xb0a697, 0x613f2e], pos, col);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -236,6 +236,26 @@ export function buildRailway(scene) {
   });
   tieMesh.receiveShadow = true;
   scene.add(tieMesh);
+  // Cast tie plates with a dark base and a polished running surface.
+  const plates = new THREE.InstancedMesh(new THREE.BoxGeometry(.31,.043,.21),new THREE.MeshLambertMaterial({color:0x473932}),ties.length*2);
+  const ballast = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshLambertMaterial({flatShading:true}),ties.length*4);
+  ties.forEach((p,i)=>{
+    for(let j=0;j<2;j++){
+      const side=j?1:-1, off=side*GAUGE;
+      d.position.set(p.x+p.dz*off,TIE_TOP+.012,p.z-p.dx*off);
+      d.rotation.set(0,Math.atan2(p.dx,p.dz),0);d.scale.setScalar(1);d.updateMatrix();
+      plates.setMatrixAt(i*2+j,d.matrix);
+      for(let k=0;k<2;k++){
+        const o=1.28+rnd()*.67,along=rnd()*.7-.35;
+        d.position.set(p.x+side*p.dz*o+p.dx*along,.315-Math.max(0,o-1.45)*.43,p.z-side*p.dx*o+p.dz*along);
+        d.scale.set(.085+rnd()*.12,.058+rnd()*.07,.095+rnd()*.14);
+        d.rotation.set(.15,rnd()*6,.24);d.updateMatrix();
+        ballast.setMatrixAt(i*4+j*2+k,d.matrix);
+        ballast.setColorAt(i*4+j*2+k,c.setHex([0x74695e,0x998b79,0x594f47,0x84766b][Math.floor(rnd()*4)]));
+      }
+    }
+  });
+  scene.add(plates,ballast);
   // the tunnel mouths: the north one faces south down the track, the west one faces east back along it
   portal(scene, RAIL.x, RAIL.north, 0, 1);
   portal(scene, RAIL.west, RAIL.westZ, 1, 0);
