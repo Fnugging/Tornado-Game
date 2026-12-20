@@ -30,6 +30,7 @@ export const MODELS = [
   { id: 'struct:farmhouse4', name: 'Craftsman bungalow', cat: 'Structures', sub: 'Farm buildings', variants: 3, labels: ['Faded', 'Weathered', 'Well worn'] },
   { id: 'struct:silo', name: 'Grain silo', cat: 'Structures', sub: 'Towers', ...DECAY },
   { id: 'struct:waterTower', name: 'Water tower', cat: 'Structures', sub: 'Towers', ...WATER_TOWER },
+  { id: 'struct:lookout', name: 'Fire lookout', cat: 'Structures', sub: 'Towers', seeds: 1 },
   { id: 'struct:cabin', name: 'Log cabin', cat: 'Structures', sub: 'Cabins & sheds', ...DECAY },
   { id: 'struct:gasStore', name: 'Gas station store', cat: 'Structures', sub: 'Gas station', ...DECAY },
   { id: 'struct:gasCanopy', name: 'Pump canopy', cat: 'Structures', sub: 'Gas station', ...DECAY },
@@ -78,6 +79,7 @@ export const MODELS = [
   { id: 'thing:derrick', name: 'Oil derrick', cat: 'Oil field', seeds: 3 },
   { id: 'thing:pumpjack', name: 'Pumpjack', cat: 'Oil field', seeds: 2 },
   // Animals & bones
+  { id: 'thing:coyote', name: 'Coyote', cat: 'Animals & bones', sub: 'Animals' },
   { id: 'thing:cow', name: 'Longhorn', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:fish', name: 'Fish', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },
   { id: 'thing:frog', name: 'Frog', cat: 'Animals & bones', sub: 'Animals', seeds: 3 },

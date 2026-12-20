@@ -1563,3 +1563,161 @@ export function dock(rng,decay=.4,opt={}){
   }
   return out;
 }
+
+// Forest lookout. Each storey carries the next; stairs and landings can
+// tear away independently without taking the entire cab with them.
+export function lookout(rng, decay=.15, {feet=[0,0,0,0]}={}) {
+  const out=[], H=10.2, dark=0x291e1b, timber=0x493027, oak=0x684436;
+  const green=0x30574b, cream=0xffdfa0, iron=0x393b3b, red=0xa43d2b;
+  const tone=c=>shade(c,.91+rng()*.16-decay*.18);
+  const add=(kind,hex,pos,size,opt)=>out.push({kind,hex,pos,size,...opt});
+  const V=(...p)=>new THREE.Vector3(...p);
+  function bar(kind,c,a,b,w,d,normal,opt) {
+    const {pos,quat,len}=strut(V(...a),V(...b),V(...normal));
+    add(kind,c,pos,[len,w,d],{quat,...opt});
+  }
+  const corners=[[-1,1],[1,1],[1,-1],[-1,-1]];
+  const spread=y=>2.83-.035*y;
+  for(const [i,[x,z]] of corners.entries()){
+    const foot=feet[i]-.18, h=.36-foot;
+    add('footing',tone(0x948979),[x*2.83,foot+h/2,z*2.83],[.64,h,.64],{name:'pier'+i,ground:true});
+    add('band',iron,[x*2.83,.42,z*2.83],[.39,.12,.39],{name:'shoe'+i,sup:['pier'+i]});
+    for(let k=0;k<3;k++){
+      const lo=k ? k*3.4 : .48, hi=(k+1)*3.4-.18;
+      const point=y=>[x*spread(y),y,z*spread(y)];
+      bar('leg',tone(timber),point(lo),point(hi),.29,.29,[0,0,1],
+        {name:'leg'+k+i,grp:'tier'+k,sup:[k ? 'cap'+(k-1)+i : 'shoe'+i]});
+      add('beam',dark,point(hi+.09),[.37,.18,.37],{name:'cap'+k+i,sup:['leg'+k+i]});
+    }
+  }
+  // Local u runs along a face, v points outwards.
+  for(let side=0;side<4;side++){
+    const [x,z]=corners[side], [xx,zz]=corners[(side+1)%4];
+    const nx=(x+xx)/2,nz=(z+zz)/2,n=[nx,0,nz];
+    const pt=(u,y,v)=>[nz*u+nx*v,y,-nx*u+nz*v];
+    const dims=(w,h,d)=>nx ? [d,h,w] : [w,h,d];
+    for(let k=0;k<3;k++){
+      const sup=['leg'+k+side,'leg'+k+((side+1)%4)], top=(k+1)*3.4;
+      const width=spread(top);
+      add('beam',tone(oak),pt(0,top-.11,width),dims(2*width-.35,.22,.23),{sup});
+      if(!k && side===3) continue; // stair entrance
+      for(const s of [-1,1]){
+        const lo=k*3.4+(k ? .13 : .6),hi=top-.28;
+        const a=pt(-s*spread(lo),lo,spread(lo)+s*.198);
+        const b=pt(s*spread(hi),hi,spread(hi)+s*.198);
+        bar('tbrace',tone(oak),a,b,.164,.106,n,{sup,need:2});
+      }
+    }
+    for(let i=-2;i<2;i++){
+      add('trim',tone(green),pt(i*1.5,H+.52,3),dims(.091,1.04,.091),
+        {name:'railpost'+side+','+i,sup:['floor']});
+    }
+    for(const y of [.47,1.04]) add('rail',y>1?cream:green,pt(0,H+y,3),dims(6,.071,.08),
+      {sup:[-2,-1,0,1].map(i=>'railpost'+side+','+i).concat('railpost'+((side+1)%4)+',-2'),need:2});
+  }
+  // Knee braces under the projecting catwalk and an entrance plinth.
+  for(const [i,[x,z]] of corners.entries()){
+    for(const axis of [0,1]) {
+      const a=[x*2.52,H-1.02,z*2.52],b=[x*2.52,H-.19,z*2.52];
+      b[axis*2]=axis ? z*3.09 : x*3.09;
+      bar('brace',tone(timber),a,b,.15,.15,axis?[1,0,0]:[0,0,1],{sup:['leg2'+i]});
+    }
+  }
+  const depth=.24-Math.min(0,feet[3]);
+  add('footing',0x81776a,[-2.08,-depth/2,-1.99],[1.12,depth,1.08],{ground:true});
+  // Three alternating flights, with two landings bridging the stringers.
+  for(let k=0;k<3;k++){
+    const dir=k===1?-1:1, z=k===1?-.91:-1.99, y=k*3.4;
+    const group='flight'+k;
+    for(const side of [-1,1]){
+      const line=(lift,kind,c,w,opt)=>bar(kind,c,[-1.62*dir,y+lift,z+side*.455],
+        [1.62*dir,y+3.4+lift,z+side*.455],w,.076,[0,0,1],opt);
+      line(-.045,'beam',timber,.19,{grp:group,sup:['tier'+k],need:2});
+      line(.87,'rail',oak,.068,{sup:[group]});
+      for(const f of [0,.5,1]) add('trim',dark,[(f-.5)*3.24*dir,y+3.4*f+.435,z+side*.455],
+        [.063,.87,.063],{sup:[group]});
+    }
+    for(let j=0;j<16;j++) add('plank',tone(oak),[(j-7.5)*.2025*dir,y+(j+1)*.2125-.035,z],
+      [.225,.07,.88],{sup:[group]});
+    if(k<2){
+      add('deck',tone(timber),[dir*2.04,y+3.33,-1.45],[.88,.14,2.08],{sup:['tier'+k],need:2});
+      add('beam',dark,[dir*2.14,y+3.15,0],[.18,.22,5.33],{sup:['tier'+k],need:2});
+    }
+  }
+  // Deck boards stop either side of the stairwell.
+  for(let i=0;i<18;i++){
+    const z=(i-8.5)*.35;
+    const board=(l,r)=>add('deck',tone(oak),[(l+r)/2,H-.07,z],[r-l,.14,.348],
+      {grp:'floor',sup:['tier2'],need:2});
+    if(i>=2 && i<=4){board(-3.15,-.78);board(1.62,3.15);}
+    else board(-3.15,3.15);
+  }
+  // Four banks of windows, deep sills, cream sash and a timber door.
+  for(let face=0;face<4;face++){
+    const [nx,nz]=[[0,1],[1,0],[0,-1],[-1,0]][face];
+    const wall='wall'+face, span=3.56;
+    function panel(kind,c,u,y,w,h,d,v,opt){
+      add(kind,c,[nz*u+nx*v,H+y,.38-nx*u+nz*v],nx?[d,h,w]:[w,h,d],
+        {n:[nx,0,nz],...opt});
+    }
+    for(let j=0;j<4;j++){
+      const u=(j-1.5)*.89, door=face===0 && j===2, base='bay'+face+j;
+      if(door){
+        // The clear opening between jambs is .804 m. Skip the entire
+        // window assembly here, including its projecting sill.
+        panel('door',0x77432b,u,1.068,.788,2.096,.105,1.7475,
+          {name:base,grp:wall,sup:['floor']});
+        const trim={sup:[base]};
+        for(const side of [-1,1])
+          panel('trim',0x502e21,u+side*.35,1.068,.088,2.096,.04,1.82,trim);
+        for(const y of [.096,1.135,2.04])
+          panel('trim',0x583222,u,y,.612,.152,.04,1.82,trim);
+        for(const offset of [-.153,0,.153])
+          panel('trim',0x562f22,u+offset,1.068,.012,2.06,.008,1.804,trim);
+        panel('trim',iron,u+.27,1.135,.075,.14,.018,1.849,trim);
+        panel('trim',0xe9b960,u+.23,1.147,.138,.035,.055,1.885,trim);
+        panel('trim',cream,u,2.138,.804,.044,.15,1.755,trim);
+        continue;
+      }
+      panel('siding',tone(timber),u,.44,.804,.88,.11,1.735,
+        {name:base,grp:wall,sup:['floor']});
+      for(const y of [.13,.36,.59,.82]) panel('trim',0x79533b,u,y,.804,.035,.032,1.803,{sup:[base]});
+      panel('glass',tone([0x537880,0x749699,0x537781,0x405e69][(face+j)%4]),
+        u,1.55,.804,1.22,.052,1.737,{sup:[base]});
+      panel('trim',cream,u,1.81,.804,.045,.072,1.776,{sup:[base]});
+      panel('trim',cream,u,.91,.804,.06,.18,1.77,{sup:[base]});
+    }
+    for(let j=-2;j<2;j++) panel('post',cream,j*.89,1.11,.086,2.22,.122,1.755,{sup:[wall]});
+    panel('beam',green,0,2.245,span,.17,.165,1.74,{grp:'headers',sup:[wall],need:2});
+  }
+  // Enamel forest service plaque on the front balustrade.
+  add('trim',cream,[0,H+.62,3.08],[.85,.86,.08],{name:'plaque',sup:['railpost0,0']});
+  add('trim',green,[0,H+.62,3.13],[.77,.78,.03],{sup:['plaque']});
+  for(let i=0;i<3;i++) for(const s of [-1,1]){
+    const w=.29-i*.06;
+    add('trim',cream,[s*w/2,H+.48+i*.14,3.16],[w,.14,.032],
+      {geo:'wedge',rot:[0,s>0?0:Math.PI,0],sup:['plaque']});
+  }
+  add('trim',cream,[0,H+.36,3.16],[.078,.11,.032],{sup:['plaque']});
+  // Raised-seam red tin roof. The gable boards are cut to the pitch.
+  const eave=H+2.33, apex=eave+.61, slope=.61/1.78;
+  for(const s of [-1,1]){
+    gableEnd(add,9,1.78,.38+s*1.725,eave,apex,slope,.105,
+      {hex:()=>tone(timber),name:i=>'gable'+s+':'+i,grp:'ends',sup:['headers'],n:[0,0,s]});
+    const edge=2.25, angle=-s*Math.atan(slope), len=Math.hypot(edge,edge*slope);
+    const roof='roof'+s;
+    add('roofsheet',tone(red),[s*edge/2,apex-edge*slope/2+.06,.38],[len,.11,4.54],
+      {rot:[0,0,angle],name:roof,sup:['headers'],need:2,n:[-Math.sin(angle),Math.cos(angle),0]});
+    for(let i=-5;i<=5;i++) add('rib',0xcf593a,[s*edge/2,apex-edge*slope/2+.132,.38+i*.44],
+      [len,.044,.045],{rot:[0,0,angle],sup:[roof]});
+    add('trim',cream,[s*2.205,apex-edge*slope-.057,.38],[.105,.16,4.52],{sup:[roof]});
+    for(const end of [-1,1]) add('trim',cream,[s*edge/2,apex-edge*slope/2,.38+end*2.29],
+      [len,.16,.067],{rot:[0,0,angle],sup:[roof]});
+  }
+  add('ridge',0x762f25,[0,apex+.13,.38],[.18,.155,4.65],{sup:['roof1','roof-1'],name:'ridgecap'});
+  // Radio mast with horizontal aerial and a red obstruction beacon.
+  add('rail',iron,[0,apex+1.22,-.86],[.047,2.12,.047],{geo:'cyl',name:'mast',sup:['ridgecap']});
+  for(const y of [1.52,1.85]) add('rung',iron,[0,apex+y,-.86],[.98,.038,.04],{sup:['mast']});
+  add('vent',0xf34a26,[0,apex+2.37,-.86],[.09,.18,.09],{geo:'cyl',sup:['mast']});
+  return out;
+}

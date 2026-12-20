@@ -4,7 +4,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, coyoteGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -1515,7 +1515,142 @@ function looseCargo(grain){
   return [P(freightShape(false,v),0x363538,0,0,0,.633*s,.42*s,.515*s,0,yaw)];
 }
 
+// Coyote faces +X. Diagonal pairs of paws swing together at a trot.
+const coyoteJoints = { tail: [-.42,.59,0] };
+for (const x of [-1,1]) for (const z of [-1,1])
+  coyoteJoints[x+','+z] = [x*.32,.55,z*.092];
+
+function coyoteParts() {
+  return ['body', ...Object.keys(coyoteJoints)].map(name => {
+    const geo = shape('coyote:' + name, () => coyoteGeometry(name));
+    const part = P(geo, 0xffffff, 0, 0, 0, 1, 1, 1);
+    if (name !== 'body') part.pivot = name;
+    return part;
+  });
+}
+
+const COYOTE_SPRINT = 6.4, COYOTE_STRIDE = 2;
+function trotCoyote(g,u,dt,t) {
+  if (!started) return;
+  const p=g.position, dx=p.x-st.p.x, dz=p.z-st.p.z;
+  // Give the animal room to finish its escape before resuming patrol.
+  const flee=Math.hypot(dx,dz)<(u.fleeing ? 9.5 : 7);
+  const home=u.home ??= Math.hypot(p.x,p.z)<6 ? {x:0,z:0} : {x:p.x-4,z:p.z};
+  const x=p.x-home.x, z=p.z-home.z, radius=Math.hypot(x,z);
+  const yaw=g.rotation.y;
+  const goal=flee ? Math.atan2(-dz,dx) :
+    Math.atan2(x,z)+clamp(.65*(radius-4),-1.2,1.2);
+  // Only test solid nearby props. Placement reservations also include
+  // entire farms and empty ground, so they cannot serve as colliders.
+  const obstacles=u.obstacles ??= things.filter(o=>o!==g && o.userData.r>=.45 &&
+    Math.hypot(o.position.x-home.x,o.position.z-home.z)<12+o.userData.r);
+  function clear(angle,d) {
+    const a=Math.cos(angle)*d, b=-Math.sin(angle)*d;
+    if(Math.hypot(x+a,z+b)>Math.max(10,radius)) return false;
+    for(const o of obstacles) {
+      if(!o.parent) continue;
+      const ox=p.x-o.position.x, oz=p.z-o.position.z;
+      // Allow a spawn inside a footprint to walk out.
+      if(ox*a+oz*b>=0) continue;
+      const f=Math.min(1,-(ox*a+oz*b)/(d*d));
+      if((ox+f*a)**2+(oz+f*b)**2<(o.userData.r+.38)**2) return false;
+    }
+    return true;
+  }
+  // Hold the chosen detour between decisions. Slow down for tight turns.
+  u.think=(u.think ?? 0)-dt;
+  if(u.think<=0 || flee!==u.fleeing) {
+    u.fleeing=flee;
+    u.think=.18;
+    let best=-Infinity, target=yaw;
+    for(let i=0;i<24;i++){
+      const angle=goal+i*Math.PI/12;
+      const score=Math.cos(angle-goal)+.38*Math.cos(angle-yaw)+
+        .45*Math.cos(angle-(u.target ?? yaw))+
+        (clear(angle,flee ? 1.55 : .85) ? 2 : 0);
+      if(score>best && clear(angle,.28)){best=score; target=angle;}
+    }
+    u.target=target;
+  }
+  const turn=Math.atan2(Math.sin(u.target-yaw),Math.cos(u.target-yaw));
+  const limit=(flee ? 4.4 : 2.6)*dt;
+  g.rotation.y+=clamp(turn,-limit,limit);
+  const desired=(flee ? COYOTE_SPRINT : .85)*Math.max(0,Math.cos(turn));
+  u.speed=(u.speed ?? 0)+(desired-(u.speed ?? 0))*(1-Math.exp(-10*dt));
+  const step=u.speed*dt;
+  if(step>0 && clear(g.rotation.y,step)){
+    p.x+=Math.cos(g.rotation.y)*step;
+    p.z-=Math.sin(g.rotation.y)*step;
+    u.ph+=step/(.68+(COYOTE_STRIDE-.68)*(u.run ?? 0));
+  } else u.speed=0;
+  p.y=Math.max(0,heightAt(p.x,p.z))+(u.lastBounce ?? 0);
+  poseCoyote(u,t,u.speed>1.55,dt,Math.min(1,u.speed/.8));
+}
+
+// Stance travels backwards at ground speed. Recovery begins and ends
+// at that same velocity, so the paw rolls through without snapping.
+function pawPath(phase,stance,length,height) {
+  const swing=Math.max(0,(phase-stance)/(1-stance));
+  return {
+    x:swing===0 ? length*(stance/2-phase) :
+      length*(stance*(swing-.5)-Math.sin(2*Math.PI*swing)/(2*Math.PI)),
+    y:height*Math.sin(Math.PI*swing)**2
+  };
+}
+
+function poseCoyote(u,t,flee,dt,moving=1) {
+  const mix=1-Math.exp(-9*dt);
+  u.run=(u.run ?? 0)+(+flee-(u.run ?? 0))*mix;
+  const run=u.run, cycle=u.ph%1, beat=2*Math.PI*cycle;
+  const tail=u.pivots.tail, body=tail.parent;
+  const stretch=Math.cos(beat-2.76)*run*moving;
+  const bounce=moving*((1-run)*.011*Math.cos(2*beat+.45)+
+    run*(.012+.041*Math.cos(2*beat-5.4)));
+  body.position.y+=bounce-(u.lastBounce ?? 0);
+  u.lastBounce=bounce;
+  tail.rotation.y=.11*Math.sin(3*t)+.065*Math.sin(beat);
+  tail.rotation.z=-.42*run-.12*run*Math.sin(beat-.8);
+  // Arch the back as the hind feet gather under the chest. The head
+  // follows the shoulders with a smaller vertical excursion.
+  const skin=body.geometry.attributes.position;
+  const base=u.coatRest ??= skin.array.slice();
+  function spine(x) {
+    const arch=Math.max(0,1-(x/.4)**2);
+    return -.048*stretch*arch+.038*run*moving*Math.sin(beat)*clamp(x/.32,-1,1);
+  }
+  for(let i=0;i<base.length;i+=3){
+    const x=base[i];
+    skin.array[i]=x+.035*stretch*clamp(x/.32,-1,1);
+    skin.array[i+1]=base[i+1]+spine(x);
+  }
+  skin.needsUpdate=true;
+  tail.position.set(-.42-.035*stretch,.59+spine(-.42),0);
+  for(const key in u.pivots) {
+    const hip=u.pivots[key];
+    if(hip===tail) continue;
+    const hind=hip.position.x<0, left=hip.position.z<0;
+    const trot=pawPath((cycle+(hind!==left ? .5 : 0))%1,.55,.68,.094);
+    // Rotary gallop: hind pair, extended flight, fore pair, gathered flight.
+    const contact=(hind ? 0 : .5)+(hind===left ? .085 : 0);
+    const gallop=pawPath((cycle+1-contact)%1,.195,COYOTE_STRIDE,.175);
+    const dx=moving*((1-run)*trot.x+run*gallop.x);
+    const lift=moving*((1-run)*trot.y+run*gallop.y);
+    const attr=hip.children[0].geometry.attributes.position;
+    const rest=hip.userData.rest ??= attr.array.slice();
+    const shoulder=spine(hip.position.x);
+    for(let i=0;i<rest.length;i+=3){
+      const w=clamp(-rest[i+1]/.47,0,1);
+      const bend=4*w*(1-w);
+      const curl=hind ? .52 : -.43;
+      attr.array[i]=rest[i]+w*dx+bend*curl*lift+(1-w)*(hind ? -.035 : .035)*stretch;
+      attr.array[i+1]=rest[i+1]+w*(lift-bounce)+(1-w)*shoulder;
+    }
+    attr.needsUpdate=true;
+  }
+}
+
 const TYPES = {
+  coyote: { req:0, gain:2, r:.65, pivots:coyoteJoints, build:coyoteParts },
   compressor: {req:1.35,gain:6,r:1.5,build:({site}={})=>yardEquipment('compressor',site)},
   cablereel: {req:0.55,gain:3,r:0.84,build:({site}={})=>yardEquipment('cablereel',site)},
   timberpile: {req:1.1,gain:5,r:1.63,build:({site}={})=>yardEquipment('timberpile',site)},
@@ -2162,6 +2297,7 @@ const TYPES = {
   gasstore: { req: 1.6, gain: 14, r: 5.6, structure: 'gasStore', planks: 8, noSpawn: true, build: () => [] },   // the gas station (gasStation())
   gascanopy: { req: 1.2, gain: 6, r: 3.2, structure: 'gasCanopy', noSpawn: true, build: () => [] },
   gassign: { req: 1.2, gain: 4, r: 1.6, structure: 'gasSign', noSpawn: true, build: () => [] },
+  lookout: { gain:22, r:4.6, structure:'lookout', planks:18, noSpawn:true, build:()=>[] },
   cabin: { req: 2.2, gain: 16, r: 3.6, roadGap: 4, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs; roadGap: kept 4 m further back from the road than other things
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
   dock: { req: 2.0, gain: 10, r: 2, structure: 'dock', noSpawn: true, build: () => [] },
@@ -3786,6 +3922,30 @@ function offRoad(x, z, r) {
   }
   return [x, z];
 }
+const lookoutSpot = [0,0];
+// Select an existing opening, favouring pines around the clearing and a
+// clear approach from the south. Keep world generation independent of it.
+function placeLookout() {
+  const woods=things.filter(g=>g.userData.type==='pine' && g.position.z<HILL+5);
+  const nearby=placed.filter(o=>o.z<HILL+o.r+10);
+  let best=-Infinity, site;
+  for(let z=HILL-18;z>=HILL-66;z-=4) for(let x=-230;x<=230;x+=5){
+    if(roadDist(x,z)<ROAD_HALF+9 || railDist(x,z)<11 || rockAt(x,z)>.72) continue;
+    if(nearby.some(o=>(o.x-x)**2+(o.z-z)**2<(o.r+5.2)**2)) continue;
+    const heights=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b])=>heightAt(x+a*2.83,z+b*2.83));
+    const relief=Math.max(...heights)-Math.min(...heights);
+    let score=-relief*5-Math.abs(x)*.007;
+    for(const {position:p} of woods){
+      if(Math.abs(p.x-x)<4 && p.z>z && p.z<z+21) score-=5;
+      else if((p.x-x)**2+(p.z-z)**2<25**2) score++;
+    }
+    if(score>best){ best=score; site={x,z,heights}; }
+  }
+  if(!site) return;
+  const {x,z,heights}=site, y=Math.max(...heights,heightAt(x,z));
+  buildTall('lookout',x,z,0,{y,feet:heights.map(h=>h-y),decay:.12});
+  lookoutSpot[0]=x; lookoutSpot[1]=z+18;
+}
 function buildWorld() {
   things.length = placed.length = barnSpots.length = chimneys.length = 0;
   building = true;   // (things placed on the road are slid off it: offRoad)
@@ -3849,6 +4009,23 @@ function buildWorld() {
       break;
     }
   }
+  // Keep even the outer edge of the patrol clear of the starting funnel.
+  let den = {x:18, z:0};
+  for (const radius of [18, 22, 26]) {
+    let found=false;
+    for (let i=0;i<32;i++) {
+      const angle=Math.ceil(i/2)*(i%2 ? -1 : 1)*Math.PI/16;
+      const x=radius*Math.cos(angle), z=radius*Math.sin(angle);
+      if (!free(x,z,5,0) || roadDist(x,z)<ROAD_HALF+5 || railDist(x,z)<7) continue;
+      den={x,z};
+      found=true;
+      break;
+    }
+    if (found) break;
+  }
+  const coyote=spawn('coyote',den.x+4,den.z,Math.PI/2);
+  coyote.userData.home=den;
+  placeLookout();
   seed=savedSeed;
   D.finalize();
 }
@@ -5193,7 +5370,7 @@ function gather(type, at) {
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
-const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'derrick', 'windmill', 'pumpjack']);
+const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
@@ -6735,6 +6912,7 @@ function step(dt, t) {
   for (const p of ponds) for (const m of p.pads) if (!m.userData.caught) m.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob (until the storm takes them)
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
+    if (u.type === "coyote") trotCoyote(g,u,dt,t);
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
     if (u.pivots && u.type === 'pumpjack') pump(u, dt);
@@ -6746,7 +6924,7 @@ function step(dt, t) {
       if (g.position.z > PLAINS.z1) g.position.z -= PLAINS.z1 - PLAINS.z0;
     }
     const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
-    const reach = reach0 + u.r * 0.6;
+    const reach = u.type === "coyote" ? .8 : reach0 + u.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) {
       if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; if (u.large) g.position.y = u.y0; u.shaking = false; }
       continue;
@@ -6873,7 +7051,7 @@ const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   barn: '#8a3a2a', farmhouse: '#c8bea8', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
   deadtree: '#5a3a22', branch: '#5a3a22', semi: '#73878c', tractor: '#c0582d', junkcar: '#9aa4b0', pickup: '#c05040', sedan: '#4a7ad0', truck: '#4a6a4c', mobilehome: '#f2eee2',
-  pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
+  pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', lookout: '#df533b', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
   windmill: '#756e60', derrick: '#2a2420', pumpjack: '#2a2420',
   gasstore: '#7d97a8', gascanopy: '#8a8c88', gassign: '#a8322a',
@@ -7129,7 +7307,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Pine tree', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
-  shack: 'Fishing shack', cabin: 'Log cabin',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
@@ -7151,10 +7329,10 @@ function spawnAt(type, x, z) {
 // structures, structures.js), 'pad:lilypad' and 'scenery:portal' (the tunnel mouths). Each is built on its own random numbers (from `seed`), so looking
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], farmhouse3: [STRUCT.farmhouse3, 15], farmhouse4: [STRUCT.farmhouse4, 15], farmhouse5: [STRUCT.farmhouse5, 15], silo: [STRUCT.silo, TYPES.silo.gain],
-  waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain],
+  waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain],
   mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0],
   gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', mineFrame: 'mine', dock: 'dock', fence: 'fence',
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', mineFrame: 'mine', dock: 'dock', fence: 'fence',
   gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
@@ -7224,6 +7402,17 @@ function modelRig(id, opt = {}) {
     u.pivots=hinge(m,parts,T.pivots);
     return {object:m,what:'Turning wind wheel',tick:dt=>turnMill(u,dt)};
   }
+  if (name==='coyote') {
+    u.pivots=hinge(m,parts,T.pivots);
+    u.ph=0;
+    let time=0;
+    return {object:m,what:'Trot and gallop',tick:dt=>{
+      time=(time+dt)%6;
+      const sprint=time>4;
+      u.ph+=dt*(sprint ? COYOTE_SPRINT/COYOTE_STRIDE : .85/.68);
+      poseCoyote(u,time,sprint,dt);
+    }};
+  }
   if (hasPivots) {   // a pumpjack nodding
     u.pivots = hinge(m, parts, T.pivots);
     return { object: m, what: 'Nods: cranks, arms, beam and rod', tick: (dt) => pump(u, dt) };
@@ -7273,7 +7462,7 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
-    spots: { north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
+    spots: { lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
     get camYaw() { return camYaw; },

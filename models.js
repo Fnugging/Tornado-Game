@@ -1136,3 +1136,118 @@ export function mineCut(style) {
   for(let i=0;i<prev.length;i++) b.tri(prev[i],prev[(i+1)%prev.length],new V(0,.4,-4.4),.009,new V(0,0,1));
   return b.geometry();
 }
+
+// Prairie coyote. Station coordinates stay in body space until hinge() sets
+// the joint origins, so the model viewer and gameplay share the same rest pose.
+export function coyoteGeometry(part) {
+  const b = new Builder();
+  const [ink, coal, ash, buff, gold, rust, milk, ear, amber] =
+    [0x201a1c,0x443c38,0x827565,0xbda17b,0xcd9457,0xa86138,0xffe7bb,0x744038,0xfbb334]
+      .map(hex => rgb(new THREE.Color(hex)));
+  const spine = (rows, paint, sides=12, z=0) => cattleLoft(b,rows,sides,true,paint,1,z);
+  // Break up the saddle edge without consuming the world's random sequence.
+  const grizzle = (i,k) => (i*17+k*13+i*k*7)%11;
+  if (part === 'tail') {
+    spine([
+      [-1.015,.185,.009,.008],[-.98,.2,.043,.035],[-.91,.227,.077,.065],
+      [-.84,.262,.098,.083],[-.76,.314,.112,.094],[-.69,.378,.12,.099],
+      [-.62,.46,.11,.086],[-.55,.536,.084,.066],[-.475,.59,.053,.048],
+      [-.42,.6,.038,.036]
+    ],(p,i,k)=>i<=2 || (i===3 && k%3) ? coal : k===5 || k===6 ? milk :
+      k<2 || k>9 ? ash : grizzle(i,k)<5 ? gold : buff);
+  } else if (part !== 'body') {
+    const [dir,side]=part.split(',').map(Number), hind=dir<0;
+    const z=side*.092;
+    // Thigh, forward stifle, rear hock and narrow metatarsal. Forelegs
+    // have a much straighter weight-bearing line down to the wrist.
+    const rows=hind ? [
+      [.659,-.326,.065,.035],[.601,-.333,.132,.075],[.52,-.321,.128,.074],
+      [.439,-.289,.099,.059],[.375,-.263,.065,.048],[.307,-.318,.055,.038],
+      [.231,-.394,.041,.031],[.196,-.403,.029,.025],[.09,-.378,.025,.023],
+      [.055,-.369,.031,.026]
+    ] : [
+      [.684,.288,.049,.026],[.611,.301,.093,.067],[.518,.309,.088,.06],
+      [.425,.288,.061,.044],[.368,.301,.043,.035],[.242,.324,.031,.026],
+      [.15,.328,.025,.022],[.114,.327,.029,.025],[.065,.345,.024,.024],
+      [.046,.353,.026,.023]
+    ];
+    cattleLoft(b,rows,8,false,(p,i,k)=>i<3 ? buff : i<6 ? gold :
+      k===4 ? rust : i>=8 ? milk : gold,1,z);
+    const x=hind ? -.369 : .353;
+    spine([[x-.032,.033,.022,.023],[x,.037,.036,.037],
+      [x+.047,.03,.03,.043],[x+.08,.022,.019,.032],[x+.088,.019,.01,.019]],
+      (p,i)=>i===4 ? coal : p.y<.015 ? rust : milk,8,z);
+  } else {
+    // From rump to nose in one skin, including the ruff and cheekbones.
+    const body=[
+      [-.491,.57,.051,.045],[-.46,.57,.119,.09],[-.389,.569,.166,.132],
+      [-.318,.573,.174,.14],[-.228,.59,.146,.118],[-.14,.591,.136,.105],
+      [-.049,.571,.162,.122],[.053,.556,.193,.147],[.173,.552,.211,.16],
+      [.265,.563,.218,.158],[.344,.601,.219,.153],[.399,.647,.207,.144],
+      [.449,.718,.183,.14],[.496,.785,.157,.137],[.538,.845,.149,.143],
+      [.59,.886,.152,.15],[.655,.892,.146,.138],[.71,.89,.124,.117],
+      [.748,.88,.096,.091],[.788,.866,.072,.076],[.862,.862,.058,.055],
+      [.921,.865,.046,.044],[.942,.872,.031,.035]
+    ];
+    spine(body,(p,i,k)=>{
+      const top=Math.min(k,15-k), fleck=grizzle(i,top);
+      if (i>=19) return top>=5 ? milk : top>=4 ? coal : top<2 ? ash : buff;
+      if (i>=14) {
+        if (top>=5 || (top===4 && i<=16)) return milk;
+        if (i>=16 && top===3) return coal;
+        return top<1 ? ash : top<3 ? gold : rust;
+      }
+      if (top>=6 || (i>=11 && top>=5)) return milk;
+      if (top<2) return fleck<4 ? coal : ash;
+      if (top===2) return fleck<5 ? ash : buff;
+      return top===3 && fleck<6 ? buff : gold;
+    },16);
+    spine([[.91,.886,.023,.039],[.938,.886,.035,.049],[.962,.887,.024,.036]],
+      p=>p.y>.905 ? coal : ink,10);
+    for (const s of [-1,1]) {
+      // A cupped ear with a dark rim, pale guard hairs and swept tip.
+      const rings=[[.909,.589,.068,.049,.042],[.965,.585,.079,.068,.057],
+        [1.002,.582,.091,.068,.061],[1.047,.58,.105,.057,.062],
+        [1.115,.565,.133,.039,.045],[1.181,.546,.157,.02,.021],
+        [1.217,.537,.169,.004,.004]].map(([y,x,z,w,d])=>
+          Array.from({length:12},(_,k)=>{
+            const a=k*Math.PI/6;
+            return new THREE.Vector3(x+w*(k===0 ? .4 : Math.cos(a)),y,s*(z+d*Math.sin(a)));
+          }));
+      for(let i=1;i<rings.length;i++) for(let k=0;k<12;k++){
+        const j=(k+1)%12, a=(k+.5)*Math.PI/6;
+        const rim=Math.min(k,11-k);
+        b.quad(rings[i-1][k],rings[i-1][j],rings[i][j],rings[i][k],
+          i<=2 ? gold : i===rings.length-1 ? coal : rim<2 ? ear : rim===2 ? milk : rust,
+          new THREE.Vector3(Math.cos(a),0,s*Math.sin(a)));
+      }
+      const tip=new THREE.Vector3(.537,1.219,s*.169);
+      for(let k=0;k<12;k++) b.tri(rings.at(-1)[k],rings.at(-1)[(k+1)%12],tip,coal,new THREE.Vector3(0,1,0));
+      // Amber eyes set into the dark facial stripe.
+      spine([[.672,.935,.008,.009],[.699,.935,.025,.021],[.724,.931,.012,.01]],
+        (p,i,k)=>k===0 || k===7 || i===2 ? ink : amber,8,s*.113);
+    }
+  }
+  // Share coat colours at the seams of adjacent facets. Keep the facial
+  // details crisp and preserve the flat lighting used by the other animals.
+  const g=b.geometry(), {position,color}=g.attributes;
+  const seams=new Map();
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
+    if(part==='body' && (y>1.04 || x>.664 && y>.88)) continue;
+    const key=[x,y,z].join(',');
+    if(!seams.has(key)) seams.set(key,[]);
+    seams.get(key).push(i);
+  }
+  for(const group of seams.values()){
+    const mean=new THREE.Vector3();
+    for(const i of group) mean.add(new THREE.Vector3().fromBufferAttribute(color,i));
+    mean.divideScalar(group.length);
+    // Keep most of each face's original pigment for a broken, wiry coat.
+    for(const i of group) color.setXYZ(i,
+      .78*color.getX(i)+.22*mean.x,
+      .78*color.getY(i)+.22*mean.y,
+      .78*color.getZ(i)+.22*mean.z);
+  }
+  return g;
+}
