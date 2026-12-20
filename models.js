@@ -1251,3 +1251,202 @@ export function coyoteGeometry(part) {
   }
   return g;
 }
+
+// American black bear. The outline is built from a high pelvis, long
+// descending back and a low neck. Feet and body share the same rest space.
+export function bearGeometry(part,variation=0) {
+  const b=new Builder(), V=(...a)=>new THREE.Vector3(...a);
+  const palette=variation
+    ? [0x33241f,0x493026,0x56392a,0x604231,0x6d4b37,0x795740]
+    : [0x171619,0x201e21,0x29262a,0x312d30,0x383336,0x403a3b];
+  const fur=palette.map(c=>rgb(new THREE.Color(c)));
+  const [ink,leather,glint,iris,sand,honey,brown,pale,claw]=
+    [0x0e0d11,0x302429,0xf9dba0,0x9f642e,0xba8658,0xa16e42,0x805033,0xd1a16a,0x554538]
+      .map(c=>rgb(new THREE.Color(c)));
+  // For each station provide the top, widest level and bottom separately,
+  // so the back can slope while the belly stays nearly level.
+  function skin(stations,count,point,paint) {
+    const centers=stations.map(row=>point(row,0,0));
+    const rings=stations.map(row=>Array.from({length:count},(_,k)=>{
+      const a=k*2*Math.PI/count;
+      return point(row,Math.cos(a),Math.sin(a));
+    }));
+    for(let i=1;i<rings.length;i++) for(let k=0;k<count;k++){
+      const next=(k+1)%count;
+      const a=rings[i-1][k],c=rings[i-1][next],d=rings[i][next],e=rings[i][k];
+      const p=a.clone().add(c).add(d).add(e).multiplyScalar(.25);
+      const out=p.clone().sub(centers[i-1].clone().lerp(centers[i],.5));
+      b.quad(a,c,d,e,paint(p,i,k),out);
+    }
+    for(const i of [0,rings.length-1]){
+      const out=centers[i].clone().sub(centers[i===0?1:i-1]);
+      for(let k=0;k<count;k++) b.tri(centers[i],rings[i][k],rings[i][(k+1)%count],paint(centers[i],i,k),out);
+    }
+  }
+  function profile(rows,n,paint,z=0){
+    skin(rows,n,([x,top,mid,low,width],c,s)=>
+      V(x,mid+c*(c>0?top-mid:mid-low),z+s*width*(1-.08*c)),paint);
+  }
+  const shade=(band,i,k)=>fur[Math.max(0,Math.min(5,band+((i*3+k*7)%13===1?1:0)))];
+  if(part==='body'){
+    // Rump to brisket. The withers merge into the neck, without a notch.
+    profile([
+      [-.937,.92,.817,.703,.125],[-.907,1.052,.822,.62,.223],
+      [-.843,1.149,.83,.557,.309],[-.741,1.228,.86,.522,.367],
+      [-.61,1.286,.879,.514,.4],[-.475,1.321,.894,.515,.404],
+      [-.346,1.337,.903,.511,.399],[-.21,1.326,.9,.502,.391],
+      [-.068,1.295,.89,.482,.382],[.066,1.247,.86,.452,.38],
+      [.185,1.2,.83,.415,.385],[.315,1.157,.807,.392,.393],
+      [.438,1.126,.798,.406,.382],[.545,1.09,.788,.456,.34],
+      [.638,1.044,.786,.518,.292],[.716,1.002,.782,.582,.241],
+      [.786,.962,.785,.623,.194],[.827,.923,.788,.681,.153]
+    ],20,(p,i,k)=>{
+      const j=Math.min(k,19-k);
+      if(i>=14 && j>=9 && Math.abs(p.z)<.094) return j===9?honey:brown;
+      return shade(j<2?4:j<4?3:j<6?2:j<8?1:0,i,j);
+    });
+    // Skull, cheek ruff and chin. The face is carried below the spine.
+    profile([
+      [.586,.971,.812,.674,.168],[.669,1.015,.816,.627,.205],
+      [.75,1.049,.82,.602,.231],[.836,1.052,.817,.592,.237],
+      [.912,1.031,.807,.595,.22],[.974,.993,.805,.61,.191],
+      [1.017,.939,.799,.628,.151],[1.044,.894,.788,.649,.113]
+    ],16,(p,i,k)=>{
+      const j=Math.min(k,15-k);
+      return shade(j<2?4:j<3?3:j<5?1:0,i,j);
+    });
+    // The bridge narrows between the eyes, broadening at the lower jaw.
+    profile([
+      [.967,.895,.766,.609,.082],[1.018,.88,.749,.602,.103],
+      [1.07,.845,.725,.598,.113],[1.124,.806,.709,.606,.109],
+      [1.165,.777,.698,.626,.09],[1.183,.751,.7,.652,.056]
+    ],14,(p,i,k)=>{
+      const j=Math.min(k,13-k);
+      return j===5 && i>=3?leather:j===6?brown:j>=4?honey:j>=2?sand:i<3?pale:honey;
+    });
+    profile([[1.116,.776,.733,.698,.059],[1.151,.794,.735,.671,.087],
+      [1.187,.789,.731,.663,.083],[1.205,.765,.73,.68,.061]],
+      12,(p,i,k)=>k===0||k===11?fur[4]:leather);
+    for(const side of [-1,1]){
+      // Shallow cupped ears. Outer ridge and inside bowl share a rim.
+      const axis=V(.91,.09,side*.405).normalize(), up=V(-.093,.996,0).normalize();
+      const across=axis.clone().cross(up).normalize();
+      const center=V(.749,1.034,.188*side);
+      const rings=[[-.057,.33],[-.031,.85],[.002,1],[.025,.93],[.033,.76],[.014,.49],[.005,0]];
+      const point=([d,r],k)=>{
+        const a=k*Math.PI/7,y=Math.cos(a)*.105*r,z=Math.sin(a)*.086*r;
+        return center.clone().addScaledVector(axis,d).addScaledVector(up,y).addScaledVector(across,z+side*.29*y);
+      };
+      for(let i=1;i<rings.length;i++)for(let k=0;k<14;k++){
+        const a=point(rings[i-1],k),c=point(rings[i-1],k+1),d=point(rings[i],k+1),e=point(rings[i],k);
+        const out=i>=4?axis:a.clone().sub(center);
+        const col=i===1?fur[1]:i===2?fur[3]:i===3?fur[2]:i===4?fur[0]:ink;
+        if(i===6)b.tri(a,c,d,col,out);else b.quad(a,c,d,e,col,out);
+        if(i===1)b.tri(a,c,center.clone().addScaledVector(axis,-.06),fur[1],axis.clone().negate());
+      }
+      // Narrow brow, inset amber eye and nostril on each side.
+      const spot=(x,y,z,w,h,d,color)=>profile([
+        [x-w,y+.42*h,y,y-.42*h,d*.46],[x,y+h,y,y-h,d],[x+w,y+.47*h,y,y-.47*h,d*.48]
+      ],8,()=>color,side*z);
+      spot(.995,.882,.126,.032,.019,.034,fur[4]);
+      spot(1.007,.85,.126,.026,.023,.025,ink);
+      spot(1.028,.85,.133,.008,.013,.014,iris);
+      spot(1.035,.851,.133,.004,.009,.008,ink);
+      spot(1.039,.857,.129,.002,.003,.003,glint);
+      spot(1.201,.733,.043,.009,.017,.02,ink);
+    }
+  } else {
+    const [end,side]=part.split(',').map(Number), hind=end<0;
+    // Cross sections through thigh, knee, hock and ankle. The broad
+    // forearm falls from the shoulder into a short, heavy wrist.
+    const rows=hind ? [
+      [1.104,-.566,.212,.109,.09],[1.004,-.589,.228,.215,.138],
+      [.878,-.619,.233,.272,.175],[.725,-.622,.238,.273,.177],
+      [.586,-.592,.246,.224,.163],[.468,-.601,.246,.183,.147],
+      [.361,-.666,.245,.145,.121],[.254,-.726,.241,.116,.108],
+      [.169,-.731,.229,.091,.096],[.092,-.691,.225,.095,.09]
+    ] : [
+      [.993,.395,.216,.133,.096],[.885,.405,.231,.207,.139],
+      [.746,.418,.244,.222,.161],[.621,.418,.248,.208,.157],
+      [.506,.395,.245,.181,.143],[.394,.381,.239,.146,.129],
+      [.284,.373,.234,.119,.111],[.174,.37,.226,.094,.1],
+      [.091,.393,.22,.089,.091]
+    ];
+    skin(rows,12,([y,x,z,r,w],c,s)=>V(x+r*c,y,z*side+w*s),
+      (p,i,k)=>shade(i>6?0:i>4?1:2,i,k));
+    const x=hind?-.704:.386;
+    profile([[x-.112,.09,.061,.016,.062],[x-.067,.153,.071,.002,.091],
+      [x+.018,.163,.074,.001,.108],[x+.097,.128,.065,.001,.124],
+      [x+.155,.084,.053,.006,.102]],12,(p,i)=>i<3?fur[1]:fur[0],side*.223);
+    for(let j=-2;j<=2;j++){
+      const toe=x+.177-.009*j*j,z=side*(.223+j*.045);
+      profile([[toe-.066,.092,.052,.009,.026],[toe-.018,.088,.041,.003,.026],
+        [toe,.062,.037,.009,.022]],8,()=>fur[0],z);
+      profile([[toe-.012,.056,.043,.03,.014],[toe+.015,.044,.034,.024,.012],
+        [toe+.034,.018,.014,.01,.004]],6,()=>claw,z);
+    }
+  }
+  return b.geometry();
+}
+
+// A stamped sign face. Triangulate around each torn hole so the landscape
+// shows through from both directions. All markings share one vertex buffer.
+export function roadSignGeometry(route,wear) {
+  const b=new Builder(), rand=rng(374+wear*101+(route?39:0));
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z), front=V(0,0,1), rear=V(0,0,-1);
+  const [paint,ink,edge,rust,grey,scar]=[0xede9cd,0x262728,0x88867d,0x99552f,0x999990,0xb7a98a].map(c=>rgb(new THREE.Color(c)));
+  const outline=route ? [[0,-.58],[.28,-.485],[.46,-.34],[.53,-.14],[.49,.19],[.56,.42],[.38,.55],[.18,.51],[0,.58],[-.18,.51],[-.38,.55],[-.56,.42],[-.49,.19],[-.53,-.14],[-.46,-.34],[-.28,-.485]] :
+    [[-.4,-.605],[.4,-.605],[.448,-.588],[.47,-.54],[.47,.54],[.448,.588],[.4,.605],[-.4,.605],[-.448,.588],[-.47,.54],[-.47,-.54],[-.448,-.588]];
+  const holes=wear===1 ? [[-.385,.29,.023],[.354,-.38,.023],[.321,-.314,.016]] :
+    wear===2 ? [[.381,.286,.025],[-.344,-.129,.025]] : [];
+  const rims=holes.map(([x,y,r])=>Array.from({length:10},(_,k)=>{
+    const a=k*Math.PI/5, d=r*(.78+.46*rand());
+    return [x+d*Math.cos(a),y+d*Math.sin(a)];
+  }));
+  const loops=[outline,...rims].map(loop=>loop.map(([x,y])=>new THREE.Vector2(x,y)));
+  const faces=THREE.ShapeUtils.triangulateShape(loops[0],loops.slice(1)), points=loops.flat();
+  for(const [a,c,d] of faces){
+    const at=(k,z)=>V(points[k].x,points[k].y,z);
+    b.tri(at(a,0),at(c,0),at(d,0),paint,front);
+    b.tri(at(a,-.024),at(c,-.024),at(d,-.024),grey,rear);
+  }
+  for(const [l,loop] of [outline,...rims].entries()){
+    for(let i=0;i<loop.length;i++){
+      const a=loop[i],c=loop[(i+1)%loop.length], out=V(c[1]-a[1],a[0]-c[0],0).multiplyScalar(l?-1:1);
+      b.quad(V(...a,0),V(...c,0),V(...c,-.024),V(...a,-.024),l?rust:edge,out);
+      const [cx,cy]=l?holes[l-1]:[0,0];
+      const scale=(v,s,z)=>V(cx+(v[0]-cx)*s,cy+(v[1]-cy)*s,z);
+      const stripe=(u,v,z,col)=>b.quad(scale(a,u,z),scale(c,u,z),scale(c,v,z),scale(a,v,z),col,front);
+      if(l) stripe(1,1.55,.003,i%3?rust:edge);
+      else {
+        stripe(.952,.914,.003,ink);
+        for(let j=0;j<3;j++){
+          const t=rand(), x=a[0]+t*(c[0]-a[0]),y=a[1]+t*(c[1]-a[1]);
+          const v=V(x,y,.006),dir=out.clone().normalize();
+          b.tri(v,v.clone().add(V(dir.y,-dir.x,0).multiplyScalar(.007+rand()*.032)),
+            v.clone().addScaledVector(dir,-.009-rand()*.043),rand()<.45?rust:scar,front);
+        }
+      }
+    }
+  }
+  // Five-column road lettering, with continuous horizontal strokes.
+  const font={S:[15,16,16,14,1,1,30],P:[30,17,17,30,16,16,16],E:[31,16,16,30,16,16,31],
+    D:[30,17,17,17,17,17,30],L:[16,16,16,16,16,16,31],I:[31,4,4,4,4,4,31],
+    M:[17,27,21,21,17,17,17],T:[31,4,4,4,4,4,4],R:[30,17,17,30,20,18,17],
+    O:[14,17,17,17,17,17,14],U:[17,17,17,17,17,17,14],
+    5:[31,16,16,30,1,1,30],9:[14,17,17,15,1,1,14],0:[14,17,17,17,17,17,14]};
+  function word(str,cy,w,h){
+    const dx=w/(6*str.length-1),dy=h/7;
+    [...str].forEach((ch,i)=>font[ch].forEach((bits,j)=>{
+      for(let k=0;k<5;k++) if(bits&(16>>k)){
+        const x=(6*i+k)*dx-w/2,y=cy+(3.5-j)*dy;
+        while(k<4 && bits&(8>>k)) k++;
+        const r=(6*i+k+1)*dx-w/2;
+        b.quad(V(x,y,.005),V(r,y,.005),V(r,y-dy,.005),V(x,y-dy,.005),ink,front);
+      }
+    }));
+  }
+  if(route){word('ROUTE',.337,.708,.153);word('90',-.094,.591,.49);}
+  else {word('SPEED',.398,.708,.147);word('LIMIT',.187,.708,.147);word('55',-.219,.574,.446);}
+  return b.geometry();
+}

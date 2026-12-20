@@ -1721,3 +1721,67 @@ export function lookout(rng, decay=.15, {feet=[0,0,0,0]}={}) {
   add('vent',0xf34a26,[0,apex+2.37,-.86],[.09,.18,.09],{geo:'cyl',sup:['mast']});
   return out;
 }
+
+// Plank privy, facing +Z. Staggered silvered boards, a cut-through moon
+// and two strap hinges. Each wall and the door can blow away separately.
+export function outhouse(rng,decay=.35) {
+  const parts=[], wood=[0x85634b,0x755642,0x92775d,0x6c5141,0x816856];
+  const board=()=>shade(wood[Math.floor(rng()*wood.length)],1.05-decay*.3);
+  const dark=0x49362a, iron=0x473933;
+  const add=(kind,hex,pos,size,o)=>parts.push({kind,hex,pos,size,...o});
+  for(const s of [-1,1]) add('footing',0x736a5e,[s*.48,.049,0],[.19,.108,1.56],{ground:true,grp:'sills'});
+  add('deck',dark,[0,.158,0],[1.4,.11,1.53],{name:'floor',sup:['sills']});
+  add('plank',board(),[0,.085,.91],[1.03,.17,.31],{sup:['floor']});
+  for(const x of [-1,1]) for(const z of [-1,1])
+    add('post',dark,[x*.585,1.282,z*.658],[.106,2.14,.11],{grp:'posts',sup:['floor']});
+  for(const s of [-1,1]){
+    for(let i=0;i<9;i++){
+      const h=2.135-.032*rng();
+      add('plank',board(),[s*.667,.213+h/2,(i-4)*.162],[.058,h,.158],{sup:['posts'],n:[s,0,0]});
+    }
+    for(const y of [.325,2.232]) add('beam',dark,[s*.576,y,0],[.118,.088,1.26],{sup:['posts']});
+  }
+  for(let i=-4;i<=4;i++) add('plank',board(),[i*.151,1.28,-.744],[.148,2.134,.061],{sup:['posts'],n:[0,0,-1]});
+  for(const s of [-1,1])add('plank',board(),[s*.571,1.28,.744],[.209,2.134,.061],{sup:['posts']});
+  add('beam',dark,[0,2.287,.744],[.935,.122,.074],{sup:['posts']});
+  // A dark interior lintel behind the vent leaves a gap for airflow.
+  add('plank',0x211b17,[0,1.735,.559],[.83,.57,.032],{sup:['posts']});
+  // An inset band of narrow strips cuts a crescent right through the leaf.
+  const door=(x,y,w,h,c)=>add('door',c,[x,y,.739],[w,h,.062],{grp:'leaf',sup:['hinge'],n:[0,0,1]});
+  for(let i=-2;i<=2;i++){
+    const c=board(), x=i*.183;
+    if(Math.abs(i)===2) door(x,1.217,.18,1.99,c);
+    else {door(x,.891,.18,1.338,c);door(x,2.056,.18,.312,c);}
+  }
+  const cutWood=board();
+  for(let i=0;i<14;i++){
+    const h=.34/14, y=(i+.5)*h-.17, r=Math.sqrt(.17**2-y*y);
+    const end=Math.min(r,.084-Math.sqrt(Math.max(0,.158**2-y*y)));
+    const right=Math.max(-r,end);
+    door(-(.273+r)/2,1.73+y,.273-r,h,cutWood);
+    door((.273+right)/2,1.73+y,.273-right,h,cutWood);
+  }
+  for(const y of [.412,2.011]){
+    add('brace',dark,[0,y,.797],[.882,.102,.055],{sup:['leaf']});
+    add('trim',iron,[-.524,y,.808],[.099,.154,.068],{grp:'hinge',sup:['posts']});
+    add('rail',iron,[-.319,y,.843],[.455,.056,.037],{sup:['leaf']});
+    for(const x of [-.49,-.19])add('rung',0x926343,[x,y,.87],[.018,.023,.018],{geo:'cyl',rot:[Math.PI/2,0,0],sup:['leaf']});
+  }
+  add('brace',dark,[0,.969,.799],[1.254,.087,.054],{rot:[0,0,.941],sup:['leaf']});
+  add('rail',iron,[.342,1.093,.818],[.046,.213,.099],{sup:['leaf']});
+  // Gabled rusty roof and a small vent stack with rain cap.
+  const pitch=.38;
+  for(const s of [-1,1]){
+    gableEnd(add,7,.699,s*.738,2.348,2.348+.699*pitch,pitch,.068,
+      {hex:board,name:i=>'end'+s+i,grp:'ends',sup:['posts'],n:[0,0,s]});
+    const angle=-s*Math.atan(pitch);
+    add('roofsheet',shade(0x71534a,.94+.18*rng()),[s*.406,2.499,0],[.875,.082,1.839],
+      {rot:[0,0,angle],name:'sheet'+s,grp:'roof',sup:['posts'],need:2});
+    for(let i=-4;i<=4;i++) add('rib',i%3 ? 0x896c58:0x995738,[s*.406,2.553,i*.206],
+      [.872,.032,.036],{rot:[0,0,angle],sup:['sheet'+s]});
+  }
+  add('ridge',0x513b32,[0,2.678,0],[.102,.099,1.885],{sup:['roof']});
+  add('vent',iron,[-.505,2.704,-.49],[.067,.519,.067],{geo:'cyl',sup:['sheet-1'],name:'pipe'});
+  add('vent',0x82523e,[-.505,2.986,-.49],[.107,.05,.107],{geo:'cyl',sup:['pipe']});
+  return parts;
+}
