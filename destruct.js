@@ -298,6 +298,79 @@ for (const side of [false,true]) for (const style of [0,1,2,3,4]) {
   const geo = (side ? 'barnSide' : 'barnEnd') + style, boards = barnBoards(style, side);
   SHAPES.push({ geo, base: geo, fill: 1, make: () => boards });
 }
+// Brick faces share one mesh per stack section and move with it in the wind.
+function stackMasonry(rows, wide) {
+  const box = new THREE.BoxGeometry().toNonIndexed().attributes.position, pos = [], colors = [];
+  const base = new THREE.Color(0x945840);
+  function block(x,y,z,w,h,d,hex) {
+    const tint = new THREE.Color(hex).multiply(new THREE.Color().setRGB(1/base.r,1/base.g,1/base.b));
+    for (let i=0;i<box.count;i++) {
+      pos.push(x+w*box.getX(i), y+h*box.getY(i), z+d*box.getZ(i));
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  const palette = [0x924f38,0x834932,0x985b42,0x774638,0xa26146,0x87523e,0x975944];
+  block(0,0,0,.944,1,.952,0x99846c);
+  for(let j=0;j<rows;j++) {
+    const y=(j+.5)/rows-.5;
+    for(let face=0;face<4;face++) {
+      const side=face%2, sign=face<2?1:-1, n=side?3:wide?3:2;
+      const split=(j+side)%2;
+      for(let i=0;i<n+split;i++) {
+        let a=Math.max(0,(i-split*.5)/n), b=Math.min(1,(i+1-split*.5)/n);
+        const key=17*i+11*j+23*face+rows;
+        const chip=key%19===0;
+        if(chip) b-=(b-a)*.29;
+        const span=side ? .95:1, u=((a+b)/2-.5)*span, len=(b-a)*span-.015;
+        const c=sign*(side ? .481:.484), col=palette[key%palette.length];
+        if(side) block(c,y,u,.038,.89/rows,len,col);
+        else block(u,y,c,len,.89/rows,.032,col);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();
+  return g;
+}
+for(const [geo,rows,wide] of [['brickFoot',17,true],['brickStack',24,false],['brickShort',6,true]]) {
+  SHAPES.push({geo,base:geo,fill:1,make:()=>stackMasonry(rows,wide)});
+}
+
+// Split the face of the clapboard along a ragged paint line, keeping each board one piece.
+function wornClapboard(style, side) {
+  const box = new THREE.BoxGeometry().toNonIndexed(), pos = [], colors = [];
+  const emit = (v, tint) => { pos.push(...v); colors.push(...tint); };
+  const paint = [1,1,1], wood = [.57,.48,.39];
+  for (let i=0;i<box.attributes.position.count;i++) {
+    if (!box.attributes.normal.getZ(i)) emit(new THREE.Vector3().fromBufferAttribute(box.attributes.position,i).toArray(),paint);
+  }
+  for (const z of [-.5,.5]) {
+    const line = i => {
+      const x = i/10-.5, f = (i*17 + style*13 + i*i*3) % 29;
+      return [x,-.49 + (f<13 ? .015 : .08+.32*(f-13)/16),z];
+    };
+    for(let i=0;i<10;i++) {
+      const a=line(i), b=line(i+1);
+      const band = (p,q,r,t,tint) => {
+        for(const v of z>0 ? [p,q,r,p,r,t] : [p,r,q,p,t,r]) emit(v,tint);
+      };
+      band([a[0],-.5,z],[b[0],-.5,z],b,a,wood);
+      band(a,b,[b[0],.5,z],[a[0],.5,z],paint);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  if(side) g.rotateY(Math.PI/2);
+  g.computeVertexNormals();
+  return g;
+}
+for(const side of [false,true]) for(let style=0;style<5;style++) {
+  const geo = (side ? 'wornSide' : 'wornFront') + style;
+  SHAPES.push({geo,base:geo,fill:1,make:()=>wornClapboard(style,side)});
+}
 // The storm tears off a sheet at a time. Each sheet shows three staggered courses
 // of split shakes, with raised butt edges, broken corners and missing shingles.
 function barnShakes(style) {

@@ -179,27 +179,71 @@ export function driftwoodGeometry(kind, seed) {
 // slightly irregular outline, cupped a little, faint veins (alternating tones) from the middle out.
 // Unit radius, thin, lying on y = 0; the notch faces +x.
 export function lilyPadGeometry(seed) {
-  const rnd = rng(seed), bld = new Builder(), n = 22, half = 0.2, th = 0.035, cup = 0.05;
-  const rim = [], ctrTop = new THREE.Vector3(0.12, 0, 0), ctrBot = new THREE.Vector3(0.12, -th, 0);   // the slit ends just past the middle
-  for (let k = 0; k <= n; k++) {
-    const a = half + ((Math.PI * 2 - 2 * half) * k) / n, r = 1 + (k && k < n ? (rnd() - 0.5) * 0.08 : 0);
-    rim.push(new THREE.Vector3(Math.cos(a) * r, cup, -Math.sin(a) * r));
+  const rnd = rng(seed), b = new Builder(), V = THREE.Vector3, up = new V(0,1,0);
+  const slit = .105 + rnd() * .16, width = .79 + rnd() * .18, phase = rnd() * 6.28;
+  const hub = new V(.13,0,0), below = p => p.clone().add(new V(0,-.033,0));
+  const rim = [], inner = [];
+  for (let i=0; i<=28; i++) {
+    const a = slit + (Math.PI*2 - slit*2)*i/28;
+    const r = .964 + .035*Math.cos(5*a+phase) + .018*Math.sin(a*9) - .12*Math.exp(-Math.min(i,28-i));
+    const p = new V(Math.cos(a)*r, .053 + .023*Math.sin(4*a+phase) + .024*rnd(), -Math.sin(a)*r*width);
+    rim.push(p);
+    inner.push(hub.clone().lerp(p,.83).setY(.018 + rnd()*.014));
   }
-  const up = new THREE.Vector3(0, 1, 0), down = new THREE.Vector3(0, -1, 0);
-  for (let k = 0; k < n; k++) {
-    const tn = k % 2 ? 1 : 0.9;   // veins
-    bld.tri(ctrTop, rim[k], rim[k + 1], tn, up);
-    bld.tri(ctrBot, rim[k].clone().setY(cup - th), rim[k + 1].clone().setY(cup - th), 0.7, down);
-    const a = rim[k], b = rim[k + 1], out = a.clone().add(b).setY(0);
-    bld.quad(a, b, b.clone().setY(cup - th), a.clone().setY(cup - th), 0.8, out);
+  for (let i=0; i<28; i++) {
+    const p=rim[i], q=rim[i+1], a=inner[i], c=inner[i+1];
+    const tone=.89+.18*rnd();
+    // Narrow raised midribs taper into the curled margin.
+    if (i%3===1) {
+      const vein=a.clone().lerp(c,.13);
+      b.tri(hub,a,vein,[1.46,1.28,.94],up);
+      b.tri(hub,vein,c,tone,up);
+    } else b.tri(hub,a,c,tone,up);
+    b.quad(a,p,q,c,[1.21,1.09,.82],up);
+    b.quad(p,q,below(q),below(p),.62,p.clone().setY(0));
+    b.tri(below(hub),below(p),below(q),.52,new V(0,-1,0));
   }
-  for (const [p, s] of [[rim[0], 1], [rim[n], -1]]) {   // the slit's two cut edges, facing into the gap
-    const out = new THREE.Vector3(p.z, 0, -p.x).multiplyScalar(s).negate();
-    bld.quad(ctrTop, p, p.clone().setY(cup - th), ctrBot, 0.8, out.lengthSq() ? out : up);
-  }
-  return bld.geometry();
+  for (const i of [0,28]) b.quad(hub,rim[i],below(rim[i]),below(hub),.68,new V(0,0,i?-1:1));
+  return b.geometry();
 }
 
+// Two staggered whorls of folded petals around a gold centre.
+export function lilyBloomGeometry() {
+  const b=new Builder(), V=THREE.Vector3, up=new V(0,1,0);
+  for (let j=0;j<2;j++) for (let i=0;i<8;i++) {
+    const a=(i+j*.5)*Math.PI/4, c=Math.cos(a), s=Math.sin(a);
+    const p=(r,y,w)=>new V(c*r-s*w,y,s*r+c*w);
+    const base=p(.02,.04*j,0), tip=p(j?.25:.39,j?.32:.19,0), mid=p(j?.15:.22,j?.12:.053,0);
+    for (const side of [-1,1]) {
+      const edge=p(j?.16:.2,j?.18:.102,side*(j?.067:.09));
+      for (const [u,v] of [[base,mid],[mid,tip]]) {
+        b.tri(u,v,edge,j?1:.87,up);
+        b.tri(u,v,edge,.57,new V(0,-1,0));
+      }
+    }
+  }
+  return b.geometry();
+}
+
+// Narrow arching leaf blades, separate from the brown seed spike.
+export function reedGeometry(seed) {
+  const b=new Builder(), rnd=rng(seed), V=THREE.Vector3;
+  for (let i=0;i<6;i++) {
+    const a=i*2.4+rnd()*.55, c=Math.cos(a), s=Math.sin(a), h=.48+rnd()*.46, reach=.16+rnd()*.38;
+    const blade=(t,w)=>new V(c*reach*t*t-w*s, h*t-.48*reach*t**5, s*reach*t*t+w*c);
+    const tint=.72+rnd()*.46;
+    for (const side of [-1,1]) {
+      const n=new V(side*c,0,side*s);
+      for (let j=0;j<3;j++) {
+        const t=j/3, u=(j+1)/3, w=.031*(1-.42*t);
+        const l=blade(t,-w), r=blade(t,w), v=.031*(1-.42*u);
+        if(j===2) b.tri(l,r,blade(1,0),[1.27*tint,1.09*tint,.9*tint],n);
+        else b.quad(l,r,blade(u,v),blade(u,-v),tint*(.66+.29*j),n);
+      }
+    }
+  }
+  return b.geometry();
+}
 // ---- rowboat hull ----
 // ---- the longhorn ----
 // A steer facing +x, ground at y = 0, in one piece (body, neck, head, horns, ears, dewlap, tail) and its legs

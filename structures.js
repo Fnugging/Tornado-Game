@@ -784,8 +784,12 @@ function gableRoof(add, rng, o) {
   const Yu = yTop + 0.005 + k * (hw + OUT), Lp = (hw + over) / ca, zl = hd + rake;
   const RP = (X, u, v) => [X * (u * ca + v * sa), Yu - u * sa + v * ca];   // u down the slope from the peak, v out of it
   add('ridge', 0x5e4c3c, [0, Yu - 0.1 * k - 0.12, 0], [0.2, 0.24, 2 * hd], { name: 'ridge', sup: ['tieN', 'tieS'], cov: ['roof'] });
-  const Uend = Lp + 0.06, nC = Math.max(3, Math.round(Uend / 1.15)), STEP = (Uend - 0.3) / nC, CL = STEP + 0.3, nz = Math.max(1, Math.round(zl / 3.2));
+  // Continuous nailer under the cap closes the seam between the two angled roof decks.
+  add('trim', shade(roof, .74), [0, Yu + .075, 0], [.23, .18, 2 * zl], { sup: ['ridge'] });
+  const Uend = Lp + 0.06, nC = Math.max(3, Math.round(Uend / .88)), STEP = (Uend - 0.3) / nC, CL = STEP + 0.3, nz = Math.max(1, Math.round(zl / 3.2));
   const TILT = Math.atan(CT / STEP) + 0.003;   // (each course's lower edge rests just clear of the one below)
+  const Wc = 0.64, H = (k * Wc * (VCAP.L + VCAP.t)) / (2 * VCAP.L), ue = Wc / 2 / ca;
+  const vc = tp + CT / Math.cos(TILT) + ue * Math.tan(TILT) + 0.004, capTop = Yu + vc / ca + (2 * VCAP.t * H) / (VCAP.L + VCAP.t);
   for (const [s, X] of [['E', 1], ['W', -1]]) {
     const n = [X * sa, ca, 0];
     for (const [e, Z] of [['N', 1], ['S', -1]]) {
@@ -794,17 +798,31 @@ function gableRoof(add, rng, o) {
       for (let j = 0; j < nC; j++) for (let q = 0; q < nz; q++) {
         const ua = j * STEP, u = ua + (CL / 2) * Math.cos(TILT) - (CT / 2) * Math.sin(TILT), v = tp + (CL / 2) * Math.sin(TILT) + (CT / 2) * Math.cos(TILT);
         add('shake', shade(roof, (j % 2 ? 1 : 0.92) * (0.94 + rng() * 0.12)), [...RP(X, u, v), Z * (zl / nz) * (q + 0.5)], [CL, CT, zl / nz], {
-          grp: [`sh${s}${e}`], rot: [0, 0, -X * (al - TILT)], sup: [`roof${s}${e}`], n });
+          geo: 'barnShake' + (j % 2), grp: [`sh${s}${e}`], rot: [0, X < 0 ? Math.PI : 0, TILT - al], sup: [`roof${s}${e}`], n });
       }
-      const bS = 0.1 * k + 0.01;   // barge board up the gable edge, starting where its foot clears the other side's
-      add('trim', edge, [...RP(X, (bS + Uend) / 2, 0.05), Z * (zl + 0.025)], [Uend - bS, 0.3, 0.05], { rot: [0, 0, -X * al], sup: [`roof${s}${e}`], n: [0, 0, Z] });
+      // The inner rake laps the siding. Close the outer rake joint under the ridge cap.
+      const end = 'roof' + s + e;
+      const slope = [0, 0, -X * al];
+      add('trim', shade(edge, .84), [...RP(X, Lp / 2, -.056), Z * (hd + .092)],
+        [Lp, .13, .075], { rot: slope, sup: [end], n: [0,0,Z] });
+      const bS = .1 * k + .01;
+      if (X === 1) add('trim', edge, [0, Yu + vc / ca - .18, Z * (zl + .026)],
+        [.27, .27, .054], { rot: [0, 0, Math.PI / 4], sup: ['ridge'], n: [0,0,Z] });
+      add('trim', edge, [...RP(X, (bS + Uend) / 2, (vc - .094) / 2), Z * (zl + 0.025)], [Uend - bS, vc + .106, 0.05], { rot: [0, 0, -X * al], sup: [`roof${s}${e}`], n: [0, 0, Z] });
     }
     const xu = hw + over, yu = Yu - Lp * sa;   // fascia under the eave, its top at the panels' lower edge
+    // Box in the eaves between the fascia and the wall with solid end returns.
+    const span = over - LIP, center = X * (xu - span / 2);
+    for (const Z of [-1, 1]) {
+      const sup = ['roof' + s + (Z > 0 ? 'N' : 'S')];
+      add('trim', shade(edge, .76), [center, yu - .12, Z * zl / 2], [span, .061, zl], { sup, n: [0,-1,0] });
+      add('trim', edge, [center, yu - .06, Z * (zl - .04)], [span, .15, .08], { sup, n: [0,0,Z] });
+      add('trim', edge, [center, yu + k * span / 2, Z * (zl - .04)], [span, k * span, .08],
+        { geo: 'wedge', rot: [0, X > 0 ? 0 : Math.PI, 0], sup, n: [0,0,Z] });
+    }
     add('trim', edge, [X * (xu + 0.025), yu - 0.1, 0], [0.05, 0.2, 2 * zl], { sup: [`roof${s}N`, `roof${s}S`], n: [X, 0, 0] });
   }
   // the ridge cap: a chevron squeezed to the pitch, its arms resting on the top courses where they end
-  const Wc = 0.64, H = (k * Wc * (VCAP.L + VCAP.t)) / (2 * VCAP.L), ue = Wc / 2 / ca;
-  const vc = tp + CT / Math.cos(TILT) + ue * Math.tan(TILT) + 0.004, capTop = Yu + vc / ca + (2 * VCAP.t * H) / (VCAP.L + VCAP.t);
   add('cap', shade(roof, 0.85), [0, capTop - H / 2, 0], [Wc, H, 2 * zl + 0.1], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
   return { Yu, zl };
 }
@@ -850,7 +868,7 @@ function porch(add, rng, o) {
   const CT = 0.05, nC = Math.max(2, Math.round(Lr / 1.1)), STEP = (Lr + 0.05 - 0.25) / nC, CL = STEP + 0.25, nx = Math.ceil((2 * PW) / 3.6), TILT = Math.atan(CT / STEP) + 0.003;
   for (let j = 0; j < nC; j++) for (let q = 0; q < nx; q++) {
     const u = j * STEP + (CL / 2) * Math.cos(TILT) - (CT / 2) * Math.sin(TILT), v = tq + (CL / 2) * Math.sin(TILT) + (CT / 2) * Math.cos(TILT);
-    add('shake', shade(roof, (j % 2 ? 1 : 0.92) * (0.94 + rng() * 0.12)), at(u, v, -PW + ((q + 0.5) * 2 * PW) / nx), [(2 * PW) / nx, CT, CL], { grp: ['psh'], rot: [be - TILT, 0, 0], sup: ['proof'], n: [0, cb, sb] });
+    add('shake', shade(roof, (j % 2 ? 1 : 0.92) * (0.94 + rng() * 0.12)), at(u, v, -PW + ((q + 0.5) * 2 * PW) / nx), [CL, CT, (2 * PW) / nx], { geo: 'barnShake' + (j % 2), grp: ['psh'], rot: [be - TILT, -Math.PI / 2, 0], sup: ['proof'], n: [0, cb, sb] });
   }
   const [ze, ye] = RQ(Lr, 0);
   add('trim', edge, [0, ye - 0.09, ze + 0.025], [2 * PW, 0.18, 0.05], { sup: ['proof'], n: [0, 0, 1] });
@@ -870,6 +888,13 @@ function houseWindow(add, W, U0, U1, Y0, Y1, o) {
   for (const u of [U0 + CW / 2, U1 - CW / 2]) add('trim', o.trim, at(u, (g0 + g1) / 2, OUT / 2), sz(CW, g1 - g0, OUT), on);
   add('glass', 0x2c2e36, at(um, (g0 + g1) / 2, 0.02), sz(gr - gl + 0.04, g1 - g0 + 0.04, 0.02), { ...on, name: o.name });   // (its edges under the trim)
   add('trim', o.sash, at(um, (g0 + g1) / 2, 0.05), sz(gr - gl, 0.06, 0.04), on);   // where the two sashes meet
+
+  // A pale reflection in the upper sash, rolled shades and divided lights.
+  const mid = (g0 + g1) / 2, width = gr - gl, pane = { sup: [o.name], n: W.n };
+  add('glass', 0x526062, at(um, (mid + g1) / 2, .034), sz(width, g1 - mid, .006), pane);
+  const drop = .09 + .26 * Math.abs(Math.sin(um * 11 + g0 * 7));
+  add('trim', 0xa6987c, at(um, g1 - drop / 2, .041), sz(width, drop, .006), pane);
+  add('trim', o.sash, at(um, (mid + g1 + .03) / 2, .057), sz(.038, g1 - mid - .03, .022), pane);
   if (o.shutters) for (const u of [U0 - 0.05 - 0.21, U1 + 0.05 + 0.21]) {
     add('loose', o.shutters, at(u, (Y0 + Y1) / 2, LIP + 0.0175), sz(0.42, Y1 - Y0 - 0.1, 0.035), on);
     for (const y of [Y0 + 0.3, Y1 - 0.3]) add('trim', shade(o.shutters, 0.85), at(u, y, LIP + 0.0425), sz(0.34, 0.05, 0.015), on);
@@ -885,6 +910,29 @@ function gableOpening(add, z, Z, y, w, h, o) {
   add('glass', o.vent ? 0x1e1a18 : 0x2c2e36, at(0, y, 0.008), [w - 2 * b + 0.04, h - 2 * b + 0.04, 0.012], on);
   if (o.vent) for (let i = 0; i < 4; i++) add('trim', o.trim, at(0, y - h / 2 + b + ((i + 0.5) * (h - 2 * b)) / 4, 0.027), [w - 2 * b, 0.03, 0.04], { ...on, rot: [-Z * 0.6, 0, 0] });
   else add('trim', o.trim, at(0, y, 0.03), [w - 2 * b, 0.05, 0.035], on);
+}
+
+// Overhanging shoulder and three open courses, with a spalled brick and a broken rim.
+function farmFlue(add,rng,decay,x,z,w,d,top,support) {
+  const on={sup:[support],n:[0,1,0]}, bottom=top-.36;
+  add('trim',0x694435,[x,bottom-.06,z],[w+.135,.12,d+.135],{...on,name:'chimBand'});
+  add('trim',0x241f1a,[x,bottom+.006,z],[w-.18,.012,d-.18],{sup:['chimBand']});
+  const missing=Math.floor(rng()*4), broken=(missing+1)%4;
+  const colors=[0x985940,0x814835,0xa06447,0x714333,0x8f5037];
+  for(let j=0;j<3;j++) for(let face=0;face<4;face++) {
+    const side=face%2, sign=face<2?1:-1;
+    const span=(side?d:w)-(side===j%2?0:.22), n=Math.max(2,Math.round(span/.255));
+    const len=span/n;
+    for(let i=0;i<n;i++) {
+      if(j===2 && i===0 && (face===missing || (decay>.67 && face===(missing+2)%4))) continue;
+      const chipped=(j===2 && face===broken && i===n-1) || (j===1 && face===missing && i===0);
+      const u=(i+.5)*len-span/2, v=sign*((side?w:d)-.11)/2;
+      const h=chipped ? .072:.115, l=len-(chipped ? .048:.009);
+      const color=shade(colors[Math.floor(rng()*colors.length)],1-j*.115);
+      add('trim',color,[x+(side?v:u),bottom+.12*j+h/2,z+(side?u:v)],
+        side?[.11,h,l]:[l,h,.11],{sup:['chimBand'],n:side?[sign,0,0]:[0,0,sign]});
+    }
+  }
 }
 
 // A clapboard farmhouse. c: w, d (footprint), K (courses of boards up to the frieze), k (roof pitch), colours,
@@ -970,28 +1018,46 @@ function house(rng, decay, c) {
     add('trim', 0xb09a5a, W.at(r - 0.12, y0 + 1.0, 0.075), W.sz(0.06, 0.06, 0.05), dn);   // the knob
   }
   // gables: boards up to the roof, on the frieze, with a window or a louvred vent up in each
-  const roof = gableRoof(add, rng, { hw, hd, yTop, k: c.k, roof: c.ROOF, edge: EDGE });
+  const roofStart = out.length;
+  const rw = c.sideGable ? hd : hw, rd = c.sideGable ? hw : hd;
+  const roof = gableRoof(add, rng, { hw: rw, hd: rd, yTop, k: c.k, roof: c.ROOF, edge: EDGE });
   for (const [e, Z] of [['N', 1], ['S', -1]]) {
-    const nG = c.gableBoards, gz = hd + 0.03;
-    gableEnd(add, nG, hw + OUT - 0.015 / c.k - 0.002, Z * gz, yTop, roof.Yu, c.k, 0.06, { hex: () => shade(c.GABLE, 0.95 + rng() * 0.1), name: (i) => `g${e}${i}`, grp: ['gable' + e, 'walls'], sup: ['tie' + e], n: [0, 0, Z] });
+    const nG = c.gableBoards, gz = rd + 0.03;
+    gableEnd(add, nG, rw + OUT, Z * gz, yTop, roof.Yu, c.k, 0.06, { profile: x => roof.Yu - c.k * x, hex: () => shade(c.GABLE, 0.95 + rng() * 0.1), name: (i) => `g${e}${i}`, grp: ['gable' + e, 'walls'], sup: ['tie' + e], n: [0, 0, Z] });
     const mid = [`g${e}${Math.floor(nG / 2)}`, `g${e}${Math.floor((nG - 1) / 2)}`], gy = yTop + (roof.Yu - yTop) * 0.42;
-    gableOpening(add, hd + 0.06, Z, gy, 0.66, 0.84, { trim: TRIM, sup: mid, vent: !(c.gableWindow && e === 'N') });
+    gableOpening(add, rd + 0.06, Z, gy, 0.66, 0.84, { trim: TRIM, sup: mid, vent: !(c.gableWindow && e === 'N') });
+  }
+  // Turn the roof assembly a quarter turn and carry its loads onto the matching walls.
+  if (c.sideGable) {
+    const supports = { tieN: 'plateE', tieS: 'plateW', plateE: 'tieS', plateW: 'tieN' };
+    const turn = ([x,y,z]) => [z,y,-x];
+    for (const d of out.slice(roofStart)) {
+      d.pos = turn(d.pos);
+      if (d.n) d.n = turn(d.n);
+      d.rot ??= [0,0,0];
+      d.rot[1] += Math.PI / 2;
+      if (d.sup) d.sup = d.sup.map(key => supports[key] ?? key);
+    }
+    for (const d of out.slice(0,roofStart)) {
+      if (d.name === 'plateE' || d.name === 'plateW') d.cov[0] = d.name === 'plateE' ? 'gableN' : 'gableS';
+      if (d.name === 'tieN' || d.name === 'tieS') d.cov[1] = 'roof';
+    }
   }
   // porch and chimney
   const P = porch(add, rng, { hw, hd, ...c.porch, deck: c.DECK, post: TRIM, roof: c.ROOF, edge: EDGE, railHex: TRIM,
-    attachY: (c.porch.on === 'belt' ? yt(belt.k) : topY) + 0.02 });
-  const BRICK = 0x7a4636;
+    attachY: c.porch.attachY ?? (c.porch.on === 'belt' ? yt(belt.k) : topY) + 0.02 });
+  const BRICK = shade(0x945840, .87 + rng()*.18);
   if (ch) {
     const X = ch.wall === 'E' ? 1 : -1, cz = WALL[ch.wall].at(ch.u, 0, 0)[2], y1 = ch.shoulder, yC = roof.Yu + 0.2;
-    add('crate', BRICK, [X * (hw + 0.4), y1 / 2, cz], [0.8, y1, 0.9], { name: 'chim', ground: true, n: [X, 0, 0], str: 10 });
+    add('crate', BRICK, [X * (hw + 0.4), y1 / 2, cz], [0.8, y1, 0.9], { geo: 'brickFoot', name: 'chim', ground: true, n: [X, 0, 0], str: 10 });
     add('crate', shade(BRICK, 0.92), [X * (hw + 0.675), y1 + 0.15, cz], [0.25, 0.3, 0.9], { geo: 'wedge', rot: [0, X > 0 ? 0 : Math.PI, 0], sup: ['chim'], n: [X, 0, 0] });
-    add('crate', BRICK, [X * (hw + 0.275), (y1 + yC - 0.48) / 2, cz], [0.55, yC - 0.48 - y1, 0.9], { name: 'chim2', sup: ['chim'], n: [X, 0, 0], str: 7 });
-    chimneyTop(add, X * (hw + 0.275), cz, 0.55, 0.9, yC, BRICK, ['chim2']);
+    add('crate', BRICK, [X * (hw + 0.275), (y1 + yC - 0.48) / 2, cz], [0.55, yC - 0.48 - y1, 0.9], { geo: 'brickStack', name: 'chim2', sup: ['chim'], n: [X, 0, 0], str: 7 });
+    farmFlue(add, rng, decay, X * (hw + 0.275), cz, 0.55, 0.9, yC, 'chim2');
   }
   if (c.chimney?.ridge) {
-    const cz = c.chimney.ridge, y0 = roof.Yu - 0.1 * c.k, yC = roof.Yu + 1.05;
-    add('crate', BRICK, [0, (y0 + yC - 0.48) / 2, cz], [0.7, yC - 0.48 - y0, 0.7], { name: 'chim', sup: ['ridge'], n: [0, 1, 0], str: 5 });
-    chimneyTop(add, 0, cz, 0.7, 0.7, yC, BRICK, ['chim']);
+    const [cx, cz] = c.sideGable ? [c.chimney.ridge, 0] : [0, c.chimney.ridge], y0 = roof.Yu - 0.1 * c.k, yC = roof.Yu + 1.05;
+    add('crate', BRICK, [cx, (y0 + yC - 0.48) / 2, cz], [0.7, yC - 0.48 - y0, 0.7], { geo: 'brickShort', name: 'chim', sup: ['ridge'], n: [0, 1, 0], str: 5 });
+    farmFlue(add, rng, decay, cx, cz, 0.7, 0.7, yC, 'chim');
   }
   return { out, add, P, T, hw, hd, paint };
 }
@@ -1006,34 +1072,70 @@ function rocker(add, x, y, z, turn, hex) {
   for (const ly of [0.62, 0.8, 0.98]) add('crate', hex, at(0, ly, -0.22), [0.36, 0.08, 0.025], { rot: r, ...on });
 }
 
+// Occupied homes age through weathering, not missing walls or broken glass.
+function finishFarm({ out }, rng, decay) {
+  const wear = .38 + .62 * decay;
+  for (const d of out) {
+    if (BOARDS.has(d.kind)) d.salvage = 1;
+    if (d.kind === 'siding' || d.kind === 'gable') {
+      const lower = d.pos[1] < 1.25;
+      const sun = d.n?.[2] < 0 ? .13 : .28;
+      const tone = new THREE.Color(d.hex).lerp(new THREE.Color(0xd5cbb2), sun * wear);
+      if (lower || rng() < wear * .16) tone.lerp(new THREE.Color(0x776851), wear * (lower ? .54 : .39));
+      d.hex = tone.getHex();
+      if (d.kind === 'siding' && !d.geo && rng() < wear * (lower ? .85 : .42)) {
+        d.geo = (d.n[0] ? 'wornSide' : 'wornFront') + Math.floor(rng()*5);
+      }
+    } else if (d.kind === 'plank') {
+      d.hex = shade(d.hex, 1 - wear * (.09 + rng() * .31));
+    } else if (d.kind === 'trim') {
+      d.hex = shade(d.hex, 1 - wear * rng() * .33);
+    } else if (d.kind === 'shake' && d.geo?.startsWith('barnShake')) {
+      if (rng() < wear * .16) d.geo = 'barnShake2';
+      d.hex = shade(d.hex, 1.08 + rng() * .13);
+    }
+  }
+  return out;
+}
+
 // An old farmhouse by a barn: one storey under a front gable, faded clapboard with off-white trim, shutters on
 // the front windows, a porch across the front, and a brick chimney up the west wall. Weathered like a barn.
 export function farmhouse(rng, decay = 0.4) {
   const pick = (a) => a[Math.floor(rng() * a.length)];
-  const PAINT = pick([[0xc2b8a6, 0xb4aa98, 0xcabfaa], [0xa8b0a4, 0x9ca498, 0xb0b8aa], [0xc8b48e, 0xbca884, 0xd0bc96]]);
+  const PAINT = pick([[0xcccab8, 0xc1bfae, 0xd4d1be], [0xa5aaa7, 0x9da29f, 0xacb0ad], [0xc5b795, 0xbeb08f, 0xcebf9f]]);
   const H = house(rng, decay, {
-    w: 7.4, d: 6, K: 10, k: 0.64, gableBoards: 9, PAINT, GABLE: shade(PAINT[0], 0.92), TRIM: 0xe0d8c8, DOOR: pick([0x6e3a2e, 0x3e4a44, 0x5a4a3a]),
+    w: 7.4, d: 6, K: 10, k: 0.64, gableBoards: 9, PAINT, GABLE: shade(PAINT[0], 0.92), TRIM: 0xd7cfbc, DOOR: pick([0x6e3a2e, 0x3e4a44, 0x5a4a3a]),
     SHUT: pick([0x3e4a3e, 0x5a3a2e, 0x34404a]), ROOF: pick([0x5a4a44, 0x4e4a48, 0x5e5048]), DECK: 0x8a8274,
     windows: [['N', -2.25, 0.95, 2.6, 0.9, true], ['N', 2.25, 0.95, 2.6, 0.9, true], ['S', -1.2, 0.95, 2.6, 0.9], ['E', -1.4, 0.95, 2.6, 0.9], ['E', 1.4, 0.95, 2.6, 0.9], ['W', -1.6, 0.95, 2.6, 0.9]],
     door: ['N', 0, 2.6, 1.0],
     porch: { depth: 2.2, beamTop: 2.95, xs: [-3.65, -0.95, 0.95, 3.65], steps: [-0.7, 0.7] },
     chimney: { side: { wall: 'W', u: 0.9, shoulder: 2.4 } },
   });
-  const { out, add, P } = H;
-  rocker(add, -2.3, P.floorY, P.pz - 0.9, 0.5, 0x6e5a44);
-  for (const dd of out) if (BOARDS.has(dd.kind)) dd.salvage = 1;
-  return decayBarn(out, rng, decay);
+  const { add, P } = H;
+  rocker(add, -2.3, P.floorY, P.pz - 0.9, 0.5, 0x795d46);
+  // Sun-bleached corner braces under the veranda.
+  for (const side of [-1, 1]) {
+    for (const x of [side * 3.65, side * 0.95]) {
+      const dir = Math.abs(x) > 2 ? -side : side;
+      add('trim', 0xc7bda9, [x + dir * 0.29, 2.51, P.pz], [0.64, 0.09, 0.09], { rot: [0, 0, dir * 0.78], sup: ['pbeam'] });
+    }
+  }
+  // Galvanised milk can beside the rocker, with a narrow neck and rolled rims.
+  for (const [y, r, h, color] of [[0.025,0.19,0.05,0x62625a],[0.27,0.17,0.44,0x97958a],[0.51,0.15,0.04,0x89897f],[0.58,0.11,0.1,0x777a72],[0.65,0.14,0.04,0x606661]]) {
+    add('crate', color, [-1.44, P.floorY + y, P.pz - 0.65], [r, h, r], { geo: 'cyl16', sup: ['pbase'] });
+  }
+  return finishFarm(H, rng, decay);
 }
 // The other kind: a tall, narrow Midwestern farmhouse, two storeys under a steep front gable. Peeling white
 // clapboard, dark trim, a belt band between the floors, stacked windows front, sides and back, an attic window up in
 // the gable, a porch across the front with a shed roof, a swing hanging in it, and a brick chimney through the ridge.
 export function farmhouse2(rng, decay = 0.4) {
   const pick = (a) => a[Math.floor(rng() * a.length)];
-  const PAINT = [0xd8d2c4, 0xccc6b6, 0xe0dacb, 0xd2ccbc];
-  const TRIM = pick([0x3e4a44, 0x4a3e38, 0x5a5e62]);
+  const PAINT = [0xcfcabc, 0xc5c0b3, 0xd7d1c1, 0xcec8ba];
+  const TRIM = pick([0x4e5b50, 0x675149, 0x596269]);
   const lo = [0.95, 2.6], hi = [3.65, 5.3];
   const H = house(rng, decay, {
-    w: 5.6, d: 7.4, K: 18, k: 0.9, gableBoards: 7, PAINT, GABLE: 0xd0cabb, TRIM, EDGE: TRIM, SASH: 0xd8d2c4, DOOR: shade(TRIM, 1.1), doorGlass: true,
+    w: 5.6, d: 7.4, K: 18, k: 0.9, gableBoards: 7, PAINT, GABLE: 0xc5bdab, TRIM, EDGE: TRIM, SASH: 0xd8d2c4, DOOR: shade(TRIM, 1.1), doorGlass: true,
     ROOF: pick([0x4a4a4e, 0x504a46, 0x44484c]), DECK: 0x8e8678, belt: [3.05, 3.31], gableWindow: true,
     windows: [['N', -1.5, ...lo, 0.8], ['N', 1.5, ...lo, 0.8], ['N', -1.3, ...hi, 0.8], ['N', 1.3, ...hi, 0.8],
       ...[['E', -1.9], ['E', 1.7], ['W', -1.7], ['W', 1.9]].flatMap(([wl, u]) => [[wl, u, ...lo, 0.8], [wl, u, ...hi, 0.8]]),
@@ -1042,18 +1144,193 @@ export function farmhouse2(rng, decay = 0.4) {
     porch: { depth: 2.3, beamTop: 2.75, on: 'belt', xs: [-2.75, -0.75, 0.75, 2.75], steps: [-0.6, 0.6] },
     chimney: { ridge: -3.7 + 1.4 },
   });
-  const { out, add, P, hd } = H;
+  const { add, P, hd } = H;
   // a porch swing hanging from the ceiling on four chains, its seat and slatted back
-  const sx = 1.75, sz = hd + 0.9, seatY = P.floorY + 0.45, wood = 0x7a6450;
+  const sx = 1.75, sz = hd + 0.9, seatY = P.floorY + 0.45, wood = 0x857361;
   add('crate', wood, [sx, seatY, sz], [1.2, 0.05, 0.45], { name: 'swing', sup: ['proof'] });
   add('crate', wood, [sx, seatY + 0.28, sz - 0.25], [1.2, 0.45, 0.04], { rot: [-0.2, 0, 0], sup: ['swing'] });
   for (const dx of [-0.56, 0.56]) for (const dz of [-0.18, 0.18]) {
     const y0 = seatY + 0.025, y1 = P.under(sz + dz) - 0.005;
     add('trim', 0x4c4848, [sx + dx, (y0 + y1) / 2, sz + dz], [0.02, y1 - y0, 0.02], { sup: ['proof'] });
   }
-  for (const dd of out) if (BOARDS.has(dd.kind)) dd.salvage = 1;
-  return decayBarn(out, rng, decay);
+  // Faded striped seat cushion and worn armrests on the porch swing.
+  const swing = { sup: ['swing'] };
+  add('crate', 0x9c7565, [sx, seatY + 0.07, sz], [1.04, 0.09, 0.41], swing);
+  for (const dx of [-0.37,-0.13,0.13,0.37]) add('trim', 0xc2af92, [sx + dx, seatY + 0.117, sz], [0.055, 0.009, 0.41], swing);
+  for (const side of [-1, 1]) {
+    add('trim', wood, [sx + side * 0.565, seatY + 0.235, sz], [0.08, 0.065, 0.46], swing);
+    // Turned collars and small peaked brackets on the tall house.
+    for (const x of [side * 2.75, side * 0.75]) {
+      const dir = Math.abs(x) > 2 ? -side : side;
+      for (const y of [0.84,2.1,2.36]) add('trim', 0xb8ad95, [x,y,P.pz], [0.195,0.065,0.195], { sup: [x < -2 ? 'pp0' : x < 0 ? 'pp1' : x < 2 ? 'pp2' : 'pp3'] });
+      add('trim', TRIM, [x + dir * 0.25,2.35,P.pz], [0.52,0.1,0.08], { rot:[0,0,dir * 0.76], sup:['pbeam'] });
+    }
+  }
+  // Porch lamp with an amber glass shade and a weathered wall-mounted letter box.
+  const on = { sup: ['wallN'] };
+  add('trim', 0x49453c, [-0.78, 2.14, hd + 0.145], [0.14,0.31,0.12], on);
+  add('glass', 0xe4c18a, [-0.78, 2.12, hd + 0.27], [0.17,0.22,0.15], on);
+  for (const y of [1.98,2.26]) add('trim', 0x474538, [-0.78,y,hd + 0.27], [0.24,0.06,0.22], on);
+  add('crate', 0x565a53, [-0.78,1.51,hd + 0.17], [0.36,0.32,0.16], on);
+  add('trim', 0x41433d, [-0.78,1.69,hd + 0.18], [0.41,0.055,0.21], { ...on, rot:[0.16,0,0] });
+  add('trim', 0xbdad89, [-0.78,1.53,hd + 0.26], [0.17,0.06,0.02], on);
+  add('plank', 0x876846, [0,P.floorY + 0.014,hd + 0.48], [0.81,0.028,0.49], { sup: ['pbase'] });
+  return finishFarm(H, rng, decay);
 }
+
+// Upright and wing: the low summer kitchen wears a later standing-seam roof.
+export function farmhouse3(rng, decay = 0.4) {
+  const trim = 0xd9d0b8, sage = [0x989f89, 0xa0a992, 0xaab099], dark = 0x505849;
+  const H = house(rng, decay, {
+    w: 4.8, d: 6.4, K: 18, k: 0.86, gableBoards: 7, PAINT: sage, GABLE: 0x909782,
+    TRIM: trim, EDGE: trim, SHUT: dark, DOOR: 0x834e39, doorGlass: true, ROOF: 0x514d46,
+    DECK: 0x867966, belt: [3.05, 3.31], gableWindow: false,
+    windows: [['N', -1.12, 0.95, 2.6, 0.82, true], ['N', -1.02, 3.65, 5.3, 0.8, true],
+      ['N', 1.02, 3.65, 5.3, 0.8, true], ['S', 0, 3.65, 5.3, 0.92], ['S', 0, 0.95, 2.6, 1.1],
+      ...[-1.55, 1.55].flatMap(u => [['W', u, 0.95, 2.6, 0.8], ['W', u, 3.65, 5.3, 0.8]])],
+    door: ['N', 0.89, 2.6, 0.94],
+    porch: { depth: 1.9, beamTop: 2.76, on: 'belt', xs: [-2.32, 0.1, 1.68, 2.32], steps: [0.26, 1.52] },
+    chimney: { ridge: -1.8 },
+  });
+  const { add, paint, P } = H;
+  rocker(add, -1.15, P.floorY, P.pz - 0.84, 0.33, 0x74604c);
+  const cx = 4.55, dx = 2.1, dz = 2.2;
+  add('base', 0x837d70, [cx, 0.17, 0], [4.22, 0.34, 4.48], { name: 'kbase', ground: true });
+  for (const s of [-1, 1]) {
+    add('post', 0x71634e, [6.55, 1.825, s * 2.1], [0.2, 2.97, 0.2], { name: 'kp' + s, sup: ['kbase'], cov: ['walls'] });
+    add('beam', trim, [cx, 3.21, s * 2.24], [4.2, 0.22, 0.16], { name: 'kb' + s, sup: ['kp' + s, 'plateE'], cov: ['roof'] });
+    add('trim', trim, [6.7, 1.725, s * 2.24], [0.16, 2.75, 0.16], { sup: ['kp' + s] });
+  }
+  add('beam', trim, [6.7, 3.21, 0], [0.16, 0.22, 4.32], { name: 'ktie', sup: ['kp1', 'kp-1'] });
+  for (const W of houseWalls(dx, dz).slice(0, 3)) {
+    const sup = [W.key === 'E' ? 'ktie' : W.key === 'N' ? 'kb1' : 'kb-1'];
+    const at = W.at;
+    W.at = (...args) => { const p = at(...args); p[0] += cx; return p; };
+    const wide = W.key === 'N', a = wide ? 1.12 : 0.57;
+    for (let i = 0; i < 9; i++) {
+      const runs = i >= 3 && i < 8 ? [[-W.L, -a], [a, W.L]] : [[-W.L, W.L]];
+      for (const [l, r] of runs) add('siding', paint(), W.at((l+r)/2, 0.5+i*0.3, 0.036),
+        W.sz(r-l, 0.34, 0.03), { sup, n: W.n, rot: W.rot(CLAP.tilt), grp: ['walls'] });
+    }
+    houseWindow(add, W, -a, a, 1.27, 2.73, { trim, sash: trim, sup, name: 'kw' + W.key });
+    if (wide) add('trim', trim, W.at(0, 1.96, 0.088), W.sz(0.09, 1.23, 0.034), { sup });
+  }
+  const pitch = 0.46, al = Math.atan(pitch), peak = 3.32 + pitch * 2.32, len = 2.57 / Math.cos(al);
+  for (const s of [-1, 1]) {
+    add('gable', 0x909681, [6.69, (peak+3.32)/2, s*1.16], [2.32,peak-3.32,0.08],
+      { geo: 'wedge', rot: [0,-s*Math.PI/2,0], sup: ['ktie'], n: [1,0,0] });
+    const rot = [s*al,0,0], n = [0,Math.cos(al),s*Math.sin(al)];
+    const pos = (x,t) => [x,peak-1.285*pitch+n[1]*t,s*1.285+n[2]*t];
+    add('trim', trim, pos(6.91,-0.08), [0.1,0.16,len], { rot, sup: ['ktie'] });
+    for (let i = 0; i < 8; i++) {
+      const x = 2.48 + (i+0.5)*0.57, name = 'kroof'+s+'_'+i;
+      add('roofsheet', shade(0x716860,0.94+rng()*0.12), pos(x,0.05), [0.569,0.1,len],
+        { rot, n, name, sup: ['kb'+s], grp: ['roof'] });
+      add('trim', 0x887c6d, pos(x+0.27,0.125), [0.035,0.05,len], { rot, n, sup: [name] });
+    }
+  }
+  add('ridge', 0x685f54, [4.76,peak+0.09,0], [4.58,0.13,0.24], { sup: ['ktie','plateE'] });
+  for (const part of H.out) part.pos[0] -= 2.1;
+  return finishFarm(H, rng, decay);
+}
+
+// Low prairie bungalow with a bank of attic lights, stepped brick piers and a shaded veranda.
+export function farmhouse4(rng, decay = 0.4) {
+  const xs = [-4.05, -1.26, 1.26, 4.05], trim = 0xd4cab4, edge = 0x514d40;
+  const H = house(rng, decay, {
+    w: 8.6, d: 6.6, K: 10, k: 0.43, gableBoards: 13,
+    PAINT: [0xc5ab80, 0xbda47c, 0xc7b18a], GABLE: 0xa98a61, TRIM: trim, EDGE: edge,
+    SASH: edge, DOOR: 0x49594f, doorGlass: true, gableWindow: true,
+    ROOF: rng() < 0.5 ? 0x514c43 : 0x594d45, DECK: 0x887460,
+    windows: [['N', -2.65, 0.95, 2.6, 1.8], ['N', 2.65, 0.95, 2.6, 1.8],
+      ['E', -1.8, 0.95, 2.6, 1.15], ['E', 1.8, 0.95, 2.6, 1.15],
+      ['W', -1.5, 0.95, 2.6, 1.2], ['W', 1.5, 0.95, 2.6, 1.2],
+      ['S', -2.6, 0.95, 2.6, 1.4], ['S', 1.55, 1.25, 2.6, 1.6]],
+    door: ['N', 0, 2.6, 1.08],
+    porch: { depth: 2.45, beamTop: 2.88, xs, steps: [-0.94, 0.94] },
+    chimney: { side: { wall: 'E', u: 0, shoulder: 2.2 } },
+  });
+  const { add, out, P, hd } = H;
+  // Reuse the porch's load paths so each pier carries its own part of the roof.
+  const parts = new Map(out.filter(d => d.name).map(d => [d.name, d]));
+  xs.forEach((x, i) => {
+    const set = (key, y, w, h, hex) => {
+      const d = parts.get(key + i);
+      d.pos[1] = y; d.size = [w, h, w]; d.hex = hex; delete d.geo;
+    };
+    set('pb', 0.96, 0.47, 0.92, 0x875945);
+    set('pp', 1.68, 0.35, 0.36, trim);
+    set('pc', 2.61, 0.39, 0.14, edge);
+    const block = (y, w, h, hex, key) => add('trim', hex, [x, y, P.pz], [w, h, w], { sup: [key + i] });
+    block(1.46, 0.55, 0.08, 0xa79b86, 'pb');
+    block(2.03, 0.30, 0.34, trim, 'pp');
+    block(2.37, 0.25, 0.34, trim, 'pp');
+    for (const y of [0.71, 0.94, 1.17]) block(y, 0.48, 0.021, 0xb1967d, 'pb');
+  });
+  parts.get('pbeam').hex = edge;
+  for (const s of [-1, 1]) {
+    const opt = { sup: ['tieN'], n: [0, 0, 1] };
+    const shifted = (kind, hex, pos, size, o) => add(kind, hex, [pos[0] + s * 0.68, pos[1], pos[2]], size, o);
+    gableOpening(shifted, hd + 0.06, 1, 4.4, 0.66, 0.84, { trim, sup: opt.sup });
+    for (const u of [1.32, 2.13, 2.94]) {
+      const h = (4.42 - u) * 0.43 - 0.08;
+      add('trim', edge, [s * u, 3.6 + h / 2, hd + 0.095], [0.085, h, 0.07], opt);
+    }
+    add('beam', edge, [s * 2.13, 4.46, hd + 0.22], [0.15, 0.15, 0.32], opt);
+    add('trim', edge, [s * 2.13, 4.19, hd + 0.23], [0.11, 0.52, 0.095], { ...opt, rot: [0.42, 0, 0] });
+  }
+  add('trim', trim, [0, 3.935, hd + 0.15], [2.21, 0.09, 0.18], { sup: ['tieN'] });
+  rocker(add, 2.76, P.floorY, hd + 1.04, -0.39, 0x735a43);
+  // A trough of dusty geraniums fastened to the opposite railing.
+  const z = P.pz + 0.22;
+  add('crate', 0x775441, [-2.65, 1.32, z], [1.72, 0.25, 0.35], { name: 'flowerbox', sup: ['pbase'] });
+  const on = { sup: ['flowerbox'] };
+  add('trim', 0x94735a, [-2.65, 1.47, z], [1.78, 0.05, 0.39], on);
+  for (let j = 0; j < 5; j++) {
+    const x = -3.29 + j * 0.32, y = 1.56 + rng() * 0.07;
+    add('loose', j % 2 ? 0x616540 : 0x73744d, [x, y, z], [0.30, 0.21, 0.26], on);
+    if (j !== 1) add('loose', j % 2 ? 0xc0886d : 0xa35441, [x, y + 0.14, z], [0.13, 0.09, 0.14], on);
+  }
+  return finishFarm(H, rng, decay);
+}
+
+// Long, side-gabled Plains homestead with a small covered stoop.
+export function farmhouse5(rng, decay = .4) {
+  const trim = 0xd5cfbb, green = 0x495548;
+  const H = house(rng, decay, {
+    w: 9.6, d: 5.6, K: 12, k: .83, sideGable: true, gableBoards: 9, gableWindow: true,
+    PAINT: [0xaaa99b, 0xb5b3a3, 0xbdb9a9], GABLE: 0xaaa896, TRIM: trim, EDGE: trim,
+    SHUT: green, DOOR: 0x674535, doorGlass: true, ROOF: 0x544e43, DECK: 0x897b65,
+    windows: [
+      ...[-3.66,-2.2,2.2,3.66].map(x => ['N',x,.95,2.6,.86]),
+      ...[-3.2,0,3.2].map(x => ['S',x,1.25,2.6,1.06]),
+      ...['E','W'].flatMap(w => [-1.32,1.32].map(z => [w,z,.95,2.6,.84,true])),
+    ],
+    door: ['N',0,2.6,1.02],
+    porch: { hw: 1.14, depth: 1.55, beamTop: 2.66, attachY: 3.28, xs: [-1.12,1.12], steps: [-.85,.85] },
+    chimney: { ridge: -3.25 },
+  });
+  const {add, hd, P} = H;
+  for (const x of [-2.93,2.93]) {
+    const on = {sup: ['wallN'], n: [0,0,1]};
+    add('trim', trim, [x,2.69,hd+.127], [2.72,.1,.105], on);
+    add('trim', shade(trim,.84), [x,.91,hd+.14], [2.7,.09,.12], on);
+    for (const side of [-1,1]) {
+      const u = x + side * 1.57;
+      add('loose', green, [u,1.78,hd+.105], [.41,1.59,.048], on);
+      for (const y of [1.19,2.34]) add('trim', shade(green,1.36), [u,y,hd+.144], [.39,.082,.03], on);
+    }
+  }
+  for (const side of [-1,1]) {
+    add('trim', trim, [side*.884,2.21,P.pz], [.66,.092,.1], {rot:[0,0,-side*.8],sup:['pbeam']});
+    add('post', shade(trim,.83), [side*1.12,1.56,P.pz], [.136,1.54,.136], {sup:[side<0?'pp0':'pp1']});
+  }
+  add('plank', 0x725b42, [0,.52,hd+.48], [.88,.04,.48], {sup:['pbase']});
+  add('trim', 0x494940, [.85,2.15,hd+.14], [.22,.11,.23], {sup:['wallN']});
+  add('glass', 0xdec291, [.85,1.99,hd+.16], [.15,.23,.15], {sup:['wallN']});
+  return finishFarm(H,rng,decay);
+}
+
 export function cabin(rng, decay = 0.3) {
   const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42, sheet: false });
   // a river-rock chimney up the west wall: three tapering courses of mortar, each resting on the one below, faced with
