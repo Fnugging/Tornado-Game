@@ -463,8 +463,7 @@ export function initDev(G) {
   const navigation = section('navigation', 'Navigation',
     travel, sub('Camera'),
     setting('zoom'),
-    h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0)),
-      toggle('Free camera', 'freeCam', 'WASD to fly, Q/E down and up, Shift faster, right-drag to look', freeCam)),
+    h('div', { class: 'btns' }, toggle('Free camera', 'freeCam', 'WASD to fly, Q/E down and up, Shift faster, right-drag to look', freeCam)),
   );
   const graphics=section('graphics','Graphics',
     check('Pixel filter (16-bit look)', 'pixel'),
