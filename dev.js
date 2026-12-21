@@ -135,15 +135,19 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .dev-menu .dev-pages button:nth-child(n+5){grid-column:span 4}   /* four, then three */
 .dev-menu .dev-pages button{padding:2px;font-size:12px}
 .dev-menu .dev-page h3{display:none}
-.dev-menu .dev-page h4{margin:6px 0 0;color:#ffe27a;font-size:13px}
-.dev-menu .dev-page h3+h4{margin-top:0}
-.dev-menu .btns.cats{display:grid;grid-template-columns:2.4fr repeat(6,1fr);gap:4px}
+.dev-menu .dev-page h4{margin:6px 0 0;padding-top:12px;border-top:1px solid #ffffff1f;color:#ffe27a;font-size:13px}
+.dev-menu .dev-page h3+h4{margin-top:0;padding-top:0;border-top:0}
+.dev-menu .dev-page .btns.cats{grid-auto-flow:row;grid-template-columns:2.4fr repeat(6,1fr);gap:4px}
 .dev-menu .cats button{padding:2px;font-size:12px}
 .dev-menu .sec{padding:12px 14px;gap:10px}
 .dev-menu .stats{flex:none;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);padding:6px 14px;font-size:11px;line-height:1.4}
 .dev-menu .stats span{grid-column:span 3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dev-menu .stats .half{grid-column:span 1}
 .dev-menu .btns,.dev-menu .check{gap:8px}
+/* a page's buttons share the full width evenly, so rows line up on both edges */
+.dev-menu .dev-page .btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.dev-menu .dev-page .btns.three{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dev-menu .dev-page .btns button{padding:3px 4px}
 .dev-menu button,.dev-menu select{min-height:35px}
 .dev-menu .row,.dev-menu .check,.dev-menu input[type=range]{min-height:28px}
 .dev-menu .row{grid-template-columns:min(148px,42%) minmax(0,1fr) 60px}
@@ -324,6 +328,13 @@ export function initDev(G) {
     ui[key]();
     return h('label', { class: 'check' }, box, label);
   };
+  // an on/off setting as a button that lights up
+  const toggle = (label, key, title, f = FLAGS[key]) => {
+    const b = btn(label, () => { if (FLAGS[key]) setFlag(key, !f.get()); else f.set(!f.get()); ui[key](); }, { title });
+    ui[key] = () => { const on = !!f.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+    ui[key]();
+    return b;
+  };
   const section = (id, title, ...kids) => h('section',
     {class:'sec dev-page',id:'dev-'+id,'aria-label':title,hidden:true},
     h('h3',{},title),...kids);
@@ -391,11 +402,11 @@ export function initDev(G) {
   const travel=[sub('Travel'),   // the first half of the Navigation page
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
-    h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['route90','Route 90'], ['beach', 'Beach']]
+    h('div', { class: 'btns three' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['route90','Route 90'], ['beach', 'Beach']]
       .map(([k, label]) => btn(label, () => { G.teleport(...G.spots[k]); msg(worldMsg, `Teleported to the ${label.toLowerCase()}.`); }))),
-    check('Show tile borders & edges', 'bounds'),
     h('div', { class: 'btns' },
-      btn('Click TP', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).')),
+      btn('Click TP', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).'), { title: 'Then click the ground to go there' }),
+      toggle('Tile borders', 'bounds', 'Show the tile borders and map edges'),
     ),
   ];
 
@@ -449,13 +460,11 @@ export function initDev(G) {
     fly.lx = e.clientX; fly.ly = e.clientY;
   });
   addEventListener('pointerup', (e) => { if (e.button === 2) fly.look = false; });
-  const freeBtn = btn('Free camera', () => { freeCam.set(!freeCam.get()); ui.freeCam(); }, { title: 'WASD to fly, Q/E down and up, Shift faster, right-drag to look' });
-  ui.freeCam = () => { const on = freeCam.get(); freeBtn.classList.toggle('on', on); freeBtn.setAttribute('aria-pressed', String(on)); };
-  ui.freeCam();
   const navigation = section('navigation', 'Navigation',
     travel, sub('Camera'),
     setting('zoom'),
-    h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0)), freeBtn),
+    h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0)),
+      toggle('Free camera', 'freeCam', 'WASD to fly, Q/E down and up, Shift faster, right-drag to look', freeCam)),
   );
   const graphics=section('graphics','Graphics',
     check('Pixel filter (16-bit look)', 'pixel'),
