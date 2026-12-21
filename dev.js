@@ -14,8 +14,8 @@ const CSS = `
 .map-editor .water-choice{display:grid;gap:5px}
 .map-editor .recent-water{display:flex;gap:4px}
 .map-editor .recent-water button{flex:1;min-height:22px;border:1px solid #ffffff80}
-.map-editor .paint-swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:7px;max-height:min(46vh,485px);overflow-y:auto;overscroll-behavior:contain}
-.map-editor .paint-swatches button{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;min-width:0;padding:4px 4px 7px;background:radial-gradient(ellipse at center,#534d64,#2b2637);border:2px solid transparent;border-radius:6px}
+.map-editor .paint-swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px}
+.map-editor .paint-swatches button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;min-width:0;padding:3px;background:radial-gradient(ellipse at center,#534d64,#2b2637);border:2px solid transparent;border-radius:6px}
 .map-editor .paint-swatches button:hover,.map-editor .paint-swatches button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
 body.editing-map .paint-swatches canvas{display:block;position:static;width:100%;height:auto;aspect-ratio:300/184;pointer-events:none;border-radius:3px}
 .dev .room-name{background:#352f47;color:white;font:inherit;border:1px solid #65597e;padding:7px;border-radius:4px;width:100%;box-sizing:border-box}
@@ -24,11 +24,11 @@ body.editing-map > dialog.room-invite[open],dialog.room-invite[open]{display:blo
 dialog.room-invite::backdrop{background:#0b08167a}
 .room-invite button{font:bold 13px monospace;border:none;border-radius:5px;padding:8px 18px;margin-right:8px;background:#ffdf83;cursor:pointer}
 /* the game's inventory window and button sit bottom-right: move them clear of the open panel */
-@media (min-width:1100px){body.dev-open .inv{right:320px}}   /* (the Composition window moves clear of the menu; its button stays with the others) */
-.dev{position:fixed;top:8px;right:8px;bottom:8px;width:296px;z-index:30;display:flex;flex-direction:column;
-  background:rgba(22,18,30,.86);color:#ece6f4;border:1px solid rgba(255,255,255,.18);border-radius:6px;
-  font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:none;user-select:none;touch-action:auto;box-shadow:0 6px 24px rgba(0,0,0,.35)}
-.dev[hidden]{display:none}
+@media (min-width:1100px){body.dev-open .inv{right:calc(clamp(370px,34vw,460px) + 20px)}}   /* (the Composition window moves clear of the menu; its button stays with the others) */
+.dev{position:fixed;top:8px;right:8px;box-sizing:border-box;width:clamp(370px,34vw,460px);max-width:calc(100vw - 16px);height:min(82vh,680px);z-index:30;display:flex;flex-direction:column;
+  background:rgba(22,18,30,.95);color:#ece6f4;border:1px solid rgba(255,255,255,.18);border-radius:6px;
+  font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:none;user-select:none;touch-action:auto;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.dev[hidden],.dev [hidden]{display:none!important}
 .dev header{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.12);font-weight:700;letter-spacing:.04em}
 .dev header small{font-weight:400;opacity:.6;letter-spacing:0}
 .dev header button{margin-left:auto}
@@ -39,7 +39,7 @@ dialog.room-invite::backdrop{background:#0b08167a}
 .dev summary{cursor:pointer;padding:6px 10px;font-weight:700;color:#ffe27a;list-style-position:inside}
 .dev summary:focus-visible{outline:2px solid #ffe27a;outline-offset:-2px}
 .dev .sec{padding:2px 10px 8px;display:grid;gap:5px}
-.dev .row{display:grid;grid-template-columns:96px 1fr 52px;align-items:center;gap:6px}
+.dev .row{display:grid;grid-template-columns:120px minmax(0,1fr) 60px;align-items:center;gap:6px}
 .dev .row label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dev input[type=range]{width:100%;margin:0;accent-color:#ffe27a;height:18px}
 .dev input.num{width:100%;box-sizing:border-box;background:transparent;border:1px solid transparent;border-radius:3px;color:#fff;font:inherit;text-align:right;padding:1px 3px;-moz-appearance:textfield}
@@ -48,6 +48,7 @@ dialog.room-invite::backdrop{background:#0b08167a}
 .dev input.num:focus{border-color:#ffe27a;background:rgba(0,0,0,.35);outline:none}
 .dev .btns{display:flex;flex-wrap:wrap;gap:4px}
 .dev button,.dev select{font:inherit;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:3px 7px;cursor:pointer}
+.dev button{min-height:28px}
 .dev button:hover{background:rgba(255,255,255,.2)}
 .dev button:focus-visible,.dev select:focus-visible,.dev input:focus-visible{outline:2px solid #ffe27a;outline-offset:1px}
 .dev button.on{background:#ffe27a;color:#2a2238;border-color:#ffe27a}
@@ -64,7 +65,7 @@ body.editing-map > :not(canvas):not(.map-editor),.map-editor [hidden]{display:no
 .dev .map-primary{background:#ffdc71;color:#221a2a;font-weight:bold}
 .dev .map-primary:hover{background:#ffe8a3}
 .dev .map-launch{margin:7px 10px;min-height:30px}
-.map-editor{background:#201c2bf5;width:min(306px,calc(100vw - 20px));font-size:12px}
+.map-editor{background:#201c2bf5;font-size:12px}
 .map-editor .sec{gap:9px;padding-top:10px}
 .map-editor button{min-height:29px;flex:auto}
 .map-editor header button{flex:none}
@@ -84,7 +85,14 @@ body.editing-map .map-inspect canvas:active{cursor:grabbing}
 .map-editor .map-shelf{background:#1d1929;border:1px solid #625776;border-radius:5px}
 .map-editor .map-shelf summary{padding:7px 9px;cursor:pointer;color:#ffdf83;background:#352f47}
 .map-shelf summary small{float:right;color:#a1edd2}
-.map-editor .map-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px;max-height:min(45vh,390px);overflow:auto;overscroll-behavior:contain}
+.map-editor .map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:5px;padding:6px;}
+.map-editor .body>.sec{display:flex;flex-direction:column;height:100%;box-sizing:border-box}
+.map-editor .body>.sec>*{flex:none}
+.map-editor .body>.sec>.prop-shelf[open]{flex:0 1 auto;min-height:min(185px,30vh);overflow-y:auto}
+.map-editor .prop-shelf summary{position:sticky;top:0;z-index:1}
+@media(min-width:1500px){
+  .map-editor .paint-swatches{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
 .map-grid strong{grid-column:1/-1;text-transform:uppercase;letter-spacing:.08em;color:#bfb4d3;font-size:10px;padding:4px 1px}
 .map-editor .map-grid button{display:flex;flex-direction:column;align-items:center;min-width:0;padding:2px 2px 5px;background:radial-gradient(ellipse at 50% 45%,#50495e,#2f293d);border-color:#544d62}
 .map-editor .map-grid button:hover,.map-editor .map-grid button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
@@ -98,14 +106,73 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .map-editor .note{opacity:.82;font-size:11px}
 .map-editor input.num{border-color:#625776}
 .map-editor .body{min-height:0;overflow:auto}
-.dev.map-editor{width:min(350px,calc(100vw - 20px))}
+.dev.map-editor{width:clamp(410px,39vw,780px);bottom:8px;height:auto}
 .map-editor .map-bottom{flex-direction:column;gap:7px;background:#201c2b}
 .map-editor .map-bottom .btns{display:flex;gap:4px;flex-wrap:nowrap}
 .map-editor .map-bottom button{padding:4px;font-size:11px}
 .map-editor .map-bottom button.on{background:#ffdc71;color:#211b28}
 .map-editor header{gap:5px}
 .map-editor header small{flex:1}
-.map-editor .map-grid{max-height:29vh}
+.dev.map-editor header button{margin-left:0}
+.dev .body{min-height:0;scrollbar-gutter:stable;scrollbar-color:#75668b #211d2d}
+.dev .sec,.map-editor .brush-panel{grid-template-columns:minmax(0,1fr)}
+.dev .msg:empty,.map-editor .map-coords:empty{display:none}
+.dev .live{margin-left:auto;color:#a1edd2;font-weight:400;letter-spacing:0}
+.dev header .live+button{margin-left:0;min-width:30px;font-size:16px}
+.dev .body>details[open]>summary{background:#3b324d}
+.dev .body>details>summary{padding:8px 10px}
+.dev .body>details>summary:hover{background:#483d5a}
+.dev-menu{font-size:13px;line-height:1.5}
+.dev-menu header{padding:10px 14px}
+.dev-menu .map-launch{margin:10px 14px;min-height:40px}
+.dev-menu .body{overflow-y:auto;padding:0;scrollbar-gutter:auto}
+.dev-menu .dev-pages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:0 12px 10px;border-bottom:1px solid #ffffff26}
+.dev-menu .dev-pages button{padding:2px;font-size:12px}
+.dev-menu .dev-page h3{margin:0;color:#ffe27a;font-size:14px}
+.dev-menu .dev-page:not(#dev-multiplayer) h3{display:none}
+.dev-menu .btns.cats{display:grid;grid-template-columns:2.4fr repeat(6,1fr);gap:4px}
+.dev-menu .cats button{padding:2px;font-size:12px}
+.dev-menu .sec{padding:12px 14px;gap:10px}
+.dev-menu .stats{padding:0;row-gap:8px;border:0}
+.dev-menu .btns,.dev-menu .check{gap:8px}
+.dev-menu button,.dev-menu select{min-height:35px}
+.dev-menu .row,.dev-menu .check,.dev-menu input[type=range]{min-height:28px}
+.dev-menu .row{grid-template-columns:min(148px,42%) minmax(0,1fr) 60px}
+.dev-menu .row label{white-space:normal;overflow-wrap:anywhere}
+.dev-menu input.num{padding:4px;border-color:#65597e}
+.dev-menu .note{font-size:12px;opacity:.8}
+@media(max-height:790px){
+  .dev-menu{height:calc(100vh - 16px)}
+}
+@media(max-height:700px){
+  .dev-menu .sec{gap:6px;padding:8px 12px}
+  .dev-menu header{padding:5px 12px}
+  .dev-menu .map-launch{margin:6px 12px}
+  .dev-menu button,.dev-menu select{min-height:30px}
+}
+@media(max-width:380px){
+  .dev-menu .btns.cats{display:flex;flex-wrap:wrap}
+  .dev-menu .dev-pages button{font-size:11px}
+}
+.map-editor .paint-swatches button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffdf83}
+.map-editor .map-info{min-height:1.4em}
+.map-editor .map-bottom,.dev header,.dev .map-launch{flex-shrink:0}
+@media(min-width:1100px){
+  .map-editor .brush-panel>label{grid-template-columns:145px 1fr;align-items:center}
+  .map-editor .water-choice{grid-template-columns:1fr 1fr auto;align-items:end}
+  body.editing-map .paint-swatches canvas{max-height:52px;object-fit:cover}
+}
+@media(max-height:680px){
+  .dev:not(.map-editor){height:calc(100vh - 16px)}
+  .map-editor .map-bottom .note{display:none}
+  body.editing-map .paint-swatches canvas{max-height:36px;object-fit:cover}
+}
+@media(max-width:420px){
+  .dev header{flex-wrap:wrap}
+  .dev .row{grid-template-columns:90px minmax(0,1fr) 48px}
+  .map-editor .paint-swatches{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .map-editor .map-bottom .btns{flex-wrap:wrap}
+}
 .map-editor .brush-panel input[type=color]{width:100%;padding:0;height:26px}
 .map-editor .map-grid:empty:after{content:'No matches';grid-column:1/-1}
 .map-editor .map-bottom .note{line-height:1.5;color:#d3cbe1}
@@ -175,12 +242,12 @@ export function initDev(G) {
   // ---- storage ----
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
-  const sections = saved.sections || {};
+  let activePage = saved.activePage || 'tornado';
   let saveTimer = 0;
   function persist() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      try { localStorage.setItem(STORE, JSON.stringify({ values: values(), flags: flags(), sections, open: !panel.hidden })); } catch { /* private mode: just don't save */ }
+      try { localStorage.setItem(STORE, JSON.stringify({ values: values(), flags: flags(), activePage, open: !panel.hidden })); } catch { /* private mode: just don't save */ }
     }, 200);
   }
   for (const [k, v] of Object.entries(saved.values || {})) setValue(k, v, false);
@@ -211,14 +278,23 @@ export function initDev(G) {
       if (document.activeElement !== num) num.value = fmt(v, step);
     };
     range.addEventListener('pointerdown', () => { drag = true; });
-    range.addEventListener('pointerup', () => { drag = false; });
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])
+      range.addEventListener(event, () => { drag = false; });
     range.addEventListener('input', () => { set(+range.value); refresh(); });
     range.addEventListener('change', () => { drag = false; });
     range.addEventListener('dblclick', () => { reset(); refresh(); });
     num.addEventListener('focus', () => num.select());
-    const commit = () => { const v = parseFloat(num.value); if (Number.isFinite(v)) set(v); num.blur(); refresh(); };
-    num.addEventListener('change', commit);
-    num.addEventListener('keydown', (e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { num.blur(); refresh(); e.stopPropagation(); } });
+    num.addEventListener('blur', () => {
+      const value=Number(num.value);
+      if(num.value.trim()&&Number.isFinite(value)&&num.value!==fmt(get(),step))set(Math.min(max,Math.max(min,value)));
+      refresh();
+    });
+    num.addEventListener('keydown', e => {
+      if(e.key!=='Enter'&&e.key!=='Escape')return;
+      e.preventDefault();e.stopPropagation();
+      if(e.key==='Escape')num.value='';
+      num.blur();
+    });
     if (key) ui[key] = refresh;
     refresh();
     return { row: h('div', { class: 'row' }, h('label', { title: label }, label), range, num), refresh };
@@ -235,15 +311,12 @@ export function initDev(G) {
     ui[key]();
     return h('label', { class: 'check' }, box, label);
   };
-  const section = (id, title, ...kids) => {
-    const d = h('details', {}, h('summary', {}, title), h('div', { class: 'sec' }, ...kids));
-    d.open = sections[id] ?? id === 'tornado';
-    d.addEventListener('toggle', () => { sections[id] = d.open; persist(); });
-    return d;
-  };
+  const section = (id, title, ...kids) => h('section',
+    {class:'sec dev-page',id:'dev-'+id,'aria-label':title,hidden:true},
+    h('h3',{},title),...kids);
   const msg = (el, text) => { el.textContent = text; clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ''; }, 3500); };
 
-  // stats (always at the top)
+  const live=h('span',{class:'live'});
   const stat = {};
   const statsEl = h('div', { class: 'stats', 'aria-live': 'off' });
   for (const [k, label] of [['fps', 'FPS'], ['size', 'Size'], ['wind', 'Wind'], ['destroyed', 'Destroyed'], ['bodies', 'Bodies'], ['debris', 'Debris'], ['draw', 'Draw'], ['pos', 'Position']]) {
@@ -262,7 +335,6 @@ export function initDev(G) {
     h('div', { class: 'btns cats' }, catBtns),
     check('Lock size (no growing or shrinking)', 'lockSize'),
     setting('growth'), setting('speed'), setting('wind'), setting('pull'), setting('swirl'), setting('lift'),
-    h('div', { class: 'note' }, 'Invincible: the game has no damage or fuel yet, so there is nothing to turn off.'),
   );
 
   // WORLD
@@ -273,8 +345,8 @@ export function initDev(G) {
   const cancelPick = () => { pending = null; document.body.classList.remove('dev-pick'); };
   const world = section('world', 'World',
     h('div', { class: 'btns' },
-      btn('Reset environment', () => { room.reset(false);G.resetEnvironment(); msg(worldMsg, 'Every object rebuilt.'); }, { title: 'Rebuild every barn, fence and object in the zone' }),
-      btn('Reset everything', () => { room.reset(true);G.resetAll(); size.refresh(); msg(worldMsg, 'World, tornado and counters reset.'); }),
+      btn('Reset world', () => { room.reset(false);G.resetEnvironment(); msg(worldMsg, 'Every object rebuilt.'); }, { title: 'Rebuild every barn, fence and object in the zone' }),
+      btn('Reset all', () => { room.reset(true);G.resetAll(); size.refresh(); msg(worldMsg, 'World, tornado and counters reset.'); }),
       btn('Clear debris', () => { G.clearDebris(); msg(worldMsg, 'Debris cleared.'); }),
     ),
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Spawn'), spawnSel),
@@ -288,23 +360,25 @@ export function initDev(G) {
       G.spawnAt(type, G.st.p.x + fx * d, G.st.p.z + fz * d);
       msg(worldMsg, `${G.SPAWNABLE[type]} spawned ahead of the tornado.`);
     }, { title: 'Spawn one just ahead of the tornado' }))),
+    setting('slopeWeaken'), setting('slopePush'), setting('waterWeaken'), setting('waterPush'),
+  );
+  const travel=section('travel','Travel',
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
     h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['bears','Bears'], ['berries','Berry bushes'], ['route90','Route 90'], ['outhouse','Outhouse'], ['beach', 'Beach']]
       .map(([k, label]) => btn(label, () => { G.teleport(...G.spots[k]); msg(worldMsg, `Teleported to the ${label.toLowerCase()}.`); }))),
     check('Show tile borders & edges', 'bounds'),
-    setting('slopeWeaken'), setting('slopePush'), setting('waterWeaken'), setting('waterPush'),
     h('div', { class: 'btns' },
       btn('Nearest barn', () => { const c = G.nearestBarn(); if (c) G.teleport(c.x + 12, c.z); else msg(worldMsg, 'No barns left standing.'); }),
       btn('Click to teleport…', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).')),
     ),
-    worldMsg,
-    h('div', { class: 'note' }, 'No time of day or weather in the game yet.'),
   );
 
   // DESTRUCTION & PHYSICS
   const destruction = section('destruction', 'Destruction & physics',
     setting('strength'), setting('cap'), setting('gravity'), setting('collapse'), setting('impactMult'), setting('liftMult'),
+  );
+  const debug=section('debug','Debug',
     check('Stress colours', 'stress'),
     check('Support connections', 'support'),
     check('Physics hitboxes', 'hitboxes'),
@@ -367,6 +441,8 @@ export function initDev(G) {
     h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0))),
     check('Free camera (WASD, Q/E, Shift, right-drag to look)', 'freeCam', freeCam),
     check('Camera shake', 'shake'),
+  );
+  const graphics=section('graphics','Graphics',
     check('Pixel filter (16-bit look)', 'pixel'),
     check('Enhanced lighting (off = the original look)', 'enhanced'),
     check('Blue-noise dither (off = Bayer)', 'blueDither'),
@@ -446,11 +522,34 @@ export function initDev(G) {
   G.hooks.room=room;
   editor.launch.classList.add('map-launch');
   editor.launch.addEventListener('click',cancelPick);
-  const panel = h('div', { class: 'dev', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
-    h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), closeBtn),
-    editor.launch,statsEl,
-    h('div', { class: 'body' }, room.panel,tornado, world, destruction, time, camera, models, tools),
+  const pages=[
+    ['Tornado',tornado],['Time',time],['Camera',camera],['Graphics',graphics],
+    ['World',world],['Travel',travel],['Physics',destruction],['Debug',debug],
+    ['Models',models],['Online',room.panel],['Stats',section('stats','Live stats',statsEl)],['Tools',tools]
+  ];
+  const body=h('div',{class:'body'},pages.map(([,page])=>page));
+  const switches=pages.map(([name,page])=>btn(name,()=>{
+    if(!page.hidden)return;
+    cancelPick();
+    worldMsg.textContent='';
+    showPage(page);persist();
+  },{'aria-controls':page.id}));
+  function showPage(current){
+    activePage=current.id.slice(4);
+    pages.forEach(([,page],i)=>{
+      page.hidden=page!==current;
+      switches[i].classList.toggle('on',!page.hidden);
+      switches[i].setAttribute('aria-pressed',String(!page.hidden));
+    });
+    if(current===world||current===travel)current.append(worldMsg);
+    body.scrollTop=0;
+  }
+  const panel = h('div', { class: 'dev dev-menu', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
+    h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), live, closeBtn),
+    editor.launch,
+    h('nav',{class:'dev-pages','aria-label':'Dev menu sections'},switches),body,
   );
+  showPage(pages.find(([,page])=>page.id==='dev-'+activePage)?.[1]||tornado);
   document.head.append(style);
   document.body.append(panel);
   // clicks and wheel in the panel never reach the game (no steering, no flinging)
@@ -477,15 +576,24 @@ export function initDev(G) {
   // P toggles, Esc closes (or cancels a map click); never while typing in a field
   addEventListener('keydown', (e) => {
     const typing = e.target instanceof Element && e.target.closest(TYPING);
-    if(room.prompting)return;
+    if(room.prompting||viewer?.isOpen)return;
+    if(e.code==='Escape'&&!panel.hidden){
+      if(typing){
+        if(e.target.matches('.num,select'))return;
+        if(e.target.type==='search'&&e.target.value){e.target.value='';e.target.dispatchEvent(new Event('input'));}
+        else e.target.blur();
+        e.preventDefault();e.stopImmediatePropagation();return;
+      }
+      e.preventDefault();e.stopImmediatePropagation();
+      if(e.repeat)return;
+    }
     if (e.code === 'Escape') {
       if (pending) { cancelPick(); msg(worldMsg, 'Cancelled.'); return; }
-      if (viewer?.isOpen) return;   // the viewer handles its own keys
       if (!panel.hidden) { setOpen(false); }
       return;
     }
     const isP = e.code === 'KeyP' || e.key === 'p' || e.key === 'P';   // by position or by letter (some browsers and layouts report only one)
-    if (viewer?.isOpen || typing || !isP || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (typing || !isP || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // P is the menu's, not the game's
     setOpen(panel.hidden);
@@ -528,6 +636,7 @@ export function initDev(G) {
       stat.fps.textContent = `${(frames / Math.max(sec, 1e-3)).toFixed(0)} fps · ${(acc / frames * 1000).toFixed(1)} ms frame · ${(cpu / frames).toFixed(1)} ms cpu`;
       frames = acc = cpu = 0;
     }
+    live.textContent=stat.fps.textContent.split(' · ')[0]+(TUNE.paused?' · Paused':'');
     const cat = G.CATS[Math.floor(Math.min(l, G.MAX_LVL))].name;
     stat.size.textContent = `${cat} · level ${l.toFixed(2)} · mass ${st.mass.toFixed(0)}${TUNE.lockSize ? ' · locked' : ''}`;
     stat.wind.textContent = `${Math.round(G.mph(l))} mph`;

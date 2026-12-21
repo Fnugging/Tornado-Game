@@ -101,6 +101,35 @@ function terrainDetail() {
   return tex;
 }
 
+// Tileable fans of angular gravel. Red is the stone mask, green the lit
+// facet and blue the shadow at its foot. Mipmaps soften it from a distance.
+function gravelDetail(){
+  const n=512,data=new Uint8Array(n*n*4);
+  let seed=140714;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  for(let fan=0;fan<260;fan++){
+    const x=rand()*n,z=rand()*n,dir=rand()*6.283;
+    for(let k=0;k<26;k++){
+      const d=rand(),a=dir+(rand()-.5)*2.9;
+      const cx=x+d*32*Math.cos(a),cz=z+d*32*Math.sin(a);
+      const r=1+(1-d)*rand()**2*6,tilt=rand()-.5,shade=.48+.49*rand();
+      for(let j=-8;j<=9;j++)for(let i=-9;i<=9;i++){
+        const u=(i+j*tilt)/r,v=j/(r*.76);
+        const q=(Math.round(cx+i)&511)+n*(Math.round(cz+j)&511);
+        const edge=Math.max(Math.abs(u),Math.abs(v),.71*Math.abs(u-v),.8*Math.abs(u+v));
+        if(edge<1){
+          data[q*4]=255;data[q*4+1]=255*shade*(v+.52*u<.13?1:.46);data[q*4+2]=0;
+        }else if(edge<1.42 && v>.2 && !data[q*4])data[q*4+2]=178;
+      }
+    }
+  }
+  const tex=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;
+  tex.needsUpdate=true;
+  return tex;
+}
+
 export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, groundMats, paintWeights, prairie, SUN_DIR, onSun }) {
   const bytes = Uint8Array.from(atob(BLUE), (c) => c.charCodeAt(0));
   const blue = new THREE.DataTexture(bytes, 64, 64, THREE.RedFormat, THREE.UnsignedByteType);
@@ -236,7 +265,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
   // draws and dirt patches as organic shapes with crisp edges, where the classic look has a square to a colour.
   // All the ground is then broken up into broad light and dark patches (posterised, so the edges stay crisp) and,
   // up close, stippled with darker and lighter specks of grass (fading out before they'd turn into pixel noise).
-  const detail = { value: 1 }, terrain = terrainDetail();
+  const detail = { value: 1 }, terrain = terrainDetail(), gravelMap=gravelDetail();
   const glsl = (hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
   const [G0, G1, G2, G3] = prairie.grass.slice(0, 4).map(glsl), GREEN = glsl(prairie.green), D0 = glsl(prairie.dirt[0]), D1 = glsl(prairie.dirt[1]);
   groundMats.forEach((m, n) => {
@@ -246,12 +275,13 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
       sh.uniforms.uPaint=paintWeights;sh.uniforms.uHills=paintWeights.hills;
       sh.uniforms.uDetail = detail;
       sh.uniforms.uTerrain = {value:terrain};
+      sh.uniforms.uGravel={value:gravelMap};
       const terrainPosition=m.userData.outcrop
         ? 'vWPos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vKind=5.;'
         : 'vWPos=(modelMatrix*vec4(transformed,1.)).xyz; vKind=landKind;';
       sh.vertexShader = 'attribute float landKind; varying float vKind; varying vec3 vWPos;\n'
         + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n'+terrainPosition);
-      sh.fragmentShader = 'uniform sampler2D uHills; uniform sampler2D uPaint; uniform float uDetail; uniform sampler2D uTerrain; varying float vKind; varying vec3 vWPos;\n'
+      sh.fragmentShader = 'uniform sampler2D uGravel; uniform sampler2D uHills; uniform sampler2D uPaint; uniform float uDetail; uniform sampler2D uTerrain; varying float vKind; varying vec3 vWPos;\n'
         + 'float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n'
         + 'float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gHash(i), gHash(i+vec2(1,0)), f.x), mix(gHash(i+vec2(0,1)), gHash(i+vec2(1,1)), f.x), f.y); }\n'
         + sh.fragmentShader.replace('void main() {', `
@@ -292,6 +322,12 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
                 float gravel=4.*stone*(1.-stone);
                 tint+=(exposed-stone)*vec3(-.078,-.082,.042);
                 relief=mix(relief,mid.b*1.48+fine.b*.92,exposed)+gravel*(fine.a+.48*mid.a);
+                if(stone<1. && dist<185.){
+                  vec3 chips=texture2D(uGravel,(gp+1.4*bend)/24.).rgb;
+                  float apron=gravel*(1.-smoothstep(75.,185.,dist))*smoothstep(-.58,.15,fault+mid.a);
+                  tint=mix(tint,vec3(.209,.174,.135),apron*(.24+.54*chips.r));
+                  relief+=apron*((chips.g-.53*chips.r)*1.36-.42*chips.b+.76*fine.b);
+                }
                 // Continuous mineral mottling, shared across the hill and its rocks.
                 vec2 mineral=gp+vec2(.53,-.71)*vWPos.y;
                 float weather=gNoise(mineral/17.+bend)-.5;

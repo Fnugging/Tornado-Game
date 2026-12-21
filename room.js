@@ -48,7 +48,7 @@ export function createRoom(G,editor,{h,btn,section,setOpen,setPaused}){
   function state(text,busy=true){
     name.disabled=hostBtn.disabled=go.disabled=busy;stop.disabled=!busy;
     status.textContent=text;
-    panel.querySelector('summary').textContent=online?'Multiplayer · Connected':'Multiplayer · 2 players';
+    panel.querySelector('h3').textContent=online?'Multiplayer · Connected':'Multiplayer · 2 players';
   }
   state('Solo',false);
   const send=(type,data)=>{if(conn?.open)conn.send({type,data})};

@@ -70,6 +70,21 @@ function mountain(s, x, z) {
   if (s <= 0) return 0;
   return MTN * mountainFull(s, x, z);
 }
+// Profile of the north ridge viewed from the plains. A broad ledge breaks
+// the climb on the left and the longer eastern shoulder drops in stages.
+const northRidge=[[-170,0],[-94,48],[-46,46],[4,56],[49,85],[88,126],
+  [119,103],[172,81],[219,77],[280,59],[340,49],[411,0]];
+function northRelief(x,z,peak){
+  if(x<=-170 || x>=411 || z>=-412 || z<=-705)return 0;
+  let i=1;
+  while(x>northRidge[i][0])i++;
+  const [a,h]=northRidge[i-1],[b,k]=northRidge[i];
+  const profile=h+(k-h)*(x-a)/(b-a);
+  const axis=-521+16*Math.sin(x/47)+14*(noise(x/59,3)-.5);
+  const relief=1-Math.abs(z-axis)/(z>axis?112:160);
+  return Math.max(0,relief)*profile*(.92+.16*peak+.09*(noise(x/26,z/24)-.5))
+    *smooth(-z,412,442)*(1-smooth(-z,654,705));
+}
 function mountainFull(s, x, z) {
   const along = x - z;   // runs along the range, round the north-west corner
   // the foothills rise into the range
@@ -98,7 +113,19 @@ function mountainFull(s, x, z) {
     }
     cliffs*=smooth(s,106,130)*mountainDensity(x,z);
   }
-  return body + summits + roll + far + cliffs;
+  // Two low stretches of skyline. Taper the new shoulders above the tree
+  // line so the forest, railway cuts and the northwest basin stay intact.
+  let uplift=0;
+  if(s>119 && s<395){
+    const dx=x+528,dz=z-149;
+    const west=Math.hypot(dx/126,(dz+.42*dx)/167);
+
+    const ridge=Math.max(0,1-west)**1.14*316;
+    uplift=ridge*(.84+.33*peak+.15*sp)*smooth(s,119,169)*(1-smooth(s,348,395));
+  }
+  const base=body+summits+roll+far+cliffs+uplift;
+  const crest=northRelief(x,z,peak)/MTN;
+  return base+Math.max(0,crest-base)*.96;
 }
 // The sea floor: sand down to the waterline, a shallow shelf, then deep water.
 function sea(z) {

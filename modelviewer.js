@@ -512,7 +512,8 @@ export function createModelViewer(G) {
     if (e.key === 'Escape') { if (typing && search.value) { search.value = ''; renderList(); } else close(); e.preventDefault(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const i = visible.indexOf(cur), n = visible.length; if (!n) return;
-      select(visible[(i + (e.key === 'ArrowDown' ? 1 : n - 1) + (i < 0 && e.key === 'ArrowDown' ? 0 : 0)) % n] || visible[0]);
+      const down=e.key==='ArrowDown';
+      select(visible[i<0 ? (down?0:n-1) : (i+(down?1:n-1))%n]);
       e.preventDefault(); return;
     }
     if (!typing && cur && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -528,7 +529,7 @@ export function createModelViewer(G) {
     if (!el.hidden) return;
     el.hidden = false;
     wasPaused = G.TUNE.paused; G.TUNE.paused = true;   // the game waits
-    for (const k of Object.keys(G.keys || {})) G.keys[k] = false;   // no key stays held down
+    G.keys.clear();   // no key stays held down
     renderList();
     const want = byId.get(id) || byId.get(S.last?.id) || visible[0] || entries[0];
     if (want && !S.open[want.cat]) { S.open[want.cat] = true; renderList(); }

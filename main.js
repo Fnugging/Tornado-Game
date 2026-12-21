@@ -4678,7 +4678,7 @@ function fillRockEdge(block){
 
 // Fill gaps in the existing skyline with staggered groups of buttresses.
 // Sample several spots within a sector, favouring a crest or a steep face.
-function fillRidges(block,centres){
+function fillRidges(block,centres,formation){
   const rand=seeded(79645), roll=(lo,hi)=>lo+rand()*(hi-lo);
   for(const north of [true,false]){
     for(let depth=132;depth<726;depth+=depth<290?71:110){
@@ -4699,6 +4699,7 @@ function fillRidges(block,centres){
         centres.push(site);
         const {x,z}=site, angle=(north?0:Math.PI*.5)+roll(-.65,.65);
         const size=depth<200?roll(4.5,8.3):roll(6.8,13.4);
+        formation(x,z,size);
         const cs=Math.cos(angle), sn=Math.sin(angle);
         const n=5+Math.floor(rand()*5);
         for(let j=0;j<n;j++){
@@ -4720,11 +4721,29 @@ function fillRidges(block,centres){
 
 // Scenery beyond the tree line. Unequal lengths of broken ledge follow
 // individual spurs, separated by open saddles and long slopes of bare rock.
+const crags=[];
 function buildCrags(){
   const rand=seeded(54376), roll=(a,b)=>a+rand()*(b-a);
   const groups=new Map(), m=new THREE.Object3D();
 
-  function block(x,z,w,h,d,yaw){
+  // Thin whole formations, keeping the broken slabs and their rubble together.
+  // Keep the layout RNG advancing identically for the remaining groups.
+  const retained=[], variation=seeded(32611);
+  let bank=1;
+  function region(x,z){
+    if(x<HILL+48 && z<HILL+48)return .21;
+    return z<x ? .45 : .94;
+  }
+  function formation(x,z,size){
+    const keep=region(x,z);
+    const crowded=retained.some(q=>(q.x-x)**2+(q.z-z)**2<((q.size+size)*(keep<.5?3.1:2.05))**2);
+    bank=variation()<keep && !crowded ? .63+.37*Math.sqrt(keep) : 0;
+    if(bank)retained.push({x,z,size});
+  }
+  function block(x,z,w,h,d,yaw,crest=null){
+    if(bank===0){rand();rand();rand();rand();return;}
+    const scale=bank===null ? (.46+.42*region(x,z)) : bank;
+    w*=scale;h*=scale*scale;d*=scale;
     const v=Math.floor(rand()*6), id=v+':'+Math.floor(x/330)+':'+Math.floor(z/330);
     if(!groups.has(id))groups.set(id,{v,blocks:[]});
     const base=Math.min(land.surfaceY(x,z),land.surfaceY(x+w*.48,z),land.surfaceY(x-w*.48,z),
@@ -4732,12 +4751,27 @@ function buildCrags(){
     // Fit each rotated foundation beneath the lowest terrain triangle
     // under it. Stretch down on steep slopes, keeping the crest in place.
     const c=Math.abs(Math.cos(yaw)),s=Math.abs(Math.sin(yaw));
-    const low=land.surfaceFloor(x,z,1.36*w*c+1.1*d*s,1.36*w*s+1.1*d*c)-.08;
-    const level=base-h*.16;
+    const rx=1.36*w*c+1.1*d*s, rz=1.36*w*s+1.1*d*c;
+    let low=land.surfaceFloor(x,z,rx,rz)-.08;
+    // Tip the bedding planes toward the valley. The uphill edge disappears
+    // into the bank while a short, fractured lip stays exposed downhill.
+    let gx=0,gz=0;
+    if(crest!==null){
+      gx=.46*clamp((land.surfaceY(x+rx,z)-land.surfaceY(x-rx,z))/(2*rx),-1,1);
+      gz=.46*clamp((land.surfaceY(x,z+rz)-land.surfaceY(x,z-rz))/(2*rz),-1,1);
+      low-=Math.abs(gx)*rx+Math.abs(gz)*rz;
+    }
     const peak=[.83,1.29,1.05,1.5,.74,1.21][v];
+    if(crest!==null)h=Math.max(2,(crest-base)/(peak-.16));
+    const level=base-h*.16;
     const stretch=Math.max(0,(level-h-low)/(1+peak));
     m.position.set(x,level-peak*stretch,z);
     m.rotation.set(0,yaw,0);m.scale.set(w,h+stretch,d);m.updateMatrix();
+    if(crest!==null){
+      const e=m.matrix.elements;
+      e[1]=gx*e[0]+gz*e[2];
+      e[9]=gx*e[8]+gz*e[10];
+    }
     rand();rand(); // retain the existing positions of the other formations
     groups.get(id).blocks.push([m.matrix.clone(),stoneColour(x,z).multiplyScalar(.96+.08*rand())]);
   }
@@ -4751,6 +4785,7 @@ function buildCrags(){
     centres.push({x,z});
     const angle=(north?0:Math.PI*.5)+roll(-.67,.67), cs=Math.cos(angle),sn=Math.sin(angle);
     const size=far?roll(6,14):roll(1.8,5.1), count=3+Math.floor(rand()*6);
+    formation(x,z,size);
     for(let j=0;j<count;j++){
       const offset=(j-(count-1)/2)*size*1.12, side=roll(-.45,.45)*size;
       const px=x+offset*cs-side*sn,pz=z+offset*sn+side*cs;
@@ -4764,9 +4799,27 @@ function buildCrags(){
       }
     }
   }
+  bank=null;
   scatterScree(block);
   fillRockEdge(block);
-  fillRidges(block,centres);
+  fillRidges(block,centres,formation);
+  // Low shelves follow the lower flank. Taper each end into the slope
+  // and expose soil between ledges, leaving the summit to the terrain.
+  bank=1;
+  for(const [cx,cz,width,rise] of [[-65,-451,39,8],[43,-456,46,13],
+      [89,-481,32,6],[153,-450,29,9],[217,-464,49,10]]){
+    for(let u=-width;u<=width;u+=roll(9,15)){
+      const x=cx+u,z=cz+u*.19+roll(-6,6);
+      const strength=.18+.82*(1-(u/width)**2);
+      const y=land.surfaceY(x,z),w=roll(7,12);
+      const seam=.66+.34*Math.sin(x*.17+z*.08);
+      const lip=rise*strength*seam*roll(.8,1.14);
+      const top=Math.min(y+lip,land.surfaceY(x,z-10)+2);
+      block(x,z,w,1,w*roll(.64,.96),roll(-.42,.16),top);
+      const foot=land.surfaceY(x,z+w);
+      block(x+roll(-4,4),z+w,w*.66,1,w*.59,roll(-.5,.12),foot+Math.min(w,lip+2)*roll(.39,.69));
+    }
+  }
   // Instance colours come from the terrain itself. Ignore the dark baked
   // mine-rock bands and soften the lighting on the nearly vertical sides.
   const mat=new THREE.MeshLambertMaterial();
@@ -4784,6 +4837,7 @@ function buildCrags(){
     const geo=shape('bedrock'+v,()=>foothillRock(v,true));
     const mesh=new THREE.InstancedMesh(BASE[geo],mat,blocks.length);
     blocks.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c);});
+    crags.push(mesh);
     mesh.castShadow=mesh.receiveShadow=true;
     scene.add(mesh);
   }
@@ -6501,7 +6555,8 @@ function start() {
 }
 const typing = (e) => e.target instanceof Element && e.target.closest('input:not([type=range]):not([type=checkbox]), select, textarea');   // dev-menu fields
 addEventListener('keydown', (e) => {
-  if (typing(e)) return;
+  if (typing(e) || e.target.closest?.('dialog[open]')) return;
+  if (e.target.closest?.('.dev button,.dev summary,input') && ['Space','Enter','NumpadEnter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return;
   if (e.code === 'F3') { e.preventDefault(); D.toggleDebug(); return; }
   if (annHold) { e.preventDefault(); if (e.code === 'Space' && !e.repeat) continueAnn(); return; }   // the level-up banner is waiting: only Space dismisses it, every other key does nothing
   start(); keys.add(e.code);
@@ -6945,6 +7000,7 @@ function stat(type) {
 const infoEl = $('info'), infoBtn = $('infoBtn');
 let infoOpen = false;
 function setInfo(open) {
+  if (open && mapOpen) setMap(false);
   infoOpen = open;
   infoEl.hidden = !open;
   infoBtn.setAttribute('aria-expanded', open);
@@ -6960,6 +7016,7 @@ infoEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 const optsEl = $('opts'), optBtn = $('optBtn');
 let optsOpen = false;
 function setOptions(open) {
+  if (open && mapOpen) setMap(false);
   optsOpen = open;
   optsEl.hidden = !open;
   optBtn.setAttribute('aria-expanded', open);
@@ -6975,6 +7032,11 @@ optsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 const zoneMapEl = $('zoneMap'), mapBtn = $('mapBtn');
 let mapOpen = false;
 function setMap(open) {
+  if (open) {
+    if (invOpen) setInventory(false);
+    if (infoOpen) setInfo(false);
+    if (optsOpen) setOptions(false);
+  }
   mapOpen = open;
   zoneMapEl.hidden = !open;
   mapBtn.setAttribute('aria-expanded', open);
@@ -6989,6 +7051,7 @@ zoneMapEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 const invEl = $('inv'), invBtn = $('invBtn');
 let invOpen = false, invTab = 'comp';   // which tab shows: 'comp' (what the storm is made of) or 'ach' (achievements, empty for now)
 function setInventory(open, tab) {
+  if (open && mapOpen) setMap(false);
   invOpen = open;
   if (tab) invTab = tab;
   if (open && infoOpen) setInfo(false);
@@ -8628,7 +8691,7 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
       remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
+    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,crags,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
