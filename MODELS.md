@@ -1,11 +1,87 @@
 # Model style guide
 
+## Art direction and reference models
+
+The plains should look like a place where people live and work. A player looking down from
+the tornado should recognise a farm, a derelict yard or a fire lookout in a moment. Moving
+closer should reveal how it was built, how it has aged and what might break away first.
+
+### Start with the view players see
+
+1. **Choose a neighbour.** Pick a shipped model of similar size and purpose from the table.
+   Read its builder. Use a real reference for proportions and the shipped model for scale,
+   colour range, amount of detail and movement. Keep the neighbour unchanged.
+2. **Block out the silhouette.** Name two features that give the object away from above or
+   at an angle. Build those first. Check a plain silhouette beside its neighbour at the
+   normal camera distance. If the two features disappear, fix the proportions or spacing
+   before adding bolts, hinges or markings.
+3. **Separate the materials.** Choose a dominant material, a darker tone for recesses and
+   a restrained accent. Check that the roof, walls and openings still separate after the
+   pixel filter and dithering. Use broad groups of related face colours. Airbrushed gradients
+   flatten the forms and equally noisy faces shimmer when the camera moves.
+4. **Put wear where something caused it.** Sun fades exposed boards, water darkens post
+   bases, tyres disturb soil and paint chips along handled edges. Let sheltered surfaces
+   stay quieter. Change the location and extent of wear across seeded variants.
+
+### Examples worth opening
+
+Paths are relative to the repository root. Search for the named functions.
+
+| Reference | What to study | What to check on the new work |
+| --- | --- | --- |
+| Dark timber lookout — `structures.js` → `lookout`, `main.js` → `placeLookout` | The legs narrow towards the deck. Each pier reaches the hillside. Dark timber, lighter oak and muted green separate the frame and cabin. | Follow the weight from roof to ground. Look through the braces from below. Check the door, glass and trim at both corners and leave an approach to the steps. |
+| Farmhouses and outhouse — `structures.js` → `farmhouse` through `farmhouse5`, `outhouse` | Roof shapes and porches distinguish homes at distance. The small outbuilding still has sills, a floor, a step and uneven board tones. | Vary a repeated building's outline or arrangement. Keep door heights, stair rises and timber thickness believable beside a person. |
+| Black bear and coyote — `models.js` → `bearGeometry`, `coyoteGeometry`, `main.js` → `poseBear`, `poseCoyote` | The bear's high rump, descending back, low neck and warm muzzle distinguish it from the lean canine. The back and belly have independent profiles. | Compare front, side and three-quarter views. Watch the rear push, landing and weight shift. Keep ears rooted and legs joined throughout the stride. Check for sliding paws and abrupt heading reversals. |
+| Roadside signs — `main.js` → `highwaySign` | A shaped face, narrow post, fasteners and a darker base give a small object scale. | Read the face from the approach. Inspect the back and ground contact. Keep damage local so the sign still reads. |
+| Mountain foot — `main.js` → `fillRockEdge`, `buildCrags`, plus `world.js` | Gravel and small stones lead into groups of larger outcrops. The mountain provides the main silhouette. | Check from the valley and above. Bury the downhill edge, match local rock tones and leave stretches of open slope between cliffs. |
+
+### Dress a place around its use
+
+Start with the main structure and an access route. Place related objects in that property's
+local coordinates. Check the whole footprint before adding details. See `settlePlains`,
+`plotPoint`, `plotFits`, `yardFence` and `trailerJunk` in `main.js`.
+
+- **Working farm.** Pair a house and barn inland. Leave room for a tractor to turn at the
+  barn door. Keep cattle by the barn with a trough and a usable pen. Run fences around the
+  land they enclose, with an entrance facing the yard. A windmill can serve the trough,
+  a silo can serve grain storage. Space water towers well apart.
+- **Abandoned farm.** Start with the same working layout. Remove a run of fence and its
+  wires, lean a surviving post, weather the house and leave a few bones inside the former
+  pen. The old use should still be apparent.
+- **Trailer or oil lease.** Give a lone trailer a parked truck and a little clutter by the
+  steps. Occasionally pair trailers. Vary oil sites from a solitary derrick to a working
+  group. Keep equipment clear of traffic and preserve the highway, tracks and gas station.
+- **Forest and mountain.** Vary tree height, crown profile and spacing in groups. Leave
+  openings at the lookout and mine. Put tufts near trunks and the grassy sides of rocks.
+  Break up the grass line with irregular patches of scree. Avoid a continuous rim of stone,
+  repeated vertical pillars or visible grid lines. Keep the northwest basin open for future work.
+
+For example, when adding a feed shed, start with a roof and an open loading bay large enough
+for the farm truck. Place it beside the barn with the bay facing the yard. Stack feed under the
+dry side, wear the threshold and leave the turning space empty. If the shed only reads as a
+dark cube from above, extend the roof or deepen the bay before adding smaller props.
+
+### Review before handoff
+
+- **At play distance:** with the normal pixel filter on, approach, pass and look back.
+  Verify silhouette, material contrast, ground contact and clear routes. Check several
+  neighbouring instances for repeated shapes, spacing or identical damage.
+- **In the viewer:** use **P → Models → Open model viewer → Compare** with the chosen
+  reference. Check **Person** for scale, **Animate** for motion and **Supports** for
+  structures. Follow the geometry and budget checks below.
+- **In the world:** test the relevant interaction, including pickup or breakage. For a
+  placeable asset, also check the World Builder preview, ground lock, rotation, deletion,
+  undo and save/reload. Check a dense group for frame-time spikes on the target device.
+- **Report the evidence:** name the reference, give the triangle count and say which views
+  and behaviours were checked. Identify anything untested. Respect requests to leave a
+  live preview under the player's control.
+
 ## Quick rules
 
 TORNADO GAME — RULES FOR BUILDING MODELS AND ASSETS
 
 ### Look and style
-1. Low-poly, flat-shaded, in the game's palette. No textures; colour comes from parts and per-face tones.
+1. Low-poly, flat-shaded, in the game's palette. Use part colours and per-face tones for models. Keep terrain texture in the landscape renderer.
 2. Build it like the real object. Work out how the real thing is put together (a boot is a sole, a foot and a shaft; a tractor has a hood, radiator, axles and fenders) and model those pieces. Never approximate with one bent tube or a pile of boxes.
 3. Get proportions from reference photos. Measure head to body, wheel to cab, horn to skull against real pictures before building. Guessed proportions always look off.
 4. One smooth shape beats a stack of parts. Bodies, hulls, hoods, cabs, fenders, bones and horns are a single lofted/tapered shape along a smooth path. Keep separate parts only for things that break off or move.
@@ -161,7 +237,7 @@ Things learned on the longhorn, vehicles and troughs:
   `PRISM(key, outline)`. Boxes laid round a curve always overlap at their sides and flicker.
 - **2 mm is not enough.** The check counts faces closer than 2 mm as one plane, and they can flicker
   at a distance. Keep parallel faces of touching parts at least 3–5 mm apart.
-- **Animals are tubes.** `tube()` takes `faceTone(point, t)` to colour each face by where it is, so
+- **Animal contours.** `tube()` takes `faceTone(point, t)` to colour each face by where it is, so
   white patches, socks and a blaze are painted on one body instead of being boxes stuck on it.
   Colours baked into a shape this way are stored as linear RGB (`new THREE.Color(hex)`), and the
   part's own colour is white.
@@ -183,7 +259,7 @@ the game doesn't have is listed in red at the bottom of the viewer's list.
 
 ## Checking a model
 
-Open the dev menu (P), then **Model viewer** → **Open model viewer** (the game pauses; Esc closes it).
+Open the dev menu (P), then **Models** → **Open model viewer** (the game pauses; Esc closes it).
 - **Find a model:** pick it from the folders, or search. ↑ ↓ step through the list.
 - **Move the view:** drag to orbit, right-drag or two fingers to pan, wheel or pinch to zoom.
 - **Variations:** the strip underneath shows every one; ← → step through them. **Show all variations**

@@ -22,9 +22,14 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
   `roads.js` and `railway.js`: the highway and the railway.
 - `look.js`: the low-res render, 16-shade dither and lighting.
 - `dev.js`: the dev menu (P). `modelviewer.js` + `registry.js`: the model viewer and its list of every model.
+- `editor.js`: World Builder catalogue, placement, brushes and saved map edits.
 
 ## Asset rules
-All models and assets must follow MODELS.md.
+For models, animation, terrain and set dressing, follow [MODELS.md](MODELS.md).
+Before building, pick the closest example in **Art direction and reference models** below.
+Read its builder and placement code. Identify the features that make it recognisable at play distance.
+Use those features to guide the new work, then run the **Review before handoff** checks.
+Preserve the player's current layout and approved assets outside the requested change.
 
 @MODELS.md
 
