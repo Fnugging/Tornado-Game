@@ -6579,9 +6579,6 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 startEl.addEventListener('pointerdown', start);
 
-// touch drag (touch screens only; a mouse moves with WASD): left side moves, right side turns the camera
-const stickEl = $('stick'), knob = stickEl.firstElementChild;
-const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, look = { id: null, x: 0 };
 // mouse: hold right button and drag to turn the camera
 let rmb = false, rmbX = 0;
 function rightDrag(e) {
@@ -6606,32 +6603,8 @@ addEventListener('pointerdown', (e) => {
   rightDrag(e);
   if (annHold) return;   // (clicks do nothing while the level-up banner waits for Space)
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
-  if (armed) { fireAt(e.clientX, e.clientY, armed); return; }
-  if (e.pointerType === 'mouse') return;   // with a mouse: WASD moves, right-drag turns the camera
-  if (e.clientX < innerWidth * 0.6 && stick.id === null) {
-    Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
-    stickEl.style.display = 'block';
-    stickEl.style.left = e.clientX + 'px';
-    stickEl.style.top = e.clientY + 'px';
-    knob.style.transform = '';
-  } else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX });
+  if (armed) fireAt(e.clientX, e.clientY, armed);
 });
-addEventListener('pointermove', (e) => {
-  if (e.pointerId === stick.id) {
-    let dx = e.clientX - stick.x, dy = e.clientY - stick.y;
-    const d = Math.hypot(dx, dy), max = 40;
-    if (d > max) { dx *= max / d; dy *= max / d; }
-    stick.dx = dx / max; stick.dy = dy / max;
-    knob.style.transform = `translate(${dx}px,${dy}px)`;
-  } else if (e.pointerId === look.id) { camYaw -= (e.clientX - look.x) * 0.008; look.x = e.clientX; }
-});
-const endPointer = (e) => {
-  if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; stickEl.style.display = 'none'; }
-  if (e.pointerId === look.id) look.id = null;
-};
-addEventListener('pointerup', endPointer);
-addEventListener('pointercancel', endPointer);
-addEventListener('blur', () => { endPointer({ pointerId: stick.id }); endPointer({ pointerId: look.id }); });   // leaving the window lets go too
 
 // ---------- Sound: category-up sting (made on the fly, no files) ----------
 // SOUND: false = the game is silent. Every sound (the level-up sting here, the creaks, crashes and clangs in
@@ -7893,7 +7866,6 @@ function step(dt, t) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
-  ix += stick.dx; iz -= stick.dy;
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
