@@ -681,6 +681,17 @@ export function createDestruction(ctx) {
     return S;
   }
 
+  // Rebuild the shared instance buffers once per set of map additions.
+  function batch(fn) {
+    const rebuild = built, count = structures.length;
+    built = false;
+    try { fn(); }
+    finally {
+      built = rebuild;
+      if (rebuild && structures.length !== count) finalize();
+    }
+  }
+
   // Remove every structure and piece (the world is about to be rebuilt).
   function reset() {
     for (const M of meshes) { scene.remove(M); M.dispose(); }
@@ -1754,5 +1765,5 @@ export function createDestruction(ctx) {
   };
   // tear a piece off by hand (tests, debugging)
   const breakPiece = (pc) => { if (pc.state === 0 && pc.str !== Infinity) { snap(pc, now); pc.S.check = true; } };
-  return { add, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
+  return { add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }

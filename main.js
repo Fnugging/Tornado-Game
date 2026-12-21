@@ -1628,26 +1628,41 @@ function populateCoyotes(first){
   }
 }
 
-// Crows share three instanced meshes. Feathers fold against the flanks at rest.
+// A shared rig for the flock. The head, tail, legs and both wing joints move independently.
+const CROW_SCALE=1.3, CROW_HEIGHT=.187*CROW_SCALE;
+function crowParts(){
+  const body=[P('ico',0x242938,0,0,0,.233,.13,.126),
+    P('ico',0x191c24,.076,-.025,0,.14,.113,.117)];
+  const head=[P('ico',0x202431,.026,.031,0,.115,.102,.102),
+    P('ico',0x181b24,.092,.072,0,.116,.105,.101),
+    P('cone6',0x383637,.235,.044,0,.044,.181,.054,0,0,-1.71),
+    P('cone6',0x171719,.225,.025,0,.028,.158,.046,0,0,-1.60)];
+  const legs=[],tail=[];
+  for(let i=-2;i<=2;i++)tail.push(P('ico',i%2?0x171822:0x262a35,-.108,0,i*.032,.155-.009*Math.abs(i),.019,.038,0,i*.09));
+  for(const s of [-1,1]){
+    head.push(P('ico',0x09090b,.126,.09,s*.084,.023,.023,.018),
+      P('ico',0xd5cdbd,.134,.097,s*.098,.007,.007,.005));
+    legs.push(P('box',0x382f2d,-.01,-.057,s*.052,.022,.122,.019,0,0,-.23),
+      P('box',0x231e1e,.01,-.117,s*.052,.112,.015,.021));
+  }
+  const parts=[body,head,legs,tail];
+  for(const s of [-1,1]){
+    const arm=[P('ico',0x303745,.003,0,s*.137,.151,.053,.195)];
+    const tips=[P('ico',0x272c39,-.015,0,s*.076,.127,.034,.152)];
+    for(let j=0;j<6;j++){
+      arm.push(P('ico',j%2?0x232936:0x1b1e29,-.082,-.009,s*(.032+j*.046),.144,.022,.048,0,-s*.22));
+      const length=.31-.02*Math.abs(j-1)-.028*j;
+      tips.push(P('ico',j%2?0x151720:0x202536,.076-j*.041,0,s*(.085+length*.37),
+        .042,.018,length*.62,0,-s*(.06+.099*j)));
+    }
+    parts.push(arm,tips);
+  }
+  return parts;
+}
 function makeCrows(count){
-  const body=[P('ico',0x222634,0,0,0,.235,.125,.13),
-    P('ico',0x161824,.16,.092,0,.12,.114,.108),
-    P('cone6',0x413d39,.307,.08,0,.047,.17,.052,0,0,-1.66),
-    P('box',0x181923,-.25,.014,0,.28,.035,.15,0,0,-.13)];
-  for(const side of [-1,1]){
-    body.push(P('ico',0xe2b772,.207,.116,side*.084,.014,.014,.014),
-      P('box',0x292420,-.025,-.115,side*.047,.021,.136,.019,0,0,-.3),
-      P('box',0x302621,.009,-.18,side*.047,.114,.014,.026));
-  }
-  const parts=[body];
-  for(const side of [-1,1]){
-    const wing=[P('ico',0x303442,-.01,0,side*.18,.172,.044,.236)];
-    for(let j=0;j<6;j++)wing.push(P('box',j%2?0x171923:0x232635,
-      .079-j*.047,0,side*(.407-.017*j),.057,.023,.37-.019*j,0,side*(-.09-.062*j),0));
-    parts.push(wing);
-  }
-  for(const p of parts){
+  for(const p of crowParts()){
     const mesh=new THREE.InstancedMesh(bake(p),objMat,count);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled=false;
     mesh.castShadow=true;
     birdMeshes.push(mesh);
@@ -1655,7 +1670,7 @@ function makeCrows(count){
   }
 }
 function birdPoint(x,z){
-  return new THREE.Vector3(x,Math.max(0,heightAt(x,z))+.19,z);
+  return new THREE.Vector3(x,Math.max(0,heightAt(x,z))+CROW_HEIGHT,z);
 }
 function prepareBirds(){
   for(const m of birdMeshes){scene.remove(m);m.geometry.dispose();m.dispose();}
@@ -1663,7 +1678,7 @@ function prepareBirds(){
   for(const s of D.structures){
     if(s.name==='fence'){
       for(const pc of s.pieces)if(pc.unit && pc.ground)
-        roosts.push({pc,p:new THREE.Vector3(pc.p.x,pc.p.y+pc.he.y+.24,pc.p.z)});
+        roosts.push({pc,p:new THREE.Vector3(pc.p.x,pc.p.y+pc.he.y+.05+CROW_HEIGHT,pc.p.z)});
     }else if(s.name==='barn'||s.name==='farmhouse'){
       // Use the highest surviving roof fitting, including on heavily weathered houses.
       let best=-Infinity,pc;
@@ -1671,25 +1686,39 @@ function prepareBirds(){
         const top=q.p.y+q.he.y;
         if(top>best){best=top;pc=q;}
       }
-      if(pc)roosts.push({pc,p:new THREE.Vector3(pc.p.x,best+.19,pc.p.z)});
+      if(pc)roosts.push({pc,p:new THREE.Vector3(pc.p.x,best+CROW_HEIGHT,pc.p.z)});
     }
   }
-  const rng=seeded(20297), homes=[...new Set(coyotes.map(g=>g.userData.home)),...barnSpots];
+  const rng=seeded(20297), dens=[...new Set(coyotes.map(g=>g.userData.home))];
+  const homes=[...dens,...barnSpots];
+  // Fill gaps between farm and den territories, including the southern prairie.
+  for(let k=0;k<10;k++){
+    let best=null,score=-1;
+    for(let i=0;i<80;i++){
+      const x=PLAINS.x0+35+rng()*(PLAINS.x1-PLAINS.x0-70);
+      const z=PLAINS.z0+35+rng()*(PLAINS.z1-PLAINS.z0-70);
+      const gap=Math.min(...homes.map(h=>Math.hypot(h.x-x,h.z-z)));
+      if(gap>score){score=gap;best={x,z};}
+    }
+    homes.push(best);
+  }
   let index=0;
   for(const [i,home] of homes.entries()){
-    const size=i%3===1 ? 3+Math.floor(rng()*4) : 1;
-    const center=birdPoint(home.x,home.z);
-    const group={home,rng,birds:[],wait:0};
+    const size=i===0 ? 5 : i%3===2 ? 3+Math.floor(rng()*3) : 1;
+    const group={home,rng,birds:[],wait:0,den:i<dens.length};
     for(let j=0;j<size;j++){
-      const p=center.clone();
-      p.x+=j*1.25;p.y+=13+rng()*3;p.z+=j%2?2:-2;
-      group.birds.push({p,index:index++,phase:rng()*6.28,yaw:0});
+      const p=birdPoint(home.x,home.z);
+      p.x+=j*1.85;p.y+=12+rng()*3;p.z+=j%2?2:-2;
+      group.birds.push({p,index:index++,phase:rng()*6.28,rate:21+rng()*5,
+        yaw:0,bank:0,rest:false,landed:-1});
     }
     birdGroups.push(group);
-    flyTo(group,i<10);
+    flyTo(group,group.den);
+    // Stagger the first flights so the whole map never lands together.
+    group.age=group.duration*(i===0 ? .12 : rng()*.92);
   }
   makeCrows(index);
-  drawBirds(0);
+  updateBirds(1/60,0);
 }
 function flyTo(group,forage=false){
   const {rng,home,birds}=group;
@@ -1704,7 +1733,7 @@ function flyTo(group,forage=false){
   }
   if(!dest){
     for(let k=0;k<48;k++){
-      const a=rng()*6.283,d=forage ? 5+rng()*2 : 16+rng()*48;
+      const a=rng()*6.283,d=forage ? 5+rng()*2 : 22+rng()*67;
       const x=home.x+Math.cos(a)*d,z=home.z+Math.sin(a)*d;
       if(x<PLAINS.x0 || x>PLAINS.x1 || z<PLAINS.z0 || z>PLAINS.z1 ||
          roadDist(x,z)<9 || railDist(x,z)<8 || GAS.onApron(x,z,5) ||
@@ -1716,15 +1745,23 @@ function flyTo(group,forage=false){
   group.pc=pc;
   group.grounded=false;
   group.age=0;
-  group.duration=Math.max(3.4,birds[0].p.distanceTo(dest)/9);
-  group.arc=8+rng()*7;
-  group.bend=(rng()<.5?-1:1)*(6+rng()*9);
+  const dx=dest.x-birds[0].p.x,dz=dest.z-birds[0].p.z;
+  const length=Math.hypot(dx,dz)||1;
+  group.nx=-dz/length;group.nz=dx/length;
+  group.duration=Math.max(3.2,length/10.5);
+  group.arc=clamp(length*.19,4,13)+rng()*2;
+  group.bend=(rng()<.5?-1:1)*Math.min(length*.32,9+rng()*11);
   for(const [j,b] of birds.entries()){
     b.from=b.p.clone();
     b.to=dest.clone();
+    b.delay=j*.075;
+    b.progress=0;
+    b.rest=false;
+    b.lane=(j%2?1:-1)*j*.91;
+    b.rise=rng()*1.6;
     if(j){
       const a=j*2.4;
-      b.to.x+=2.1*Math.cos(a);b.to.z+=2.1*Math.sin(a);
+      b.to.x+=2.5*Math.cos(a);b.to.z+=2.5*Math.sin(a);
     }
   }
 }
@@ -1748,43 +1785,78 @@ function updateBirds(dt,t){
         else g.userData.prey=close.p;
       }
       group.wait-=dt;
-      if(startled || group.wait<=0)flyTo(group,!startled && group.home.ry===undefined && rng()<.48);
+      if(startled || group.wait<=0)flyTo(group,!startled && group.den && rng()<.48);
       continue;
     }
     group.age+=dt;
-    const f=Math.min(1,group.age/group.duration), a=Math.PI*f, loft=Math.sin(a);
-    const w=f*f*(3-2*f);
-    for(const [j,b] of birds.entries()){
+    let settled=true;
+    for(const b of birds){
+      const f=clamp((group.age-b.delay)/group.duration,0,1);
+      if(f<1)settled=false;
+      if(b.rest || f===0)continue;
+      const a=Math.PI*f, loft=Math.sin(a), w=f*(.32+.68*f*(3-2*f));
       const x=b.p.x,z=b.p.z;
+      // Bend normal to the route so a short trip never reverses direction mid-flight.
+      const bend=group.bend*loft+b.lane*loft*loft;
       b.p.lerpVectors(b.from,b.to,w);
-      b.p.y+=loft*(group.arc+j*.24);
-      b.p.x+=loft*(group.bend+j*.84);
-      b.p.z+=loft*(Math.cos(a)*8+(j%2?1:-1)*j*1.24);
-      b.yaw=Math.atan2(z-b.p.z,b.p.x-x);
+      b.p.x+=group.nx*bend;
+      b.p.z+=group.nz*bend;
+      b.p.y+=loft*(group.arc+b.rise)+.13*loft*Math.sin(b.phase+t*3);
+      const yaw=Math.atan2(z-b.p.z,b.p.x-x);
+      const turn=Math.atan2(Math.sin(yaw-b.yaw),Math.cos(yaw-b.yaw));
+      b.yaw+=clamp(turn,-dt*9,dt*9);
+      b.bank+=(clamp(-turn*.21/dt,-.55,.55)*loft-b.bank)*(1-Math.exp(-7*dt));
+      b.progress=f;
+      if(f===1){b.rest=true;b.bank=0;b.landed=t;}
     }
-    if(f>=1){group.grounded=true;group.wait=4+rng()*11;}
+    if(settled){group.grounded=true;group.wait=3+rng()*6;}
   }
   drawBirds(t);
 }
-const birdBody=new THREE.Object3D(), birdWing=new THREE.Object3D();
-function drawBirds(t){
-  for(const group of birdGroups)for(const b of group.birds){
-    const rest=group.grounded, cycle=t*23+b.phase;
+const birdBody=new THREE.Object3D(), birdJoint=new THREE.Object3D(), birdTip=new THREE.Object3D();
+function drawBirds(t,groups=birdGroups,meshes=birdMeshes){
+  for(const group of groups)for(const b of group.birds){
+    const f=b.progress, rest=b.rest, since=t-b.landed;
+    const cycle=t*b.rate+b.phase;
+    const open=rest ? 1-smooth(since,0,.32) : smooth(group.age-b.delay,0,.16);
+    const flare=rest ? open : smooth(f,.78,.99);
+    const glide=smooth(Math.sin(2.1*t+b.phase),.18,.7)*smooth(f,.15,.3)*(1-smooth(f,.68,.85));
+    const stroke=(1-.92*glide)*open;
+    const beat=Math.sin(cycle)*stroke;
+    // Two short taps, then stand upright and scan before the next feeding bout.
+    const phase=(t+b.phase)%(2.1+.13*b.phase);
+    const tap=Math.max(0,1-Math.min(Math.abs(phase-.26),Math.abs(phase-.65))/.175);
+    const peck=rest && !group.pc ? smooth(tap,0,1)*smooth(since,.32,.65) : 0;
+    const scan=rest ? Math.sin(t*2.7+b.phase)*(1-peck) : 0;
+    const pitch=.06+.16*open*(1-smooth(f,.02,.23))+.25*flare-.39*peck;
     birdBody.position.copy(b.p);
-    birdBody.rotation.set(0,b.yaw,rest ? -.16*Math.max(0,Math.sin(cycle*.22)) : .16*Math.cos(group.age/group.duration*Math.PI),'YXZ');
+    birdBody.position.y+=.031*beat-.009*peck;
+    birdBody.rotation.set(b.bank,b.yaw,pitch,'YXZ');
+    birdBody.scale.setScalar(CROW_SCALE);
     birdBody.updateMatrix();
-    birdMeshes[0].setMatrixAt(b.index,birdBody.matrix);
-    const beat=Math.sin(cycle)*(Math.sin(t*2+b.phase)>.64 ? .12 : .78);
+    meshes[0].setMatrixAt(b.index,birdBody.matrix);
+    function joint(index,x,y,z,rx,ry,rz,sx=1,sy=1,sz=1,parent=birdBody,part=birdJoint){
+      part.position.set(x,y,z);
+      part.rotation.set(rx,ry,rz,'YXZ');
+      part.scale.set(sx,sy,sz);
+      part.updateMatrix();
+      part.matrix.premultiply(parent.matrix);
+      meshes[index].setMatrixAt(b.index,part.matrix);
+    }
+    joint(1,.095,.047,0,0,.53*scan,-.40*peck-.52*pitch*(1-peck)+.065*scan);
+    const tuck=open*(1-flare);
+    joint(2,0,-.06+.009*peck,0,0,0,-1.26*tuck-pitch,1,1-.25*tuck,1);
+    joint(3,-.156,.022,0,0,b.bank*.4,.055+flare*.29-.14*peck,1,1,.83+.4*open+.53*flare);
     for(const side of [-1,1]){
-      birdWing.position.set(.025,.04,side*.082);
-      birdWing.rotation.set(rest ? side*.12 : -side*beat,rest ? -side*1.44 : 0,0,'YXZ');
-      birdWing.scale.set(1,1,rest ? .62 : 1);
-      birdWing.updateMatrix();
-      birdWing.matrix.premultiply(birdBody.matrix);
-      birdMeshes[side===1?1:2].setMatrixAt(b.index,birdWing.matrix);
+      const idx=side===1?4:6;
+      const fold=1-open, upstroke=.5+.5*Math.cos(cycle);
+      joint(idx,.044,.042,side*.092,-side*(.12*open+.81*beat+.28*flare),
+        -side*(1.43*fold+.12*upstroke*stroke),-.13*fold,1-.4*fold,1,1-.45*fold);
+      joint(idx+1,0,0,side*.269,side*(.37*stroke*Math.cos(cycle)+.17*fold),
+        -side*(.37*upstroke*stroke+.21*fold),0,1,1,1-.36*fold,birdJoint,birdTip);
     }
   }
-  for(const m of birdMeshes)m.instanceMatrix.needsUpdate=true;
+  for(const m of meshes)m.instanceMatrix.needsUpdate=true;
 }
 
 const COYOTE_SPRINT = 6.4, COYOTE_STRIDE = 2;
@@ -3694,7 +3766,7 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   if (building && type==='boulder') [x,z]=offRail(x,z,T.r);
   if (building && T.structure) { [x, z] = offRail(x, z, T.r ?? 0.5); [x, z] = offRoad(x, z, (T.r ?? 0.5) + (T.roadGap ?? 0)); }   // (buildings kept off the tracks too; roadGap: extra room from the road)
   if (T.structure) return buildTall(type, x, z, ry, opt);
-  const parts = T.build(opt);
+  const parts = opt.mapParts ?? T.build(opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
   const standing=planting && (type==='pine'||type==='berrybush');
   const m = new THREE.Mesh(standing ? BASE[parts[0].geo] : bake(parts.filter((p) => !p.leg && !p.pivot)), objMat);
@@ -4086,13 +4158,16 @@ function settlePlains(){
   for(let i=pens.length,tries=0;i<20 && tries<1600;tries++){
     const [x,z]=sample();
     if(z>SHORE_Z-220 || !apart(sites,x,z,112) || !plotFits(x,z,32))continue;
+    inlandFarm(x,z);
+    i++;
+  }
+  function inlandFarm(x,z){
     let near=Infinity,ry=0;
     for(const p of ROAD_PTS){
       const d=(p.x-x)**2+(p.z-z)**2;
       if(d<near){near=d;ry=Math.atan2(p.x-x,p.z-z);}
     }
     farm({x,z,ry:ry+rr(-.25,.25)},false);
-    i++;
   }
   // Compact leases with parallel pump rows and a service aisle.
   for(let i=0,tries=0;i<5 && tries<1200;tries++){
@@ -4114,6 +4189,20 @@ function settlePlains(){
     spawn('derrick',x,z,rr(0,Math.PI));
     sites.push({x,z});i++;
   }
+  // Preserve existing properties and leases. Rank vacant inland plots by distance to housing.
+  const saved=seed;
+  seed=77441;
+  for(let i=0;i<3;i++){
+    let best=null,score=0;
+    for(let j=0;j<420;j++){
+      const [x,z]=sample();
+      if(z>SHORE_Z-220 || !apart(sites,x,z,92) || !plotFits(x,z,32))continue;
+      const d=Math.min(...barnSpots.map(b=>Math.hypot(x-b.x,z-b.z)));
+      if(d>score && d>112){best={x,z};score=d;}
+    }
+    if(best)inlandFarm(best.x,best.z);
+  }
+  seed=saved;
 }
 
 // Loose prairie scenery comes after all properties have been reserved.
@@ -7872,6 +7961,7 @@ renderer.setAnimationLoop(() => {
   stepOnce = false;
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   updateCamera(real);
+  hooks.mapFrame?.();
   placePickups();
   drawMinimap(real);
   drawZoneMap(real);
@@ -7902,6 +7992,7 @@ function resetEnvironment() {
   clearDebris();
   D.reset();
   buildWorld();
+  hooks.reloadMap?.();
   for (const p of ponds) { p.items = [...p.stock]; p.timer = 0; pondThings(p); }   // ponds restocked, their pads and reeds back
 }
 // world, tornado, counters and collected things back to the start
@@ -8008,7 +8099,7 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
       return { defs, parts, drawCalls: 0 };
     }
     const T = TYPES[name], parts = T.build({ wire: true, span: 2.4, variant });
-    const all = parts.tree ? treeParts(parts.tree) : parts;
+    const all = parts.tree ? Object.assign(treeParts(parts.tree),{tree:parts.tree,style:parts.style}) : parts;
     return { parts: all, drawCalls: 1 + (all.some((p) => p.leg) ? 4 : 0) + (T.pivots ? Object.keys(T.pivots).length : 0) };
   } finally { seed = s0; }
 }
@@ -8101,6 +8192,104 @@ function modelSpawn(id, { variant } = {}) {
   if (kind === 'struct') return spawnAt(STRUCT_SPAWN[name], x, z);
   if (kind === 'thing') return spawn(name, x, z, undefined, { variant, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
 }
+// Map additions use the same seeded geometry in the editor and in play.
+function mapCrow(item,index){
+  const p=new THREE.Vector3(item.x,item.y,item.z);
+  const bird={index,p,phase:1,rate:23,rest:true,progress:1,bank:0,yaw:item.yaw*Math.PI/180,landed:-1};
+  return {home:{x:p.x,z:p.z},birds:[bird],rng:seeded(item.seed),grounded:true,wait:4,age:0,duration:1};
+}
+function mapModel(item){
+  const {type,seed:sd}=item;
+  if(type==='crow'){
+    const sets=crowParts();
+    // Capture the resting pose using the same joints as the live birds.
+    const targets=sets.map(parts=>({instanceMatrix:{},setMatrixAt(i,matrix){
+      for(const p of parts){
+        new THREE.Matrix4().compose(p.pos,p.quat,p.scale).premultiply(matrix).decompose(p.pos,p.quat,p.scale);
+      }
+    }}));
+    drawBirds(0,[mapCrow({x:0,y:0,z:0,yaw:0,seed:sd},0)],targets);
+    return {parts:sets.flat()};
+  }
+  if(type==='fence'){
+    const posts=[], pts=item.points;
+    for(let k=1;k<pts.length;k++){
+      const [x,z]=pts[k-1],dx=pts[k][0]-x,dz=pts[k][1]-z;
+      const n=Math.max(1,Math.round(Math.hypot(dx,dz)/3.2)), ang=Math.atan2(-dz,dx);
+      for(let i=0;i<n || (i===n && k===pts.length-1);i++){
+        const px=x+dx*i/n,pz=z+dz*i/n;
+        const m=new THREE.Matrix4().makeRotationY(ang).setPosition(px,land.surfaceY(px,pz),pz);
+        posts.push({i:posts.length,m,corner:i===0,wood:WOOD[(posts.length+sd)%WOOD.length],ys:[.45,.8,1.12]});
+      }
+    }
+    const closed=pts.length>3 && pts[0].every((v,i)=>v===pts.at(-1)[i]);
+    if(closed){posts.pop();posts.at(-1).loop=0;}
+    else posts.at(-1).ys=[];
+    const defs=fencePosts(posts,3.2);
+    if(closed)for(const d of defs)if(d.sup)d.sup=d.sup.map(s=>s==='p'+posts.length?'p0':s);
+    return {defs,parts:defsToParts(defs)};
+  }
+  const id=STRUCTS[type]?type:TYPES[type]?.structure;
+  if(id){
+    const defs=STRUCTS[id][0](seeded(sd*7907+13),item.wear,{land:0});
+    return {defs,parts:defsToParts(defs)};
+  }
+  const looks={...LOOKS};
+  try{
+    for(const key in LOOKS)LOOKS[key]=sd;
+    return modelBuild('thing:'+type,{seed:sd});
+  }finally{Object.assign(LOOKS,looks);}
+}
+function playMap(items){
+  if(!items.length)return;
+  const oldSeed=seed;
+  try{
+    const birds=items.filter(o=>o.type==='crow');
+    if(birds.length){
+      let index=birdMeshes[0].count;
+      for(const o of birds)birdGroups.push(mapCrow(o,index++));
+      for(const m of birdMeshes){scene.remove(m);m.geometry.dispose();m.dispose();}
+      birdMeshes.length=0;
+      makeCrows(index);drawBirds(0);
+    }
+    D.batch(()=>{
+      for(const item of items){
+        const {type,x,y,z,yaw,pitch,roll}=item;
+        if(type==='crow')continue;
+        const {defs,parts}=mapModel(item);
+        if(type==='fence'){
+          D.add(defs,null,{units:true,name:'fence',unitType:'post'});
+          fenceSrc=null;
+          continue;
+        }
+        const rad=Math.PI/180, rot=new THREE.Euler(pitch*rad,yaw*rad,roll*rad,'YXZ');
+        const pos=new THREE.Vector3(x,y,z);
+        if(defs){
+          const name=type.startsWith('farmhouse')?'farmhouse':type;
+          const m=new THREE.Matrix4().makeRotationFromEuler(rot).setPosition(pos);
+          const spec=TYPES[name]||{};
+          if(spec.strMult)for(const d of defs){
+            const strength=d.str??PIECES[d.kind]?.str??1;
+            if(strength!==Infinity)d.str=strength*spec.strMult;
+          }
+          D.add(defs,m,{name,origin:pos,gain:spec.gain??15,tall:!!spec.structure,
+            whole:spec.whole,salvType:spec.salvType,planks:spec.planks??15,wreckAt:name==='farmhouse' ? .6 : .75});
+        }else{
+          const g=spawn(type,x,z,rot.y,{mapParts:parts,rx:rot.x,rz:rot.z});
+          g.rotation.copy(rot);g.position.copy(pos);
+          const u=g.userData;
+          u.y0=y;
+          if(type==='cow')u.cow={pen:null,free:true,tx:x,tz:z,wait:2,spd:.96};
+          if(type==='bear'||type==='coyote'){
+            u.home={x,z};
+            if(type==='coyote')coyotes.push(g);
+          }
+        }
+      }
+    });
+  }finally{seed=oldSeed;}
+}
+
 // The dev menu lives in dev.js and only loads when enabled. For a release build set DEV_MENU = false;
 // ?dev=0 hides it, ?dev=1 forces it on.
 const DEV_MENU = true;
@@ -8108,6 +8297,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
+    map: {scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },

@@ -1,3 +1,4 @@
+import {createEditor} from './editor.js';
 // ---------- Dev menu ----------
 // Testing and tuning. P opens and closes it, Esc closes it. main.js only loads this file when
 // the menu is enabled (DEV_MENU there, or ?dev=1 / ?dev=0), and hands it the game's own
@@ -44,7 +45,25 @@ const CSS = `
 .dev .msg{color:#9fe8a0;min-height:1.45em}
 .dev textarea{width:100%;box-sizing:border-box;height:110px;background:rgba(0,0,0,.4);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:4px;font:10px/1.4 ui-monospace,Menlo,monospace}
 .dev .cats button{padding:3px 5px}
-body.dev-pick canvas{cursor:crosshair}
+body.dev-pick canvas,body.editing-map canvas{cursor:crosshair}
+body.editing-map > :not(canvas):not(.map-editor),.map-editor [hidden]{display:none!important}
+.dev .map-primary{background:#ffdc71;color:#221a2a;font-weight:bold}
+.dev .map-primary:hover{background:#ffe8a3}
+.dev .map-launch{margin:7px 10px;min-height:30px}
+.map-editor{background:#201c2bf5;width:min(306px,calc(100vw - 20px));font-size:12px}
+.map-editor .sec{gap:9px;padding-top:10px}
+.map-editor button{min-height:29px;flex:auto}
+.map-editor header button{flex:none}
+.map-editor header small{color:#a1edd2;opacity:1}
+.map-editor input[type=search],.map-editor select{font:inherit;color:white;background:#352f47;padding:6px;border:1px solid #625776;border-radius:4px;min-width:0}
+.map-editor .map-choice{display:grid;grid-template-columns:1fr auto;gap:5px}
+.map-editor .map-info{color:#ffdf83;min-height:2.7em}
+.map-editor .map-coords{white-space:pre;color:#a1edd2;font-size:11px}
+.map-editor .map-fields{display:grid;gap:4px}
+.map-editor .map-bottom{display:flex;padding:8px;gap:4px;border-top:1px solid #ffffff33}
+.map-editor .note{opacity:.82;font-size:11px}
+.map-editor input.num{border-color:#625776}
+.map-editor .body{min-height:0}
 `;
 
 export function initDev(G) {
@@ -377,9 +396,12 @@ export function initDev(G) {
   // ---- the panel ----
   const style = h('style', {}, CSS);
   const closeBtn = btn('×', () => setOpen(false), { 'aria-label': 'Close dev menu', title: 'Close (P or Esc)' });
+  const editor=createEditor(G,{h,btn,slider,freeCam,setPaused,close:()=>setOpen(false)});
+  editor.launch.classList.add('map-launch');
+  editor.launch.addEventListener('click',cancelPick);
   const panel = h('div', { class: 'dev', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
     h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), closeBtn),
-    statsEl,
+    editor.launch,statsEl,
     h('div', { class: 'body' }, tornado, world, destruction, time, camera, models, tools),
   );
   document.head.append(style);
@@ -388,6 +410,7 @@ export function initDev(G) {
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
 
   function setOpen(v) {
+    if(!v)editor.leave();
     panel.hidden = !v;
     document.body.classList.toggle('dev-open', v);
     if (v) {
