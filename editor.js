@@ -2,16 +2,16 @@
 export const catalog={
   Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign',
   Animals:'cow coyote bear crow frog turtle',
-  Farm:'windmill tractor hay trough crate wheel',
-  Nature:'pine deadtree berrybush fieldstone boulder tumbleweed driftwood skull ribs bone',
+  Farm:'windmill stocktank tractor hay trough crate wheel',
+  Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull ribs bone',
   Vehicles:'pickup truck semi sedan junkcar rowboat orecart',
   Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire'
 };
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
 const format='tornado-map',version=1,backup='tornado.map.draft.v1';
 const round=v=>Math.round(v*1000)/1000;
-export function encodeMap(items,terrain=[],changes={}){
-  return JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,terrain,changes},null,2);
+export function encodeMap(items,terrain=[],changes={},spawn=null){
+  return JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,terrain,changes,spawn},null,2);
 }
 export function readMap(text,bounds){
   const doc=JSON.parse(text);
@@ -24,20 +24,20 @@ export function readMap(text,bounds){
   const point=([x,z])=>[check(x,bounds.x0,bounds.x1),check(z,bounds.z0,bounds.z1)];
   let length=0;
   return doc.items.map(o=>{
-    const {type,seed}=o;
+    const {type,seed}=o;if(o.uid!==undefined&&(typeof o.uid!=='string'||!/^[a-z0-9-]{1,60}$/i.test(o.uid)))throw Error('Invalid object ID');
     if(!Number.isInteger(seed)||seed<1||seed>99999)throw Error('Invalid model seed.');
-    if(type==='fence'){
+    if(type==='fence'||type==='road'){
       if(!Array.isArray(o.points)||o.points.length<2||o.points.length>256)throw Error('Invalid fence path.');
       const points=o.points.map(point);
       for(let i=1;i<points.length;i++){
         const d=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
         if(d<1 || (length+=d)>8000)throw Error('Fence spans must be at least 1 m. Total limit 8 km.');
       }
-      return {type,seed,points};
+      return {type,seed,points,uid:o.uid};
     }
     if(!allowed.has(type)||typeof o.lock!=='boolean')throw Error('Unknown prop or ground setting.');
     const [x,z]=point([o.x,o.z]);
-    return {type,seed,x,z,y:check(o.y,-500,1000),yaw:check(o.yaw,-180,180),pitch:check(o.pitch,-180,180),
+    return {type,seed,uid:o.uid,x,z,y:check(o.y,-500,1000),yaw:check(o.yaw,-180,180),pitch:check(o.pitch,-180,180),
       roll:check(o.roll,-180,180),lock:o.lock,wear:check(o.wear,0,1)};
   });
 }
@@ -50,14 +50,18 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const canvas=renderer.domElement;
   const labels={...G.SPAWNABLE,cow:'Longhorn',crow:'Crow',coyote:'Coyote',mine:'Mine entrance',dock:'Dock',gasstore:'Gas station',
     gascanopy:'Pump canopy',gassign:'Gas sign',skull:'Cow skull',ribs:'Ribs',bone:'Bone',frog:'Frog',turtle:'Turtle',
-    engine:'Engine',cinderblock:'Cinder block',tire:'Tire'};
-  const label=k=>labels[k]||k.replace('farmhouse','Farmhouse ');
+    stocktank:'Round stock tank',lilypad:'Lily pad',cattail:'Cattails',engine:'Engine',cinderblock:'Cinder block',tire:'Tire'};
+  const label=k=>k==='mountainrock'?'Giant outcrop':labels[k]||k.replace('farmhouse','Farmhouse ');
   const stage=new T.Group(),pointer=new T.Vector2(),ray=new T.Raycaster();
   const ghostMat=G.models.objMat.clone();
   Object.assign(ghostMat,{transparent:true,opacity:.69,depthWrite:false});
   const box=new T.BoxHelper(undefined,0xffdb62);
   box.material.depthTest=false;box.renderOrder=50;box.visible=false;
   stage.add(box);
+  const startPin=new T.Group(),pinMat=new T.MeshBasicMaterial({color:0x78ffe0,depthTest:false,depthWrite:false});
+  const halo=new T.Mesh(new T.RingGeometry(1.3,1.65,32),pinMat);halo.rotation.x=-Math.PI/2;
+  const tip=new T.Mesh(new T.ConeGeometry(.76,2.2,5),pinMat);tip.rotation.z=Math.PI;tip.position.y=1.7;
+  tip.renderOrder=halo.renderOrder=58;startPin.add(halo,tip);stage.add(startPin);
   const marker=new T.Mesh(new T.RingGeometry(.39,.52,24),new T.MeshBasicMaterial({color:0xffd55e,side:T.DoubleSide,depthTest:false}));
   marker.rotation.x=-Math.PI/2;marker.renderOrder=51;marker.visible=false;stage.add(marker);
   const line=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffd55e,depthTest:false}));
@@ -71,14 +75,19 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const count=h('small',{}),coords=h('div',{class:'map-coords'});
   const animalTypes=new Set(catalog.Animals.split(' '));
   const groupFor=type=>animalTypes.has(type)?'entities':'props';
-  const categoryPicker=h('select',{'aria-label':'Model category'},
-    h('option',{value:'props'},'Props'),h('option',{value:'entities'},'Entities'));
   const search=h('input',{type:'search',placeholder:'Find a prop…','aria-label':'Search models'});
   // Share the placement mesh's geometry. Only the camera moves during inspection.
   const thumb=h('canvas',{'aria-label':'Model preview. Drag to rotate.'});
   const caption=h('strong',{});
+  function cycleVariation(dir){
+    if(!working||working.points)return;
+    const yaw=az,pitch=el;
+    edit('seed',1+(working.seed-1+dir+99999)%99999);
+    az=yaw;el=pitch;paintThumb();
+  }
+  const variation=(dir,title)=>btn(dir<0?'‹':'›',()=>cycleVariation(dir),{class:'variation',title,'aria-label':title});
   const inspect=h('details',{class:'map-inspect',open:true,hidden:true},
-    h('summary',{},caption,h('small',{},'Drag to rotate')),thumb);
+    h('summary',{},caption,h('small',{},'Drag to rotate')),h('div',{class:'variation-row'},variation(-1,'Previous variation'),thumb,variation(1,'Next variation')));
   const studio=new T.Scene(), lens=new T.OrthographicCamera(-1,1,1,-1,.01,1000);
   const sun=new T.DirectionalLight(0xffebd2,2.1);
   sun.position.set(4,7,5);
@@ -114,9 +123,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function showThumb(mesh,item){
     if(subject)studio.remove(subject);
-    drag=null;subject=null;inspect.hidden=!mesh||item.type==='fence';
+    drag=null;subject=null;inspect.hidden=!mesh||!!item.points;
     if(inspect.hidden)return;
     caption.textContent=label(item.type);
+    const body=inspect.closest?.('.body');if(body)body.scrollTop=0;
     subject=new T.Mesh(mesh.geometry,G.models.objMat);
     subject.rotation.copy(mesh.rotation);
     az=.62;el=.34;
@@ -145,16 +155,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const title=h('span',{}),total=h('small',{});
   const shelf=h('details',{class:'map-shelf',open:true},
     h('summary',{},title,total),grid);
-  const roll=btn('New seed',()=>{
-    if(working&&allowed.has(working.type)){
-      edit('seed',seed());
-      revealType(working.type);
-      inspect.open=true;
-    }else{
-      for(const type of tiles.keys())recipes.delete(type);
-      filter();
-    }
-  },{title:'Roll a new variation for the selection, or refresh the gallery'});
+  const animals=h('div',{class:'map-grid'}),animalCount=h('small',{});
+  const entities=h('details',{class:'map-shelf'},h('summary',{},'Entities',animalCount),animals);
+  const roll=h('input',{type:'checkbox',checked:true});
   let current='',frame=0;
   const recipe=type=>{
     if(!recipes.has(type))recipes.set(type,fresh(type));
@@ -162,14 +165,14 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   };
   function chooseTile(type){
     if(!type)return;
-    shelf.open=false;
+    
     begin(type,-1,recipe(type));
   }
   function queueTiles(){
-    if(frame||!active||!shelf.open)return;
+    if(frame||!active||(!shelf.open&&!entities.open))return;
     frame=requestAnimationFrame(()=>{
       frame=0;
-      if(!active||!shelf.open)return;
+      if(!active||(!shelf.open&&!entities.open))return;
       const start=performance.now();
       for(const [type,tile] of tiles){
         const o=recipe(type);
@@ -186,36 +189,36 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       }
     });
   }
-  shelf.ontoggle=queueTiles;
+  entities.ontoggle=shelf.ontoggle=queueTiles;
   function highlight(){
-    title.textContent=current?label(current):'Choose model';
+    title.textContent='Props';
     for(const [type,tile] of tiles)tile.button.setAttribute('aria-pressed',String(current===type));
-    roll.title=working&&allowed.has(working.type)?'Change selected model · Seed '+working.seed:'Refresh gallery variations';
   }
   function filter(){
     const q=search.value.trim().toLowerCase();
-    search.placeholder=categoryPicker.value==='entities'?'Find an animal…':'Find a prop…';
-    tiles.clear();grid.replaceChildren();current='';
+    search.placeholder='Search props and entities…';
+    tiles.clear();grid.replaceChildren();animals.replaceChildren();current='';
+    let animalN=0;
     for(const [category,keys] of Object.entries(catalog)){
-      const matches=keys.split(' ').filter(k=>groupFor(k)===categoryPicker.value&&
+      const matches=keys.split(' ').filter(k=>
         (category+' '+label(k)+' '+k).toLowerCase().includes(q));
       if(!matches.length)continue;
-      grid.append(h('strong',{},category));
+      const target=category==='Animals'?animals:grid;if(target===animals)animalN+=matches.length;else target.append(h('strong',{},category));
       for(const type of matches){
         const o=recipe(type);
         const image=cache.get(o)??h('canvas',{width:192,height:144,'aria-hidden':'true'});
         const button=h('button',{type:'button',title:label(type),onclick:()=>chooseTile(type)},image,h('span',{},label(type)));
         tiles.set(type,{image,button,ready:cache.get(o)?o:null});
-        grid.append(button);
+        target.append(button);
       }
     }
-    total.textContent=String(tiles.size);
+    total.textContent=String(tiles.size-animalN);animalCount.textContent=String(animalN);
     if(!tiles.size)grid.append(h('strong',{},'No matches'));
     grid.scrollTop=0;highlight();queueTiles();
   }
   function revealType(type){
     if(!allowed.has(type))return;
-    if(!tiles.has(type)){categoryPicker.value=groupFor(type);search.value='';filter();}
+    if(!tiles.has(type)){search.value='';filter();}
     current=type;
     const prior=recipe(type);
     if(working&&(working.seed!==prior.seed||working.wear!==prior.wear)){
@@ -225,35 +228,123 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     highlight();
   }
   let terrain=[],changes={},worldPick=null,stroke=null,radius=12;
-  const brushKinds=['pine','deadtree','fieldstone','boulder'];
-  const surfaceKinds=['plains','grass','rock','snow','lake','restore'];
-  const tools={paint:[['pine','Pine forest'],['deadtree','Dead trees'],['fieldstone','Field stones'],['boulder','Boulders']],
-    surface:[['plains','Golden plains'],['grass','Grass'],['rock','Mountain rock'],['snow','Snow'],['lake','Lake'],['restore','Restore original ground']],
-    shape:[['raise','Extrude · raise'],['lower','Carve · lower'],['restore','Restore original ground']]};
-  const brushSelect=h('select',{'aria-label':'Brush type',onchange:updateBrush});
+  const brushKinds=['pine','deadtree','fieldstone','boulder','mountainrock'];
+  const surfaceKinds=['plains','grass','hills','rock','snow','lake','stream','dirt','restore'];
+  const tools={paint:[['pine','Pine forest'],['deadtree','Dead trees'],['fieldstone','Field stones'],['boulder','Boulders'],['mountainrock','Giant outcrops']],
+    surface:[['plains','Golden plains'],['grass','Grass'],['hills','Hills'],['rock','Mountain rock'],['snow','Snow'],['lake','Lake'],['stream','Stream · drag downstream'],['dirt','Dirt track'],['restore','Restore original ground']],
+    erase:[['erase','Objects, fences and water']],shape:[['raise','Extrude · raise'],['smooth','Smooth'],['lower','Carve · lower'],['restore','Restore original ground']]};
+  const paintList=[...tools.surface,...tools.paint,['fence','Draw fence'],['road','Paved road']];
+  const color=h('input',{type:'color',value:'#425951'});
+  const recent=h('div',{class:'recent-water'});
+  const waterKey='tornado.water.colors',defaultWater='#425951';
+  let colors=[];
+  try{colors=JSON.parse(localStorage.getItem(waterKey)||'[]').filter(v=>/^#[a-f0-9]{6}$/i.test(v)).slice(0,8)}catch{}
+  function refreshColors(){
+    recent.replaceChildren(...colors.map(value=>btn('',()=>{color.value=value;textureTiles()},{title:value,'aria-label':'Use '+value,style:'background:'+value})));
+    recent.hidden=!colors.length;
+  }
+  function rememberColor(){
+    colors=[color.value,...colors.filter(c=>c!==color.value)].slice(0,8);refreshColors();
+    try{localStorage.setItem(waterKey,JSON.stringify(colors))}catch{}
+  }
+  refreshColors();color.onchange=rememberColor;
+  const waterRow=h('div',{class:'water-choice'},h('label',{},'Water colour',color),recent,
+    btn('Reset colour',()=>{rememberColor();color.value=defaultWater;textureTiles()}));
+  const feather=h('input',{type:'range',min:0,max:100,value:40});
+  const edgeRow=h('label',{},'Hard edge ↔ Feather',feather);
+  const brushSelect=h('select',{'aria-label':'Brush type',onchange:()=>{brushSelect.blur();path=[];line.visible=ring.visible=false;updateBrush();sync()}});
   const sizeText=h('span',{}),strengthText=h('span',{});
   const sizeControl=h('input',{type:'range',min:1,max:60,value:radius,'aria-label':'Brush radius',oninput:updateBrush});
   const strength=h('input',{type:'range',min:1,max:12,value:3,'aria-label':'Brush strength',oninput:updateBrush});
   const powerRow=h('label',{},strengthText,strength);
-  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,h('label',{},sizeText,sizeControl),powerRow,
-    h('div',{class:'btns'},btn('Single',()=>{sizeControl.value=1;updateBrush()}),btn('Small',()=>{sizeControl.value=8;updateBrush()}),btn('Wide',()=>{sizeControl.value=30;updateBrush()})));
-  const toolButtons=Object.entries({paint:'Scatter',surface:'Paint',shape:'Terrain'}).map(([key,text])=>btn(text,()=>{
-    idle();shelf.open=false;mode=key;
-    brushSelect.replaceChildren(...tools[key].map(([value,name])=>h('option',{value},name)));
+  const swatches=h('div',{class:'paint-swatches'});
+  const paintTitle=h('span',{}),paintShelf=h('details',{class:'map-shelf',open:true},
+    h('summary',{},paintTitle,h('small',{},String(paintList.length))),swatches);
+  const samples=new Map();
+  function textureTiles(){
+    for(const [type,name] of paintList){
+
+      if(!samples.has(type)){
+        const image=h('canvas',{width:300,height:184});
+        const button=btn('',()=>{brushSelect.value=type;brushSelect.dispatchEvent(new Event('change'));},{title:name,'aria-label':name});
+        button.append(image,h('span',{},({restore:'Restore',plains:'Plains',rock:'Rock',dirt:'Dirt',road:'Road',stream:'Stream',pine:'Pines',deadtree:'Dead trees',fieldstone:'Stones',boulder:'Boulders',mountainrock:'Outcrops',fence:'Fence'})[type]||name));
+        swatches.append(button);samples.set(type,{button,image});
+      }
+      const {button,image}=samples.get(type);
+      button.setAttribute('aria-pressed',String(brushSelect.value===type));
+      const ctx=image.getContext?.('2d');if(!ctx)continue;
+      if(brushKinds.includes(type)||type==='fence'){
+        const source=type==='fence'?{type,seed:42,points:[[-3,0],[3,0]]}:recipe(type);
+        if(image.dataset.tone===String(source.seed))continue;
+        const geo=G.models.bake(mapModel(source).parts);
+        try{drawModel(new T.Mesh(geo,G.models.objMat),image,.58,.36);image.dataset.tone=String(source.seed);}
+        finally{geo.dispose();}
+        continue;
+      }
+      ctx.setTransform(3,0,0,184/54,0,0);
+      const base={restore:'#c9a85a',grass:'#859452',hills:'#958f53',plains:'#c9a85a',rock:'#897b70',snow:'#e7eaef',lake:color.value,stream:color.value,dirt:'#ae8b5e',road:'#4d4b49'}[type];
+      if(image.dataset.tone===base)continue;
+      image.dataset.tone=base;ctx.fillStyle=base;ctx.fillRect(0,0,100,54);
+      if(type==='hills')for(let j=0;j<54;j+=2)for(let i=0;i<100;i+=2){
+        ctx.fillStyle='#'+land.hillSample(i*.5,j*.5);ctx.fillRect(i,j,2,2);
+      }
+      let s=91;const rand=()=>((s=s*16807%2147483647)/2147483647);
+      for(let i=0;i<260;i++){
+        const x=rand()*100,y=rand()*54;
+        ctx.fillStyle=rand()<.5?'#ffffff21':'#2615281b';
+        if(type==='rock'||type==='snow'){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*16,y+5);ctx.lineTo(x-6,y+rand()*13);ctx.fill();}
+        else ctx.fillRect(x,y,type==='stream'?7:3,type==='lake'||type==='stream'?1:3);
+      }
+      if(type==='restore'){
+        ctx.fillStyle='#859452';ctx.beginPath();ctx.moveTo(0,50);ctx.lineTo(33,17);ctx.lineTo(69,54);ctx.fill();
+        ctx.fillStyle='#fff';ctx.font='bold 38px sans-serif';ctx.fillText('↶',35,40);
+      }
+      if(type==='lake'||type==='stream'){
+        const g=ctx.createLinearGradient(0,0,0,54);
+        g.addColorStop(0,'#a68a5a');g.addColorStop(.09,'#594b37');g.addColorStop(.12,'#868356');g.addColorStop(.4,'#86835600');g.addColorStop(1,type==='stream'?'#868356':'#86835600');
+        ctx.fillStyle=g;ctx.fillRect(0,0,100,54);
+      }
+      if(type==='road'||type==='dirt'){
+        ctx.fillStyle=type==='road'?'#c2bbaa':'#65463577';
+        for(const y of type==='road'?[4,48]:[13,36])ctx.fillRect(0,y,100,type==='road'?2:5);
+        if(type==='road'){ctx.fillStyle='#d7af59';for(let x=0;x<100;x+=26)ctx.fillRect(x,26,15,2);}
+      }
+    }
+  }
+  color.oninput=textureTiles;
+  const fine=btn('Fine',()=>{sizeControl.value=.25;updateBrush()});
+  const single=btn('Single',()=>{sizeControl.value=1;updateBrush()});
+  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,h('label',{},sizeText,sizeControl),powerRow,edgeRow,waterRow,
+    h('div',{class:'btns'},single,fine,btn('Small',()=>{sizeControl.value=8;updateBrush()}),btn('Wide',()=>{sizeControl.value=30;updateBrush()})));
+  const toolButtons=Object.entries({surface:'Paint',shape:'Terrain',erase:'Delete'}).map(([key,text])=>btn(text,()=>{
+    idle();mode=key;if(key==='surface')paintShelf.open=true;
+    const body=brushPanel.closest?.('.body');if(body)body.scrollTop=0;
+    brushSelect.replaceChildren(...(key==='surface'?paintList:tools[key]).map(([value,name])=>h('option',{value},name)));
     updateBrush();sync();
   }));
   const ring=new T.LineLoop(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(64*3),3)),
     new T.LineBasicMaterial({color:0xffe37b,depthTest:false,depthWrite:false}));
   ring.frustumCulled=false;ring.visible=false;ring.renderOrder=54;stage.add(ring);
   function updateBrush(){
-    if(!tools[mode])return;
-    const scatter=mode==='paint',lake=brushSelect.value==='lake';
-    sizeControl.min=scatter?1:4;radius=Math.max(+sizeControl.min,+sizeControl.value);
-    sizeText.textContent=scatter&&radius===1?'Single object':'Radius · '+radius+' m';
-    strengthText.textContent=scatter?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
+    if(!tools[mode]&&mode!=='fence')return;
+    if(mode!=='shape'&&mode!=='erase'){
+      mode=brushKinds.includes(brushSelect.value)?'paint':['road','fence'].includes(brushSelect.value)?'fence':'surface';
+    }
+    for(const child of [...brushPanel.children].slice(1))child.hidden=mode==='fence';
+    brushSelect.hidden=mode!=='shape';
+    paintShelf.hidden=['shape','erase'].includes(mode);
+    if(!paintShelf.hidden){
+      paintTitle.textContent='Paint · '+paintList.find(([id])=>id===brushSelect.value)?.[1];
+      textureTiles();
+    }
+    if(mode==='fence'){say('Click points · Enter to finish · Esc to cancel');return;}
+    const scatter=mode==='paint',lake=['lake','stream'].includes(brushSelect.value);
+    waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake;sizeControl.step=mode==='erase'?.25:1;sizeControl.min=mode==='erase'?.25:scatter?1:['stream','dirt'].includes(brushSelect.value)?2:4;radius=Math.max(+sizeControl.min,+sizeControl.value);
+    sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
+    strengthText.textContent=brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
     powerRow.hidden=!(scatter&&radius>1||lake||mode==='shape'&&brushSelect.value!=='restore');
-    brushPanel.querySelector('button').hidden=!scatter;
-    say((scatter?'Click or drag to scatter random variations.':lake?'Drag from a low point to fill a lake.':'Drag on the ground to paint.')+' Scroll to resize.');
+    single.hidden=!scatter;fine.hidden=mode!=='erase';
+    say((scatter?'Click or drag to scatter random variations.':brushSelect.value==='stream'?'Drag downstream to set the current.':mode==='erase'?'Drag to erase objects, fences and water.':lake?'Drag from a low point to fill a lake.':'Drag on the ground to paint.')+' Scroll to resize.');
   }
   function outline([x,z]){
     const a=ring.geometry.attributes.position;
@@ -263,15 +354,94 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     a.needsUpdate=true;ring.visible=true;
   }
+  // Keep the untouched runs of fence, cutting at the nearest standing posts.
+  function trimFence(o,x,z){
+    const runs=[];let run=[],removed=false;
+    function visit(a,b){
+      if(run.length){
+        const [u,v]=run.at(-1),dx=a-u,dz=b-v;
+        const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz||1)));
+        if(Math.hypot(u+dx*t-x,v+dz*t-z)<=radius){
+          removed=true;if(run.length>1)runs.push(run);run=[];
+        }
+      }
+      if(Math.hypot(a-x,b-z)<=radius){
+        removed=true;if(run.length>1)runs.push(run);run=[];
+      }else run.push([a,b]);
+    }
+    visit(...o.points[0]);
+    for(let k=1;k<o.points.length;k++){
+      const [a,b]=o.points[k-1],[u,v]=o.points[k],n=Math.max(1,Math.round(Math.hypot(u-a,v-b)/3.2));
+      for(let j=1;j<=n;j++)visit(a+(u-a)*j/n,b+(v-b)*j/n);
+    }
+    if(!removed)return null;
+    if(run.length>1)runs.push(run);
+    return runs.map(points=>{
+      const simple=[points[0]];
+      for(let j=1;j<points.length-1;j++){
+        const [a,b]=points[j-1],[u,v]=points[j],[e,f]=points[j+1];
+        if(Math.abs((u-a)*(f-v)-(v-b)*(e-u))>.001)simple.push(points[j]);
+      }
+      simple.push(points.at(-1));return {type:'fence',seed:o.seed,points:simple};
+    });
+  }
+  const cutPieces=new Set();
+  function cutBase(x,z,r){
+    for(const s of G.D.structures)if(s.name==='fence'){
+      const gone=new Set();
+      s.pieces.forEach((pc,i)=>{
+        const dx=x-pc.p.x,dz=z-pc.p.z;
+        if(Math.hypot(dx,dz)<=r){gone.add(i);return;}
+        if(Math.max(pc.dims.x,pc.dims.z)>1&&Math.hypot(dx,dz)<r+pc.dims.length()){
+          const axis=(pc.dims.x>pc.dims.z?new T.Vector3(1,0,0):new T.Vector3(0,0,1)).applyQuaternion(pc.q);
+          const half=Math.max(pc.dims.x,pc.dims.z)*.5;
+          const t=Math.max(-half,Math.min(half,(dx*axis.x+dz*axis.z)/(axis.x**2+axis.z**2||1)));
+          if(Math.hypot(dx-axis.x*t,dz-axis.z*t)<=r)gone.add(i);
+        }
+      });
+      if(!gone.size)continue;
+      s.pieces.forEach((pc,i)=>{
+        if(!pc.state&&(gone.has(i)||[...pc.sup,...pc.req].some(k=>gone.has(k)))){
+          cutPieces.add(pc);G.D.editorPiece(pc,true);
+        }
+      });
+    }
+  }
   function brushDab(x,z){
     const type=brushSelect.value;
-    if(mode==='paint'){
-      const gap={pine:3.4,deadtree:3,fieldstone:1.25,boulder:3.2}[type];
+    if(mode==='erase'){
+      if(terrain.length>=10000){say('Stroke limit reached');return;}
+      const op=['erase',round(x),round(z),radius,0,0];
+      terrain.push(op);land.stamp(op);cutBase(x,z,radius);
+      const near=(a,b)=>Math.hypot(a-x,b-z)<=radius;
+      for(let i=items.length-1;i>=0;i--){
+        const o=items[i];
+        if(o.type==='fence'){
+          const runs=trimFence(o,x,z);
+          if(runs&&items.length+runs.length-1<=2000){
+            dispose(views[i]);items.splice(i,1,...runs);views.splice(i,1,...runs.map(v=>model(v)));
+          }
+          continue;
+        }
+        if(o.points?o.points.some(([a,b],k)=>{
+          if(!k)return near(a,b);
+          const [u,v]=o.points[k-1],dx=a-u,dz=b-v,t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz)));
+          return near(u+dx*t,v+dz*t);
+        }):near(o.x,o.z)){
+          dispose(views.splice(i,1)[0]);items.splice(i,1);
+        }
+      }
+      for(const r of originals.values()){
+        const o=savedPose(r);
+        if(!o.deleted&&near(o.x,o.z)){changes[r.id]={...o,deleted:true};transformWorld(r);}
+      }
+    }else if(mode==='paint'){
+      const gap={pine:3.4,deadtree:3,fieldstone:1.25,boulder:3.2,mountainrock:10}[type];
       const n=radius===1?1:Math.min(100,Math.ceil(radius*radius*(+strength.value)/(.95*gap*gap*12)));
       for(let i=0;i<n&&items.length<2000;i++){
         const t=Math.random()*Math.PI*2,d=i===0?0:radius*Math.sqrt(Math.random());
         const px=round(x+Math.cos(t)*d),pz=round(z+Math.sin(t)*d);
-        if(!inside(px,pz)||items.some(o=>o.type!=='fence'&&(o.x-px)**2+(o.z-pz)**2<gap*gap))continue;
+        if(!inside(px,pz)||items.some(o=>!o.points&&(o.x-px)**2+(o.z-pz)**2<gap*gap))continue;
         const o={...fresh(type),x:px,z:pz,yaw:round(Math.random()*360-180)};
         items.push(o);views.push(model(o));
       }
@@ -279,16 +449,18 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(items.length>=2000)say('Map limit reached · 2,000 objects.');
     }else{
       if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
-      const op=[type,round(x),round(z),radius,type==='lake'?+strength.value:+strength.value*.25,stroke.level];
+      const op=[type,round(x),round(z),radius,['lake','stream'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,parseInt(color.value.slice(1),16)];
+      if(type==='stream'||type==='dirt')op.push(...(stroke.dir||[0,0]));
       terrain.push(op);land.stamp(op);
     }
   }
-  function paintTo(target){
+  function paintTo(target,final=false){
     if(!target||!stroke)return;
-    const [x,z]=target,step=Math.max(1,radius*.34),last=stroke.last;
+    const [x,z]=target,step=mode==='erase'?radius*.6:Math.max(.6,Math.min(brushSelect.value==='stream'?2.5:Infinity,radius*.28)),last=stroke.last;
     const dist=last?Math.hypot(x-last[0],z-last[1]):0;
-    if(last&&dist<step)return;
-    const n=last?Math.min(64,Math.floor(dist/step)):1;
+    if(last&&dist<(final?.15:step))return;
+    if(last)stroke.dir=[round((x-last[0])/dist),round((z-last[1])/dist)];
+    const n=last?Math.max(1,Math.min(128,Math.ceil(dist/step))):1;
     for(let i=1;i<=n;i++){
       const f=i/n;
       brushDab(last?last[0]+(x-last[0])*f:x,last?last[1]+(z-last[1])*f:z);
@@ -303,29 +475,34 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!stroke)return;
     const before=stroke.before;stroke=null;
     if(before!==snapshot()){
-      remember(before);alignWorld();persist();
+      remember(before);alignWorld();
+      if(mode!=='paint'){
+        items.forEach((o,i)=>{if(o.points){dispose(views[i]);views[i]=model(o);}});
+      }
+      persist();
     }
   }
   const inside=(x,z)=>x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1;
-  const snapshot=()=>JSON.stringify({items,terrain,changes});
-  const documentText=()=>encodeMap(items,terrain,changes);
+  const snapshot=()=>JSON.stringify({items,terrain,changes,spawn:hooks.mapSpawn});
+  const documentText=()=>encodeMap(items,terrain,changes,hooks.mapSpawn);
   function restoreScene(next){
-    items=next.items;terrain=next.terrain||[];changes=next.changes||{};
+    hooks.mapSpawn=next.spawn||null;items=next.items;terrain=next.terrain||[];changes=next.changes||{};
     land.replay(terrain);alignWorld();
   }
   function validateExtras(doc){
     const ops=doc.terrain??[],edits=doc.changes??{};
     if(!Array.isArray(ops)||ops.length>10000||ops.some(op=>{
-      if(!Array.isArray(op)||op.length!==6)return true;
+      if(!Array.isArray(op)||!(['stream','dirt'].includes(op[0])?op.length===10:[6,8].includes(op.length)))return true;
       const [tool,x,z,r,s,y]=op;
-      return ![...surfaceKinds,'raise','lower'].includes(tool)||!op.slice(1).every(Number.isFinite)||
-        !inside(x,z)||r<4||r>60||s<0||s>12||y< -110||y>810;
+      return ![...surfaceKinds,'erase','smooth','raise','lower'].includes(tool)||!op.slice(1).every(Number.isFinite)||
+        !inside(x,z)||r<(tool==='erase'?.25:['stream','dirt'].includes(tool)?2:4)||r>60||s<0||s>12||y< -110||y>810;
     }))throw Error('Invalid terrain brush data.');
     if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.keys(edits).length>20000||
       Object.entries(edits).some(([id,o])=>!/^([st])\d+:\w+$/.test(id)||!o||
-        ![o.x,o.z,o.yaw].every(Number.isFinite)||!inside(o.x,o.z)||Math.abs(o.yaw)>360||typeof o.deleted!=='boolean'))
+        ![o.x,o.z,o.yaw,o.pitch??0,o.roll??0,o.lift??0].every(Number.isFinite)||!inside(o.x,o.z)||Math.abs(o.yaw)>360||typeof o.deleted!=='boolean'))
       throw Error('Invalid world edits.');
-    return {items:readMap(JSON.stringify(doc),BOUNDS),terrain:ops,changes:edits};
+    if(doc.spawn!=null&&(!Array.isArray(doc.spawn)||doc.spawn.length!==2||!doc.spawn.every(Number.isFinite)||!inside(...doc.spawn)))throw Error('Invalid start');
+    return {spawn:doc.spawn,items:readMap(JSON.stringify(doc),BOUNDS),terrain:ops,changes:edits};
   }
   // The base map is rebuilt deterministically. Keep transforms separate from additions.
   const originals=new Map(),byObject=new Map();
@@ -344,9 +521,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     return changes[r.id]||{x:r.x,z:r.z,yaw:0,deleted:false};
   }
   function transformWorld(r,o=savedPose(r)){
-    const g=r.obj,delta=land.surfaceY(o.x,o.z)-r.ground;
-    if(!r.active&&!o.deleted&&o.x===r.x&&o.z===r.z&&!o.yaw&&Math.abs(delta)<.0001)return;
-    const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),o.yaw*Math.PI/180);
+    const g=r.obj,delta=land.surfaceY(o.x,o.z)-r.ground+(o.lift||0);
+    if(!r.active&&!o.deleted&&o.x===r.x&&o.z===r.z&&!o.yaw&&!o.pitch&&!o.roll&&!o.lift&&Math.abs(delta)<.0001)return;
+    const rot=new T.Quaternion().setFromEuler(new T.Euler((o.pitch||0)*Math.PI/180,o.yaw*Math.PI/180,(o.roll||0)*Math.PI/180,'YXZ'));
     const origin=new T.Vector3(o.x,r.base.y+delta,o.z);
     if(r.structure){
       if(!r.parts){
@@ -368,7 +545,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         if(u.stand){r.matrix=new T.Matrix4();u.stand.getMatrixAt(u.slot,r.matrix);}
       }
       g.position.copy(origin);g.quaternion.multiplyQuaternions(rot,r.q);
-      g.visible=!o.deleted&&r.visible;u.y0=(r.y0??r.base.y)+delta;
+      u.editorHidden=o.deleted;g.visible=!o.deleted&&r.visible;u.y0=(r.y0??r.base.y)+delta;
       if(u.stand){
         const matrix=new T.Matrix4().makeTranslation(-r.x,-r.base.y,-r.z);
         matrix.multiply(r.matrix).premultiply(new T.Matrix4().makeRotationFromQuaternion(rot));
@@ -381,6 +558,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     r.active=true;
   }
   function alignWorld(){
+    for(const pc of cutPieces)G.D.editorPiece(pc,false);
+    cutPieces.clear();
+    for(const [tool,x,z,r] of terrain)if(tool==='erase')cutBase(x,z,r);
     for(const r of originals.values())transformWorld(r);
   }
   function finalizeWorld(){
@@ -402,11 +582,11 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       g.geometry.computeBoundingBox();worldBox.copy(g.geometry.boundingBox).applyMatrix4(m);
     }else worldBox.setFromObject(g);
     highlightWorld.visible=true;
-    say(label(r.type)+' · Pick up to move. Scroll to rotate.');
+    say(label(r.type)+' · Double-click to move. Scroll to rotate.');
   }
   function updateWorld(change){
     const r=worldPick;if(!r)return;
-    const o={...savedPose(r),...change};
+    const o={...(carried||savedPose(r)),...change};
     if(mode==='carry'){carried=o;transformWorld(r,o);showWorld();return;}
     remember();changes[r.id]=o;transformWorld(r,o);
     if(o.deleted)idle();else showWorld();
@@ -421,17 +601,17 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     mode='carry';carried={...savedPose(worldPick)};sync();
     say('Move over ground · Scroll to rotate · Click to drop · Esc to cancel.');
   }
-  const originalActions=h('div',{class:'btns'},btn('Pick up',grabWorld),btn('↶ 15°',()=>rotateWorld(-15)),btn('↷ 15°',()=>rotateWorld(15)),btn('Delete',()=>updateWorld({deleted:true})));
+  const originalActions=h('div',{class:'btns'},btn('↶ 15°',()=>rotateWorld(-15)),btn('↷ 15°',()=>rotateWorld(15)),btn('Delete',()=>updateWorld({deleted:true})));
   const select=btn('Select',()=>idle());
-  const sample=btn('Pick world',()=>{idle();mode='sample';say('Click a world object to copy its type.');sync();});
-  const fence=btn('Draw fence',()=>{idle();mode='fence';say('Click the first post, then each corner.');sync();});
+  const sample=btn('Copy',()=>{idle();mode='sample';say('Click a world object to copy its type.');sync();});
+  
   const finish=btn('Finish line',()=>finishFence(false)),loop=btn('Close loop',()=>finishFence(true));
   const back=btn('Back one post',()=>{path.pop();updateLine();sync();});
   const cancel=btn('Cancel',()=>idle());
-  const repeat=h('input',{type:'checkbox'});
+  const spawnButton=btn('Set spawn',()=>{idle();mode='spawn';say('Click the new start location.');sync()});
   const lock=h('input',{type:'checkbox',checked:true,onchange:()=>edit('lock',lock.checked)});
   const remove=btn('Delete',()=>{if(selected<0)return;remember();items.splice(selected,1);dispose(views.splice(selected,1)[0]);idle();persist();});
-  const move=btn('Pick up',()=>begin(null,selected));
+
   const copy=btn('Duplicate',()=>begin(null,-1,working));
   const undoBtn=btn('Undo',()=>history(undo,redo)),redoBtn=btn('Redo',()=>history(redo,undo));
   const controls={},fields=h('div',{class:'map-fields'});
@@ -445,31 +625,38 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   const adjust=h('div',{class:'map-fields'},h('label',{class:'check'},lock,' Lock to ground'),fields,
     h('div',{class:'btns'},btn('↶ 15°',()=>turn(-15)),btn('↷ 15°',()=>turn(15))));
-  const actions=h('div',{class:'btns'},move,copy,remove);
+  adjust.append(btn('Reset transform',()=>{
+    if(!working||working.points)return;
+    if(!ghost)remember();
+    Object.assign(working,{yaw:0,pitch:0,roll:0,lock:true});
+    const m=ghost||views[selected];pose(m,working);showThumb(m,working);
+    if(ghost)sync();else persist();
+  }));
+  const actions=h('div',{class:'btns'},copy,remove);
   const drawing=h('div',{class:'btns'},back,finish,loop);
   const file=h('input',{type:'file',accept:'.json,application/json',hidden:true});
   const restore=btn('Restore draft',()=>{try{load(localStorage.getItem(backup));}catch(e){say(e.message);}});
   const save=btn('Save map ↓',download,{class:'map-primary'});
+  const worldFields=h('div',{class:'map-fields'});
+  const worldControls=['yaw','pitch','roll','lift'].map((key,i)=>{
+    const c=slider(['Yaw °','Pitch °','Roll °','Height Δ'][i],{min:-180,max:180,step:i===3?.1:1,
+      get:()=>worldPick?(carried||savedPose(worldPick))[key]||0:0,set:v=>updateWorld({[key]:v}),reset:()=>updateWorld({[key]:0})});
+    worldFields.append(c.row);return c;
+  });
+  worldFields.append(btn('Reset transform',()=>{updateWorld({yaw:0,pitch:0,roll:0,lift:0});sync()}));
   const panel=h('section',{class:'dev map-editor',hidden:true,'aria-label':'Map editor'},
-    h('header',{},'MAP EDITOR',count,btn('Play',close,{title:'Apply additions and return to play'})),
+    h('header',{},'MAP EDITOR',count,save,btn('Play',close)),
     h('div',{class:'body'},h('div',{class:'sec'},
-      h('div',{class:'btns'},select,sample,fence),
-      h('div',{class:'btns'},...toolButtons),brushPanel,originalActions,actions,
-      h('div',{class:'map-choice'},categoryPicker,roll),search,
-      shelf,inspect,
-      h('label',{class:'check'},repeat,' Keep placing copies'),
-      info,coords,drawing,adjust,h('div',{class:'btns'},undoBtn,redoBtn,cancel),
-      h('div',{class:'note'},'WASD fly · Q / E down / up · Shift fast · Right-drag look · Wheel rotate · Esc cancel'),
-      h('div',{class:'note'},'Select an object to pick up, rotate or delete it. Pick world copies a model.'))),
-    h('div',{class:'map-bottom'},save,btn('Load…',()=>file.click()),restore,file));
-  const launch=btn('Open map editor',open,{class:'map-primary'});
+      h('div',{class:'btns'},btn('Load…',()=>file.click()),restore,spawnButton,file),
+      brushPanel,drawing,info,coords,originalActions,worldFields,actions,
+      inspect,search,shelf,entities,h('label',{class:'check'},roll,' New seed per copy'),adjust)),
+    h('div',{class:'map-bottom'},h('div',{class:'note'},'Double-click to grab · Wheel rotate / resize · Alt + wheel height · Enter finish · Esc cancel'),
+      h('div',{class:'btns'},select,sample,...toolButtons),
+      h('div',{class:'btns'},undoBtn,redoBtn,cancel)));
+  const launch=btn('Open map editor',()=>{if(!hooks.room?.request(true))open()},{class:'map-primary'});
   document.body.append(panel);
   for(const ev of ['pointerdown','wheel','contextmenu'])panel.addEventListener(ev,e=>e.stopPropagation());
-  categoryPicker.onchange=()=>{
-    categoryPicker.blur();idle();shelf.open=true;search.value='';filter();
-    say(categoryPicker.value==='entities'?'Choose an animal to place.':'Choose a prop to place.');
-  };
-  search.oninput=()=>{if(working)idle();shelf.open=true;filter();};
+  search.oninput=()=>{shelf.open=entities.open=true;filter();};
   search.onkeydown=e=>{if(e.key==='Enter'){search.blur();chooseTile(tiles.keys().next().value);}};
   file.onchange=async()=>{
     try{
@@ -482,14 +669,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
 
   function dispose(m){if(m){stage.remove(m);m.geometry.dispose();}}
   function model(o,isGhost=false){
-    const mesh=new T.Mesh(G.models.bake(mapModel(o).parts),isGhost?ghostMat:G.models.objMat);
+    const source=mapModel(o);
+    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:G.models.objMat);
     mesh.castShadow=mesh.receiveShadow=!isGhost;
     stage.add(mesh);
     pose(mesh,o);
     return mesh;
   }
   function pose(m,o){
-    if(o.type==='fence')return;
+    if(o.points)return;
     const rad=Math.PI/180;
     m.rotation.set(o.pitch*rad,o.yaw*rad,o.roll*rad,'YXZ');
     if(o.lock){
@@ -505,22 +693,37 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         }
         offset=m.userData.lift;
       }
-      o.y=round(land.surfaceY(o.x,o.z)+offset);
+      const ground=land.surfaceY(o.x,o.z);
+      if(o.type==='lilypad'||o.type==='cattail'){
+        const level=Math.max(land.lakeY(o.x,o.z),G.map.pondHeight?.(o.x,o.z)??-Infinity);
+        o.y=round(Math.max(ground,level)-(o.type==='cattail'?.065:0));
+      }else o.y=round(ground+offset);
     }
     m.position.set(o.x,o.y,o.z);
     m.updateMatrixWorld();
   }
-  const rooted=new Set((catalog.Buildings+' pine deadtree boulder fieldstone berrybush speedlimit route90').split(' '));
+  const rooted=new Set((catalog.Buildings+' lilypad cattail pine deadtree mountainrock boulder fieldstone berrybush speedlimit route90').split(' '));
+  let lastRoads=[];
   function sync(){
+    const roads=views.filter(m=>m.geometry.userData?.route);
+    if(roads.length!==lastRoads.length||roads.some((m,i)=>m!==lastRoads[i])){
+      lastRoads=roads;G.map.joinRoads?.(roads);
+    }
+    startPin.visible=!!hooks.mapSpawn||mode==='spawn';
+    const [sx,sz]=hooks.mapSpawn||[0,0];
+    startPin.position.set(sx,Math.max(land.surfaceY(sx,sz),land.lakeY(sx,sz))+.15,sz);
+    spawnButton.title='Start at '+sx+', '+sz;
     count.textContent=items.length+' added';
-    brushPanel.hidden=!tools[mode];
+    brushPanel.hidden=!tools[mode]&&mode!=='fence';
+    worldFields.hidden=!worldPick;if(worldPick)worldControls.forEach(c=>c.refresh());
+    spawnButton.classList.toggle('on',mode==='spawn');
     originalActions.hidden=!worldPick||mode==='carry';
-    toolButtons.forEach((button,i)=>button.classList.toggle('on',mode===Object.keys(tools)[i]));
-    const drawingNow=mode==='fence', chosen=selected>=0, prop=working && working.type!=='fence';
-    for(const [button,key] of [[select,'select'],[sample,'sample'],[fence,'fence']])button.classList.toggle('on',mode===key);
-    actions.hidden=!chosen||mode==='move';move.disabled=copy.disabled=!prop;
+    toolButtons.forEach((button,i)=>button.classList.toggle('on',i===0?['surface','paint','fence'].includes(mode):mode===['surface','shape','erase'][i]));
+    const drawingNow=mode==='fence', chosen=selected>=0, prop=working && !working.points;
+    for(const [button,key] of [[select,'select'],[sample,'sample']])button.classList.toggle('on',mode===key);
+    actions.hidden=!chosen||mode==='move';copy.disabled=!prop;
     adjust.hidden=!prop;drawing.hidden=!drawingNow;back.disabled=!path.length;finish.disabled=path.length<2;loop.disabled=path.length<3;
-    undoBtn.disabled=!undo.length;redoBtn.disabled=!redo.length;
+    undoBtn.disabled=!undo.length&&!hooks.room?.guest;redoBtn.disabled=!redo.length&&!hooks.room?.guest;
     cancel.hidden=mode==='select'&&!chosen;
     if(prop){
       lock.checked=working.lock;
@@ -541,8 +744,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(undo.length>60)undo.shift();
     redo.length=0;
   }
+  const tag=()=>{for(const o of items)if(!o.uid)o.uid=crypto.randomUUID();};
   function persist(){
-    try{localStorage.setItem(backup,documentText());}catch{}
+    if(hooks.room?.connected){tag();hooks.room.change();}
+    try{if(!hooks.room?.guest)localStorage.setItem(backup,documentText());}catch{}
     sync();
   }
   function rebuild(next){
@@ -551,8 +756,12 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     restoreScene(next);views=items.map(o=>model(o));persist();
   }
   function history(from,to){
+    if(hooks.room?.guest){hooks.room.history(from===undo?'undo':'redo');return;}
     if(!from.length)return;
+    const keep=mode==='place'?{...working}:null,tool=tools[mode]?mode:null;
     to.push(snapshot());rebuild(JSON.parse(from.pop()));
+    if(keep)begin(null,-1,keep);
+    if(tool){mode=tool;updateBrush();sync();}
   }
   function load(text){
     if(!text)throw Error('No local draft yet.');
@@ -561,7 +770,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function download(){
     if(mode==='fence' && path.length>=2)finishFence(false);
-    if(mode==='carry'||mode==='move'||(mode==='place'&&!repeat.checked)||path.length){say('Place or cancel the preview before saving.');return;}
+    if(mode==='carry'||mode==='move'||path.length){say('Place or cancel the preview before saving.');return;}
     const url=URL.createObjectURL(new Blob([documentText()],{type:'application/json'}));
     const a=h('a',{href:url,download:'Tornado-map-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'});
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
@@ -579,17 +788,17 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     say('Click a model to place it, or select an addition to edit it.');sync();
   }
   function choose(i){
-    idle();selected=i;working=items[i];shelf.open=false;revealType(working.type);showThumb(views[i],working);
+    idle();selected=i;working=items[i];revealType(working.type);showThumb(views[i],working);
     say(label(working.type)+' · #'+(i+1));sync();
   }
   function begin(type,i=-1,source=null){
     idle();selected=i;
     working=i>=0?{...items[i]}:source?{...source}:fresh(type);
-    shelf.open=false;revealType(working.type);
+    revealType(working.type);
     mode=i>=0?'move':'place';
     if(i>=0)views[i].visible=false;
     ghost=model(working,true);ghost.visible=false;showThumb(ghost,working);
-    cursor=[innerWidth*.38,innerHeight*.54];
+    cursor=cursor||[innerWidth*.38,innerHeight*.54];
     say(label(working.type)+' · Click the ground to '+mode+'.');sync();
   }
   function edit(key,value){
@@ -610,16 +819,43 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     else if(subject){subject.rotation.copy((ghost||views[selected]).rotation);paintThumb();}
   }
   function turn(amount){
-    if(working && working.type!=='fence')edit('yaw',(working.yaw+amount+540)%360-180);
+    if(working && !working.points)edit('yaw',(working.yaw+amount+540)%360-180);
   }
   function add(o){
     try{readMap(encodeMap([...items,o]),BOUNDS);}catch(e){say(e.message);return false;}
-    remember();items.push(o);views.push(model(o));choose(items.length-1);persist();return true;
+    remember();delete o.uid;items.push(o);views.push(model(o));choose(items.length-1);persist();return true;
+  }
+  function snap(target){
+    if(mode!=='fence'||!target)return target;
+    let best=brushSelect.value==='road'?5:1.6,out=target;
+    function test(x,z){const d=Math.hypot(x-target[0],z-target[1]);if(d<best){best=d;out=[x,z]}}
+    if(brushSelect.value==='road'){
+      for(const mesh of [G.map.highway,...views]){
+        const pts=mesh?.geometry.userData?.route;
+        if(!pts)continue;
+        for(let i=1;i<pts.length;i++){
+          const a=pts[i-1],b=pts[i],dx=b.x-a.x,dz=b.z-a.z;
+          const t=Math.max(0,Math.min(1,((target[0]-a.x)*dx+(target[1]-a.z)*dz)/(dx*dx+dz*dz||1)));
+          test(round(a.x+t*dx),round(a.z+t*dz));
+        }
+      }
+      return out;
+    }
+    for(const o of items)if(o.type===brushSelect.value){
+      o.points.forEach(([x,z],i)=>{
+        test(x,z);if(!i||o.type==='road')return;
+        const [a,b]=o.points[i-1],n=Math.round(Math.hypot(x-a,z-b)/3.2);
+        for(let j=1;j<n;j++)test(a+(x-a)*j/n,b+(z-b)*j/n);
+      });
+    }
+    if(brushSelect.value==='fence')for(const s of G.D.structures)if(s.name==='fence')for(const p of s.pieces)if(!p.state&&p.dims.y>p.dims.x&&p.dims.y>p.dims.z)test(p.p.x,p.p.z);
+    if(path.length>=3)test(...path[0]);
+    return out;
   }
   function finishFence(closed){
     const points=path.slice();
-    if(closed)points.push(points[0]);
-    add({type:'fence',seed:seed(),points});
+    if(closed&&points.at(-1)!==points[0])points.push(points[0]);
+    add({type:brushSelect.value==='road'?'road':'fence',seed:seed(),points});
   }
   function updateLine(end){
     if(!end)previousLine='';
@@ -635,7 +871,13 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         v.push(new T.Vector3(px,land.surfaceY(px,pz)+1,pz));
       }
     }
-    line.geometry.dispose();line.geometry=new T.BufferGeometry().setFromPoints(v);
+    let display=v;
+    if(brushSelect.value==='road'){
+      const curve=new T.CatmullRomCurve3(pts.map(([x,z])=>new T.Vector3(x,0,z)));
+      display=curve.getPoints(Math.max(12,v.length*2));
+      for(const p of display)p.y=land.surfaceY(p.x,p.z)+.25;
+    }
+    line.geometry.dispose();line.geometry=new T.BufferGeometry().setFromPoints(display);
   }
   function aim(x,y){
     camera.updateMatrixWorld();
@@ -671,8 +913,13 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       }
       return;
     }
+    if(mode==='spawn'){
+      const p=aim(...cursor);marker.visible=!!p;
+      if(p){marker.position.set(p[0],Math.max(land.surfaceY(...p),land.lakeY(...p))+.1,p[1]);coords.textContent='Start at '+p.join(', ');}
+      return;
+    }
     if(!ghost&&mode!=='fence')return;
-    const target=aim(...cursor);
+    const target=snap(aim(...cursor));
     marker.visible=!!target;
     if(ghost)ghost.visible=!!target;
     if(!target)return;
@@ -718,22 +965,23 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(mode==='select'){
       idle();
       if(picked&&!changes[picked.id]?.deleted){
-        worldPick=picked;shelf.open=false;showWorld();sync();
+        worldPick=picked;showWorld();sync();
       }
       return;
     }
-    if(type==='fence')fence.click();
+    if(type==='fence'){toolButtons[0].click();brushSelect.value='fence';updateBrush();sync();}
     else if(allowed.has(type))begin(type);
     else say('No supported object here. Click a building, animal or prop.');
   }
   addEventListener('pointermove',e=>{
     if(active && e.target===canvas && !(e.buttons&2)){
-      cursor=[e.clientX,e.clientY];if(stroke)stroke.moved=true;
+      cursor=[e.clientX,e.clientY];if(stroke)stroke.dragged=stroke.moved=true;
     }
   });
   addEventListener('pointerup',e=>{
+    dragStart=null;
     if(!stroke||e.pointerId!==stroke.id)return;
-    if(stroke.moved)paintTo(aim(e.clientX,e.clientY));
+    if(stroke.moved||stroke.dragged)paintTo(aim(e.clientX,e.clientY),true);
     endStroke();
   },true);
   addEventListener('pointercancel',endStroke,true);
@@ -743,8 +991,14 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     e.stopImmediatePropagation();e.preventDefault();
     document.activeElement?.blur();
     cursor=[e.clientX,e.clientY];
-    const target=aim(...cursor);
+    const target=snap(aim(...cursor));
+    if(mode==='spawn'&&target){
+      const [x,z]=target,b=G.map.BOUNDS;
+      if(x<b.x0||z<b.z0||x>b.x1||z>b.z1){say('Choose a point inside the playable map.');return;}
+      remember();hooks.mapSpawn=target;idle();persist();say('Start set at '+target.join(', '));return;
+    }
     if(tools[mode]&&target){
+      if(['lake','stream'].includes(brushSelect.value))rememberColor();
       canvas.setPointerCapture(e.pointerId);
       stroke={before:snapshot(),id:e.pointerId,level:round(Math.max(land.lakeY(...target),land.surfaceY(...target)-.045))};
       paintTo(target);return;
@@ -758,7 +1012,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       const hit=ray.intersectObjects(views,false)[0];
       if(hit){
         const i=views.indexOf(hit.object);
-        if(mode==='sample'&&items[i].type!=='fence')begin(null,-1,items[i]);
+        if(mode==='sample'&&!items[i].points)begin(null,-1,items[i]);
         else choose(i);
       }else pickWorld();
       return;
@@ -766,29 +1020,41 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!target){say('Point at terrain inside the map.');return;}
     if(mode==='fence'){
       const near=p=>Math.hypot(target[0]-p[0],target[1]-p[1])<1;
-      if(path.length>=3 && near(path[0]))return finishFence(true);
+      if(path.length>=3&&near(path[0])){path.push(path[0]);updateLine();sync();say('Loop closed · Enter to finish');return;}
       if(path.length && near(path.at(-1)))return;
       if(path.length>=255){say('Finish this fence before drawing another.');return;}
       path.push(target);sync();updateLine();
-      say(path.length+' corners · Click more points, finish, or return to the first post.');return;
+      say(path.length+' points · Enter finish · Esc cancel');return;
     }
     preview();
     const o={...working};
     if(mode==='move'){
       remember();items[selected]=o;dispose(views[selected]);views[selected]=model(o);
       choose(selected);persist();
-    }else if(add(o) && repeat.checked)begin(null,-1,{...o,seed:seed()});
+    }else if(add(o))begin(null,-1,{...o,seed:roll.checked?seed():o.seed});
   },true);
+  canvas.addEventListener('dblclick',e=>{
+    if(!active||mode!=='select'||e.button!==0)return;
+    if(worldPick)grabWorld();else if(selected>=0&&!working.points)begin(null,selected);
+  });
   addEventListener('wheel',e=>{
     if(!active||e.target!==canvas)return;
     e.preventDefault();e.stopImmediatePropagation();
-    if(tools[mode]){
-      sizeControl.value=radius-Math.sign(e.deltaY)*(e.shiftKey?5:1);updateBrush();cursor=[e.clientX,e.clientY];
+    if(e.altKey&&(worldPick||working&&!working.points)){
+      const d=-Math.sign(e.deltaY)*(e.shiftKey?.05:.5);
+      if(worldPick)updateWorld({lift:round(((carried||savedPose(worldPick)).lift||0)+d)});
+      else{if(working.lock)edit('lock',false);edit('y',round(working.y+d));}
+    }else if(tools[mode]){
+      sizeControl.value=Math.max(+sizeControl.min,radius-Math.sign(e.deltaY)*(e.shiftKey?5:mode==='erase'&&radius<=4?.25:1));updateBrush();cursor=[e.clientX,e.clientY];
     }else if(worldPick)rotateWorld(Math.sign(e.deltaY)*(e.shiftKey?1:15));
     else turn(Math.sign(e.deltaY)*(e.shiftKey?1:15));
   },{capture:true,passive:false});
   addEventListener('keydown',e=>{
-    if(!active || stroke || e.target.closest?.('input[type=search],input[type=text],select'))return;
+    if(!active||hooks.room?.prompting)return;
+    if(e.code==='Escape'&&stroke){
+      const prev=stroke.before;stroke=null;rebuild(JSON.parse(prev));e.preventDefault();e.stopImmediatePropagation();return;
+    }
+    if(stroke||e.target.closest?.('input[type=search],input[type=text],select')&&e.code!=='Escape')return;
     if(['Digit1','Digit2','Digit3','KeyR','KeyC','KeyK','KeyI','KeyM','KeyO'].includes(e.code) && !e.ctrlKey && !e.metaKey){
       e.stopImmediatePropagation();return;
     }
@@ -796,6 +1062,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     else if(e.code==='Delete'&&worldPick&&mode==='select')updateWorld({deleted:true});
     else if(e.code==='Delete' && selected>=0 && mode==='select')remove.click();
     else if(e.code==='Enter' && mode==='fence' && path.length>1)finish.click();
+    else if(e.code==='Enter'&&mode==='carry'){remember();changes[worldPick.id]={...carried};carried=null;idle();persist();}
+    else if(e.code==='Enter'&&mode==='move'){remember();items[selected]={...working};dispose(views[selected]);views[selected]=model(working);idle();persist();}
+    else if(e.code==='Enter'&&mode!=='fence')idle();
     else if(e.code==='Escape' && (mode!=='select'||selected>=0||worldPick))idle();
     else return;
     e.preventDefault();e.stopImmediatePropagation();
@@ -806,7 +1075,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     previous={paused:TUNE.paused,free:TUNE.freeCam};
     setPaused(true);freeCam.set(true);G.keys.clear();
     active=true;
-    if(applied){applied=false;G.resetEnvironment();}
+    if(applied||hooks.room?.connected){applied=false;G.resetEnvironment();}
     captureWorld();land.replay(terrain);alignWorld();
     scene.add(stage);
     document.body.classList.add('editing-map');
@@ -827,11 +1096,57 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     applied=items.length>0||terrain.length>0||Object.keys(changes).length>0;
     finalizeWorld();
     launch.textContent=applied?'Re-edit map (resets environment)':'Open map editor';
-    if(applied)playMap(items);
+    if(applied)playMap(items);if(hooks.mapSpawn)G.teleport(...hooks.mapSpawn);
   }
-  hooks.beforeMapReset=()=>land.replay([]);
+  hooks.beforeMapReset=()=>{cutPieces.clear();land.replay([])};
   hooks.reloadMap=()=>{
     if(applied){captureWorld();land.replay(terrain);alignWorld();finalizeWorld();playMap(items);}
   };
-  return {launch,leave,get active(){return active;}};
+  function receive(doc,record=false){
+    const next=validateExtras(doc);
+    if(!active){
+      items=next.items;terrain=next.terrain;changes=next.changes;hooks.mapSpawn=next.spawn;
+      applied=true;G.resetEnvironment();return;
+    }
+    if(record)remember();
+    const selectedID=items[selected]?.uid;
+    const prior=new Map(items.map((o,i)=>[o.uid,[o,views[i]]]));
+    const landscape=JSON.stringify(terrain)!==JSON.stringify(next.terrain);
+    if(landscape)land.replay(next.terrain);
+    terrain=next.terrain;changes=next.changes;hooks.mapSpawn=next.spawn;
+    alignWorld();
+    items=next.items;
+    views=items.map(o=>{
+      const old=prior.get(o.uid);
+      if(old&&!landscape&&JSON.stringify(old[0])===JSON.stringify(o)){prior.delete(o.uid);return old[1];}
+      return model(o);
+    });
+    for(const [,m] of prior.values())dispose(m);
+    if(selected>=0){
+      selected=items.findIndex(o=>o.uid===selectedID);
+      if(selected<0)idle();
+      else if(mode==='move')views[selected].visible=false;
+      else {working=items[selected];showThumb(views[selected],working);}
+    }
+    if(worldPick&&changes[worldPick.id]?.deleted)idle();
+    if(ghost)pose(ghost,working);
+    persist();
+  }
+  function presence(){
+    if(!active)return null;
+    const data={eye:camera.position.toArray()};
+    if(ring.visible)data.ring=Array.from(ring.geometry.attributes.position.array);
+    if(ghost?.visible)data.prop=working;
+    if(worldPick&&carried)data.prop={...fresh(worldPick.type),seed:1,x:carried.x,z:carried.z,y:worldPick.obj.origin?.y??worldPick.obj.position.y,yaw:carried.yaw,lock:false};
+    if(line.visible)data.line=Array.from(line.geometry.attributes.position.array).slice(0,3000);
+    return data;
+  }
+  return {launch,leave,open,receive,presence,notice:say,
+    finish(){endStroke();if(path.length>=2)finishFence(false);},
+    doc(){tag();return JSON.parse(documentText())},
+    previewModel(o){const [v]=readMap(encodeMap([o]),BOUNDS);if(v.points)return;const m=model(v,true);stage.remove(m);return m;},
+    stack(){return [undo,redo]},stackSet(pair){[undo,redo]=pair;sync()},
+    history(dir){if(dir==='undo')history(undo,redo);else history(redo,undo)},
+    get busy(){return !!stroke||!!dragStart},get active(){return active;}};
+
 }

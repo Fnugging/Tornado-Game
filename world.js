@@ -427,8 +427,7 @@ function landColour(x, z, h, steep, tile) {
 
 // Shared, continuous samples on both sides of the tile edges. Avoid
 // selecting a random grass or dirt colour for an entire four-metre cell.
-function woodlandColour(x,z,h){
-  const s=hillDepth(x,z);
+function woodlandColour(x,z,h,s=hillDepth(x,z)){
   const warp=noise(x/31,z/31)-.5;
   const shade=noise((x+9*warp)/19,(z-7*warp)/23)*.68+noise(x/8,z/11)*.32;
   const moss=smooth(shade,.28,.78);
@@ -632,8 +631,52 @@ export function buildLand(scene) {
   const ocean = buildOcean(scene);
   // Edit the existing triangle grid, including shared edge vertices on adjacent tiles.
   // Only touched triangles need new normals or a copy of their original paint.
+  // A filtered RGBA weight map, independent of the ground triangulation.
+  // Two samples per metre, origin (-640,-640). Only touched rows are uploaded.
+  const emptyPaint=new THREE.DataTexture(new Uint8Array(4),1,1);emptyPaint.needsUpdate=true;
+  const hills={value:emptyPaint};let hillMask=null,hillFull=false;
+  const weights={value:emptyPaint},mw=3072,mh=3584;
+  let mask=null,fullUpload=false;
+  function paintWeights(tool,x,z,r,edge){
+    if(!mask){
+      if(tool==='restore')return;
+      mask=new Uint8Array(mw*mh*4);
+      const tex=weights.value=new THREE.DataTexture(mask,mw,mh);fullUpload=true;tex.onUpdate=()=>{fullUpload=false};
+      tex.magFilter=tex.minFilter=THREE.LinearFilter;tex.needsUpdate=true;
+    }
+    if(tool==='hills'&&!hillMask){
+      hillMask=new Uint8Array(mw*mh*4);
+      const tex=hills.value=new THREE.DataTexture(hillMask,mw,mh);
+      tex.magFilter=tex.minFilter=THREE.LinearFilter;hillFull=true;
+      tex.onUpdate=()=>{hillFull=false;};
+    }
+    const channel=['plains','grass','rock','snow'].indexOf(tool);
+    const cx=(x+640)*2,cz=(z+640)*2,R=2*r;
+    const left=Math.max(0,Math.floor(cx-R)),right=Math.min(mw,Math.ceil(cx+R));
+    for(let j=Math.max(0,Math.floor(cz-R));j<Math.min(mh,cz+R);j++){
+      for(let i=left;i<right;i++){
+        const d=Math.hypot(i+.5-cx,j+.5-cz)/R;
+        if(d>=1)continue;
+        const alpha=edge>0?1-smooth(d,1-edge,1):1;
+        const k=(i+j*mw)*4;
+        if(hillMask){
+          if(tool==='hills'){
+            const u=(i+.5)/2-640,v=(j+.5)/2-640;
+            const c=woodlandColour(u,v,surfaceY(u,v,true),47);
+            hillMask[k]=Math.round(c.r*255);hillMask[k+1]=Math.round(c.g*255);hillMask[k+2]=Math.round(c.b*255);
+          }
+          hillMask[k+3]=Math.round(hillMask[k+3]*(1-alpha)+(tool==='hills'?255*alpha:0));
+        }
+        for(let q=0;q<4;q++)mask[k+q]=Math.round(mask[k+q]*(1-alpha)+(q===channel?255*alpha:0));
+      }
+      if(hillMask&&!hillFull)hills.value.addUpdateRange((j*mw+left)*4,(right-left)*4);
+      if(!fullUpload)weights.value.addUpdateRange((j*mw+left)*4,(right-left)*4);
+    }
+    if(hillMask)hills.value.needsUpdate=true;
+    weights.value.needsUpdate=true;
+  }
   const palette={
-    plains:[1,0xc9a85a],grass:[4.36,0x859452],rock:[5,0x897b70],snow:[6,0xe7eaef]
+    plains:[1,0xc9a85a],grass:[4.36,0x859452],hills:[4.5,0x958f53],rock:[5,0x897b70],snow:[6,0xe7eaef]
   };
   const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshPhongMaterial({
     vertexColors:true,shininess:38,specular:0x536c70,side:THREE.DoubleSide
@@ -642,7 +685,7 @@ export function buildLand(scene) {
   const changed=new Set();
   const key=(x,z)=>Math.floor(x/CELL)*10000+Math.floor(z/CELL);
   const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),tone=new THREE.Color();
-  function writeCell(s,i,j,paint){
+  function writeCell(s,i,j,paint,stroke){
     const {xs,zs,hs,geo}=s,n=xs.length,k=j*n+i,first=6*(j*(n-1)+i);
     const {position:p,normal,color,landKind}=geo.attributes;
     if(!s.before.has(first)){
@@ -662,31 +705,93 @@ export function buildLand(scene) {
       if(paint==='restore'){
         color.array.set(col,first*3);landKind.array.set(kinds,first);
       }else if(palette[paint]){
-        const [kind,hex]=palette[paint];
-        tone.setHex(hex).multiplyScalar(.91+.16*hash2(i+t,j));
-        for(let q=t;q<t+3;q++){color.setXYZ(q,tone.r,tone.g,tone.b);landKind.setX(q,kind);}
+        const [kind,hex]=palette[paint], [x,z,r,edge]=stroke;
+        const cx=(p.getX(t)+p.getX(t+1)+p.getX(t+2))/3,cz=(p.getZ(t)+p.getZ(t+1)+p.getZ(t+2))/3;
+        const jitter=hash2(Math.floor(cx*3),Math.floor(cz*3));
+        const mix=edge?1-smooth(Math.hypot(cx-x,cz-z)/r,1-edge,1):1;
+        if(paint==='plains')tone.setHex(plainsColour(cx,cz));
+        else if(paint==='snow')tone.setHex(normal.getY(t)>.86?0xf2f2ee:0xdce3ec).multiplyScalar(.94+.06*jitter);
+        else tone.setHex(hex).multiplyScalar(.91+.16*jitter);
+        for(let q=t;q<t+3;q++){
+          const v=new THREE.Color().fromBufferAttribute(color,q).lerp(tone,mix);
+          color.setXYZ(q,v.r,v.g,v.b);if(jitter<mix)landKind.setX(q,paint==='plains'?plainsKind:kind);
+        }
       }
     }
     for(const attr of [p,normal,color,landKind]){
-      attr.addUpdateRange?.(first*attr.itemSize,6*attr.itemSize);attr.needsUpdate=true;
+      attr.needsUpdate=true;
     }
     s.dirty=true;
   }
-  function stamp([tool,x,z,r,strength,level]){
+  // A finer signed distance field keeps round banks and worn trail edges independent of terrain resolution.
+  const detail=new Map();
+  const address=(i,j)=>i*10000+j;
+  function stamp([tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]){
+    if(api.useMask&&(palette[tool]||tool==='restore'))paintWeights(tool,x,z,r,tool==='restore'?0:edge);
+    const fill=!!palette[tool]||tool==='dirt'||tool==='erase';
+    if(fill){
+      api.stockCuts?.cut(x,z,r);
+      api.ponds?.stamp('restore',x,z,r,level,tint,0,0,false);
+    }
+    const stream=tool==='stream';if(stream)tool='lake';
+    if(api.ponds&&(tool==='lake'||tool==='restore'))api.ponds.stamp(tool,x,z,r,level,tint,fx,fz,stream);
+    if(!(api.ponds&&tool==='lake')&&['lake','dirt','restore','grass','hills','plains','rock','snow'].includes(tool)&&
+       (detail.size||tool==='lake'||tool==='dirt')){
+      for(let j=Math.floor(z-r-2);j<=z+r+2;j++)for(let i=Math.floor(x-r-2);i<=x+r+2;i++){
+        const id=address(i,j),old=detail.get(id),d=r-Math.hypot(i-x,j-z);
+        if(d< -2&&tool!=='dirt')continue;
+        if(tool==='restore'||!['lake','dirt'].includes(tool)){
+          if(d>=0&&(tool==='restore'||old?.tool==='dirt'))detail.delete(id);
+          continue;
+        }
+        if(tool==='dirt'&&old?.tool==='lake'&&old.d>0)continue;
+        if(old&&old.tool!==tool&&d<0)continue;
+        const depth=tool==='dirt'?d+(hash2(i,j)-.5)*(1+edge*3):d;
+        const cross=Math.abs((i-x)*fz-(j-z)*fx),rut=Math.max(0,1-Math.abs(cross-Math.min(1.35,r*.44))/.8);
+        if(!old||old.tool!==tool||depth>=old.d||!old.rut&&rut>0)detail.set(id,{tool,d:old?.tool===tool?Math.max(old.d,depth):depth,level,tint,rut});
+      }
+    }
+    if(fill){
+      // Lift only submerged vertices. The outer band supports the new shoreline.
+      for(const s of surfaces){
+        if(!s.wet?.size)continue;
+        const {xs,zs,hs,wet}=s,n=xs.length;
+        const touched=new Set();
+        for(let j=interval(zs,z-r-5);j<=interval(zs,z+r+5)+1;j++)for(let i=interval(xs,x-r-5);i<=interval(xs,x+r+5)+1;i++){
+          const k=i+j*n,y=wet.get(k),d=Math.hypot(xs[i]-x,zs[j]-z);
+          if(y===undefined||d>r+5)continue;
+          const rise=Math.min(1,Math.max(0,(r-d-1)/4));
+          hs[k]=Math.max(hs[k],y-.015+rise*(tool==='erase'?Math.max(.015,s.base[k]-y+.015):.38));
+          if(d<r-1)wet.delete(k);
+          for(const u of [i-1,i])for(const v of [j-1,j])if(u>=0&&u<n-1&&v>=0&&v<zs.length-1)touched.add(u+v*n);
+        }
+        for(const k of touched)writeCell(s,k%n,Math.floor(k/n),null);
+      }
+      if(tool==='erase'||api.useMask&&palette[tool])return;
+    }
+    const radius=tool==='lake'?r+5:r;
+    const smoothValues=[];
+
     for(const s of surfaces){
       const {xs,zs,hs}=s,n=xs.length;
-      if(x+r<xs[0]||x-r>xs.at(-1)||z+r<zs[0]||z-r>zs.at(-1))continue;
+      if(x+radius<xs[0]||x-radius>xs.at(-1)||z+radius<zs[0]||z-radius>zs.at(-1))continue;
       if(!s.base){s.base=hs.slice();s.before=new Map();s.wet=new Map();}
-      const i0=interval(xs,x-r),i1=interval(xs,x+r),j0=interval(zs,z-r),j1=interval(zs,z+r);
-      const sculpt=['raise','lower','lake','restore'].includes(tool);
+      const i0=interval(xs,x-radius),i1=interval(xs,x+radius),j0=interval(zs,z-radius),j1=interval(zs,z+radius);
+      const sculpt=['raise','lower','lake','restore','smooth'].includes(tool);
       if(sculpt)for(let j=j0;j<=j1+1;j++)for(let i=i0;i<=i1+1;i++){
         const k=i+j*n,d=Math.hypot(xs[i]-x,zs[j]-z);
-        if(d>=r)continue;
-        const f=1-smooth(d/r,.12,1);
+        if(d>=radius)continue;
+        const f=edge?1-smooth(d/r,1-edge,1):1;
+        if(tool==='smooth'){
+          let sum=0;
+          for(const [dx,dz] of [[4,0],[-4,0],[0,4],[0,-4]])sum+=surfaceY(xs[i]+dx,zs[j]+dz,true);
+          smoothValues.push([s,k,hs[k]+(sum/4-hs[k])*f*Math.min(.85,strength*.5),i,j]);continue;
+        }
         if(tool==='restore'){hs[k]=s.base[k];s.wet.delete(k);}
         else if(tool==='lake'){
-          const plane=s.wet.get(k)??level;
-          hs[k]=Math.min(hs[k],plane-.05-f*strength);
+          const plane=level;
+          const cut=.09+strength*(1-smooth(d/r,.24,1));
+          hs[k]=d<r?Math.min(s.wet.has(k)?hs[k]:Infinity,plane-cut):s.wet.has(k)?hs[k]:plane-.015;
           s.wet.set(k,plane);
         }else{
           hs[k]=Math.max(-100,Math.min(800,hs[k]+(tool==='raise'?1:-1)*strength*f));
@@ -696,11 +801,15 @@ export function buildLand(scene) {
       for(let j=Math.max(0,j0-1);j<=Math.min(zs.length-2,j1+1);j++)
         for(let i=Math.max(0,i0-1);i<=Math.min(n-2,i1+1);i++){
           const inside=Math.hypot((xs[i]+xs[i+1])/2-x,(zs[j]+zs[j+1])/2-z)<=r;
-          if(sculpt||inside)writeCell(s,i,j,inside?tool:null);
+          if(sculpt||inside)writeCell(s,i,j,inside?tool:null,[x,z,r,edge]);
         }
     }
+    for(const [s,k,y] of smoothValues)s.hs[k]=y;
+    for(const [s,k,y,i,j] of smoothValues)for(const u of [i-1,i])for(const v of [j-1,j])
+      if(u>=0&&u<s.xs.length-1&&v>=0&&v<s.zs.length-1)writeCell(s,u,v,null);
   }
   function flush(){
+    api.stockCuts?.flush();api.ponds?.flush();
     const pos=[],col=[];
     for(const s of surfaces){
       if(!s.base)continue;
@@ -709,28 +818,35 @@ export function buildLand(scene) {
         s.geo.boundingSphere.radius=Math.max(s.geo.boundingSphere.radius,3000);
         s.dirty=false;
       }
-      if(!s.wet.size)continue;
-      const {xs,zs,hs,wet}=s,n=xs.length,cells=new Set();
-      for(const k of wet.keys())for(const d of [0,1,n,n+1]){
-        const u=k-d;
-        if(u>=0&&u%n<n-1&&u<hs.length-n&&Math.abs(u%n-k%n)<=1)cells.add(u);
-      }
-      // Clip each water triangle to its bank. Shared edges intersect at the same height.
-      for(const k of cells)for(const ids of [[k,k+n,k+1],[k+n,k+n+1,k+1]]){
-        const first=ids.find(i=>wet.has(i));if(first===undefined)continue;
+    }
+    // Clip each metre triangle at the zero contour. Mud runs up the bank.
+    const sample=(i,j,p)=>{
+      const v=detail.get(address(i,j)),h=surfaceY(i,j,true);
+      const d=v?.tool===p.tool?v.d:-2;
+      const lake=p.tool==='lake', y=v?.tool===p.tool?v.level:p.level;
+      const c=new THREE.Color();
+      if(lake){
+        if(d>=0)c.setHex(0x868356).lerp(deep.setHex(v?.tint??p.tint),Math.min(1,d*.55));
+        else c.setHex(0x594b37).lerp(deep.setHex(0xa68a5a),Math.min(1,-d));
+      }else c.setHex(hash2(i,j)<.2?0x95754e:0xae8b5e).multiplyScalar((.8+.36*hash2(j,i))*(1-.28*(v?.rut||0)));
+      return [i,lake&&d>=0?Math.max(y,h)+.035:h+.04,j,d+(lake?1.25:0),c];
+    };
+    for(const [id,p] of detail){
+      if(p.d< -1.99&&p.tool!=='dirt')continue;
+      const i=Math.round(id/10000),j=id-i*10000;
+      const A=sample(i,j,p),B=sample(i,j+1,p),C=sample(i+1,j,p),D=sample(i+1,j+1,p);
+      for(const tri of [[A,B,C],[B,D,C]]){
         const poly=[];
-        for(let q=0;q<3;q++){
-          const u=ids[q],v=ids[(q+1)%3],wetU=wet.has(u);
-          const px=i=>xs[i%n],pz=i=>zs[Math.floor(i/n)];
-          if(wetU)poly.push([px(u),wet.get(u),pz(u),wet.get(u)-hs[u]]);
-          if(wetU===wet.has(v))continue;
-          const w=wetU?u:v,d=wetU?v:u,y=wet.get(w);
-          const t=Math.min(.995,(y-hs[w])/Math.max(.001,hs[d]-hs[w]));
-          poly.push([px(w)+(px(d)-px(w))*t,y,pz(w)+(pz(d)-pz(w))*t,0]);
+        for(let k=0;k<3;k++){
+          const a=tri[k],b=tri[(k+1)%3];
+          if(a[3]>=0)poly.push(a);
+          if((a[3]>=0)!==(b[3]>=0)){
+            const t=a[3]/(a[3]-b[3]);
+            poly.push([0,1,2].map(q=>a[q]+(b[q]-a[q])*t).concat([0,a[4].clone().lerp(b[4],t)]));
+          }
         }
-        for(let i=2;i<poly.length;i++)for(const [x,y,z,depth] of [poly[0],poly[i-1],poly[i]]){
-          pos.push(x,y+.018,z);
-          tone.setHex(0x70988a).lerp(deep,Math.min(1,depth/2.4));col.push(tone.r,tone.g,tone.b);
+        for(let k=2;k<poly.length;k++)for(const [x,y,z,_,c] of [poly[0],poly[k-1],poly[k]]){
+          pos.push(x,y,z);col.push(c.r,c.g,c.b);
         }
       }
     }
@@ -745,22 +861,15 @@ export function buildLand(scene) {
   }
   const deep=new THREE.Color(0x285769);
   function lakeY(x,z){
-    if(!water.visible)return -Infinity;
-    for(const {xs,zs,hs,wet} of surfaces){
-      if(!wet?.size||x<xs[0]||x>xs[xs.length-1]||z<zs[0]||z>zs[zs.length-1])continue;
-      const i=interval(xs,x),j=interval(zs,z),n=xs.length,k=i+j*n;
-      const u=(x-xs[i])/(xs[i+1]-xs[i]),v=(z-zs[j])/(zs[j+1]-zs[j]);
-      const tri=u+v<=1?[[k,1-u-v],[k+1,u],[k+n,v]]:[[k+n+1,u+v-1],[k+1,1-v],[k+n,1-u]];
-      let y=0,w=0,bed=0;
-      for(const [id,t] of tri){
-        bed+=hs[id]*t;
-        if(wet.has(id)){y+=wet.get(id)*t;w+=t;}
-      }
-      if(w>.005&&y/w>bed)return y/w;
-    }
-    return -Infinity;
+    if(api.ponds)return api.ponds.level(x,z);
+    if(!detail.size)return -Infinity;
+    const p=detail.get(address(Math.round(x),Math.round(z)));
+    return p?.tool==='lake'&&p.d>=0&&p.level>=surfaceY(x,z,true)?p.level:-Infinity;
   }
   function replay(stamps){
+    if(hillMask){hillMask.fill(0);hillFull=true;hills.value.clearUpdateRanges();hills.value.needsUpdate=true;}
+    if(mask){mask.fill(0);fullUpload=true;weights.value.clearUpdateRanges();weights.value.needsUpdate=true;}
+    api.stockCuts?.reset();api.ponds?.reset();detail.clear();
     for(const s of surfaces)if(s.base){
       s.hs.set(s.base);
       const width=s.xs.length-1;
@@ -772,7 +881,8 @@ export function buildLand(scene) {
     flush();
   }
 
-  return { stamp,flush,replay,lakeY,tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };
+  weights.hills=hills;
+  const api={ weights,hillSample:(x,z)=>woodlandColour(x,z,0,47).getHexString(),stamp,flush,replay,lakeY,tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };return api;
 }
 
 // ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------

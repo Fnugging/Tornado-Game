@@ -1,3 +1,4 @@
+import {createRoom} from './room.js';
 import {createEditor} from './editor.js';
 // ---------- Dev menu ----------
 // Testing and tuning. P opens and closes it, Esc closes it. main.js only loads this file when
@@ -9,6 +10,19 @@ const STORE = 'tornado-dev-v1';
 const TYPING = 'input:not([type=range]):not([type=checkbox]), select, textarea';   // fields where keys are text
 
 const CSS = `
+
+.map-editor .water-choice{display:grid;gap:5px}
+.map-editor .recent-water{display:flex;gap:4px}
+.map-editor .recent-water button{flex:1;min-height:22px;border:1px solid #ffffff80}
+.map-editor .paint-swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:7px;max-height:min(46vh,485px);overflow-y:auto;overscroll-behavior:contain}
+.map-editor .paint-swatches button{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;min-width:0;padding:4px 4px 7px;background:radial-gradient(ellipse at center,#534d64,#2b2637);border:2px solid transparent;border-radius:6px}
+.map-editor .paint-swatches button:hover,.map-editor .paint-swatches button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
+body.editing-map .paint-swatches canvas{display:block;position:static;width:100%;height:auto;aspect-ratio:300/184;pointer-events:none;border-radius:3px}
+.dev .room-name{background:#352f47;color:white;font:inherit;border:1px solid #65597e;padding:7px;border-radius:4px;width:100%;box-sizing:border-box}
+.dev .room-status{color:#a1edd2;overflow-wrap:anywhere}
+body.editing-map > dialog.room-invite[open],dialog.room-invite[open]{display:block!important;background:#211d2d;color:#f6efff;padding:18px;border:1px solid #786a91;border-radius:9px;max-width:320px;font:14px/1.6 monospace}
+dialog.room-invite::backdrop{background:#0b08167a}
+.room-invite button{font:bold 13px monospace;border:none;border-radius:5px;padding:8px 18px;margin-right:8px;background:#ffdf83;cursor:pointer}
 /* the game's inventory window and button sit bottom-right: move them clear of the open panel */
 @media (min-width:1100px){body.dev-open .inv{right:320px}}   /* (the Composition window moves clear of the menu; its button stays with the others) */
 .dev{position:fixed;top:8px;right:8px;bottom:8px;width:296px;z-index:30;display:flex;flex-direction:column;
@@ -57,6 +71,8 @@ body.editing-map > :not(canvas):not(.map-editor),.map-editor [hidden]{display:no
 .map-editor header small{color:#a1edd2;opacity:1}
 .map-editor input[type=search],.map-editor select{font:inherit;color:white;background:#352f47;padding:6px;border:1px solid #625776;border-radius:4px;min-width:0}
 .map-editor .map-inspect{border:1px solid #625776;border-radius:5px;background:radial-gradient(ellipse at 50% 60%,#484259,#231f30);overflow:hidden}
+.map-editor .variation-row{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;padding:0 4px}
+.map-editor .variation-row button.variation{font:26px/1 monospace;color:#ffdf83;padding:4px 0;min-height:46px}
 .map-editor .map-inspect summary{padding:6px 8px;background:#352f47;color:#ffdf83;cursor:pointer}
 .map-editor .map-inspect small{float:right;color:#c5bfd3}
 .map-editor .map-inspect:not([open]) small{display:none}
@@ -81,7 +97,18 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .map-editor .map-bottom{display:flex;padding:8px;gap:4px;border-top:1px solid #ffffff33}
 .map-editor .note{opacity:.82;font-size:11px}
 .map-editor input.num{border-color:#625776}
-.map-editor .body{min-height:0}
+.map-editor .body{min-height:0;overflow:auto}
+.dev.map-editor{width:min(350px,calc(100vw - 20px))}
+.map-editor .map-bottom{flex-direction:column;gap:7px;background:#201c2b}
+.map-editor .map-bottom .btns{display:flex;gap:4px;flex-wrap:nowrap}
+.map-editor .map-bottom button{padding:4px;font-size:11px}
+.map-editor .map-bottom button.on{background:#ffdc71;color:#211b28}
+.map-editor header{gap:5px}
+.map-editor header small{flex:1}
+.map-editor .map-grid{max-height:29vh}
+.map-editor .brush-panel input[type=color]{width:100%;padding:0;height:26px}
+.map-editor .map-grid:empty:after{content:'No matches';grid-column:1/-1}
+.map-editor .map-bottom .note{line-height:1.5;color:#d3cbe1}
 `;
 
 export function initDev(G) {
@@ -246,8 +273,8 @@ export function initDev(G) {
   const cancelPick = () => { pending = null; document.body.classList.remove('dev-pick'); };
   const world = section('world', 'World',
     h('div', { class: 'btns' },
-      btn('Reset environment', () => { G.resetEnvironment(); msg(worldMsg, 'Every object rebuilt.'); }, { title: 'Rebuild every barn, fence and object in the zone' }),
-      btn('Reset everything', () => { G.resetAll(); size.refresh(); msg(worldMsg, 'World, tornado and counters reset.'); }),
+      btn('Reset environment', () => { room.reset(false);G.resetEnvironment(); msg(worldMsg, 'Every object rebuilt.'); }, { title: 'Rebuild every barn, fence and object in the zone' }),
+      btn('Reset everything', () => { room.reset(true);G.resetAll(); size.refresh(); msg(worldMsg, 'World, tornado and counters reset.'); }),
       btn('Clear debris', () => { G.clearDebris(); msg(worldMsg, 'Debris cleared.'); }),
     ),
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Spawn'), spawnSel),
@@ -415,12 +442,14 @@ export function initDev(G) {
   const style = h('style', {}, CSS);
   const closeBtn = btn('×', () => setOpen(false), { 'aria-label': 'Close dev menu', title: 'Close (P or Esc)' });
   const editor=createEditor(G,{h,btn,slider,freeCam,setPaused,close:()=>setOpen(false)});
+  const room=createRoom(G,editor,{h,btn,section,setOpen,setPaused});
+  G.hooks.room=room;
   editor.launch.classList.add('map-launch');
   editor.launch.addEventListener('click',cancelPick);
   const panel = h('div', { class: 'dev', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
     h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), closeBtn),
     editor.launch,statsEl,
-    h('div', { class: 'body' }, tornado, world, destruction, time, camera, models, tools),
+    h('div', { class: 'body' }, room.panel,tornado, world, destruction, time, camera, models, tools),
   );
   document.head.append(style);
   document.body.append(panel);
@@ -428,6 +457,7 @@ export function initDev(G) {
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
 
   function setOpen(v) {
+    if(!v&&editor.active&&room.request(false))return;
     if(!v)editor.leave();
     panel.hidden = !v;
     document.body.classList.toggle('dev-open', v);
@@ -447,6 +477,7 @@ export function initDev(G) {
   // P toggles, Esc closes (or cancels a map click); never while typing in a field
   addEventListener('keydown', (e) => {
     const typing = e.target instanceof Element && e.target.closest(TYPING);
+    if(room.prompting)return;
     if (e.code === 'Escape') {
       if (pending) { cancelPick(); msg(worldMsg, 'Cancelled.'); return; }
       if (viewer?.isOpen) return;   // the viewer handles its own keys

@@ -101,7 +101,7 @@ function terrainDetail() {
   return tex;
 }
 
-export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, groundMats, prairie, SUN_DIR, onSun }) {
+export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, groundMats, paintWeights, prairie, SUN_DIR, onSun }) {
   const bytes = Uint8Array.from(atob(BLUE), (c) => c.charCodeAt(0));
   const blue = new THREE.DataTexture(bytes, 64, 64, THREE.RedFormat, THREE.UnsignedByteType);
   blue.wrapS = blue.wrapT = THREE.RepeatWrapping;
@@ -243,6 +243,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
     const prev = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => {
       prev?.call(m, sh, r);
+      sh.uniforms.uPaint=paintWeights;sh.uniforms.uHills=paintWeights.hills;
       sh.uniforms.uDetail = detail;
       sh.uniforms.uTerrain = {value:terrain};
       const terrainPosition=m.userData.outcrop
@@ -250,62 +251,81 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
         : 'vWPos=(modelMatrix*vec4(transformed,1.)).xyz; vKind=landKind;';
       sh.vertexShader = 'attribute float landKind; varying float vKind; varying vec3 vWPos;\n'
         + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n'+terrainPosition);
-      sh.fragmentShader = 'uniform float uDetail; uniform sampler2D uTerrain; varying float vKind; varying vec3 vWPos;\n'
+      sh.fragmentShader = 'uniform sampler2D uHills; uniform sampler2D uPaint; uniform float uDetail; uniform sampler2D uTerrain; varying float vKind; varying vec3 vWPos;\n'
         + 'float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n'
         + 'float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gHash(i), gHash(i+vec2(1,0)), f.x), mix(gHash(i+vec2(0,1)), gHash(i+vec2(1,1)), f.x), f.y); }\n'
-        + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        + sh.fragmentShader.replace('void main() {', `
+        vec3 surfaceTint(vec3 tint, float kind){
           if (uDetail > .5) {
             vec2 gp = vWPos.xz;
             float dist = length(cameraPosition - vWPos);
             // Sample in metres so adjoining tiles meet exactly. Mipmaps
             // suppress shimmer at grazing angles and when zooming out.
             vec2 bend = vec2(gNoise(gp/17.+3.),gNoise(gp/17.+41.))-.5;
-            vec2 uv = gp + bend*2.8 + vec2(.37,-.48)*vWPos.y*smoothstep(4.5,5.,vKind);
+            vec2 uv = gp + bend*2.8 + vec2(.37,-.48)*vWPos.y*smoothstep(4.5,5.,kind);
             vec4 fine = texture2D(uTerrain,uv/32.) - vec4(128./255.);
             vec4 mid = texture2D(uTerrain,(uv+vec2(7.,vWPos.y*.94))/73.) - vec4(128./255.);
             float grass = fine.r*.96 + mid.r*.51;
             float litter = fine.a*.9 + mid.a*.58;
             float sand = fine.g*.69 + mid.g*.37;
             float relief = litter;
-            bool woodland = vKind > 3.5 && vKind < 5.5;
-            if ((vKind > .5 && vKind < 1.5) || woodland) {
+            bool woodland = kind > 3.5 && kind < 5.5;
+            if ((kind > .5 && kind < 1.5) || woodland) {
               vec2 q = gp + bend * 14.;
               vec3 g = gNoise(q / 8.) < .5 ? ${G2} : ${G3};   // (two tones: a run of in-between ones drew thin lines along the edges)
               float green = gNoise(q / 34. + 70.) * .7 + gNoise(q / 9. + 90.) * .3;
               float dirt = gNoise(q / 23. + 20.) * .62 + gNoise(q / 6. + 40.) * .38;
               if (green > .78) g = ${GREEN};
               if (dirt > .8) g = dirt > .83 ? ${D0} : ${D1};
-              float forest = woodland ? clamp((vKind-4.)*2.,0.,1.) : 0.;
+              float forest = woodland ? clamp((kind-4.)*2.,0.,1.) : 0.;
               float cover = smoothstep(0.,1.,forest+bend.y*forest*(1.-forest));
-              diffuseColor.rgb = mix(g,diffuseColor.rgb,cover);
+              tint = mix(g,tint,cover);
               float floorDetail = mix(grass,litter,smoothstep(-.4,.3,bend.x+.13));
               relief = mix(mix(grass,litter,smoothstep(.76,.82,dirt)),floorDetail,cover);
-              if(vKind>4.5){
-                float stone=clamp(2.*(vKind-4.5),0.,1.);
+              if(kind>4.5){
+                float stone=clamp(2.*(kind-4.5),0.,1.);
                 // Jagged fingers of turf, scree and fine gravel interrupt
                 // the rock edge, independent of triangle orientation.
                 float fault=gNoise((gp+bend*6.)/4.1)-.5;
                 float edge=stone+4.*stone*(1.-stone)*(.45*fault+.72*mid.b+.42*fine.a);
                 float exposed=smoothstep(.21,.78,edge);
                 float gravel=4.*stone*(1.-stone);
-                diffuseColor.rgb+=(exposed-stone)*vec3(-.078,-.082,.042);
+                tint+=(exposed-stone)*vec3(-.078,-.082,.042);
                 relief=mix(relief,mid.b*1.48+fine.b*.92,exposed)+gravel*(fine.a+.48*mid.a);
                 // Continuous mineral mottling, shared across the hill and its rocks.
                 vec2 mineral=gp+vec2(.53,-.71)*vWPos.y;
                 float weather=gNoise(mineral/17.+bend)-.5;
-                diffuseColor.rgb*=1.+exposed*(weather*.23+fault*.09);
+                tint*=1.+exposed*(weather*.23+fault*.09);
               }
-            } else if(vKind > 5.5) {
+            } else if(kind > 5.5) {
               relief = sand*.48 + mid.b*.13;
 
-            } else if(vKind > 1.5) {
+            } else if(kind > 1.5) {
               float coast = smoothstep(${prairie.dryZ.toFixed(1)},${prairie.beachZ.toFixed(1)},gp.y+bend.x*6.);
               relief = mix(grass,sand,coast);
             }
             float big = floor(gNoise(gp / 13.) * 5.) / 4. - .5, wide = gNoise(gp / 55. + 7.) - .5;
             float detailLight = clamp(relief,-.38,.34)*(1.-smoothstep(48.,165.,dist));
-            diffuseColor.rgb *= 1. + big * .045 + wide * .08 + detailLight;
-          }`);
+            tint *= 1. + big * .045 + wide * .08 + detailLight;
+          }
+          return tint;
+        }
+        void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 natural=surfaceTint(diffuseColor.rgb,vKind);
+          diffuseColor.rgb=natural;
+          ${m.userData.outcrop?'':`
+          vec4 paint=texture2D(uPaint,(vWPos.xz+640.)/vec2(1536.,1792.));
+          vec4 hills=texture2D(uHills,(vWPos.xz+640.)/vec2(1536.,1792.));
+          float coverage=dot(paint,vec4(1.))+hills.a;
+          if(coverage>0.){
+            vec3 layer=vec3(0.);
+            if(hills.a>0.)layer+=hills.a*surfaceTint(hills.rgb,4.5);
+            if(paint.r>0.)layer+=paint.r*surfaceTint(vec3(.584,.392,.102),1.);
+            if(paint.g>0.)layer+=paint.g*surfaceTint(vec3(.235,.296,.084),4.36);
+            if(paint.b>0.)layer+=paint.b*surfaceTint(vec3(.25,.198,.162),5.);
+            if(paint.a>0.)layer+=paint.a*surfaceTint(vec3(.84,.862,.924),6.);
+            diffuseColor.rgb=mix(natural,layer/coverage,min(1.,coverage));
+          }`}`);
     };
     m.customProgramCacheKey = () => 'ground-detail-' + n;   // (one each: the mountains have their own haze)
     m.needsUpdate = true;

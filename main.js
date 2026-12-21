@@ -8,7 +8,7 @@ import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, 
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
-import { buildRoads } from './roads.js';
+import { buildRoads,roadGeometry,junctions } from './roads.js';
 import { createLook } from './look.js';
 
 // ---------- Seeded random ----------
@@ -479,7 +479,7 @@ let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their wat
 const land = buildLand(scene);
 buildRailway(scene);
 const crossing=makeCrossing(scene);   // the old line down the west side (railway.js)
-buildRoads(scene);     // the two-lane highways across the plains (roads.js)
+const highway=buildRoads(scene);     // the two-lane highways across the plains (roads.js)
 GAS.buildPullOff(scene);   // the gravel pull-off to the gas station (gasstation.js)
 {
   const c = new THREE.Color();
@@ -972,6 +972,37 @@ function rangeRibs(v){
   const g=b.geometry();g.computeBoundingBox();return g.translate(0,-g.boundingBox.min.y,0);
 }
 
+function roundStockTank(){
+  const radius=pick([1.55,1.87,2.12]),water=rr(.4,.62),aged=rand()<.48;
+  const metal=aged?0x89877a:0x9d9f96,edge=aged?0xaba592:0xb6b8ac;
+  const parts=[],ring=(y,t,c)=>{
+    const id=shape('tankLip'+t,()=>new THREE.TorusGeometry(1,t,5,32).toNonIndexed());
+    parts.push(P(id,c,0,y,0,radius,radius,radius,Math.PI/2));
+  };
+  const shell=shape('stockTankShell',()=>{
+    const profile=[[1,0],[1,.69],[.981,.69],[.981,0],[1,0]].map(([r,y])=>new THREE.Vector2(r,y));
+    return new THREE.LatheGeometry(profile,32).toNonIndexed();
+  });
+  parts.push(P(shell,metal,0,0,0,radius,1,radius));
+  ring(.035,.021,0x615b4e);ring(.69,.019,edge);
+  for(const y of [.16,.3,.44,.58])ring(y,.009,metal);
+  parts.push(P(shape('stockWater',()=>new THREE.CylinderGeometry(1,1,1,32).toNonIndexed()),pick([0x50625a,0x495d58,0x596754]),0,water-.025,0,radius*.981,.05,radius*.981));
+  for(let i=0;i<6;i++){
+    const z=rr(-.68,.68)*radius;
+    parts.push(P('box',0x708077,rr(-.42,.42)*radius,water+.002,z,rr(.09,.38),.004,.016));
+  }
+  // Crimped vertical seam, bolts, and irregular oxide runs beneath the ribs.
+  parts.push(P('box',0x716f62,0,.35,radius,.062,.64,.018));
+  for(const y of [.1,.24,.39,.54,.64])parts.push(P('ico',edge,0,y,radius+.014,.017,.017,.012));
+  for(let i=0;i<(aged?14:4);i++){
+    const a=Math.floor(rand()*32)*Math.PI/16+Math.PI/32,h=rr(.03,.15);
+    parts.push(P('box',pick([0x84573c,0x735642,0x956c4d]),Math.sin(a)*radius*.996,pick([.16,.44,.68])-h/2,Math.cos(a)*radius*.996,rr(.018,.072),h,.008,0,a));
+  }
+  parts.push(P('box',0x69665b,0,.635,-radius+.13,.29,.135,.32));
+  parts.push(P('cyl8',0x695843,0,.38,-radius-.065,.038,.76,.038));
+  parts.push(P('cyl8',0x807668,0,.75,-radius+.055,.038,.29,.038,Math.PI/2));
+  return parts;
+}
 function stockTrough(v,wood){
   const parts=[],iron=0x4a4135,metal=0x89877c,water=[0x556456,0x546967,0x626447][v];
   const box=(...a)=>parts.push(P('box',...a)), pipe=(...a)=>parts.push(P('cyl8',...a));
@@ -2217,6 +2248,7 @@ const TYPES = {
     const v=variant??HAY.n++%3;
     return [P(shape('bale'+v,()=>prairieBale(v)),0xffffff,0,0,0,1,1,1)];
   }},
+  stocktank:{req:.7,gain:4,r:2,large:true,build:roundStockTank},
   trough: {req:0,gain:3,r:1.4,build:({variant}={})=>stockTrough(variant??LOOKS.trough++%3,pick([0x907151,0x856748,0x997957]))},
   ribs: {req:0,gain:.9,r:.86,build:({variant}={})=>{
     const v=variant??Math.floor(rand()*3);
@@ -2600,6 +2632,13 @@ const TYPES = {
     for(let i=0;i<7;i++) rand(); // Preserve the world layout.
     return [P(shape('ponderosa'+v,()=>foothillPine(v)),0xffffff,0,0,0,width,h/7,width,0,yaw,0)];
   } },
+  mountainrock:{req:999,gain:0,r:6,large:true,build:()=>{
+    const parts=[],size=rr(4,9),n=Math.floor(rr(3,7));
+    for(let i=0;i<n;i++){
+      const v=Math.floor(rr(0,6)),a=i*2.4,d=i?size*rr(.55,1):0,b=i?size*rr(.28,.75):size;
+      parts.push(P(shape('outcrop'+v,()=>foothillRock(v)),pick([0x918579,0x847a70,0x998b7c]),Math.cos(a)*d,-b*.12,Math.sin(a)*d,b,b*rr(.7,1.6),b*rr(.65,1.15),0,rr(0,6),0));
+    } return parts;
+  }},
   boulder: { req: 1.4, gain: 5, r: 1.3, large: true, build: () => {
     const s=rr(.8,1.5), v=Math.floor(s*997)%6, c=pick([0x958c7e,0x847f77,0x9a8b79]);
     return [P(shape('outcrop'+v,()=>foothillRock(v)),c,0,0,0,s,s,s,0,s*9,0)];
@@ -5639,7 +5678,8 @@ function mineScenery(style,x=0,y=0,z=0,ry=0,terrain=false){
 const ponds = [];
 // Sample a warped, smoothly joined set of basins. The same triangular grid drives
 // the visible waterline, both maps, grazing exclusions and storm pickups.
-function lakeBed(blobs, ext, rnd, water) {
+const pondMaterial=new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:40,specular:0x2a2a1e});
+function lakeBed(blobs, ext, rnd, water, patch=null) {
   const phase=rnd()*6.28, phi=rnd()*6.28, scale=Math.min(1.6,ext/10);
   const count=Math.ceil(2*ext/.64), stride=count+1, step=2*ext/count;
   const field=new Float32Array(stride*stride), points=[];
@@ -5647,24 +5687,41 @@ function lakeBed(blobs, ext, rnd, water) {
   const deep=new THREE.Color(water), shoal=new THREE.Color(0x868356);
   const wet=new THREE.Color(0x594b37), dry=new THREE.Color(0xa68a5a);
   for (let j=0;j<=count;j++) for (let i=0;i<=count;i++) {
-    const x=i*step-ext, z=j*step-ext;
+    const x=i*step-ext+(patch?.x??0), z=j*step-ext+(patch?.z??0);
     const u=x+scale*(.68*Math.sin(.47*z/scale+phi)+.27*Math.sin(.96*z+.43*x+phase));
     const v=z+scale*(.73*Math.sin(.53*x/scale+phase)+.28*Math.sin(1.17*x-.4*z+phi));
-    let d=1e3;
-    for (const [cx,cz,w,h] of blobs) {
+    let d=1e3,pool=1e3,channel=1e3;
+    for (const blob of blobs) {
+      const [cx,cz,w,h,erase]=blob;
+      if(blob[10])continue;
       const q=(Math.sqrt(((u-cx)/w)**2+((v-cz)/h)**2)-1)*Math.min(w,h);
+      if(erase){
+        const cut=w-Math.hypot(x-cx,z-cz);
+        d=Math.max(d,cut);pool=Math.max(pool,cut);channel=Math.max(channel,cut);continue;
+      }
+      if(patch){if(blob[9])channel=Math.min(channel,q);else pool=Math.min(pool,q);}
       const blend=Math.max(0,1-Math.abs(q-d)/1.16);
       d=Math.min(q,d)-.29*blend*blend;
     }
-    d+=.14*Math.sin(2.52*x+phase)*Math.cos(2.23*z+phi)+.075*(rnd()-.5);
+    d+=.14*Math.sin(2.52*x+phase)*Math.cos(2.23*z+phi)+.075*(patch?Math.sin(x*93+z*43)*.5:rnd()-.5);
     const width=.87+.33*Math.cos(.62*x+.41*z+phase)+.18*Math.sin(z*1.24+phi);
-    d=Math.max(d,Math.hypot(x,z)-ext+1.43);
+    if(!patch)d=Math.max(d,Math.hypot(x,z)-ext+1.43);
+    if(pool<3&&channel<3){
+      const blend=Math.max(0,1-Math.abs(pool-channel)/5);
+      d=Math.min(d,Math.min(pool,channel)-1.25*blend*blend);
+    }
+    if(patch?.native)for(const b of patch.native){
+      const lake=b[10](x,z);
+      // Round off the stream mouth and generate a single bank around the union.
+      const blend=Math.max(0,1-Math.abs(lake-d)/5);
+      d=Math.min(lake,d)-1.25*blend*blend;
+    }
     const idx=points.length;
     field[idx]=d;
     points.push({x,z,d:field[idx],width});
   }
   function distance(x,z) {
-    const u=(x+ext)/step,v=(z+ext)/step,i=Math.floor(u),j=Math.floor(v);
+    const u=(x+ext-(patch?.x??0))/step,v=(z+ext-(patch?.z??0))/step,i=Math.floor(u),j=Math.floor(v);
     if (i<0 || j<0 || i>=count || j>=count) return Infinity;
     const k=i+j*stride, a=u-i,b=v-j;
     return a+b<=1 ? field[k]*(1-a-b)+field[k+1]*a+field[k+stride]*b :
@@ -5693,9 +5750,12 @@ function lakeBed(blobs, ext, rnd, water) {
     path.closePath();
     const vertices=poly.map(p=>{
       const t=clamp(p.d/p.width), depth=clamp(-p.d/2.15);
+      const sample=patch?.surface(p.x,p.z);
+      if(sample)deep.copy(sample.color);
       const color=land ? wet.clone().lerp(dry,t) : shoal.clone().lerp(deep,Math.sqrt(depth));
       color.multiplyScalar(1+(land ? .095 : .046)*Math.sin(p.x*1.36+phi)*Math.cos(p.z*1.89+phase));
-      return [p.x,land ? .07+.085*Math.sin(t*Math.PI)-.058*t : .07,p.z,color.r,color.g,color.b];
+      const y=land ? .07+.085*Math.sin(t*Math.PI)-.058*t : .07;
+      return [p.x,y+(sample?sample.y-.07:0),p.z,color.r,color.g,color.b];
     });
     for(let i=1;i<vertices.length-1;i++) for(const v of [vertices[0],vertices[i],vertices[i+1]]) {
       pos.push(v[0],v[1],v[2]); col.push(v[3],v[4],v[5]);
@@ -5778,6 +5838,184 @@ function lakePlants(bed,k,rnd) {
   return {land,loose};
 }
 
+// Use the stock pond mesher in fixed patches. Adjacent patches sample the same world coordinates.
+{
+  const flowTime={value:0};
+  const streamMat=pondMaterial.clone();
+  streamMat.onBeforeCompile=sh=>{
+    sh.uniforms.flowTime=flowTime;
+    sh.vertexShader='attribute vec3 current; varying vec3 flow;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n flow=current;');
+    sh.fragmentShader='uniform float flowTime; varying vec3 flow;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      if(flow.z>.001){
+        // The texture travels in metres along the stroke, even as the banks bend.
+        float u=flow.x-flowTime*1.65;
+        float v=flow.y+.085*sin(1.4*u+flow.y*.85)+.06*sin(.8*u-1.9*flow.y);
+        float a=sin(v*5.2+.7*sin(u*1.25))+sin(v*8.7+u*.48);
+        float b=sin(u*2.35+v*.9)+.65*sin(u*4.1-v*2.2);
+        float glint=smoothstep(.84,1.84,a)*smoothstep(-.45,1.35,b);
+        diffuseColor.rgb+=flow.z*vec3(.74,.91,.89)*(.011*a+.009*b+.118*glint);
+      }`);
+  };
+  let tail=null;
+  land.animateCurrent=t=>flowTime.value=t;
+  const chunks=new Map(),dirty=new Set(),size=32,tufts=new Map();
+  const key=(i,j)=>i*10000+j;
+  function clear(c){
+    for(const m of c.meshes){scene.remove(m);m.geometry.dispose();}
+    c.meshes.length=0;
+  }
+  const joined=new Set();
+  function addBasin(b,path){
+    const [x,z,r]=b;
+    for(let i=Math.floor((x-r-5)/size);i<=Math.floor((x+r+5)/size);i++)
+    for(let j=Math.floor((z-r-5)/size);j<=Math.floor((z+r+5)/size);j++){
+      const id=key(i,j);
+      if(!chunks.has(id)){
+        if(b[4])continue;
+        chunks.set(id,{x:(i+.5)*size,z:(j+.5)*size,blobs:[],meshes:[]});
+      }
+      const c=chunks.get(id);c.blobs.push(b);dirty.add(c);
+      if(path&&path.s===0)path.group.start.push(c);
+    }
+  }
+  function joinStock(x,z,r){
+    for(const p of ponds){
+      if(joined.has(p)||Math.hypot(x-p.x,z-p.z)>r+p.R+2)continue;
+      const cos=Math.cos(p.g.rotation.y),sin=Math.sin(p.g.rotation.y);
+      const distance=(a,b)=>p.distance((a-p.x)*cos-(b-p.z)*sin,(a-p.x)*sin+(b-p.z)*cos);
+      // The pond field only exists inside its original bounds. Check the perimeter too.
+      let contact=distance(x,z)<=r+1;
+      for(let i=0;!contact&&i<32;i++){
+        const angle=i*Math.PI/16;
+        contact=distance(x+Math.cos(angle)*r,z+Math.sin(angle)*r)<1.2;
+      }
+      if(!contact)continue;
+      joined.add(p);p.g.visible=false;
+      addBasin([p.x,p.z,p.R,p.R,false,.07,p.water,0,0,null,distance]);
+    }
+  }
+  function clearMouthPlants(){
+    for(const p of joined)for(const m of p.plants||[]){
+      const {x,z}=m.position;
+      const c=chunks.get(key(Math.floor(x/size),Math.floor(z/size)));
+      const hidden=c?.blobs.some(b=>!b[4]&&!b[10]&&Math.hypot(b[0]-x,b[1]-z)<b[2]+.8);
+      m.userData.editorHidden=!!hidden||!inPond(p,x,z,m.userData.type==='cattail'?.5:0);
+      m.visible=!m.userData.editorHidden;
+    }
+  }
+  land.ponds={
+    clearMouthPlants,
+    reset(){
+      for(const p of joined){
+        p.g.visible=true;
+        for(const m of p.plants||[]){m.userData.editorHidden=false;m.visible=true;}
+      }
+      joined.clear();
+      for(const c of chunks.values())clear(c);
+      chunks.clear();dirty.clear();tail=null;
+      for(const [i,m] of tufts)tuftMesh.setMatrixAt(i,m);
+      if(tufts.size)tuftMesh.instanceMatrix.needsUpdate=true;
+      tufts.clear();
+    },
+    stamp(tool,x,z,r,y,tint,fx,fz,stream){
+      // First dab of each stroke stores a zero direction. Carry distance across chunk boundaries.
+      let path=null;
+      if(stream){
+        const prev=(fx||fz)?tail:null;
+        const length=prev?Math.hypot(x-prev.x,z-prev.z):0;
+        const dx=length?(x-prev.x)/length:fx,dz=length?(z-prev.z)/length:fz;
+        path={x,z,s:(prev?.s||0)+length,dx,dz,group:prev?.group||{}};
+        if(prev){
+          const ax=prev.dx+dx,az=prev.dz+dz,n=Math.hypot(ax,az);
+          if(n>.001){prev.dx=ax/n;prev.dz=az/n;}
+          if(prev.s===0)for(const patch of prev.group.start)dirty.add(patch);
+        }else path.group.start=[];
+      }
+      tail=path;
+      if(tool==='lake')joinStock(x,z,r);
+      addBasin([x,z,r,r,tool==='restore',y,tint,fx,fz,path],path);
+    },
+    flush(){
+      if(!dirty.size)return;
+      for(const c of dirty){
+        clear(c);
+        c.native=c.blobs.filter(b=>b[10]);
+        c.at=(x,z)=>{
+          let best=-Infinity,which;
+          for(const b of c.blobs)if(!b[4]){
+            const d=b[10]?-b[10](x,z):b[2]-Math.hypot(b[0]-x,b[1]-z);
+            if(d>=best){which=b;best=d;}
+          }
+          return which||c.native[0];
+        };
+        // Blend by distance to the two shorelines, independently of stroke sampling density.
+        const color=new THREE.Color(),other=new THREE.Color();
+        c.surface=(x,z)=>{
+          let pool,river,pd=-Infinity,rd=-Infinity;
+          for(const b of c.blobs)if(!b[4]){
+            const d=b[10]?-b[10](x,z):b[2]-Math.hypot(b[0]-x,b[1]-z);
+            if(b[9]){if(d>=rd){rd=d;river=b;}}
+            else if(d>=pd){pd=d;pool=b;}
+          }
+          const a=pool||river,b=river||pool;
+          const t=pool&&river?Math.max(0,Math.min(1,.5+(rd-pd)/7)):0;
+          const f=t*t*(3-2*t);
+          return {y:a[5]+(b[5]-a[5])*f,color:color.setHex(a[6]).lerp(other.setHex(b[6]),f)};
+        };
+        const bed=lakeBed(c.blobs,size/2,seeded(9001),0x425951,c);
+        c.distance=bed.distance;
+        const flowing=c.blobs.some(b=>b[9]);
+        if(flowing){
+          const pos=bed.geo.attributes.position,uv=new Float32Array(pos.count*3);
+          for(let i=0;i<pos.count;i++){
+            const x=pos.getX(i),z=pos.getZ(i),near=c.at(x,z),axis=near[9];
+            if(!axis||!(axis.dx||axis.dz))continue;
+            const bank=-bed.distance(Math.min(x,c.x+15.9999),Math.min(z,c.z+15.9999));
+            // Keep the longitudinal coordinate continuous even where flow fades at the bank.
+            const span=Math.min(5,near[2]*.62+1);
+            let sum=0,along=0,across=0;
+            for(const b of c.blobs){
+              const p=b[9];
+              if(!p||p.group!==axis.group||Math.abs(p.s-axis.s)>span)continue;
+              const dx=x-p.x,dz=z-p.z;
+              const w=(1-Math.abs(p.s-axis.s)/span)**2/(1+dx*dx+dz*dz);
+              along+=w*(p.s+dx*p.dx+dz*p.dz);
+              across+=w*(dz*p.dx-dx*p.dz);
+              sum+=w;
+            }
+            uv.set([along/sum,across/sum,Math.max(0,Math.min(1,bank/1.25))],3*i);
+          }
+          bed.geo.setAttribute('current',new THREE.BufferAttribute(uv,3));
+        }
+        const m=new THREE.Mesh(bed.geo,flowing?streamMat:pondMaterial);m.receiveShadow=true;scene.add(m);c.meshes.push(m);
+        if(bed.edge.length){
+          const plants=lakePlants(bed,Math.min(4,bed.edge.length/300),seeded(7811+Math.abs(c.x*123+c.z)));
+          const parts=plants.land.concat(...plants.loose.filter(([type,x,z])=>
+            !c.at(x,z)[10]&&(type!=='lilypad'||!c.blobs.some(b=>b[9]&&Math.hypot(x-b[0],z-b[1])<b[2]+1.5))
+          ).map(a=>a[3]));
+          for(const p of parts)p.pos.y+=c.surface(p.pos.x,p.pos.z).y-.07;
+          if(parts.length){
+            const mesh=new THREE.Mesh(bake(parts),objMat);mesh.castShadow=mesh.receiveShadow=true;
+            scene.add(mesh);c.meshes.push(mesh);
+          }
+        }
+      }
+      const m=new THREE.Matrix4(),zero=new THREE.Matrix4().makeScale(0,0,0);
+      for(let i=0;i<tuftMesh.count;i++){
+        if(tufts.has(i))m.copy(tufts.get(i));else tuftMesh.getMatrixAt(i,m);
+        const x=m.elements[12],z=m.elements[14],c=chunks.get(key(Math.floor(x/size),Math.floor(z/size)));
+        if(!dirty.has(c))continue;
+        if(c.distance(x,z)<1.4){tufts.set(i,m.clone());tuftMesh.setMatrixAt(i,zero);}
+        else if(tufts.delete(i))tuftMesh.setMatrixAt(i,m);
+      }
+      clearMouthPlants();tuftMesh.instanceMatrix.needsUpdate=true;dirty.clear();
+    },
+    level(x,z){
+      const c=chunks.get(key(Math.floor(x/size),Math.floor(z/size)));
+      return c?.distance?.(x,z)<0?c.surface(x,z).y:-Infinity;
+    }
+  };
+}
 const _pondV = new THREE.Vector3();
 function inPond(p, x, z, margin = 0) {
   if (Math.hypot(x - p.x, z - p.z) > p.R + margin) return false;
@@ -5788,7 +6026,7 @@ function inPond(p, x, z, margin = 0) {
   let pr = seeded(48271);
   const prr = (a, b) => a + pr() * (b - a), ppick = (a) => a[Math.floor(pr() * a.length)];
   const cr = seeded(70913);   // pond contents, kept apart so the ponds themselves stay where they are
-  const waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 40, specular: 0x2a2a1e });
+  const waterMat = pondMaterial;
   // 7 shapes x 5 sizes, mixed: every pair at most once, in a shuffled list the ponds take in turn.
   // Sizes are water areas, as multiples of the old average pond (about 170 m²), from a puddle-sized half
   // up to 4x; each pond's outline is scaled until its water covers its size's area (give or take 8%).
@@ -5868,7 +6106,7 @@ function inPond(p, x, z, margin = 0) {
     for (const junk of ['boot', 'bike', 'cart']) if (cr() < 0.4) stock.push(junk);
     if (cr() < 0.6) stock.push(...Array(1 + Math.floor(cr() * 3)).fill('frog'));
     if (cr() < 0.45) stock.push(...Array(1 + Math.floor(cr() * 2)).fill('turtle'));
-    ponds.push({ x, z, R: ext, shape, size, g, distance: bed.distance, bank: bed.bank, map: bed.map, stock, items: [...stock], timer: 0, loose: loosen, pads: [] });
+    ponds.push({ blobs,cuts:[],wm,lm,water,originalBed:bed,bedSeed:9001+ponds.length*131,x, z, R: ext, shape, size, g, distance: bed.distance, bank: bed.bank, map: bed.map, stock, items: [...stock], timer: 0, loose: loosen, pads: [] });
     pondThings(ponds[ponds.length - 1]);
     i++;
   }
@@ -5884,7 +6122,41 @@ function inPond(p, x, z, margin = 0) {
 
 // A pond's lily pads and reed clumps, each a thing of its own the storm can pick up (growth only), placed where
 // the pond's builder put them (no draws from the map's random numbers). Built again when the zone is reset.
+// Preserve the stock pond's seed and original meshes across editor replay.
+{
+  const dirty=new Set();
+  function update(p){
+    const bed=p.cuts.length?lakeBed([...p.blobs,...p.cuts],p.R,seeded(p.bedSeed),p.water):p.originalBed;
+    if(p.wm.geometry!==p.originalBed.geo)p.wm.geometry.dispose();
+    p.wm.geometry=bed.geo;p.distance=bed.distance;p.map=bed.map;p.bank=bed.bank;
+    if(!p.stones)p.stones=p.lm.geometry;
+    if(p.lm.geometry!==p.stones)p.lm.geometry.dispose();
+    if(!p.cuts.length)p.lm.geometry=p.stones;
+    else{
+      const copy=p.stones.clone(),pos=copy.attributes.position;
+      for(let i=0;i<pos.count;i+=3)if(p.cuts.some(([x,z,r])=>Math.hypot(pos.getX(i)-x,pos.getZ(i)-z)<r)){
+        for(let j=i;j<i+3;j++)pos.setXYZ(j,0,0,0);
+      }
+      p.lm.geometry=copy;
+    }
+    for(const m of p.plants||[]){
+      m.userData.editorHidden=!inPond(p,m.position.x,m.position.z,m.userData.type==='cattail'?.5:0);
+      m.visible=!m.userData.editorHidden;
+    }
+  }
+  land.stockCuts={
+    cut(x,z,r){
+      for(const p of ponds)if(Math.hypot(x-p.x,z-p.z)<p.R+r){
+        const v=p.g.worldToLocal(new THREE.Vector3(x,0,z));
+        p.cuts.push([v.x,v.z,r,r,true]);dirty.add(p);
+      }
+    },
+    flush(){for(const p of dirty)update(p);dirty.clear();},
+    reset(){for(const p of ponds)if(p.cuts.length){p.cuts=[];dirty.add(p);}}
+  };
+}
 function pondThings(p) {
+  p.plants=[];
   p.pads = [];
   for (const { type, parts, at, ry, ph } of p.loose) {
     const T = TYPES[type], m = new THREE.Mesh(bake(parts), objMat);
@@ -5893,6 +6165,8 @@ function pondThings(p) {
     m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: false, rx: 0, rz: 0, y0: 0, roll: 0, ph, scrap: 0 };
     scene.add(m);
     things.push(m);
+    p.plants.push(m);
+    if(p.cuts.length&&!inPond(p,at.x,at.z,type==='cattail'?.5:0)){m.visible=false;m.userData.editorHidden=true;}
     if (type === 'lilypad') p.pads.push(m);
   }
 }
@@ -5961,6 +6235,7 @@ const _qt = new THREE.Quaternion();
 
 // the storm has hold of a thing standing on the map
 function pullIn(g) {
+  if(g.userData.mapId)hooks.room?.removed(g.userData.mapId);
   const u = g.userData;
   u.cls = classOf(u.type);
   u.pull = { t: 0, v: new THREE.Vector3(), axis: new THREE.Vector3() };
@@ -7380,6 +7655,7 @@ const TRAFFIC = {
 };
 const trng = seeded(732101);
 const cars = [];
+let carSerial=0;
 const ROAD_LEN = ROAD_PTS[ROAD_PTS.length - 1].s;
 const ROAD_IN = ROAD_LEN + ROAD_TUNNEL.depth - 1, ROAD_OFF = -24;   // (s) deep in the tunnel; past the east edge
 const trafficT = { east: 3 + trng() * 6, west: 8 + trng() * 10 };   // the first cars come soon after the start
@@ -7410,14 +7686,15 @@ function sendCar(from) {
   const [type, variant] = TRAFFIC.mix[k], g = spawn(type, 0, 0, 0, { variant });
   placed.pop();   // (spawn noted its spot for the map's layout: a car on the move has none)
   const v = TRAFFIC.speed[0] + trng() * (TRAFFIC.speed[1] - TRAFFIC.speed[0]);
-  g.userData.car = { s, dir, v, vmax: v };
+  g.userData.mapId='car'+(++carSerial);
+  g.userData.car = { s, dir, v, vmax: v, variant };
   placeCar(g);
   cars.push(g);
   return true;
 }
 function updateTraffic(dt) {
   if (!started) return;
-  for (const end of ['east', 'west']) {
+  if(!hooks.room?.guest)for (const end of ['east', 'west']) {
     if ((trafficT[end] -= dt) > 0) continue;
     if (cars.length < TRAFFIC.max && sendCar(end)) trafficT[end] = TRAFFIC.every[0] + trng() * (TRAFFIC.every[1] - TRAFFIC.every[0]);
     else trafficT[end] = 1 + trng() * 2;   // full up, or its lane busy: try again shortly
@@ -7637,6 +7914,7 @@ function step(dt, t) {
   for (const p of ponds) for (const m of p.pads) if (!m.userData.caught) m.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob (until the storm takes them)
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
+    if(u.editorHidden)continue;
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
@@ -7704,7 +7982,8 @@ const focus = new THREE.Vector3();
 const SUN_DIR = new THREE.Vector3(0.6, 1.6, 0.4);
 const SUN_ROT = new THREE.Matrix4().lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)), SUN_INV = SUN_ROT.clone().invert();
 // the classic or the enhanced look (the dev menu switches; ?look=classic starts with the original)
-lookFx = createLook({ renderer, scene, camera, rt, sun, hemi, sky, groundMats: land.mats, prairie: PRAIRIE, SUN_DIR,
+land.useMask=true;
+lookFx = createLook({ paintWeights:land.weights, renderer, scene, camera, rt, sun, hemi, sky, groundMats: land.mats, prairie: PRAIRIE, SUN_DIR,
   onSun: () => { SUN_ROT.lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); SUN_INV.copy(SUN_ROT).invert(); shadowExt = 0; } });
 if (new URLSearchParams(location.search).get('look') === 'classic') lookFx.set({ enhanced: false });
 resize();
@@ -7753,7 +8032,7 @@ function updateCamera(dt) {
   const fogR2 = (scene.fog.far + 20) ** 2, cp = camera.position;
   for (let n = Math.min(things.length, 160); n > 0; n--) {
     const g = things[cullAt = (cullAt + 1) % things.length];
-    g.visible = (g.position.x - cp.x) ** 2 + (g.position.z - cp.z) ** 2 < fogR2;
+    g.visible = !g.userData.editorHidden && (g.position.x - cp.x) ** 2 + (g.position.z - cp.z) ** 2 < fogR2;
   }
 
   // shadows cover what the camera sees
@@ -7962,7 +8241,8 @@ renderer.setAnimationLoop(() => {
   stepOnce = false;
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   updateCamera(real);
-  hooks.mapFrame?.();
+  hooks.mapFrame?.();hooks.room?.frame(real,now);
+  land.animateCurrent(now*.001);
   placePickups();
   drawMinimap(real);
   drawZoneMap(real);
@@ -7983,6 +8263,8 @@ function clearDebris() {
 }
 // rebuild every object in the zone as it was at the start
 function resetEnvironment() {
+  junctions([highway]);
+  for(const m of customRoads.splice(0)){scene.remove(m);m.geometry.dispose();}
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
   pulled.length = 0;
@@ -7995,12 +8277,13 @@ function resetEnvironment() {
   hooks.beforeMapReset?.();
   buildWorld();
   hooks.reloadMap?.();
-  for (const p of ponds) { p.items = [...p.stock]; p.timer = 0; pondThings(p); }   // ponds restocked, their pads and reeds back
+  for (const p of ponds) { p.items = [...p.stock]; p.timer = 0; pondThings(p); }
+  land.ponds.clearMouthPlants();   // ponds restocked, their pads and reeds back
 }
 // world, tornado, counters and collected things back to the start
 function resetAll() {
   resetEnvironment();
-  st.p.set(0, 0, 0); st.v.set(0, 0, 0); st.shake = 0;
+  st.p.set(hooks.mapSpawn?.[0]??0, 0, hooks.mapSpawn?.[1]??0); st.v.set(0, 0, 0); st.shake = 0;
   setLevel(0);
   st.destroyed = 0;
   ammo.length = 0;
@@ -8200,8 +8483,21 @@ function mapCrow(item,index){
   const bird={index,p,phase:1,rate:23,rest:true,progress:1,bank:0,yaw:item.yaw*Math.PI/180,landed:-1};
   return {home:{x:p.x,z:p.z},birds:[bird],rng:seeded(item.seed),grounded:true,wait:4,age:0,duration:1};
 }
+const customRoads=[];
 function mapModel(item){
+  if(item.type==='road')return {geometry:roadGeometry(item,land.surfaceY)};
   const {type,seed:sd}=item;
+  if(type==='lilypad'||type==='cattail'){
+    const rnd=seeded(sd*7907+13);
+    if(type==='lilypad')return {parts:lilyPad(rnd,0,.014,0,.28+.32*rnd(),rnd()*Math.PI*2,
+      [0x697f43,0x708342,0x526e3d,0x61763c][Math.floor(rnd()*4)],sd%4)};
+    const parts=[],n=4+Math.floor(rnd()*6);
+    for(let j=0;j<n;j++){
+      const t=j*2.4,d=.63*Math.sqrt(j/n);
+      parts.push(...cattail(rnd,d*Math.cos(t),d*Math.sin(t),(.95+.72*rnd())*(1-d*.32),j===0||rnd()<.57));
+    }
+    return {parts};
+  }
   if(type==='crow'){
     const sets=crowParts();
     // Capture the resting pose using the same joints as the live birds.
@@ -8243,6 +8539,7 @@ function mapModel(item){
   }finally{Object.assign(LOOKS,looks);}
 }
 function playMap(items){
+  junctions([highway]);
   if(!items.length)return;
   const oldSeed=seed;
   try{
@@ -8258,7 +8555,10 @@ function playMap(items){
       for(const item of items){
         const {type,x,y,z,yaw,pitch,roll}=item;
         if(type==='crow')continue;
-        const {defs,parts}=mapModel(item);
+        const {defs,parts,geometry}=mapModel(item);
+        if(type==='road'){
+          const mesh=new THREE.Mesh(geometry,objMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);continue;
+        }
         if(type==='fence'){
           D.add(defs,null,{units:true,name:'fence',unitType:'post'});
           fenceSrc=null;
@@ -8278,6 +8578,7 @@ function playMap(items){
             whole:spec.whole,salvType:spec.salvType,planks:spec.planks??15,wreckAt:name==='farmhouse' ? .6 : .75});
         }else{
           const g=spawn(type,x,z,rot.y,{mapParts:parts,rx:rot.x,rz:rot.z});
+          if(item.uid)g.userData.mapId='a'+item.uid;
           g.rotation.copy(rot);g.position.copy(pos);
           const u=g.userData;
           u.y0=y;
@@ -8289,6 +8590,7 @@ function playMap(items){
         }
       }
     });
+    junctions([highway,...customRoads]);
   }finally{seed=oldSeed;}
 }
 
@@ -8299,7 +8601,34 @@ const devParam = new URLSearchParams(location.search).get('dev');
 if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
-    map: {scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
+    network:{
+      activity(){
+        const vehicles=cars.filter(g=>g.userData.car&&g.parent).map(({userData:u})=>[u.mapId,u.type,u.car.variant,u.car.s,u.car.dir,u.car.v,u.car.vmax]);
+        return {rail:train&&!train.off?[train.pos,train.dir,train.wait]:null,vehicles};
+      },
+      follow({rail,vehicles},gone){
+        if(train&&!train.off&&rail?.length===3&&rail.every(Number.isFinite)){
+          [train.pos,train.dir,train.wait]=rail;
+        }
+        if(!Array.isArray(vehicles)||vehicles.length>TRAFFIC.max)return;
+        const ids=new Set();
+        for(const [id,type,variant,s,dir,v,vmax] of vehicles){
+          if(!/^car[0-9]+$/.test(id)||gone.has(id)||!TRAFFIC.mix.some(a=>a[0]===type&&a[1]===variant)||![s,dir,v,vmax].every(Number.isFinite))continue;
+          ids.add(id);
+          let g=cars.find(o=>o.userData.mapId===id&&o.userData.car&&o.parent);
+          if(!g){g=spawn(type,0,0,0,{variant});placed.pop();g.userData.mapId=id;cars.push(g);}
+          g.userData.car={s,dir,v,vmax,variant};placeCar(g);
+        }
+        for(let i=cars.length-1;i>=0;i--){
+          const g=cars[i];if(ids.has(g.userData.mapId))continue;
+          if(g.userData.car)this.remove(g);cars.splice(i,1);
+        }
+      },
+      dimensions:l=>[tbl(WIDTH,l),tbl(HEIGHT,l)],
+      remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
+      spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
+    },
+    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },

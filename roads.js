@@ -1,48 +1,71 @@
-// The old two-lane highway across the zone: faded blacktop draped over the ground, a dotted yellow line down the
-// middle. Its course is in world.js (ROAD_PTS). At its west end it goes into a stone tunnel in the foothills.
+// Both authored and painted roads use the same cross-section and materials.
 import * as THREE from 'three';
-import { ROAD_PTS, ROAD_HALF, ROAD_TUNNEL, heightAt } from './world.js';
+import { ROAD_PTS, ROAD_TUNNEL, heightAt } from './world.js';
 import { portal, PORTALS } from './railway.js';
 
-const DASH = 3, GAP = 6;           // the centre line: 3 m of yellow, 6 m of gap
-const LINE_HALF = 0.09;            // half the width of the yellow
-const LIFT = 0.07;                 // how far the blacktop sits above the ground
-const MAX_H = 6;                   // the road stops where the land climbs into the hills
-
-export function buildRoads(scene) {
-  const pos = [], col = [], c = new THREE.Color();
-  const quad = (a, b, d, e, hex) => {   // two triangles, a b on one cross-section, d e on the next
-    c.setHex(hex);
-    for (const p of [a, b, d, b, e, d]) { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); }   // (wound to face up)
-  };
-  // cross-sections along the road: the middle, and the unit normal to its left
-  // (on into the tunnel at the west end, nearly to the dark at its back)
-  const end = ROAD_PTS[ROAD_PTS.length - 1], pts = [...ROAD_PTS];
-  for (let k = 1.5; k <= ROAD_TUNNEL.depth - 0.5; k += 1.5) pts.push({ x: end.x + end.dx * k, z: end.z + end.dz * k, dx: end.dx, dz: end.dz, s: end.s + k });
-  const secs = pts.map((p) => ({ x: p.x, z: p.z, nx: -p.dz, nz: p.dx, s: p.s, ok: heightAt(p.x, p.z) < MAX_H }));
-  const at = (S, o, h) => [S.x + S.nx * o, Math.max(heightAt(S.x + S.nx * o, S.z + S.nz * o), 0) + h, S.z + S.nz * o];
-  for (let i = 0; i < secs.length - 1; i++) {
-    const A = secs[i], B = secs[i + 1];
-    if (!A.ok || !B.ok) continue;
-    // the blacktop in two lanes, each a slightly different, patchy grey; a pale crumbling edge each side
-    const patch = ((i * 7919) % 13) / 13, grey = [0x3e3b38, 0x423f3b, 0x3a3734][Math.floor(patch * 3)];
-    const cuts = [-ROAD_HALF - 0.35, -ROAD_HALF, -0.05, 0.05, ROAD_HALF, ROAD_HALF + 0.35];
-    const hexes = [0x7a6e5c, grey, grey, (patch > 0.5 ? 0x45423e : grey), 0x7a6e5c];
-    const lifts = [LIFT * 0.5, LIFT, LIFT, LIFT, LIFT, LIFT * 0.5];   // the crumbling edges slope down from the blacktop, meeting it exactly
-    for (let k = 0; k < hexes.length; k++) {
-      quad(at(A, cuts[k], lifts[k]), at(A, cuts[k + 1], lifts[k + 1]), at(B, cuts[k], lifts[k]), at(B, cuts[k + 1], lifts[k + 1]), hexes[k]);
+function pavement(pts,surface,seed){
+    const n=pts.length-1;
+    const pos=[],col=[],rng=()=>((seed=seed*16807%2147483647)-1)/2147483646,tone=new THREE.Color();
+    const widths=[-4.6,-3.55,-3.3,-3.18,-2,-1,-.08,.08,1,2,3.18,3.3,3.55,4.6];
+    let prev;
+    for(let i=0;i<=n;i++){
+      const tangent=pts[Math.min(n,i+1)].clone().sub(pts[Math.max(0,i-1)]).normalize();
+      const row=widths.map(w=>{
+        if(Math.abs(w)>4)w*=.92+.16*rng();
+        const x=pts[i].x+w*tangent.z,z=pts[i].z-w*tangent.x;
+        return [x,surface(x,z)+.105-.012*Math.abs(w),z];
+      });
+      if(prev)for(let j=0;j<row.length-1;j++){
+        const c=j===0||j===12?0x897451:j===2||j===10?0xc2bbaa:j===6&&i%8<4?0xd7af59:0x4d4b49;
+        tone.setHex(c).multiplyScalar(.93+.14*rng());
+        for(const p of [prev[j],row[j],prev[j+1],prev[j+1],row[j],row[j+1]]){
+          pos.push(...p);col.push(tone.r,tone.g,tone.b);
+        }
+      }
+      prev=row;
     }
-    // the dotted yellow line, faded
-    if (A.s % (DASH + GAP) < DASH) quad(at(A, -LINE_HALF, LIFT + 0.015), at(A, LINE_HALF, LIFT + 0.015), at(B, -LINE_HALF, LIFT + 0.015), at(B, LINE_HALF, LIFT + 0.015), 0xc9a632);
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    geometry.computeVertexNormals();
+    geometry.userData.route=pts;geometry.userData.original=geometry.attributes.color.array.slice();return geometry;
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }));
-  mesh.receiveShadow = true;
-  // the tunnel mouth: the railway's design, wide enough for both lanes
-  portal(scene, ROAD_TUNNEL.x, ROAD_TUNNEL.z, ROAD_TUNNEL.fx, ROAD_TUNNEL.fz, PORTALS.road);
-  scene.add(mesh);
+
+export function roadGeometry(item,surface){
+  const curve=new THREE.CatmullRomCurve3(item.points.map(([x,z])=>new THREE.Vector3(x,0,z)));
+  curve.arcLengthDivisions=Math.max(200,item.points.length*16);
+  return pavement(curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/1.15))),surface,item.seed||1);
+}
+
+export function buildRoads(scene){
+  const end=ROAD_PTS.at(-1),path=[...ROAD_PTS];
+  for(let k=1.5;k<=ROAD_TUNNEL.depth-.5;k+=1.5)path.push({x:end.x+end.dx*k,z:end.z+end.dz*k});
+  const pts=path.filter(p=>heightAt(p.x,p.z)<6).map(p=>new THREE.Vector3(p.x,0,p.z));
+  const mesh=new THREE.Mesh(pavement(pts,(x,z)=>Math.max(0,heightAt(x,z)),1337),
+    new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-1}));
+  mesh.receiveShadow=true;scene.add(mesh);
+  portal(scene,ROAD_TUNNEL.x,ROAD_TUNNEL.z,ROAD_TUNNEL.fx,ROAD_TUNNEL.fz,PORTALS.road);
   return mesh;
+}
+
+// Trim shoulder and stripe colours wherever a different carriageway crosses them.
+export function junctions(meshes){
+  const cells=new Map(),key=(x,z)=>Math.floor(x/6)*10000+Math.floor(z/6);
+  for(const mesh of meshes)for(const p of mesh.geometry.userData.route){
+    const k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push({mesh,p});
+  }
+  const asphalt=new THREE.Color(0x4d4b49);
+  for(const mesh of meshes){
+    const {attributes:{position:v,color:c},userData}=mesh.geometry;
+    c.array.set(userData.original);
+    if(meshes.length>1)for(let i=0;i<v.count;i+=6){
+      const x=(v.getX(i)+v.getX(i+5))/2,z=(v.getZ(i)+v.getZ(i+5))/2;
+      let cross=false;
+      for(let u=-1;u<=1&&!cross;u++)for(let w=-1;w<=1&&!cross;w++){
+        cross=cells.get(key(x,z)+u*10000+w)?.some(a=>a.mesh!==mesh&&(a.p.x-x)**2+(a.p.z-z)**2<17);
+      }
+      if(cross)for(let j=i;j<i+6;j++)c.setXYZ(j,asphalt.r,asphalt.g,asphalt.b);
+    }
+    c.needsUpdate=true;
+  }
 }
