@@ -62,6 +62,10 @@ export function hillDepth(x, z) {
 // Mountains: rolling foothills, rocky slopes, peaks, then ridge after ridge further out. MTN scales them all (and
 // where the rock and the snow begin follows it).
 export const MTN = 0.25;
+// Reserved northwest basin. Fade its perimeter into the surrounding spurs.
+export function mountainDensity(x,z) {
+  return smooth(Math.hypot(x-HILL_X,z-HILL_Z),148,229);
+}
 function mountain(s, x, z) {
   if (s <= 0) return 0;
   return MTN * mountainFull(s, x, z);
@@ -81,7 +85,20 @@ function mountainFull(s, x, z) {
   const body = 140 * rise * massif * spur;
   const summits = 300 * peak * massif * spur * smooth(s, 50, 210);
   const far = 70 * Math.sin(s / 95 + noise(x / 300, z / 300) * 3) ** 2 * smooth(s, 300, 480);   // ranges beyond
-  return body + summits + roll + far;
+  // Broken escarpments follow the spurs. Their fronts rise in a few
+  // metres and their backs recede slowly, leaving shelves between them.
+  let cliffs=0;
+  if(s>106){
+    const line=s+27*(noise(along/86,3.7)-.5)+9*(noise(along/27,8)-.5);
+    const rough=ridged(along/53,s/134);
+    for(let k=0;k<4;k++){
+      const depth=line-[131,196,307,481][k];
+      const spur=smooth(noise(along/75,14+k*2.7),.46,.81);
+      cliffs+=spur*(28+53*rough)*smooth(depth,0,7+k*1.6)*(1-smooth(depth,14,68+k*15));
+    }
+    cliffs*=smooth(s,106,130)*mountainDensity(x,z);
+  }
+  return body + summits + roll + far + cliffs;
 }
 // The sea floor: sand down to the waterline, a shallow shelf, then deep water.
 function sea(z) {
@@ -365,7 +382,9 @@ function roadCutDist(x, z) {
 const C = (hex) => new THREE.Color(hex);
 const GRASS = [0xc9a85a, 0xc6a456, 0xcdac5e, 0xc3a253, 0xc9a85a];
 // The prairie: golden grass, dirt patches, greener draws, and worn dirt along the roads.
-let plainsKind = 0, landKind = 0;   // landKind: 1 where the open prairie is (the enhanced look paints it itself)
+// Per-face material codes for the detail masks in look.js. The base
+// colours are also used by the classic renderer and remain unchanged.
+let plainsKind = 0, landKind = 0; // 0 dirt, 1 prairie, 2 dry grass, 3 sand, 4 hill grass, 5 stone, 6 snow
 function plainsColour(x, z, tile) {
   plainsKind = 0;
   const cx = Math.floor((x + TILE / 2) / CELL), cz = Math.floor((z + TILE / 2) / CELL);
@@ -378,43 +397,76 @@ function plainsColour(x, z, tile) {
 }
 const GROUND_COLOUR = { plains: plainsColour };
 // the prairie's palette, for the enhanced look's own painting of it (look.js)
-export const PRAIRIE = { grass: GRASS, dirt: [0x9a7850, 0xa58458], green: 0xbaa556 };
+export const PRAIRIE = { dryZ: DRY_Z, beachZ: BEACH_Z, grass: GRASS, dirt: [0x9a7850, 0xa58458], green: 0xbaa556 };
 const _c = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
 // colour of the land at a triangle's centre, from what's there: prairie, foothills, rock, snow, dry grass, sand
 function landColour(x, z, h, steep, tile) {
   const s = hillDepth(x, z), n = hash2(Math.floor(x / 4), Math.floor(z / 4));
   landKind = 0;
-  if (h < WATER_Y - 0.05) return _c.setHex(n < 0.5 ? 0x9a8a62 : 0x8e7e58);               // sea floor
+  if (h < WATER_Y - 0.05) { landKind=3; return _c.setHex(n < 0.5 ? 0x9a8a62 : 0x8e7e58); } // sea floor
   if (s > 0) {
     h /= MTN; steep /= MTN;   // (judged as if full size)
     // snow: a gently wandering snowline; just above it snow only lies on the flatter faces, the steep rock shows
     // through, and higher up it covers everything but the sheerest cliffs
     const line = 135 + (noise(x / 170, z / 170) - 0.5) * 40, above = h - line;
-    if (above > 0 && steep < 0.45 + above / 30 && steep < 2.4) return _c.setHex(steep < 0.5 ? 0xf2f2ee : 0xe2e6ea);
-    const tone = noise(x / 60, z / 60);
-    if (Math.max(steep / ROCK_STEEP, h / ROCK_H) * rockEase(s) >= 1 && !thinRock(x, z)) return _c.setHex(tone < 0.33 ? 0x847868 : tone < 0.66 ? 0x7a6e60 : 0x6e6458).multiplyScalar(1.05 - Math.min(0.15, steep * 0.06));   // rock
-    if (h > 14) return _c.setHex(n < 0.5 ? 0x8e8452 : 0x84784a);                        // scrubby high grass
-    // foothills: the prairie greens and darkens as it rises
-    const t = smooth(s, 0, 50);
-    _c.setHex(tile && s < 25 ? GROUND_COLOUR[tile.zone](x, z, tile) : GRASS[Math.floor(n * GRASS.length)]);
-    return _c.lerp(_c2.setHex(n < 0.3 ? 0x8a8a4e : 0xa09a58), t);
+    if (above > 0 && steep < 0.45 + above / 30 && steep < 2.4) { landKind=6; return _c.setHex(steep < 0.5 ? 0xf2f2ee : 0xe2e6ea); }
+    landKind=4;
+    return _c.setHex(GRASS[0]); // the mesh colours wooded slopes at shared corners
   }
   // sand: drifting between two tones on a soft noise (never cell by cell, which left a sawtooth of light and dark
   // triangles), darkening smoothly to wet sand as it nears the water
   const drift = smooth(noise(x / 22, z / 22), 0.3, 0.7);
-  if (z > BEACH_Z) return _c.setHex(0xe2cfa0).lerp(_c2.setHex(0xd8c493), drift).lerp(_c2.setHex(0xb8a47a), 1 - smooth(h, WATER_Y + 0.05, WATER_Y + 0.5));
+  if (z > BEACH_Z) { landKind=3; return _c.setHex(0xe2cfa0).lerp(_c2.setHex(0xd8c493), drift).lerp(_c2.setHex(0xb8a47a), 1 - smooth(h, WATER_Y + 0.05, WATER_Y + 0.5)); }
   const base = _c.setHex(tile ? GROUND_COLOUR[tile.zone](x, z, tile) : GRASS[0]);
-  if (z > DRY_Z) return base.lerp(_c2.setHex(0xdcc79a).lerp(_c3.setHex(0xd4bc88), drift), smooth(z, DRY_Z, BEACH_Z) * 0.85);   // dry grass to the sand
+  if (z > DRY_Z) { landKind=2; return base.lerp(_c2.setHex(0xdcc79a).lerp(_c3.setHex(0xd4bc88), drift), smooth(z, DRY_Z, BEACH_Z) * 0.85); } // dry grass to the sand
   landKind = plainsKind;
   return base;
 }
 
-// A mesh from a grid of x positions by z positions (in order), at ground height, one flat colour per triangle.
-function gridMesh(xs, zs, colourAt, material) {
+// Shared, continuous samples on both sides of the tile edges. Avoid
+// selecting a random grass or dirt colour for an entire four-metre cell.
+function woodlandColour(x,z,h){
+  const s=hillDepth(x,z);
+  const warp=noise(x/31,z/31)-.5;
+  const shade=noise((x+9*warp)/19,(z-7*warp)/23)*.68+noise(x/8,z/11)*.32;
+  const moss=smooth(shade,.28,.78);
+  const high=smooth(h/MTN+warp*5,9,20);
+  _c.setHex(0xa09a58).lerp(_c2.setHex(0x8a8a4e),moss);
+  _c2.setHex(0x8e8452).lerp(_c3.setHex(0x84784a),moss);
+  _c.lerp(_c2,high);
+  return _c.lerp(_c2.setHex(GRASS[0]),1-smooth(s,0,47));
+}
+
+// The fractional part of kind 4 carries a continuous forest-edge blend.
+// A half unit keeps the entire range inside the forest shader branch.
+const FOREST_BLEND=.5;
+// Keep the grass/rock boundary continuous across all grid and tile edges.
+// The lower half of the material range measures woodland cover, the
+// upper half measures exposed stone. Both are interpolated across faces.
+export function stoneColour(x,z,out=new THREE.Color()){
+  const tone=noise(x/62,z/62)*.73+noise(x/17,z/17)*.27;
+  return out.setHex(0x685e57).lerp(_c3.setHex(0x998874),smooth(tone,.14,.83));
+}
+function hillside(x,z,h) {
+  const depth=hillDepth(x,z), slope=slopeAt(x,z);
+  const normal=new THREE.Vector3(-slope.x,1,-slope.z).normalize();
+  const exposure=depth<36 ? 0 : depth>260 ? 1 :
+    smooth(rockAt(x,z)+.23*(noise(x/13,z/13)-.5),.48,1.4);
+  const colour=woodlandColour(x,z,h).clone();
+  const stone=stoneColour(x,z,_c2);
+  const exposed=exposure*(.2+.8*mountainDensity(x,z));
+  colour.lerp(stone,exposed);
+  const kind=4+FOREST_BLEND*(smooth(depth,3,37)+exposed);
+  return {colour,kind,normal};
+}
+
+function gridMesh(xs, zs, colourAt, material, surfaces) {
   const nx = xs.length, nz = zs.length, hs = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) hs[j * nx + i] = heightAt(xs[i], zs[j]);
+  surfaces.push({xs,zs,hs});
   const tris = (nx - 1) * (nz - 1) * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9), kind = new Float32Array(tris * 3);
   let o = 0;
+  const samples=new Array(nx*nz), hillVertices=[];
   const put = (i, j) => { pos[o] = xs[i]; pos[o + 1] = hs[j * nx + i]; pos[o + 2] = zs[j]; o += 3; };
   const tri = (a, b, cc) => {
     const s = o;
@@ -423,7 +475,20 @@ function gridMesh(xs, zs, colourAt, material) {
     const span = Math.max(Math.abs(pos[s] - pos[s + 3]), Math.abs(pos[s] - pos[s + 6]), Math.abs(pos[s + 2] - pos[s + 5]), Math.abs(pos[s + 2] - pos[s + 8]), 0.1);
     const steep = (Math.max(pos[s + 1], pos[s + 4], pos[s + 7]) - Math.min(pos[s + 1], pos[s + 4], pos[s + 7])) / span;
     const c = colourAt(cx, cz, cy, steep);
-    for (let k = 0; k < 3; k++) { col[s + k * 3] = c.r; col[s + k * 3 + 1] = c.g; col[s + k * 3 + 2] = c.b; kind[s / 3 + k] = landKind; }
+    for (let k=0;k<3;k++){
+      const v=s+3*k;
+      let shade=c;
+      kind[v/3]=landKind;
+      if(landKind===4){
+        const [i,j]=k===0?a:k===1?b:cc;
+        const index=i+j*nx;
+        const sample=samples[index]??=hillside(xs[i],zs[j],hs[index]);
+        shade=sample.colour;
+        kind[v/3]=sample.kind;
+        hillVertices.push(v/3,index);
+      }
+      col[v]=shade.r; col[v+1]=shade.g; col[v+2]=shade.b;
+    }
   };
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
     // the same diagonal as three's PlaneGeometry, so the tiles look as they always did
@@ -435,6 +500,16 @@ function gridMesh(xs, zs, colourAt, material) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('landKind', new THREE.BufferAttribute(kind, 1));
   geo.computeVertexNormals();
+  // Share the light direction across the two triangles of each woodland
+  // cell, including cells bordering a different mesh. Keep cliffs faceted.
+  const normal=geo.attributes.normal;
+  const face=new THREE.Vector3();
+  for(let i=0;i<hillVertices.length;i+=2){
+    const v=hillVertices[i],sample=samples[hillVertices[i+1]];
+    face.fromBufferAttribute(normal,v);
+    const n=sample.kind<=4.74 ? sample.normal : face.lerp(sample.normal,1-.64*smooth(sample.kind,4.74,5)).normalize();
+    normal.setXYZ(v,n.x,n.y,n.z);
+  }
   geo.computeBoundingSphere();
   return new THREE.Mesh(geo, material);
 }
@@ -448,14 +523,60 @@ function outward(edge, dir) {
   return out;
 }
 
+// Use the same haze on the ridge meshes and the outcrops standing on them.
+export function mountainFog(sh) {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+      // At either tile boundary use the same fog as the plain and its
+      // props. Rounded distance outside both edges avoids a corner seam.
+      vec2 beyond = max(vec2(${BOUNDS.x0.toFixed(1)}, ${BOUNDS.z0.toFixed(1)}) - vDrift, vec2(0.));
+      float alpine = smoothstep(35., 245., length(beyond));
+      float fogFactor = smoothstep(fogNear * (1. + .6 * alpine),
+                                   fogFar * (1. + 1.6 * alpine), vFogDepth) * (1. - .04 * alpine);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+    #endif`);
+}
+
 // ---------- Building it ----------
 export function buildLand(scene) {
   const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Small scenery follows the visible triangles even on the coarser
+  // distant mesh. Use the same diagonal and vertex heights as gridMesh.
+  const surfaces=[];
+  function interval(axis,v){
+    let a=0,b=axis.length-1;
+    while(b-a>1){
+      const mid=(a+b)>>1;
+      if(axis[mid]<=v)a=mid;else b=mid;
+    }
+    return a;
+  }
+  function surfaceY(x,z){
+    for(const {xs,zs,hs} of surfaces){
+      if(x<xs[0]||x>xs[xs.length-1]||z<zs[0]||z>zs[zs.length-1])continue;
+      const i=interval(xs,x), j=interval(zs,z), n=xs.length, k=i+j*n;
+      const u=(x-xs[i])/(xs[i+1]-xs[i]), v=(z-zs[j])/(zs[j+1]-zs[j]);
+      return u+v<=1 ? hs[k]*(1-u-v)+hs[k+1]*u+hs[k+n]*v :
+        hs[k+n+1]*(u+v-1)+hs[k+1]*(1-v)+hs[k+n]*(1-u);
+    }
+    return heightAt(x,z);
+  }
+  // Every point of a terrain triangle is at least as high as its lowest
+  // corner. Bound the full footprint, including coarse distant cells.
+  function surfaceFloor(x,z,rx,rz){
+    let low=Infinity;
+    for(const {xs,zs,hs} of surfaces){
+      if(x+rx<xs[0]||x-rx>xs[xs.length-1]||z+rz<zs[0]||z-rz>zs[zs.length-1])continue;
+      const i0=interval(xs,x-rx),i1=interval(xs,x+rx)+1;
+      const j0=interval(zs,z-rz),j1=interval(zs,z+rz)+1;
+      for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++)low=Math.min(low,hs[i+xs.length*j]);
+    }
+    return Number.isFinite(low)?low:surfaceY(x,z);
+  }
   const tiles = [];
   for (const t of TILES) {
     const { x, z } = tileCentre(t);
     const m = gridMesh(range(x - TILE / 2, tileX1(t), CELL), range(z - TILE / 2, z + TILE / 2, CELL),
-      (cx, cz, h, steep) => landColour(cx, cz, h, steep, t), groundMat);
+      (cx, cz, h, steep) => landColour(cx, cz, h, steep, t), groundMat,surfaces);
     m.receiveShadow = true;
     scene.add(m);
     tiles.push(m);
@@ -482,16 +603,14 @@ export function buildLand(scene) {
         if(all(lessThan(abs(vDrift-uDrift[i].xy),uDrift[i].zw))) discard;
       }`);
 
-    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
-      float fogFactor = smoothstep(fogNear * 1.6, fogFar * 2.6, vFogDepth) * 0.96;
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
-    #endif`);
+    mountainFog(sh);
   };
   const colour = (cx, cz, h, steep) => landColour(cx, cz, h, steep, tileAt(cx, cz));
   const north = outward(BOUNDS.z0, -1).reverse(), west = outward(BOUNDS.x0, -1).reverse();
   const along = range(BOUNDS.x0, BOUNDS.x1, CELL);
   const down = [...north.slice(0, -1), ...range(BOUNDS.z0, BOUNDS.z1, CELL), ...range(BOUNDS.z1 + 8, BOUNDS.z1 + 200, 8)];
-  for (const m of [gridMesh(along, north, colour, rockMat), gridMesh(west, down, colour, rockMat)]) { m.receiveShadow = true; scene.add(m); }
+  const ranges=[gridMesh(along, north, colour, rockMat,surfaces), gridMesh(west, down, colour, rockMat,surfaces)];
+  for (const m of ranges) { m.receiveShadow = true; scene.add(m); }
   // the east edge: the land just stops, a cut face of earth dropping away into nothing
   {
     const zs = range(north[0], BOUNDS.z1 + 200, CELL * 2), x = BOUNDS.x1, pos = [], col = [];
@@ -509,7 +628,7 @@ export function buildLand(scene) {
     scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
   const ocean = buildOcean(scene);
-  return { tiles, ocean, setDrifts, mats: [groundMat, rockMat] };
+  return { tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };
 }
 
 // ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------

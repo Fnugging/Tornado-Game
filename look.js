@@ -16,6 +16,91 @@ import * as THREE from 'three';
 const BLUE = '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';
 
 
+// A seamless 32 m detail tile. The channels store changes in brightness,
+// never replacement colours. Generate once and let mipmaps filter the tiny
+// strokes as the camera rises. This uses no draws from the game RNG.
+function terrainDetail() {
+  const size=512, mask=size-1, data=new Uint8Array(size*size*4);
+  let seed=939173;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const noise=Array.from({length:65536},rand);
+  function field(x,y,n){
+    x*=n/size; y*=n/size;
+    const a=Math.floor(x), b=Math.floor(y);
+    const i=a&(n-1), j=b&(n-1), k=(a+1)&(n-1), l=(b+1)&(n-1);
+    let u=x-a, v=y-b;
+    u*=u*(3-2*u); v*=v*(3-2*v);
+    return (noise[i+256*j]*(1-u)+noise[k+256*j]*u)*(1-v)
+      +(noise[i+256*l]*(1-u)+noise[k+256*l]*u)*v-.5;
+  }
+  const clampByte=v=>Math.min(255,Math.max(0,Math.round(v)));
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=4*(x+y*size), band=field(x,y,8), patch=field(x,y,16);
+    const fleck=field(x,y,64), grit=rand()-.5;
+    const layers=band*.5+patch*.32+fleck*.18;
+    const ripple=Math.sin((y*29/size+band*.68+patch*.17)*Math.PI*2);
+    const wind=field(x,2*y,32);
+    data[i]=clampByte(128+Math.round((layers+.34*wind)*8)*9+grit*7);
+    data[i+1]=clampByte(128+layers*51+grit*14+
+      (ripple>.77?30:ripple<-.63?-27:0)*Math.max(0,Math.min(1,patch*2+.45)));
+    data[i+2]=clampByte(128+layers*78+field(x+patch*9,y+band*8,32)*48+fleck*33+grit*21);
+    data[i+3]=clampByte(128+Math.round(layers*10)*11+fleck*37+grit*24);
+  }
+  function mark(channel,x,y,amount){
+    const i=4*((Math.round(x)&mask)+size*(Math.round(y)&mask))+channel;
+    data[i]=clampByte(data[i]+amount);
+  }
+  // Bent grass tufts in uneven colonies. The small dark base connects
+  // the split tips and makes the silhouette readable at prairie scale.
+  for(let n=0;n<135;n++){
+    const cx=rand()*size, cy=rand()*size, lean=rand()*.8-.15;
+    for(let k=0;k<9;k++){
+      const x=cx+24*(rand()+rand()-1), y=cy+14*(rand()+rand()-1);
+      const h=2+rand()*5;
+      for(let i=-2;i<=2;i++)mark(0,x+i,y,-51);
+      for(let blade=-1;blade<=1;blade++){
+        const length=h*(blade===0?1:.74);
+        for(let j=1;j<=length;j++){
+          const px=x+j*(lean+blade*.51);
+          mark(0,px,y-j,-49);
+          mark(0,px+1,y-j,j>length*.56?70:23);
+        }
+      }
+    }
+  }
+  // Paired light and shade on small stones, then broken needles and twigs.
+  for(let n=0;n<1950;n++){
+    const c=n<400?1:n<900?2:3, x=rand()*size,y=rand()*size;
+    const w=1+Math.floor(rand()**3*5);
+    for(let j=0;j<w;j++){
+      mark(c,x+j,y,59);mark(c,x+j,y+1,-68);
+      if(w>3 && j>0 && j<w-1)mark(c,x+j,y-1,34);
+    }
+  }
+  for(let n=0;n<1030;n++){
+    const x=rand()*size,y=rand()*size,angle=rand()*Math.PI;
+    const dx=Math.cos(angle),dy=Math.sin(angle), len=3+rand()**2*11;
+    for(let i=0;i<len;i++){
+      mark(3,x+i*dx,y+i*dy,-65);
+      if(i<len*.65)mark(3,x+i*dx+dy,y+i*dy-dx,37);
+    }
+  }
+  // Neutral average even when distant mip levels collapse to one texel.
+  for(let c=0;c<4;c++){
+    let sum=0;
+    for(let i=c;i<data.length;i+=4)sum+=data[i];
+    const offset=128-Math.round(sum/(size*size));
+    for(let i=c;i<data.length;i+=4)data[i]=clampByte(data[i]+offset);
+  }
+  const tex=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.generateMipmaps=true;
+  tex.minFilter=THREE.LinearMipmapLinearFilter;
+  tex.magFilter=THREE.NearestFilter;
+  tex.needsUpdate=true;
+  return tex;
+}
+
 export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, groundMats, prairie, SUN_DIR, onSun }) {
   const bytes = Uint8Array.from(atob(BLUE), (c) => c.charCodeAt(0));
   const blue = new THREE.DataTexture(bytes, 64, 64, THREE.RedFormat, THREE.UnsignedByteType);
@@ -151,7 +236,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
   // draws and dirt patches as organic shapes with crisp edges, where the classic look has a square to a colour.
   // All the ground is then broken up into broad light and dark patches (posterised, so the edges stay crisp) and,
   // up close, stippled with darker and lighter specks of grass (fading out before they'd turn into pixel noise).
-  const detail = { value: 1 };
+  const detail = { value: 1 }, terrain = terrainDetail();
   const glsl = (hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
   const [G0, G1, G2, G3] = prairie.grass.slice(0, 4).map(glsl), GREEN = glsl(prairie.green), D0 = glsl(prairie.dirt[0]), D1 = glsl(prairie.dirt[1]);
   groundMats.forEach((m, n) => {
@@ -159,26 +244,67 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
     m.onBeforeCompile = (sh, r) => {
       prev?.call(m, sh, r);
       sh.uniforms.uDetail = detail;
-      sh.vertexShader = 'attribute float landKind; varying float vKind; varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.)).xyz; vKind = landKind;');
-      sh.fragmentShader = 'uniform float uDetail; varying float vKind; varying vec3 vWPos;\n'
+      sh.uniforms.uTerrain = {value:terrain};
+      const terrainPosition=m.userData.outcrop
+        ? 'vWPos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vKind=5.;'
+        : 'vWPos=(modelMatrix*vec4(transformed,1.)).xyz; vKind=landKind;';
+      sh.vertexShader = 'attribute float landKind; varying float vKind; varying vec3 vWPos;\n'
+        + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n'+terrainPosition);
+      sh.fragmentShader = 'uniform float uDetail; uniform sampler2D uTerrain; varying float vKind; varying vec3 vWPos;\n'
         + 'float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n'
         + 'float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gHash(i), gHash(i+vec2(1,0)), f.x), mix(gHash(i+vec2(0,1)), gHash(i+vec2(1,1)), f.x), f.y); }\n'
         + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
           if (uDetail > .5) {
             vec2 gp = vWPos.xz;
-            float dist = length(vViewPosition);
-            if (vKind > .5) {
-              vec2 q = gp + (vec2(gNoise(gp / 17. + 3.), gNoise(gp / 17. + 41.)) - .5) * 14.;
+            float dist = length(cameraPosition - vWPos);
+            // Sample in metres so adjoining tiles meet exactly. Mipmaps
+            // suppress shimmer at grazing angles and when zooming out.
+            vec2 bend = vec2(gNoise(gp/17.+3.),gNoise(gp/17.+41.))-.5;
+            vec2 uv = gp + bend*2.8 + vec2(.37,-.48)*vWPos.y*smoothstep(4.5,5.,vKind);
+            vec4 fine = texture2D(uTerrain,uv/32.) - vec4(128./255.);
+            vec4 mid = texture2D(uTerrain,(uv+vec2(7.,vWPos.y*.94))/73.) - vec4(128./255.);
+            float grass = fine.r*.96 + mid.r*.51;
+            float litter = fine.a*.9 + mid.a*.58;
+            float sand = fine.g*.69 + mid.g*.37;
+            float relief = litter;
+            bool woodland = vKind > 3.5 && vKind < 5.5;
+            if ((vKind > .5 && vKind < 1.5) || woodland) {
+              vec2 q = gp + bend * 14.;
               vec3 g = gNoise(q / 8.) < .5 ? ${G2} : ${G3};   // (two tones: a run of in-between ones drew thin lines along the edges)
               float green = gNoise(q / 34. + 70.) * .7 + gNoise(q / 9. + 90.) * .3;
               float dirt = gNoise(q / 23. + 20.) * .62 + gNoise(q / 6. + 40.) * .38;
               if (green > .78) g = ${GREEN};
               if (dirt > .8) g = dirt > .83 ? ${D0} : ${D1};
-              diffuseColor.rgb = g;
+              float forest = woodland ? clamp((vKind-4.)*2.,0.,1.) : 0.;
+              float cover = smoothstep(0.,1.,forest+bend.y*forest*(1.-forest));
+              diffuseColor.rgb = mix(g,diffuseColor.rgb,cover);
+              float floorDetail = mix(grass,litter,smoothstep(-.4,.3,bend.x+.13));
+              relief = mix(mix(grass,litter,smoothstep(.76,.82,dirt)),floorDetail,cover);
+              if(vKind>4.5){
+                float stone=clamp(2.*(vKind-4.5),0.,1.);
+                // Jagged fingers of turf, scree and fine gravel interrupt
+                // the rock edge, independent of triangle orientation.
+                float fault=gNoise((gp+bend*6.)/4.1)-.5;
+                float edge=stone+4.*stone*(1.-stone)*(.45*fault+.72*mid.b+.42*fine.a);
+                float exposed=smoothstep(.21,.78,edge);
+                float gravel=4.*stone*(1.-stone);
+                diffuseColor.rgb+=(exposed-stone)*vec3(-.078,-.082,.042);
+                relief=mix(relief,mid.b*1.48+fine.b*.92,exposed)+gravel*(fine.a+.48*mid.a);
+                // Continuous mineral mottling, shared across the hill and its rocks.
+                vec2 mineral=gp+vec2(.53,-.71)*vWPos.y;
+                float weather=gNoise(mineral/17.+bend)-.5;
+                diffuseColor.rgb*=1.+exposed*(weather*.23+fault*.09);
+              }
+            } else if(vKind > 5.5) {
+              relief = sand*.48 + mid.b*.13;
+
+            } else if(vKind > 1.5) {
+              float coast = smoothstep(${prairie.dryZ.toFixed(1)},${prairie.beachZ.toFixed(1)},gp.y+bend.x*6.);
+              relief = mix(grass,sand,coast);
             }
             float big = floor(gNoise(gp / 13.) * 5.) / 4. - .5, wide = gNoise(gp / 55. + 7.) - .5;
-            float speck = 0.;
-            diffuseColor.rgb *= 1. + big * .045 + wide * .08 + speck;
+            float detailLight = clamp(relief,-.38,.34)*(1.-smoothstep(48.,165.,dist));
+            diffuseColor.rgb *= 1. + big * .045 + wide * .08 + detailLight;
           }`);
     };
     m.customProgramCacheKey = () => 'ground-detail-' + n;   // (one each: the mountains have their own haze)

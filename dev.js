@@ -226,7 +226,7 @@ export function initDev(G) {
     }, { title: 'Spawn one just ahead of the tornado' }))),
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
-    h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['bears','Bears'], ['route90','Route 90'], ['outhouse','Outhouse'], ['beach', 'Beach']]
+    h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['bears','Bears'], ['berries','Berry bushes'], ['route90','Route 90'], ['outhouse','Outhouse'], ['beach', 'Beach']]
       .map(([k, label]) => btn(label, () => { G.teleport(...G.spots[k]); msg(worldMsg, `Teleported to the ${label.toLowerCase()}.`); }))),
     check('Show tile borders & edges', 'bounds'),
     setting('slopeWeaken'), setting('slopePush'), setting('waterWeaken'), setting('waterPush'),

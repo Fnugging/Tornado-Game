@@ -4,9 +4,9 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
-import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, PRAIRIE } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads } from './roads.js';
 import { createLook } from './look.js';
@@ -1603,6 +1603,190 @@ function highwaySign(route,wear){
   return parts;
 }
 
+// Shared patrol centers keep small family groups together. Each animal steers independently.
+const coyotes=[], birdGroups=[], birdMeshes=[], roosts=[];
+function populateCoyotes(first){
+  coyotes.length=0;
+  coyotes.push(first);
+  const roll=seeded(88479);
+  for(const count of [3,2,3,2,1,1,1,1]){
+    for(let attempt=0;attempt<900;attempt++){
+      const x=PLAINS.x0+42+roll()*(PLAINS.x1-PLAINS.x0-84);
+      const z=PLAINS.z0+42+roll()*(SHORE_Z-185-PLAINS.z0);
+      if(roadDist(x,z)<18 || railDist(x,z)<18 || GAS.onApron(x,z,20) ||
+         coyotes.some(g=>Math.hypot(x-g.position.x,z-g.position.z)<130) ||
+         placed.some(o=>o.r>1 && Math.hypot(x-o.x,z-o.z)<o.r+12))continue;
+      const home={x,z};
+      for(let i=0;i<count;i++){
+        const a=i*2*Math.PI/count;
+        const g=spawn('coyote',x+4*Math.cos(a),z+4*Math.sin(a),Math.PI/2-a);
+        g.userData.home=home;
+        coyotes.push(g);
+      }
+      break;
+    }
+  }
+}
+
+// Crows share three instanced meshes. Feathers fold against the flanks at rest.
+function makeCrows(count){
+  const body=[P('ico',0x222634,0,0,0,.235,.125,.13),
+    P('ico',0x161824,.16,.092,0,.12,.114,.108),
+    P('cone6',0x413d39,.307,.08,0,.047,.17,.052,0,0,-1.66),
+    P('box',0x181923,-.25,.014,0,.28,.035,.15,0,0,-.13)];
+  for(const side of [-1,1]){
+    body.push(P('ico',0xe2b772,.207,.116,side*.084,.014,.014,.014),
+      P('box',0x292420,-.025,-.115,side*.047,.021,.136,.019,0,0,-.3),
+      P('box',0x302621,.009,-.18,side*.047,.114,.014,.026));
+  }
+  const parts=[body];
+  for(const side of [-1,1]){
+    const wing=[P('ico',0x303442,-.01,0,side*.18,.172,.044,.236)];
+    for(let j=0;j<6;j++)wing.push(P('box',j%2?0x171923:0x232635,
+      .079-j*.047,0,side*(.407-.017*j),.057,.023,.37-.019*j,0,side*(-.09-.062*j),0));
+    parts.push(wing);
+  }
+  for(const p of parts){
+    const mesh=new THREE.InstancedMesh(bake(p),objMat,count);
+    mesh.frustumCulled=false;
+    mesh.castShadow=true;
+    birdMeshes.push(mesh);
+    scene.add(mesh);
+  }
+}
+function birdPoint(x,z){
+  return new THREE.Vector3(x,Math.max(0,heightAt(x,z))+.19,z);
+}
+function prepareBirds(){
+  for(const m of birdMeshes){scene.remove(m);m.geometry.dispose();m.dispose();}
+  birdMeshes.length=birdGroups.length=roosts.length=0;
+  for(const s of D.structures){
+    if(s.name==='fence'){
+      for(const pc of s.pieces)if(pc.unit && pc.ground)
+        roosts.push({pc,p:new THREE.Vector3(pc.p.x,pc.p.y+pc.he.y+.24,pc.p.z)});
+    }else if(s.name==='barn'||s.name==='farmhouse'){
+      // Use the highest surviving roof fitting, including on heavily weathered houses.
+      let best=-Infinity,pc;
+      for(const q of s.pieces){
+        const top=q.p.y+q.he.y;
+        if(top>best){best=top;pc=q;}
+      }
+      if(pc)roosts.push({pc,p:new THREE.Vector3(pc.p.x,best+.19,pc.p.z)});
+    }
+  }
+  const rng=seeded(20297), homes=[...new Set(coyotes.map(g=>g.userData.home)),...barnSpots];
+  let index=0;
+  for(const [i,home] of homes.entries()){
+    const size=i%3===1 ? 3+Math.floor(rng()*4) : 1;
+    const center=birdPoint(home.x,home.z);
+    const group={home,rng,birds:[],wait:0};
+    for(let j=0;j<size;j++){
+      const p=center.clone();
+      p.x+=j*1.25;p.y+=13+rng()*3;p.z+=j%2?2:-2;
+      group.birds.push({p,index:index++,phase:rng()*6.28,yaw:0});
+    }
+    birdGroups.push(group);
+    flyTo(group,i<10);
+  }
+  makeCrows(index);
+  drawBirds(0);
+}
+function flyTo(group,forage=false){
+  const {rng,home,birds}=group;
+  let dest,pc=null;
+  if(!forage && birds.length===1 && rng()<.55){
+    const choices=roosts.filter(r=>!r.pc.state && r.p.distanceTo(birds[0].p)>5 &&
+      Math.hypot(r.p.x-home.x,r.p.z-home.z)<100 && !birdGroups.some(g=>g.pc===r.pc));
+    if(choices.length){
+      const r=choices[Math.floor(rng()*choices.length)];
+      dest=r.p;pc=r.pc;
+    }
+  }
+  if(!dest){
+    for(let k=0;k<48;k++){
+      const a=rng()*6.283,d=forage ? 5+rng()*2 : 16+rng()*48;
+      const x=home.x+Math.cos(a)*d,z=home.z+Math.sin(a)*d;
+      if(x<PLAINS.x0 || x>PLAINS.x1 || z<PLAINS.z0 || z>PLAINS.z1 ||
+         roadDist(x,z)<9 || railDist(x,z)<8 || GAS.onApron(x,z,5) ||
+         placed.some(o=>o.r>1 && Math.hypot(o.x-x,o.z-z)<o.r+4))continue;
+      dest=birdPoint(x,z);break;
+    }
+    if(!dest)dest=birdPoint(home.x+11,home.z);
+  }
+  group.pc=pc;
+  group.grounded=false;
+  group.age=0;
+  group.duration=Math.max(3.4,birds[0].p.distanceTo(dest)/9);
+  group.arc=8+rng()*7;
+  group.bend=(rng()<.5?-1:1)*(6+rng()*9);
+  for(const [j,b] of birds.entries()){
+    b.from=b.p.clone();
+    b.to=dest.clone();
+    if(j){
+      const a=j*2.4;
+      b.to.x+=2.1*Math.cos(a);b.to.z+=2.1*Math.sin(a);
+    }
+  }
+}
+function updateBirds(dt,t){
+  for(let i=coyotes.length-1;i>=0;i--){
+    const g=coyotes[i];
+    if(!g.parent || !things.includes(g))coyotes.splice(i,1);
+    else g.userData.prey=null;
+  }
+  for(const group of birdGroups){
+    const {birds,pc,rng}=group;
+    const lead=birds[0].p;
+    if(pc?.state){flyTo(group);continue;}
+    if(group.grounded){
+      let startled=lead.distanceTo(st.p)<8;
+      if(!pc)for(const g of coyotes){
+        const h=g.userData.home;
+        if(Math.hypot(lead.x-h.x,lead.z-h.z)>9)continue;
+        const close=birds.reduce((a,b)=>a.p.distanceToSquared(g.position)<b.p.distanceToSquared(g.position)?a:b);
+        if(close.p.distanceTo(g.position)<2.65)startled=true;
+        else g.userData.prey=close.p;
+      }
+      group.wait-=dt;
+      if(startled || group.wait<=0)flyTo(group,!startled && group.home.ry===undefined && rng()<.48);
+      continue;
+    }
+    group.age+=dt;
+    const f=Math.min(1,group.age/group.duration), a=Math.PI*f, loft=Math.sin(a);
+    const w=f*f*(3-2*f);
+    for(const [j,b] of birds.entries()){
+      const x=b.p.x,z=b.p.z;
+      b.p.lerpVectors(b.from,b.to,w);
+      b.p.y+=loft*(group.arc+j*.24);
+      b.p.x+=loft*(group.bend+j*.84);
+      b.p.z+=loft*(Math.cos(a)*8+(j%2?1:-1)*j*1.24);
+      b.yaw=Math.atan2(z-b.p.z,b.p.x-x);
+    }
+    if(f>=1){group.grounded=true;group.wait=4+rng()*11;}
+  }
+  drawBirds(t);
+}
+const birdBody=new THREE.Object3D(), birdWing=new THREE.Object3D();
+function drawBirds(t){
+  for(const group of birdGroups)for(const b of group.birds){
+    const rest=group.grounded, cycle=t*23+b.phase;
+    birdBody.position.copy(b.p);
+    birdBody.rotation.set(0,b.yaw,rest ? -.16*Math.max(0,Math.sin(cycle*.22)) : .16*Math.cos(group.age/group.duration*Math.PI),'YXZ');
+    birdBody.updateMatrix();
+    birdMeshes[0].setMatrixAt(b.index,birdBody.matrix);
+    const beat=Math.sin(cycle)*(Math.sin(t*2+b.phase)>.64 ? .12 : .78);
+    for(const side of [-1,1]){
+      birdWing.position.set(.025,.04,side*.082);
+      birdWing.rotation.set(rest ? side*.12 : -side*beat,rest ? -side*1.44 : 0,0,'YXZ');
+      birdWing.scale.set(1,1,rest ? .62 : 1);
+      birdWing.updateMatrix();
+      birdWing.matrix.premultiply(birdBody.matrix);
+      birdMeshes[side===1?1:2].setMatrixAt(b.index,birdWing.matrix);
+    }
+  }
+  for(const m of birdMeshes)m.instanceMatrix.needsUpdate=true;
+}
+
 const COYOTE_SPRINT = 6.4, COYOTE_STRIDE = 2;
 function moveWildlife(g,u,dt,t) {
   const bear=u.type==="bear";
@@ -1613,7 +1797,8 @@ function moveWildlife(g,u,dt,t) {
   const home=u.home ??= Math.hypot(p.x,p.z)<6 ? {x:0,z:0} : {x:p.x-4,z:p.z};
   const x=p.x-home.x, z=p.z-home.z, radius=Math.hypot(x,z);
   const yaw=g.rotation.y;
-  const goal=flee ? Math.atan2(-dz,dx) :
+  const hunt=!bear && !flee && u.prey;
+  const goal=flee ? Math.atan2(-dz,dx) : hunt ? Math.atan2(p.z-hunt.z,hunt.x-p.x) :
     Math.atan2(x,z)+clamp(.65*(radius-4),-1.2,1.2);
   // Only test solid nearby props. Placement reservations also include
   // entire farms and empty ground, so they cannot serve as colliders.
@@ -1648,9 +1833,9 @@ function moveWildlife(g,u,dt,t) {
     u.target=target;
   }
   const turn=Math.atan2(Math.sin(u.target-yaw),Math.cos(u.target-yaw));
-  const limit=(flee ? 4.4 : 2.6)*dt;
+  const limit=(flee || hunt ? 4.4 : 2.6)*dt;
   g.rotation.y+=clamp(turn,-limit,limit);
-  const desired=(bear ? (flee ? 4.4 : .79) : (flee ? COYOTE_SPRINT : .85))*Math.max(0,Math.cos(turn));
+  const desired=(bear ? (flee ? 4.4 : .79) : (flee || hunt ? COYOTE_SPRINT : .85))*Math.max(0,Math.cos(turn));
   u.speed=(u.speed ?? 0)+(desired-(u.speed ?? 0))*(1-Math.exp(-10*dt));
   const step=u.speed*dt;
   if(step>0 && clear(g.rotation.y,step)){
@@ -2330,8 +2515,16 @@ const TYPES = {
   } },
   rowboat: { req:1, gain:4, r:1.6, large:true, build:beachSkiff },
   buoy: { req: 0, gain: 1, r: 0.5, build: ()=>salvage('buoy') },
-  pine: { req: 1.2, gain: 6, r: 1.4, large: true, build: () => {
-    const h=rr(5,8), v=Math.floor(rand()*6), width=rr(.92,1.1), yaw=rand()*Math.PI*2;
+  berrybush: {req:0,gain:2,r:.86,build:({variant}={})=>{
+    const v=variant??Math.floor(rand()*3),s=rr(.77,1.23);
+    return [P(shape('berries'+v,()=>berryGeometry(v)),0xffffff,0,0,0,s,s,s)];
+  }},
+  fieldstone: {req:0,gain:1,r:.44,build:()=>{
+    const v=Math.floor(rand()*6),s=rr(.13,.49);
+    return [P(shape('outcrop'+v,()=>foothillRock(v)),pick([0x998877,0x756e64,0x948579]),0,0,0,s,s*.85,s)];
+  }},
+  pine: { req: 1.2, gain: 6, r: 1.4, large: true, build: ({variant}={}) => {
+    const h=rr(4.3,9.3), draw=rand(), v=variant??Math.floor(draw*9), width=rr(.83,1.16), yaw=rand()*Math.PI*2;
     for(let i=0;i<7;i++) rand(); // Preserve the world layout.
     return [P(shape('ponderosa'+v,()=>foothillPine(v)),0xffffff,0,0,0,width,h/7,width,0,yaw,0)];
   } },
@@ -3473,12 +3666,12 @@ const D = createDestruction({
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); } },
 });
 const ONE = new THREE.Vector3(1, 1, 1);
-function buildBarn(x, z, ry) {
+function buildBarn(x, z, ry, abandoned=false) {
   if (building) [x, z] = offRoad(x, z, 10);
   let s = 0;
   for (let k = 0; k < 15; k++) s = rand();   // the same draws the old one-piece barn made, so the rest of the world stays where it was
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  const brng = seeded(Math.floor(s * 2147483645) + 1), decay = brng();   // each barn gets its own level of decay
+  const brng = seeded(Math.floor(s * 2147483645) + 1), decay = abandoned ? 1 : brng();   // each barn gets its own level of decay
   D.add(STRUCT.barn(brng, decay), m, { gain: 20, name: 'barn', decay, planks: 15, origin: new THREE.Vector3(x, 0, z) });   // (its spot, not its middle: other things keep clear of it)
   placed.push({ x, z, r: 7.5 });
   barnSpots.push({ x, z, ry });   // (its doors face (sin ry, cos ry): the farmhouses are set to face the same yard)
@@ -3503,7 +3696,8 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   if (T.structure) return buildTall(type, x, z, ry, opt);
   const parts = T.build(opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
-  const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat);
+  const standing=planting && (type==='pine'||type==='berrybush');
+  const m = new THREE.Mesh(standing ? BASE[parts[0].geo] : bake(parts.filter((p) => !p.leg && !p.pivot)), objMat);
   m.castShadow = !['bone', 'debris'].includes(type);   // too flat to need one
   if (hasLegs) m.userData.legs = hangLegs(m, parts);
   if (hasPivots) m.userData.pivots = hinge(m, parts, T.pivots);
@@ -3511,7 +3705,7 @@ function spawn(type, x, z, ry = rand() * Math.PI * 2, opt = {}) {
   const gy = Math.max(0, heightAt(x, z));   // (0 on the plains)
   m.position.set(x, (opt.y || 0) + gy, z);
   m.rotation.set(opt.rx || 0, ry, opt.rz || 0);
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: (opt.y || 0) + gy, roll: opt.roll || 0, ph: rand() * 6, legs: m.userData.legs, pivots: m.userData.pivots, scrap: T.scrap || 0 };
+  m.userData = { type, parts, standing, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: opt.rx || 0, rz: opt.rz || 0, y0: (opt.y || 0) + gy, roll: opt.roll || 0, ph: rand() * 6, legs: m.userData.legs, pivots: m.userData.pivots, scrap: T.scrap || 0 };
   scene.add(m);
   things.push(m);
   placed.push({ x, z, r: T.r });
@@ -3771,28 +3965,160 @@ function fencePosts(posts, span) {
 const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
 const ROLL_AXIS = new THREE.Vector3(WIND.z, 0, -WIND.x).normalize();
 
-// Fill one tile of the Great Plains around `centre`, within `area`. The north tile is filled exactly as the map
-// always was (same random numbers, same places); the south tile from its own seed, so its layout is its own.
+// Local +z faces the approach. Reserve whole sites before adding any loose scenery.
+const FARM_R = 6.2;
+const FARM_STYLES = ['farmhouse', 'farmhouse2', 'farmhouse3', 'farmhouse5'];
+function plotPoint({x,z,ry},u,v) {
+  const c=Math.cos(ry), s=Math.sin(ry);
+  return [x+c*u+s*v,z-s*u+c*v];
+}
+function plotFits(x,z,r,roadGap=6) {
+  return x>PLAINS.x0+r && x<PLAINS.x1-r && z>PLAINS.z0+r && z<PLAINS.z1-r &&
+    Math.hypot(x,z)>r+36 && !GAS.onApron(x,z,r+8) && !heightAt(x,z) &&
+    railDist(x,z)>Math.min(32,r+7) && roadDist(x,z)>r+roadGap && free(x,z,r,3);
+}
+
+// One continuous property line with braced corners. Leave the approach open.
+function yardFence(plot,corners,broken=false) {
+  const posts=[], span=3.2;
+  for(let k=1;k<corners.length;k++){
+    const [ax,az]=plotPoint(plot,...corners[k-1]), [bx,bz]=plotPoint(plot,...corners[k]);
+    const n=Math.round(Math.hypot(bx-ax,bz-az)/span), yaw=Math.atan2(az-bz,bx-ax);
+    for(let j=0;j<n || (j===n && k===corners.length-1);j++){
+      const x=ax+(bx-ax)*j/n,z=az+(bz-az)*j/n;
+      if(!free(x,z,.45,.5) || railDist(x,z)<7 || roadDist(x,z)<9 || GAS.onApron(x,z,4))return;
+      if(broken && ((k===2 && j===1) || (k===4 && j<=1)))continue;
+      const m=new THREE.Matrix4().compose(new THREE.Vector3(x,0,z),
+        new THREE.Quaternion().setFromEuler(_e.set(0,yaw,broken && j===2 ? .52 : rr(-.045,.045))),ONE);
+      posts.push({i:posts.length,m,corner:j===0,wood:pick(WOOD),ys:[.45,.8,1.12].map(y=>y-rr(0,.05))});
+    }
+  }
+  // Gaps have no wire or support references spanning the missing posts.
+  let index=0;
+  for(let i=0;i<posts.length;i++){
+    const p=posts[i],next=posts[i+1];
+    p.i=index++;
+    if(!next || new THREE.Vector3().setFromMatrixPosition(p.m).distanceTo(new THREE.Vector3().setFromMatrixPosition(next.m))>4.6){
+      p.ys=[];index++;
+    }
+  }
+  for(const {m} of posts)placed.push({x:m.elements[12],z:m.elements[14],r:.4});
+  D.add(fencePosts(posts,span),null,{units:true,name:'fence',unitType:'post'});
+}
+
+function settlePlains(){
+  const sites=[], towers=[], mills=[];
+  const apart=(list,x,z,d)=>list.every(p=>Math.hypot(p.x-x,p.z-z)>=d);
+  const sample=()=>[rr(PLAINS.x0+32,PLAINS.x1-32),rr(PLAINS.z0+32,PLAINS.z1-32)];
+  // Isolated homesteads and occasional pairs. Reserve the truck before scattering clutter.
+  for(let i=0,tries=0;i<12 && tries<1200;tries++){
+    const [x,z]=sample(), lot={x,z,ry:rr(0,2*Math.PI)};
+    const pair=i===3 || i===9;
+    if(z>SHORE_Z-145 || !apart(sites,x,z,128) || !plotFits(x,z,pair?23:13,10))continue;
+    sites.push(lot);
+    for(const u of pair?[-11,11]:[0]){
+      const [px,pz]=plotPoint(lot,u,rr(-1,1)), ry=lot.ry+rr(-.23,.23);
+      spawn('mobilehome',px,pz,ry);
+      const pad={x:px,z:pz,ry};
+      spawn('pickup',...plotPoint(pad,3.6,7.4),ry+Math.PI/2+rr(-.35,.35),{tone:rand()<.5?'green':'red'});
+      placed.push({x:px,z:pz,r:8,trailerYard:pad});
+    }
+    i++;
+  }
+  trailerJunk();
+
+  buildPaddocks();
+  let houses=0;
+  function farm(lot,ranch){
+    const {x,z,ry}=lot, at=(u,v)=>plotPoint(lot,u,v);
+    const side=rand()<.5?-1:1, grain=!ranch && rand()<.43;
+    sites.push(lot);
+    const abandoned=barnSpots.length===6 || barnSpots.length===14;
+    buildBarn(x,z,ry,abandoned);
+    {
+      const [hx,hz]=at(side*rr(18,21),rr(12,17)), [ax,az]=at(0,12);
+      buildFarmhouse(hx,hz,Math.atan2(ax-hx,az-hz),seeded(Math.floor(rr(1,2147483640))),
+        abandoned ? 1 : rr(.1,.75),FARM_STYLES[houses++%FARM_STYLES.length]);
+    }
+    function put(type,u,v,angle=ry,opt={}){
+      const [px,pz]=at(u,v);
+      if(placed.some(o=>!(ranch && o.pen?.farm===lot) && Math.hypot(o.x-px,o.z-pz)<o.r+TYPES[type].r+1))return false;
+      spawn(type,px,pz,angle,opt);
+      return true;
+    }
+    function storage(type,u,v,lean){
+      const decay=rand();
+      return put(type,u,v,ry,{decay,minDecay:.28,rx:rr(-lean,lean)*decay,rz:rr(-lean,lean)*decay});
+    }
+    if(abandoned){
+      yardFence(lot,[[-10,8],[-18,9],[-24,4],[-23,-9],[-17,-16],[-9,-14],[-9,5]].map(([u,v])=>[u*side,v]),true);
+      put('skull',side*-16,-4);
+      put('ribs',side*-14,-3);
+      put('bone',side*-17,-2);
+      put('bone',side*-15,-6);
+      put('trough',side*-20,3,ry+.35);
+      put('wheel',side*9,4);
+      return;
+    }
+    if(grain)storage('silo',side*12,-5,.04);
+    if(!grain || rand()<.86){
+      put('trough',-side*13,3);
+      if((ranch || rand()<.78) && apart(mills,x,z,92) && put('windmill',-side*14,-5,ry+.3))mills.push(lot);
+    }
+    if(towers.length<4 && rand()<.35){
+      const [tx,tz]=at(side*16,-9);
+      if(apart(towers,tx,tz,235) && roadDist(tx,tz)>36 && storage('watertower',side*16,-9,.07))towers.push({x:tx,z:tz});
+    }
+    if(rand()<.85)put('tractor',-side*rr(10,16),rr(10,15),ry+pick([0,Math.PI/2])+rr(-.3,.3),{rz:rr(-.04,.04)});
+    for(let j=0;j<(grain?5:3);j++)put('hay',-side*(11+j%3*3),-12-3*Math.floor(j/3),ry);
+    put('crate',side*9,5);
+    if(rand()<.65)put('wheel',side*10,2);
+    if(!ranch){
+      const end=rr(11,19), back=rr(19,22);
+      const edge=[[-19,end],[-23,end-6],[-24,-9],[-20,-back+3],[-12,-back],[rr(7,14),-back+rr(-1,2)]];
+      if(grain)edge.push([21,-15],[23,-4]);
+      yardFence(lot,edge.map(([u,v])=>[u*side,v]));
+    }
+    // Keep the shared entrance and turning space clear of scattered objects.
+    for(const v of [12,21]){const [x,z]=at(0,v);placed.push({x,z,r:5});}
+  }
+  for(const P of pens)farm(P.farm,true);
+  for(let i=pens.length,tries=0;i<20 && tries<1600;tries++){
+    const [x,z]=sample();
+    if(z>SHORE_Z-220 || !apart(sites,x,z,112) || !plotFits(x,z,32))continue;
+    let near=Infinity,ry=0;
+    for(const p of ROAD_PTS){
+      const d=(p.x-x)**2+(p.z-z)**2;
+      if(d<near){near=d;ry=Math.atan2(p.x-x,p.z-z);}
+    }
+    farm({x,z,ry:ry+rr(-.25,.25)},false);
+    i++;
+  }
+  // Compact leases with parallel pump rows and a service aisle.
+  for(let i=0,tries=0;i<5 && tries<1200;tries++){
+    const [x,z]=sample();
+    if(!apart(sites,x,z,88) || !plotFits(x,z,26,12))continue;
+    const lot={x,z,ry:rr(-.5,.5)+pick([0,Math.PI/2])};
+    sites.push(lot);
+    const pads=[['derrick',-10,-10],['derrick',10,-10],['pumpjack',-15,9],['pumpjack',0,9],['pumpjack',15,9]];
+    for(const [type,u,v] of pads){
+      if((u===10 || u===-15) && rand()<.4)continue;
+      spawn(type,...plotPoint(lot,u+rr(-1,1),v+rr(-1,1)),lot.ry);
+    }
+    i++;
+  }
+  // A few isolated wells beyond the larger oil leases.
+  for(let i=0,tries=0;i<6 && tries<500;tries++){
+    const [x,z]=sample();
+    if(!apart(sites,x,z,55) || !plotFits(x,z,6,10))continue;
+    spawn('derrick',x,z,rr(0,Math.PI));
+    sites.push({x,z});i++;
+  }
+}
+
+// Loose prairie scenery comes after all properties have been reserved.
 function populatePlains() {
   const cx = centre.x, cz = centre.z;
-  const barnsAt = [];
-  // big, rare things far out
-  for (let i = 0, tries = 0, n = many(8); i < n && tries < 400; tries++) {
-    const a = rand() * Math.PI * 2, d = rr(130, 265), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-    if (!free(x, z, 9, 25)) continue;
-    const ry = rand() * Math.PI * 2;
-    buildBarn(x, z, ry);
-    barnsAt.push([x, z]);
-    const tx = x + Math.cos(ry) * 11, tz = z - Math.sin(ry) * 11;
-    if (free(tx, tz, 1.4)) spawn('trough', tx, tz);
-    i++;
-  }
-  for (let i = 0, tries = 0, n = many(16); i < n && tries < 300; tries++) {
-    const a = rand() * Math.PI * 2, d = rr(45, 250), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-    if (!free(x, z, 1, 6)) continue;
-    fenceLine(x, z, rand() * Math.PI, Math.floor(rr(7, 18)));
-    i++;
-  }
   // dead trees anywhere on the map; a tree never stands near another of the same style
   const TREE_SAME_GAP = 45, treesAt = [[], [], []];
   for (let i = 0, tries = 0, n = many(30); i < n && tries < 3000; tries++) {
@@ -3805,11 +4131,6 @@ function populatePlains() {
     treesAt[style].push([x, z]);
     i++;
   }
-  scatter('trough', 8, 60, 270, 10);
-  for (let i = 0, n = manyTries(16); i < n; i++) {               // hay bales sit in little groups
-    const a = rand() * Math.PI * 2, d = rr(45, 270), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-    for (let k = 0; k < 3; k++) { const hx = x + rr(-4, 4), hz = z + rr(-4, 4); if (free(hx, hz, 0.9, 0.5)) spawn('hay', hx, hz); }
-  }
   scatter('crate', 34, 14, 270, 6);
   scatter('wheel', 18, 18, 270, 6);
   for (let i = 0, n = manyTries(46); i < n; i++) {               // skulls with a few scattered bones
@@ -3820,33 +4141,6 @@ function populatePlains() {
   }
   scatter('debris', 90, 6, 275, 3);
   scatter('tumbleweed', 150, 6, 275, 3, () => ({ y: 0.45, roll: rand() < 0.4 ? rr(0.8, 2.2) : 0 }));
-  // large things for Hurl, placed last so the rest of the map keeps its layout
-  // grain silos stand right beside half of the barns, picked at random; each one weathered to its own degree
-  const aging = (lean) => { const decay = rand(); return { decay, rz: rr(-1, 1) * decay * lean, rx: rr(-1, 1) * decay * lean }; };
-  const siloBarns = barnsAt.map((b) => [rand(), b]).sort((a, b) => a[0] - b[0]).slice(0, Math.ceil(barnsAt.length / 2)).map(([, b]) => b);
-  for (const [bx, bz] of siloBarns) {
-    for (let tries = 0; tries < 40; tries++) {
-      const a = rand() * Math.PI * 2, d = rr(10.5, 12.5), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d;
-      if (!free(x, z, TYPES.silo.r, 0.5)) continue;
-      spawn('silo', x, z, undefined, { ...aging(0.04), minDecay: .28 });
-      break;
-    }
-  }
-  // water towers out on their own, leaning more the older they are
-  scatter('watertower', 6, 40, 260, 12, () => ({ ...aging(0.07), minDecay: .28 }));
-  // rusty tractors: one or two parked by each barn, plus a few abandoned out in the fields
-  const tilt = () => ({ rz: rr(-0.05, 0.05), rx: rr(-0.04, 0.04) });   // settled unevenly into the dirt
-  for (const [bx, bz] of barnsAt) {
-    const n = rand() < 0.5 ? 1 : 2;
-    for (let k = 0, tries = 0; k < n && tries < 40; tries++) {
-      const a = rand() * Math.PI * 2, d = rr(12, 20), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d;
-      if (!free(x, z, TYPES.tractor.r, 1.5)) continue;
-      spawn('tractor', x, z, undefined, tilt());
-      k++;
-    }
-  }
-  scatter('tractor', 4, 40, 250, 6, tilt);
-  scatter('mobilehome', 6, 50, 270, 8);
 }
 // The edges of the plains: driftwood, rowboats, docks and fishing shacks on the south beach, buoys in the shallows;
 // pines, boulders, cabins, fence lines and mines in the foothills along the north and west.
@@ -3948,12 +4242,6 @@ function populateEdges() {
     for(const [back,r] of [[7,8],[15,12],[23,9],[28,5]])
       placed.push({x:x-fx*back,z:z-fz*back,r});
   }
-  for (let i = 0, tries = 0; i < 6 && tries < 800; tries++) {   // old fence lines running along the slope
-    const { x, z } = hillSpot(1, 10);
-    if (!onHill(x, z, 0, 12, 0.6) || !free(x, z, 1, 8)) continue;
-    fenceLine(x, z, z < HILL - 2 ? rr(-0.2, 0.2) : Math.PI / 2 + rr(-0.2, 0.2), Math.floor(rr(6, 12)));
-    i++;
-  }
   for (let i = 0, tries = 0; i < 150 && tries < 3000; tries++) {
     const { x, z } = hillSpot(2, 44);
     if (!onHill(x, z, 1, 46, 1.4) || !free(x, z, 1.4, 3)) continue;
@@ -3966,14 +4254,6 @@ function populateEdges() {
   }
 }
 
-// the old oil field: derricks and nodding pumpjacks dotted about a tile (their own random numbers, so the rest stays put)
-function oilField(n) {
-  const keep = seed;
-  seed = n;
-  scatter('derrick', 7, 45, 270, 10);
-  scatter('pumpjack', 12, 35, 270, 7);
-  seed = keep;
-}
 // Build every object in the world. Runs again (same seeds) to reset it.
 const SOUTH_SEED = 777001, EAST_SEED = 913007;
 // While the world is laid out, anything that would stand on the road is slid straight out from it until it's clear
@@ -4060,6 +4340,327 @@ function placeWildlifeAndSigns(){
   }
 }
 
+// Shared canopy geometry while standing. Release an individual tree into
+// the regular physics system the first time it comes within wind range.
+const stands=[];
+function groupStands(){
+  const groups=new Map(), matrix=new THREE.Matrix4(), local=new THREE.Matrix4();
+  for(const g of things){
+    const u=g.userData;
+    if(!u.standing)continue;
+    const key=u.parts[0].geo+':'+Math.floor(g.position.x/165)+':'+Math.floor(g.position.z/165);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(g);
+  }
+  for(const trees of groups.values()){
+    const mesh=new THREE.InstancedMesh(trees[0].geometry,objMat,trees.length);
+    trees.forEach((g,i)=>{
+      const u=g.userData,p=u.parts[0];
+      g.updateMatrix();
+      matrix.multiplyMatrices(g.matrix,local.compose(p.pos,p.quat,p.scale));
+      mesh.setMatrixAt(i,matrix);
+      u.stand=mesh;u.slot=i;
+      g.layers.disableAll();
+    });
+    mesh.castShadow=mesh.receiveShadow=true;
+    scene.add(mesh); stands.push(mesh);
+  }
+}
+function releaseTree(g){
+  const u=g.userData;
+  u.stand.setMatrixAt(u.slot,new THREE.Matrix4().makeScale(0,0,0));
+  u.stand.instanceMatrix.needsUpdate=true;
+  u.stand=null;u.standing=false;
+  g.geometry=bake(u.parts);g.layers.enable(0);g.visible=true;
+}
+
+const berrySpot=[];
+function dressForest(){
+  const rand=seeded(832987), range=(lo,hi)=>lo+rand()*(hi-lo);
+  const forest=things.filter(g=>g.userData.type==='pine');
+  const original=forest.length;
+  const busy=new Map();
+  const key=(i,j)=>i*2048+j;
+  function reserve(o){
+    const k=key(Math.floor(o.x/10),Math.floor(o.z/10));
+    if(!busy.has(k))busy.set(k,[]);
+    busy.get(k).push(o);
+  }
+  placed.forEach(reserve);
+  function clear(x,z,r){
+    const density=mountainDensity(x,z);
+    if(density<.02 || rand()>density)return false;
+    if(Math.hypot(x-lookoutSpot[0],z-lookoutSpot[1]+18)<13 ||
+       (Math.abs(x-lookoutSpot[0])<6 && Math.abs(z-lookoutSpot[1])<17))return false;
+    for(const m of mineSpots){
+      const dx=x-m.x,dz=z-m.z;
+      if(dx*dx+dz*dz<19**2 || Math.hypot(dx-17*Math.sin(m.ry),dz-17*Math.cos(m.ry))<10)return false;
+    }
+    if(railDist(x,z)<5+r || roadDist(x,z)<ROAD_HALF+2+r || z>SHORE_Z-40 || x>PLAINS.x1-7)return false;
+    const a=Math.floor(x/10),b=Math.floor(z/10);
+    for(let i=a-2;i<=a+2;i++)for(let j=b-2;j<=b+2;j++){
+      const cells=busy.get(key(i,j));
+      if(cells)for(const o of cells)if((o.x-x)**2+(o.z-z)**2<(o.r+r)**2)return false;
+    }
+    return true;
+  }
+  // Clusters follow existing stands. A local random stream keeps landmarks
+  // fixed even when the number of plants changes.
+  function scatterAround(type,count,minDepth,maxRock,gap){
+    let added=0;
+    for(let tries=0;added<count && tries<count*55;tries++){
+      const anchor=forest[Math.floor(rand()*original)].position;
+      const a=rand()*Math.PI*2,d=range(3,22);
+      const x=anchor.x+d*Math.cos(a),z=anchor.z+d*Math.sin(a);
+      const depth=hillDepth(x,z);
+      if(depth<minDepth||depth>227||!clear(x,z,gap)||rockAt(x,z)>maxRock)continue;
+      const opt=type==='pine'?{variant:rand()<.29?9+Math.floor(rand()*3):Math.floor(rand()*9)}:{};
+      spawn(type,x,z,rand()*6.283,opt);
+      reserve(placed[placed.length-1]);
+      if(type==='berrybush' && (!berrySpot.length || Math.abs(x)+Math.abs(z-HILL)<Math.abs(berrySpot[0])+Math.abs(berrySpot[1]-8-HILL)))
+        berrySpot.splice(0,3,x,z+8,0);
+      added++;
+    }
+  }
+  berrySpot.length=0;
+  const treeTarget=2*1413; // twice the original forest on the two plains tiles
+  scatterAround('pine',treeTarget-original,1,.88,1.89);
+  scatterAround('boulder',148,6,1.1,1.95);
+  scatterAround('fieldstone',386,2,1.12,.55);
+  scatterAround('berrybush',173,2,.73,.99);
+  groupStands();
+}
+
+// The grass/stone boundary is irregular. Sample the actual exposure there,
+// then fan smaller fragments out downhill from each larger stone.
+const screeRoots=[];
+function scatterScree(block) {
+  const rand=seeded(93317);
+  let count=0;
+  for(let i=0;i<4400 && count<260;i++){
+    const north=rand()<.39, d=67+rand()*152;
+    const x=north?HILL-80+rand()*(PLAINS.x1-HILL+70):HILL-d;
+    const z=north?HILL-d:HILL-80+rand()*(SHORE_Z-HILL+20);
+    if(mountainDensity(x,z)<.38 || roadDist(x,z)<17 || railDist(x,z)<16)continue;
+    if(mineSpots.some(o=>Math.hypot(o.x-x,o.z-z)<40) ||
+       Math.hypot(x-lookoutSpot[0],z-lookoutSpot[1]+18)<24)continue;
+    const exposure=rockAt(x,z);
+    if(exposure<.61 || exposure>1.19 || heightAt(x,z)<1)continue;
+    const slope=slopeAt(x,z), down=Math.atan2(slope.z,slope.x)+Math.PI;
+    const size=.48+rand()**2*1.58, yaw=down+Math.PI*.5;
+    block(x,z,size,size*(.67+rand()*.53),size*.83,yaw);
+    screeRoots.push({x,z,size});
+    const pieces=3+Math.floor(rand()*6);
+    for(let j=0;j<pieces;j++){
+      const a=down+(rand()-.5)*3.84;
+      const t=rand(), length=size*(1.05+2*t)+t*2.4;
+      const w=(.14+rand()*.54)*size*(1-.72*t);
+      block(x+length*Math.cos(a),z+length*Math.sin(a),w,w*(.5+rand()*.7),w*.89,a);
+    }
+    count++;
+  }
+}
+
+// Fixed ground cover stays behind when the tornado pulls out a tree.
+// Tapered bent blades, dark at the roots with straw-coloured tips.
+function forestGrass(){
+  const rand=seeded(823551), b=new Builder(), V=THREE.Vector3;
+  for(let i=0;i<9;i++){
+    const a=i*2.4, dx=Math.cos(a),dz=Math.sin(a), radius=.13*rand();
+    const h=.24+rand()*.32, lean=.04+rand()*.24, w=.026+rand()*.037;
+    const p=(t,side)=>new V(dx*(radius+lean*t*t)-dz*side*w,t*h, dz*(radius+lean*t*t)+dx*side*w);
+    const l=p(.48,-.65), r=p(.48,.65);
+    b.quad(p(-.34,-1),p(-.34,1),r,l,[.55,.58,.45]);
+    b.tri(l,r,p(1,0),[1.14,1.08,.92]);
+  }
+  const geo=b.geometry(), mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  const patches=new Map(), dummy=new THREE.Object3D();
+  function patch(x,z,radius,number){
+    if(hillDepth(x,z)<1 || mountainDensity(x,z)<.05 || rockAt(x,z)>.88)return;
+    const a=rand()*6.283, tint=rand();
+    const col=new THREE.Color(tint<.36?0x7e843e:tint<.79?0x949249:0xb09c59);
+    for(let j=0;j<number;j++){
+      const angle=a+(rand()-.5)*2.9, d=radius*(.86+rand()*.42)+rand()*.29;
+      const px=x+Math.cos(angle)*d, pz=z+Math.sin(angle)*d;
+      if(roadDist(px,pz)<ROAD_HALF+.55 || railDist(px,pz)<2.6)continue;
+      const s=.55+.78*rand();
+      dummy.position.set(px,land.surfaceY(px,pz)-.027,pz);
+      dummy.rotation.set(0,rand()*6.283,0);
+      dummy.scale.set(s,s*(.72+.46*rand()),s);dummy.updateMatrix();
+      const key=Math.floor(px/140)*100+Math.floor(pz/140);
+      if(!patches.has(key))patches.set(key,[]);
+      patches.get(key).push([dummy.matrix.clone(),col]);
+    }
+  }
+  for(const g of things){
+    const {type,parts}=g.userData, {x,z}=g.position;
+    if(type==='pine' && rand()<.72)patch(x,z,.42,2+Math.floor(rand()*4));
+    if(type==='boulder'||type==='fieldstone')patch(x,z,parts[0].scale.x,3+Math.floor(rand()*4));
+    if(type==='berrybush')patch(x,z,.73,3);
+  }
+  for(const {x,z,size} of screeRoots)patch(x,z,size,4);
+  for(const clump of patches.values()){
+    const mesh=new THREE.InstancedMesh(geo,mat,clump.length);
+    clump.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
+    mesh.receiveShadow=true;
+    scene.add(mesh);
+  }
+}
+
+// Use the material values of the rendered triangles, including their
+// corners. Random circles in the foothills can miss a narrow exposed band.
+function fillRockEdge(block){
+  const rand=seeded(92773), candidates=[];
+  for(const mesh of land.tiles.concat(land.ranges)){
+    const {landKind:k,position:p}=mesh.geometry.attributes;
+    for(let i=0;i<k.count;i+=3){
+      const a=k.getX(i),b=k.getX(i+1),c=k.getX(i+2);
+      if(Math.min(a,b,c)<4.5 || Math.max(a,b,c)>5)continue;
+      const cover=(a+b+c)/1.5-9;
+      if(cover<.09 || cover>.92)continue;
+      const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3;
+      const z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3;
+      if(mountainDensity(x,z)<.38 || z>SHORE_Z-32 || roadDist(x,z)<16 || railDist(x,z)<14 ||
+        mineSpots.some(m=>Math.hypot(m.x-x,m.z-z)<37) ||
+        Math.hypot(x-lookoutSpot[0],z-lookoutSpot[1]+18)<26)continue;
+      candidates.push({x,z,cover,priority:rand()-.48*Math.abs(.46-cover)});
+    }
+  }
+  candidates.sort((a,b)=>b.priority-a.priority);
+  for(const {x,z,cover} of candidates){
+    const gap=8+rand()*7;
+    if(screeRoots.some(o=>(o.x-x)**2+(o.z-z)**2<gap*gap))continue;
+    const slope=slopeAt(x,z), down=Math.atan2(-slope.z,-slope.x);
+    const size=.95+cover*.78+rand()**2*2.15;
+    screeRoots.push({x,z,size});
+    block(x,z,size,size*(.81+rand()*.72),size*.84,1.57-down);
+    // A few fractured slabs along the contour and a diminishing fan below.
+    for(const side of [-1,1]){
+      const w=size*(.36+.43*rand()), a=down+side*(1.15+.71*rand());
+      block(x+Math.cos(a)*size*1.24,z+Math.sin(a)*size*1.24,w,w*(.75+rand()),w*.88,-a);
+    }
+    const chips=3+Math.floor(rand()*5);
+    for(let j=0;j<chips;j++){
+      const t=(j+rand())/chips, d=size*.88+t*(3.2+size), a=down+(rand()-.5)*2.7;
+      const w=.17+size*(.13+.39*rand())*(1-.84*t);
+      block(x+Math.cos(a)*d,z+Math.sin(a)*d,w,w*(.67+rand()*.68),w*.82,-a);
+    }
+  }
+}
+
+// Fill gaps in the existing skyline with staggered groups of buttresses.
+// Sample several spots within a sector, favouring a crest or a steep face.
+function fillRidges(block,centres){
+  const rand=seeded(79645), roll=(lo,hi)=>lo+rand()*(hi-lo);
+  for(const north of [true,false]){
+    for(let depth=132;depth<726;depth+=depth<290?71:110){
+      const spacing=depth<290?74:108;
+      for(let u=HILL-depth;u<(north?PLAINS.x1:SHORE_Z-63);u+=spacing){
+        let site, best=-Infinity;
+        for(let sample=0;sample<9;sample++){
+          const v=u+roll(-.42,.42)*spacing, d=depth+roll(-.34,.34)*spacing;
+          const x=north?v:HILL-d,z=north?HILL-d:v;
+          if(x>PLAINS.x1-20 || z>SHORE_Z-50 || mountainDensity(x,z)<.6 ||
+             roadDist(x,z)<47 || railDist(x,z)<48 || (d<240 && rockAt(x,z)<1.03))continue;
+          const y=land.surfaceY(x,z);
+          if(y<9 || centres.some(q=>(x-q.x)**2+(z-q.z)**2<(spacing*.61)**2)) continue;
+          const score=y*.36+Math.abs(land.surfaceY(x+9,z)-land.surfaceY(x-9,z))*.45+rand()*8;
+          if(score>best){best=score;site={x,z};}
+        }
+        if(!site)continue;
+        centres.push(site);
+        const {x,z}=site, angle=(north?0:Math.PI*.5)+roll(-.65,.65);
+        const size=depth<200?roll(4.5,8.3):roll(6.8,13.4);
+        const cs=Math.cos(angle), sn=Math.sin(angle);
+        const n=5+Math.floor(rand()*5);
+        for(let j=0;j<n;j++){
+          const f=j/(n-1), side=roll(-.76,.76)*size, along=(f-.5)*size*n*.93;
+          const px=x+cs*along-sn*side, pz=z+sn*along+cs*side;
+          if(mountainDensity(px,pz)<.24 || railDist(px,pz)<32 || roadDist(px,pz)<32 ||
+            (hillDepth(px,pz)<230 && rockAt(px,pz)<.86))continue;
+          const w=size*roll(.76,1.22)*(.62+.51*Math.sin(f*Math.PI));
+          block(px,pz,w,w*roll(1.13,2.07),w*roll(.72,1.11),-angle+roll(-.25,.25));
+          for(let k=0;k<2;k++){
+            const a=roll(0,6.283),r=w*roll(.32,.74);
+            block(px+w*Math.cos(a),pz+w*Math.sin(a),r,r*roll(.86,1.55),r*.89,-a);
+          }
+        }
+      }
+    }
+  }
+}
+
+// Scenery beyond the tree line. Unequal lengths of broken ledge follow
+// individual spurs, separated by open saddles and long slopes of bare rock.
+function buildCrags(){
+  const rand=seeded(54376), roll=(a,b)=>a+rand()*(b-a);
+  const groups=new Map(), m=new THREE.Object3D();
+
+  function block(x,z,w,h,d,yaw){
+    const v=Math.floor(rand()*6), id=v+':'+Math.floor(x/330)+':'+Math.floor(z/330);
+    if(!groups.has(id))groups.set(id,{v,blocks:[]});
+    const base=Math.min(land.surfaceY(x,z),land.surfaceY(x+w*.48,z),land.surfaceY(x-w*.48,z),
+      land.surfaceY(x,z+d*.48),land.surfaceY(x,z-d*.48));
+    // Fit each rotated foundation beneath the lowest terrain triangle
+    // under it. Stretch down on steep slopes, keeping the crest in place.
+    const c=Math.abs(Math.cos(yaw)),s=Math.abs(Math.sin(yaw));
+    const low=land.surfaceFloor(x,z,1.36*w*c+1.1*d*s,1.36*w*s+1.1*d*c)-.08;
+    const level=base-h*.16;
+    const peak=[.83,1.29,1.05,1.5,.74,1.21][v];
+    const stretch=Math.max(0,(level-h-low)/(1+peak));
+    m.position.set(x,level-peak*stretch,z);
+    m.rotation.set(0,yaw,0);m.scale.set(w,h+stretch,d);m.updateMatrix();
+    rand();rand(); // retain the existing positions of the other formations
+    groups.get(id).blocks.push([m.matrix.clone(),stoneColour(x,z).multiplyScalar(.96+.08*rand())]);
+  }
+  const centres=[];
+  for(let i=0;i<235;i++){
+    const north=rand()<.41, far=i%3===0, depth=far?roll(245,665):roll(85,233);
+    const x=north?roll(HILL-depth,PLAINS.x1):HILL-depth;
+    const z=north?HILL-depth:roll(HILL-depth,SHORE_Z-38);
+    const y=land.surfaceY(x,z);
+    if(mountainDensity(x,z)<.2||rand()>mountainDensity(x,z)||y<4||roadDist(x,z)<42||railDist(x,z)<45||(!far&&rockAt(x,z)<.85))continue;
+    centres.push({x,z});
+    const angle=(north?0:Math.PI*.5)+roll(-.67,.67), cs=Math.cos(angle),sn=Math.sin(angle);
+    const size=far?roll(6,14):roll(1.8,5.1), count=3+Math.floor(rand()*6);
+    for(let j=0;j<count;j++){
+      const offset=(j-(count-1)/2)*size*1.12, side=roll(-.45,.45)*size;
+      const px=x+offset*cs-side*sn,pz=z+offset*sn+side*cs;
+      if(mountainDensity(px,pz)<.15||railDist(px,pz)<size*2+8||roadDist(px,pz)<size*2+10||
+         (!far&&(rockAt(px,pz)<.74||mineSpots.some(o=>Math.hypot(o.x-px,o.z-pz)<34))))continue;
+      const w=size*roll(.73,1.33);
+      block(px,pz,w,w*roll(.94,2.25),w*.82,-angle+roll(-.28,.28));
+      for(let k=0;k<3;k++){
+        const a=roll(0,6.283),s=w*roll(.14,.56);
+        block(px+w*1.1*Math.sin(a),pz+w*1.1*Math.cos(a),s,s*roll(.56,1.18),s*.85,a);
+      }
+    }
+  }
+  scatterScree(block);
+  fillRockEdge(block);
+  fillRidges(block,centres);
+  // Instance colours come from the terrain itself. Ignore the dark baked
+  // mine-rock bands and soften the lighting on the nearly vertical sides.
+  const mat=new THREE.MeshLambertMaterial();
+  mat.userData.outcrop=true;
+  land.mats.push(mat);
+  mat.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <beginnormal_vertex>',
+      '#include <beginnormal_vertex>\n objectNormal.y+=.36*length(objectNormal.xz);');
+    sh.vertexShader='varying vec2 vDrift;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvDrift=(instanceMatrix*vec4(position,1.)).xz;');
+    sh.fragmentShader='varying vec2 vDrift;\n'+sh.fragmentShader;
+    mountainFog(sh);
+  };
+  for(const {v,blocks} of groups.values()){
+    const geo=shape('bedrock'+v,()=>foothillRock(v,true));
+    const mesh=new THREE.InstancedMesh(BASE[geo],mat,blocks.length);
+    blocks.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c);});
+    mesh.castShadow=mesh.receiveShadow=true;
+    scene.add(mesh);
+  }
+}
+
 const lookoutSpot = [0,0];
 // Select an existing opening, favouring pines around the clearing and a
 // clear approach from the south. Keep world generation independent of it.
@@ -4084,17 +4685,19 @@ function placeLookout() {
   buildTall('lookout',x,z,0,{y,feet:heights.map(h=>h-y),decay:.12});
   lookoutSpot[0]=x; lookoutSpot[1]=z+18;
 }
+let planting=false;
 function buildWorld() {
+  for(const stand of stands){scene.remove(stand);stand.dispose();}
+  stands.length=0;
+  planting=true;
   things.length = placed.length = barnSpots.length = chimneys.length = 0;
   building = true;   // (things placed on the road are slid off it: offRoad)
   seed = WORLD_SEED; area = PLAINS; centre = { x: 0, z: 0 };
+  settlePlains();
   populatePlains();
-  buildPaddocks();   // (in the north tile, from the numbers they always had)
-  oilField(50331);
   // the south tile: the same kinds of things, laid out from its own seed; it starts where the north tile's things stop
   seed = SOUTH_SEED; area = { ...PLAINS, z0: LIMIT + 5 }; centre = { x: 0, z: TILE * 0.9 };
   populatePlains();
-  oilField(50332);
   // the strip along the east edge (the map 25% wider): the same kinds of things at the same density, north and
   // south halves, from its own seed
   seed = EAST_SEED; DENSITY = EAST_EXTRA / TILE;
@@ -4102,16 +4705,11 @@ function buildWorld() {
     area = { ...PLAINS, x0: LIMIT + 5, ...(cz ? { z0: LIMIT + 5 } : { z1: LIMIT + 5 }) };
     centre = { x: (LIMIT + 5 + PLAINS.x1) / 2, z: cz };
     populatePlains();
-    oilField(seed + 7);
   }
   DENSITY = 1; area = PLAINS;
-  buildFarmhouses();   // (from their own numbers, so the rest stays where it was)
-  clearTrailersFromFarms();
-  clearTrailersFromRoad();
   seed = SOUTH_SEED + 1;
   populateEdges();
   land.setDrifts(mineSpots);
-  trailerJunk();   // (these two last, from their own numbers, so everything else stays where it was)
   northWoods();
   upperWoods();
   moreWoods();
@@ -4133,20 +4731,6 @@ function buildWorld() {
       break;
     }
   }
-  // Site wind pumps by existing stock tanks without changing other placements.
-  seed=43831;
-  const mills=[];
-  for(const tank of things.filter(g=>g.userData.type==='trough')){
-    const {x,z}=tank.position;
-    if(mills.some(p=>Math.hypot(p.x-x,p.z-z)<108))continue;
-    for(let i=0;i<12;i++){
-      const a=rand()*Math.PI*2, mx=x+7*Math.cos(a), mz=z+7*Math.sin(a);
-      if(!free(mx,mz,2.6,1)||roadDist(mx,mz)<ROAD_HALF+4||railDist(mx,mz)<6) continue;
-      spawn('windmill',mx,mz,rr(-.52,.52));
-      mills.push({x:mx,z:mz});
-      break;
-    }
-  }
   // Keep even the outer edge of the patrol clear of the starting funnel.
   let den = {x:18, z:0};
   for (const radius of [18, 22, 26]) {
@@ -4165,8 +4749,12 @@ function buildWorld() {
   coyote.userData.home=den;
   placeLookout();
   placeWildlifeAndSigns();
+  dressForest();
+  populateCoyotes(coyote);
+  planting=false;
   seed=savedSeed;
   D.finalize();
+  prepareBirds();
 }
 
 // The old gas station by the highway (gasstation.js has the models and the layout): the store facing the road, the
@@ -4371,8 +4959,7 @@ function updatePuffs(dt) {
   }
 }
 // ---------- Paddocks: three big fenced rectangles a third of the way round the map from each other, 10 longhorns in each ----------
-// Built last, from their own random numbers, so everything else stays where it was. Small loose things lying
-// where a paddock goes are cleared away; anything bigger keeps the paddock off.
+// Reserve a neighboring barn site for every herd before placing the other farms.
 const PADDOCKS = 3, HERD = 10, PEN_HW = 20.8, PEN_HD = 12.8;   // half width and half depth, metres
 const CLEARABLE = new Set(['tumbleweed', 'debris', 'bone', 'ribs', 'skull', 'crate', 'wheel', 'hay']);
 const pens = [];
@@ -4388,118 +4975,29 @@ function buildPaddocks() {
       if (D.structures.some((S) => Math.hypot(S.center.x - x, S.center.z - z) < reach + S.radius + 4)) continue;
       if (things.some((g) => !CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < reach + g.userData.r + 3)) continue;
       if (pens.some((p) => Math.hypot(p.x - x, p.z - z) < reach * 2 + 20)) continue;
-      buildPen({ x, z, c: Math.cos(ang), s: Math.sin(ang), hw: PEN_HW, hd: PEN_HD });
+      // Check the cattle enclosure and its associated farm as a pair.
+      const ry=-ang+(prng()<.5?Math.PI:0);
+      const farm={x:x+35*Math.sin(ry),z:z+35*Math.cos(ry),ry};
+      if(!plotFits(x,z,reach) || !plotFits(farm.x,farm.z,32))continue;
+      if(things.some(g=>g.userData.type==='mobilehome' && Math.hypot(g.position.x-farm.x,g.position.z-farm.z)<90))continue;
+      if(pens.some(p=>Math.hypot(p.farm.x-farm.x,p.farm.z-farm.z)<106 ||
+        Math.hypot(p.farm.x-x,p.farm.z-z)<65))continue;
+      buildPen({ x, z, c: Math.cos(ang), s: Math.sin(ang), hw: PEN_HW, hd: PEN_HD, farm });
       break;
     }
   }
 }
-// ---------- Farmhouses: most barns have an old house across the yard from them ----------
-// The house stands off to one side of the barn's doors, 22-30 m away, turned to look at the yard in front of them,
-// so the two front doors look out over the same ground (and a house never has its back to its barn).
-// Small loose things where it goes are cleared; anything bigger keeps it off.
-const FARM_R = 6.2, FARM_CHANCE = 0.75;
-const FARM_STYLES = ['farmhouse', 'farmhouse2', 'farmhouse3', 'farmhouse5'];
-function buildFarmhouses() {
-  const hr = seeded(31337), hrr = (a, b) => a + hr() * (b - a);
-  let built = 0;
-  const flat = (x, z) => [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].every(([a, b]) => {
-    const px = x + a * FARM_R, pz = z + b * FARM_R;
-    return Math.abs(heightAt(px, pz)) < 0.05 && seaDepth(px, pz) <= 0 && hillDepth(px, pz) <= 0;
-  });
-  const blocked = (x, z) => {
-    if (roadDist(x, z) < ROAD_HALF + FARM_R + 3) return true;   // not on (or right up against) a road
-    for (const P of pens) if (Math.hypot(P.x - x, P.z - z) < Math.hypot(P.hw, P.hd) + FARM_R + 3) return true;
-    for (const g of things) if (!CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < g.userData.r + FARM_R + 1) return true;
-    for (const S of D.structures) {
-      if (Math.hypot(S.center.x - x, S.center.z - z) > S.radius + FARM_R + 2) continue;
-      for (const pc of S.pieces) if (Math.hypot(pc.p.x - x, pc.p.z - z) < FARM_R + 1.5) return true;
-    }
-    return false;
-  };
-  for (const B of barnSpots.slice()) {
-    if (hr() > FARM_CHANCE) continue;
-    const fx = Math.sin(B.ry), fz = Math.cos(B.ry), yx = B.x + fx * 13, yz = B.z + fz * 13;   // the yard, in front of the doors
-    for (let tries = 0; tries < 60; tries++) {
-      const th = (hr() < 0.5 ? -1 : 1) * hrr(0.6, 1.3), d = hrr(22, 30), c = Math.cos(th), s = Math.sin(th);
-      const x = B.x + (fx * c + fz * s) * d, z = B.z + (-fx * s + fz * c) * d;
-      const ry = Math.atan2(yx - x, yz - z);   // its door looks at the yard
-      if ((Math.sin(ry) * (B.x - x) + Math.cos(ry) * (B.z - z)) / Math.hypot(B.x - x, B.z - z) < 0.3) continue;   // never its back to the barn
-      if (!flat(x, z) || blocked(x, z)) continue;
-      for (let i = things.length - 1; i >= 0; i--) {   // clear the small stuff off its plot
-        const g = things[i];
-        if (CLEARABLE.has(g.userData.type) && Math.hypot(g.position.x - x, g.position.z - z) < FARM_R + 1.5) { scene.remove(g); g.geometry.dispose(); things.splice(i, 1); }
-      }
-      buildFarmhouse(x, z, ry, seeded(1 + Math.floor(hr() * 2147483640)), hrr(0.1, 0.9), FARM_STYLES[built++ % FARM_STYLES.length]);
-      break;
-    }
-  }
-}
-// Trailers are set out before the farmhouses, so one can end up in a farm's yard. Any trailer closer than
-// TRAILER_GAP to a farmhouse or a barn is moved away until it is TRAILER_CLEAR from all of them, and turned a quarter
-// turn: north (-z) on the west half of the map, north-east on the east half; if that way is blocked (the hills,
-// the map edge, something else) it goes straight away from the nearest building instead.
-const TRAILER_GAP = 45, TRAILER_CLEAR = 55;   // closer than GAP: moved, until it is CLEAR
-function clearTrailersFromFarms() {
-  const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
-  const tooNear = (x, z, gap = TRAILER_GAP) => farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < gap);
-  const ok = (x, z, self) => x > -LIMIT + 8 && x < EAST_X - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && !tooNear(x, z, TRAILER_CLEAR) && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
-    && roadDist(x, z) > ROAD_HALF + TYPES.mobilehome.r + 1.5   // (nor onto the road)
-    && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
-  for (const g of things) {
-    if (g.userData.type !== 'mobilehome' || !tooNear(g.position.x, g.position.z)) continue;
-    const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
-    let H = farm[0], hd = Infinity;
-    for (const S of farm) { const d = Math.hypot(S.origin.x - g.position.x, S.origin.z - g.position.z); if (d < hd) { hd = d; H = S; } }
-    const ax = g.position.x - H.origin.x, az = g.position.z - H.origin.z, al = Math.hypot(ax, az) || 1;
-    const first = g.position.x < 0 ? [0, -1] : [Math.SQRT1_2, -Math.SQRT1_2];
-    let spot = null;
-    for (const [dx, dz] of [first, [ax / al, az / al]]) {
-      for (let k = 2; k <= 90 && !spot; k += 2) if (ok(g.position.x + dx * k, g.position.z + dz * k, self)) spot = [g.position.x + dx * k, g.position.z + dz * k];
-      if (spot) break;
-    }
-    if (!spot) continue;
-    g.position.x = spot[0]; g.position.z = spot[1];
-    g.rotation.y += Math.PI / 2;
-    if (self) { self.x = spot[0]; self.z = spot[1]; }
-  }
-}
-// Trailers keep well back from the highway: one whose middle is nearer than TRAILER_ROAD to the middle of the road is
-// moved straight away from it (keeping its heading) to the first clear spot that far out. Before trailerJunk(), so
-// its yard comes with it; no draws from the map's numbers.
-const TRAILER_ROAD = 22;
-function clearTrailersFromRoad() {
-  const farm = D.structures.filter((S) => S.name === 'farmhouse' || S.name === 'barn');
-  for (const g of things) {
-    if (g.userData.type !== 'mobilehome' || !(roadDist(g.position.x, g.position.z) < TRAILER_ROAD)) continue;
-    const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
-    const x0 = g.position.x, z0 = g.position.z, e = 0.5;   // away from the road: the way its distance grows
-    let ax = roadDist(x0 + e, z0) - roadDist(x0 - e, z0), az = roadDist(x0, z0 + e) - roadDist(x0, z0 - e);
-    const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
-    const ok = (x, z) => x > -LIMIT + 8 && x < EAST_X - 8 && Math.abs(z - centreOf(z)) < LIMIT - 8 && hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0
-      && roadDist(x, z) >= TRAILER_ROAD && !farm.some((H) => Math.hypot(H.origin.x - x, H.origin.z - z) < TRAILER_CLEAR)
-      && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + TYPES.mobilehome.r + 4) ** 2);
-    for (let k = 1; k <= 60; k++) {
-      const x = x0 + ax * k, z = z0 + az * k;
-      if (!ok(x, z)) continue;
-      g.position.x = x; g.position.z = z;
-      if (self) { self.x = x; self.z = z; }
-      break;
-    }
-  }
-}
-// Junk in every trailer's yard (in front of its door, local +z): a pile of cinder blocks, often an old engine; every
-// other trailer has a junk car up on blocks, and every other pair a 1940s pickup (red and green by turns).
-// From its own random numbers, after the trailers have been moved clear of the farms.
+// Scatter loose parts around the trailer steps before general scenery.
 function trailerJunk() {
   const keep = seed;
   seed = 60607;
-  let n = 0, trucks = 0;
+  let n = 0;
   for (const g of things.filter((o) => o.userData.type === 'mobilehome')) {
-    const self = placed.find((o) => Math.abs(o.x - g.position.x) < 0.01 && Math.abs(o.z - g.position.z) < 0.01);
+    const own = o => o.x===g.position.x && o.z===g.position.z;
     const ry = g.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
     const at = (lx, lz) => [g.position.x + lx * c + lz * s, g.position.z - lx * s + lz * c];
     const clear = (x, z, r) => hillDepth(x, z) <= 0 && seaDepth(x, z) <= 0 && x > -LIMIT + 4 && x < EAST_X - 4
-      && placed.every((o) => o === self || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + r + 0.6) ** 2);
+      && placed.every((o) => own(o) || (o.x - x) ** 2 + (o.z - z) ** 2 >= (o.r + r + 0.6) ** 2);
     const put = (type, lx, lz, turn, opt = {}) => {
       const [x, z] = at(lx, lz);
       if (!opt.y && !clear(x, z, TYPES[type].r)) return null;
@@ -4514,11 +5012,6 @@ function trailerJunk() {
     if (rand() < 0.6) put('engine', rr(-4.2, -3), rr(3.2, 4), rand() * Math.PI);
     // half get a junk car, parked along the yard (or round the back if the front is taken)
     if (n % 2 === 0 && !put('junkcar', -2.6, 7, rr(-0.25, 0.25))) put('junkcar', -2, -7, rr(-0.25, 0.25));
-    // and half a vintage pickup, nosed in toward the trailer
-    if (Math.floor(n / 2) % 2 === 0) {
-      const tone = trucks++ % 2 ? 'green' : 'red';
-      if (!put('pickup', 3.4, 7.2, Math.PI / 2 + rr(-0.3, 0.3), { tone })) put('pickup', 3, -7.2, -Math.PI / 2 + rr(-0.3, 0.3), { tone });
-    }
     n++;
   }
   seed = keep;
@@ -4592,7 +5085,6 @@ function moreWoods() {
   }
   seed = keep; area = keepArea;
 }
-const centreOf = (z) => (z > LIMIT + 5 ? TILE * 0.9 : 0);   // which tile's middle a spot belongs to
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = pick(FARM_STYLES)) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
   D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
@@ -4626,7 +5118,7 @@ function buildPen(P) {
   const defs = fencePosts(posts, span);
   for (const d of defs) if (d.sup) d.sup = d.sup.map((s) => (s === `p${i}` ? 'p0' : s));
   P.S = D.add(defs, null, { units: true, name: 'fence', unitType: 'post' }); P.open = false;   // (open: a post or wire gone, the herd goes free)
-  placed.push({ x: P.x, z: P.z, r: Math.hypot(P.hw, P.hd) });
+  placed.push({ x: P.x, z: P.z, r: Math.hypot(P.hw, P.hd), pen:P });
   // the herd, each standing somewhere inside, facing any way
   for (let n = 0; n < HERD; n++) {
     const [x, z] = penToWorld(P, rr(-P.hw + 3, P.hw - 3), rr(-P.hd + 3, P.hd - 3));
@@ -4970,6 +5462,8 @@ function cowSpot(g, c) {
   if (best < 0 && c.spread > 0) c.dir += Math.PI / 2;   // that way is blocked (the edge, a pond, a fence): try off to the side next
 }
 buildWorld();
+buildCrags();
+forestGrass();
 
 function mineScenery(style,x=0,y=0,z=0,ry=0,terrain=false){
   const parts=[P(shape('cut'+style,()=>mineCut(style)),0x928679,x,y,z,1,1,1,0,ry,0)];
@@ -5801,7 +6295,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   bear: 'Black Bear', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
-  pine: 'Pine Tree', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
+  pine: 'Forest Tree', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
@@ -7049,6 +7543,7 @@ function step(dt, t) {
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
   liftWhole(t, reach0);
+  if(started)updateBirds(dt,t);
   for (const p of ponds) for (const m of p.pads) if (!m.userData.caught) m.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob (until the storm takes them)
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
@@ -7069,6 +7564,7 @@ function step(dt, t) {
       if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; if (u.large) g.position.y = u.y0; u.shaking = false; }
       continue;
     }
+    if (u.standing) releaseTree(g);
     if (u.large) {   // tractors and mobile homes: lifted whole once the storm is big enough, until then they strain
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
@@ -7387,7 +7883,7 @@ renderer.setAnimationLoop(() => {
 });
 
 // ---------- Dev menu hooks ----------
-function dropMesh(m) { scene.remove(m); m.geometry.dispose(); }
+function dropMesh(m) { scene.remove(m); if(!m.userData.standing)m.geometry.dispose(); }
 // every loose fragment and anything in flight
 function clearDebris() {
   for (const m of pieces) dropMesh(m);
@@ -7447,7 +7943,7 @@ const SPAWNABLE = {
   barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
-  driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Pine tree', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
+  driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Forest tree', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
   shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
@@ -7613,7 +8109,7 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
   import('./dev.js').then((m) => m.initDev({
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
-    spots: { bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
+    spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
     counts: () => ({ fragments: pieces.length, things: things.length, shots: shots.length, pulled: pulled.length, held: held.length }),
     get camYaw() { return camYaw; },

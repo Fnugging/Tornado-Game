@@ -505,49 +505,98 @@ export function checkGeometry(g) {
   return { tris: p.count / 3, open, volume: vol };
 }
 
-// Wind-shaped ponderosas. Each branch has a raised spine and staggered sprays.
+// Rounded, uneven foliage lobes. A broad shoulder below each cap catches
+// the sun; the underside stays recessed in shadow between branch tiers.
+function leafMass(b,r,center,w,h,d,color,sides=7,tilt=0) {
+  const V=THREE.Vector3, ring=[], base=center.clone(), crown=center.clone();
+  base.y-=h*.6; crown.y+=h; crown.x-=tilt*.23;
+  const a0=r()*6.28;
+  for(let j=0;j<sides;j++){
+    const a=a0+j*Math.PI*2/sides, radius=.85+.24*r(), x=Math.cos(a)*radius,z=Math.sin(a)*radius;
+    const y=h*(r()*.23-.18)+x*tilt;
+    ring.push([center.clone().add(new V(x*w,y,z*d)),
+      center.clone().add(new V(x*w*.68,y*.45+h*(.49+r()*.21),z*d*.68))]);
+  }
+  for(let j=0;j<sides;j++){
+    const [a,c]=ring[j], [f,g]=ring[(j+1)%sides];
+    const out=a.clone().lerp(f,.5).sub(center);
+    const tone=k=>color.clone().multiplyScalar(k).toArray();
+    b.tri(a,f,base,tone(.49),new V(0,-1,0));
+    b.quad(a,c,g,f,tone(.8+r()*.24),out);
+    b.tri(c,crown,g,tone(1.08+r()*.21),new V(0,1,0));
+  }
+}
+
 export function foothillPine(style) {
   const b=new Builder(), r=rng(7381+style*941), V=THREE.Vector3;
-  const lean=(r()-.5)*.74, trunk=y=>new V(lean*(y/7)**2,y,.08*Math.sin(y));
-  const bark=[.117,.067,.036], dark=[.066,.039,.024];
-  tube(b,[-.12,.24,2,4,6,6.86].map(trunk),{sides:8,radius:t=>.028+.154*(1-t)+.13*Math.max(0,1-t*5),
-    faceTone:(p,t)=>Math.sin(13*Math.atan2(p.z,p.x))>.1?bark:dark});
-  for(let i=0;i<6;i++){
-    const a=i*1.047+r()*.4, dir=new V(Math.cos(a),0,Math.sin(a));
-    tube(b,[trunk(.39),dir.clone().multiplyScalar(.32).setY(.1),dir.clone().multiplyScalar(.54+r()*.24).setY(-.045)],
-      {sides:4,radius:t=>.124-.105*t,tone:()=>bark});
-    const y=.72+i*.25;
-    tube(b,[trunk(y),trunk(y).addScaledVector(dir,.39).setY(y-.13),trunk(y).addScaledVector(dir,.55+r()*.39).setY(y-.04)],
-      {sides:4,radius:t=>.056-.046*t,tone:()=>dark});
+  const aspen=style>=9, lean=(r()-.5)*.85;
+  const trunk=y=>new V(lean*(y/7)**2,y,.08*Math.sin(y));
+  const bark=aspen?[.57,.49,.37]:[.117,.067,.036],dark=aspen?[.17,.14,.115]:[.066,.039,.024];
+  tube(b,[-.48,.06,.32,1.1,1.21,2.06,2.19,3.4,5,6.87].map(trunk),{
+    sides:7,radius:t=>(aspen ? .76 : 1)*(.025+.145*(1-t)+.11*Math.max(0,1-t*5)),
+    faceTone:(p,t)=>aspen?(r()<.14?dark:bark):Math.sin(13*Math.atan2(p.z,p.x))>.1?bark:dark});
+  const color=new THREE.Color([0x455c3b,0x506943,0x365644,0x405849,0x526441,0x425e50,
+    0x324d40,0x59693b,0x3b5542,0x839543,0x758b46,0x9d9c45][style]);
+  const start=[1.6,2.66,1.13,.96,2.14,1.9,1.21,2.98,1.48,2.92,3.26,2.76][style];
+  const width=[1.68,1.84,1.26,1.53,1.77,1.45,1.23,1.98,1.61,1.3,1.52,1.16][style];
+  for(let i=0;i<5;i++){
+    const a=i*1.257+r()*.5, dir=new V(Math.cos(a),0,Math.sin(a));
+    tube(b,[trunk(.34),dir.clone().multiplyScalar(.32).setY(.08),dir.clone().multiplyScalar(.62).setY(-.11)],
+      {sides:4,radius:t=>.106-.095*t,tone:()=>bark});
+    const y=.48+i*.24;
+    if(y<start-.25) tube(b,[trunk(y),trunk(y).addScaledVector(dir,.27+r()*.24).setY(y+.12)],
+      {sides:4,radius:t=>.047-.033*t,tone:()=>dark});
   }
-  const start=[1.64,2.52,1.94,1.45,2.21,1.82][style], width=[1.68,1.84,1.36,1.53,1.77,1.45][style];
-  const color=new THREE.Color([0x42583c,0x495d42,0x344f3d,0x405541,0x515f3e,0x3c5440][style]);
-  for(let k=0;k<8;k++){
-    const t=k/8, y=start+(6.86-start)*t, n=7-Math.floor(t*3);
-    for(let i=0;i<n;i++){
-      if(k<5 && r()<.12) continue;
-      const a=6.283*i/n+k*2.39+r()*.32, c=Math.cos(a),s=Math.sin(a);
-      const len=width*(.78+.36*r())*(1-.77*t)*(k===0?.84:1);
-      const drop=(.12+.46*r())*(1-t)-.19*t, origin=trunk(y+r()*.25);
-      const p=(u,w,h)=>origin.clone().add(new V(len*(u*c-w*s),h-u*drop,len*(u*s+w*c)));
-      const tip=p(1,0,.03), ridge=p(.29,0,(.5+r()*.32)*(1-.45*t)), base=p(.34,0,-.18);
-      const rim=[p(-.08,0,.15),p(.28,-.33,.04),p(.68,-.37,-.12),p(.59,-.17,.02),tip,
-        p(.63,.13,.01),p(.78,.32,-.1),p(.31,.38,.09)];
-      const tone=.75+t*.48+r()*.32;
-      for(let j=0;j<rim.length;j++){
-        const A=rim[j],B=rim[(j+1)%rim.length];
-        b.tri(A,B,ridge,color.clone().multiplyScalar(tone*(.76+r()*.42)).toArray(),ridge.clone().sub(base));
-        b.tri(A,B,base,color.clone().multiplyScalar(tone*.48).toArray(),base.clone().sub(ridge));
+  if(aspen){
+    for(let i=0;i<11;i++){
+      const t=i/11,y=start+t*(6.45-start),a=i*2.4+r()*.35;
+      const d=width*(.45+.25*r())*(1-.38*t), point=trunk(y).add(new V(d*Math.cos(a),0,d*Math.sin(a)));
+      tube(b,[trunk(y-.84),point],{sides:4,radius:t=>.069-.043*t,tone:()=>bark});
+      const w=width*(.48+.24*r());
+      leafMass(b,r,point,w,.82+r()*.45,w*.91,color.clone().multiplyScalar(.76+t*.32),8);
+    }
+    leafMass(b,r,trunk(6.49),.85,.94,.86,color,9);
+  } else {
+    const tiers=style===7?5:7;
+    for(let k=0;k<tiers;k++){
+      const t=k/tiers,y=start+(6.65-start)*t;
+      const n=k<2?6:5, spread=width*(1-.76*t)*(k===0 ? .9 : 1);
+      const tint=color.clone().multiplyScalar(.69+.51*t);
+      for(let i=0;i<n;i++){
+        if(i>0 && style%3===1 && r()<.13) continue;
+        const a=i*6.283/n+k*2.4+r()*.26, d=spread*(.4+.19*r());
+        const point=trunk(y).add(new V(d*Math.cos(a),r()*.32-.15,d*Math.sin(a)));
+        const w=spread*(.46+.16*r());
+        leafMass(b,r,point,w,.65+r()*.33,w,tint.clone().multiplyScalar(.86+r()*.28),6,-Math.cos(a)*.13);
       }
     }
+    leafMass(b,r,trunk(6.62),.37,.72,.37,color,7);
   }
-  tube(b,[trunk(5.94),trunk(6.6),trunk(7.24)],{sides:7,radius:(t,k)=>[.21,.32,.012][Math.round(t*2)]*(.75+r()*.4),tone:t=>color.clone().multiplyScalar(.83+t*.53).toArray()});
   return b.geometry();
 }
 
+export function berryGeometry(style){
+  const b=new Builder(), r=rng(937+style*35), V=THREE.Vector3;
+  const leaf=new THREE.Color([0x617839,0x577442,0x718443][style]);
+  const fruit=new THREE.Color([0xe33c39,0x6575c4,0xb92342][style]);
+  for(let i=0;i<8;i++){
+    const angle=2.4*i, radius=i===0?0:.28+.32*r(), dir=new V(Math.cos(angle),0,Math.sin(angle));
+    const top=dir.clone().multiplyScalar(radius).setY(.51+.28*r()+(i?0:.24));
+    tube(b,[new V(0,-.15,0),top.clone().multiplyScalar(.63),top],
+      {sides:4,radius:t=>.043-.027*t,tone:()=>[.14,.072,.025]});
+    leafMass(b,r,top.clone().multiplyScalar(.68),.39,.31,.38,leaf.clone().multiplyScalar(.69),7);
+    leafMass(b,r,top,.346,.283,.33,leaf.clone().multiplyScalar(.87+.26*r()),7);
+    const cluster=top.clone().addScaledVector(dir,.288);
+    for(let j=0;j<4;j++){
+      const p=cluster.clone().add(new V(-dir.z*(j%2-.5)*.092,.01+.084*(j>>1),dir.x*(j%2-.5)*.092));
+      leafMass(b,r,p,.059,.071,.058,fruit.clone().multiplyScalar(.84+r()*.41),5);
+    }
+  }
+  return b.geometry();
+}
 // A split outcrop. The two halves share the same fault, with chipped shoulders
 // and tilted mineral beds running through both halves.
-export function foothillRock(style) {
+export function foothillRock(style, bedrock=false) {
   const b=new Builder(), r=rng(179+style*859), V=THREE.Vector3, up=new V(0,1,0);
   const slope=r()*.38-.19, cut=.1+r()*.55, height=[.83,1.29,1.05,1.5,.74,1.21][style];
   function block(outline,h,cx,cz,scale,light) {
@@ -555,9 +604,12 @@ export function foothillRock(style) {
     const ring=(y,f)=>points.map(([x,z,w,t])=>{
       const v=f==='shoulder'?w:f==='cap'?w*t:f;
       const X=cx+(x-cx)*v, Z=cz+(z-cz)*v;
-      return new V(X+y*[-.25,.19,.08,-.19,.28,0][style],y<0?y:y*Math.max(.09,h+slope*X+.09*Z),Z);
+      return new V(X+(bedrock ? 0 : y*[-.25,.19,.08,-.19,.28,0][style]),y<0?y:y*Math.max(.09,h+slope*X+.09*Z),Z);
     });
-    const rings=[ring(-.14,.87),ring(.18,1),ring(.68,'shoulder'),ring(1,'cap')];
+    // Scenery needs a flared foot extending below the whole slope.
+    // Loose rocks keep their shallow underside for pickup and throwing.
+    const bottom=bedrock ? -1 : -.14;
+    const rings=[ring(bottom,bedrock ? 1.09 : .87),ring(.18,1),ring(.68,'shoulder'),ring(1,'cap')];
     for(let i=0;i<outline.length;i++){
       const j=(i+1)%outline.length;
       const side=rings[1][i].clone().lerp(rings[1][j],.5).sub(new V(cx,0,cz)).setY(0);
@@ -572,11 +624,14 @@ export function foothillRock(style) {
         } else b.quad(a,d,c,e,tone,side);
       }
       b.tri(rings[3][i],rings[3][j],ring(1,0)[0],light*1.08,up);
-      b.tri(rings[0][i],rings[0][j],new V(cx,-.14,cz),.42,up.clone().negate());
+      b.tri(rings[0][i],rings[0][j],new V(cx,bottom,cz),.42,up.clone().negate());
     }
   }
   block([[-1.21,-.28],[-.73,-.91],[cut-.26,-.83],[cut+.09,.78],[-.55,.96],[-1.08,.52]],height,-.39,0,true,1);
   block([[cut-.23,-.81],[.91,-.62],[1.23,.04],[.94,.62],[cut+.12,.76]],height*[.84,.33,.64,.28,.91,.78][style],.78,0,true,.9);
+  // Scatter separate stones on the ground instead of cantilevering the
+  // small satellite chips off the downhill side of each cliff.
+  if(bedrock)return b.geometry();
   for(let i=0;i<3+style%3;i++){
     const a=r()*6.28,x=1.19*Math.cos(a),z=.95*Math.sin(a),s=.12+r()*.22;
     block(Array.from({length:5},(_,j)=>[x+s*Math.cos(j*1.257),z+s*.8*Math.sin(j*1.257)]),.13+s,x,z,false,.8+r()*.2);
