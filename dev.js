@@ -223,7 +223,6 @@ export function initDev(G) {
   // on/off settings that are saved too
   const FLAGS = {
     lockSize: { get: () => TUNE.lockSize, set: (v) => { TUNE.lockSize = v; }, dflt: G.TUNE_DEFAULTS.lockSize },
-    shake: { get: () => TUNE.shake, set: (v) => { TUNE.shake = v; }, dflt: G.TUNE_DEFAULTS.shake },
     pixel: { get: () => TUNE.pixel, set: (v) => G.setPixel(v), dflt: G.TUNE_DEFAULTS.pixel },
     enhanced: { get: () => G.look().state.enhanced, set: (v) => G.setLook({ enhanced: v }), dflt: true },
     blueDither: { get: () => G.look().state.blue, set: (v) => G.setLook({ blue: v }), dflt: false },
@@ -392,12 +391,11 @@ export function initDev(G) {
   const travel=[sub('Travel'),   // the first half of the Navigation page
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
-    h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['bears','Bears'], ['berries','Berry bushes'], ['route90','Route 90'], ['outhouse','Outhouse'], ['beach', 'Beach']]
+    h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['route90','Route 90'], ['beach', 'Beach']]
       .map(([k, label]) => btn(label, () => { G.teleport(...G.spots[k]); msg(worldMsg, `Teleported to the ${label.toLowerCase()}.`); }))),
     check('Show tile borders & edges', 'bounds'),
     h('div', { class: 'btns' },
-      btn('Nearest barn', () => { const c = G.nearestBarn(); if (c) G.teleport(c.x + 12, c.z); else msg(worldMsg, 'No barns left standing.'); }),
-      btn('Click to teleport…', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).')),
+      btn('Click TP', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).')),
     ),
   ];
 
@@ -451,12 +449,13 @@ export function initDev(G) {
     fly.lx = e.clientX; fly.ly = e.clientY;
   });
   addEventListener('pointerup', (e) => { if (e.button === 2) fly.look = false; });
+  const freeBtn = btn('Free camera', () => { freeCam.set(!freeCam.get()); ui.freeCam(); }, { title: 'WASD to fly, Q/E down and up, Shift faster, right-drag to look' });
+  ui.freeCam = () => { const on = freeCam.get(); freeBtn.classList.toggle('on', on); freeBtn.setAttribute('aria-pressed', String(on)); };
+  ui.freeCam();
   const navigation = section('navigation', 'Navigation',
     travel, sub('Camera'),
     setting('zoom'),
-    h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0))),
-    check('Free camera (WASD, Q/E, Shift, right-drag to look)', 'freeCam', freeCam),
-    check('Camera shake', 'shake'),
+    h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0)), freeBtn),
   );
   const graphics=section('graphics','Graphics',
     check('Pixel filter (16-bit look)', 'pixel'),
@@ -472,14 +471,14 @@ export function initDev(G) {
   const area = h('textarea', { spellcheck: false, 'aria-label': 'Settings JSON' });
   const applyBtn = btn('Apply pasted settings', () => applyJSON(area.value));
   const areaBox = h('div', { class: 'sec', style: 'padding:0', hidden: true }, area, h('div', { class: 'btns' }, applyBtn, btn('Close', () => { areaBox.hidden = true; })));
-  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, shake: TUNE.shake, pixel: TUNE.pixel, enhanced: G.look().state.enhanced, blueDither: G.look().state.blue }, null, 2);
+  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, pixel: TUNE.pixel, enhanced: G.look().state.enhanced, blueDither: G.look().state.blue }, null, 2);
   function applyJSON(text) {
     let o;
     try { o = JSON.parse(text); } catch { msg(toolMsg, 'That isn’t valid JSON.'); return; }
     let n = 0;
     for (const [k, v] of Object.entries(o || {})) {
       if (byKey[k] && typeof v === 'number') { setValue(k, v); n++; }
-      else if (['lockSize', 'shake', 'pixel', 'enhanced', 'blueDither'].includes(k) && typeof v === 'boolean') { setFlag(k, v); n++; }
+      else if (['lockSize', 'pixel', 'enhanced', 'blueDither'].includes(k) && typeof v === 'boolean') { setFlag(k, v); n++; }
     }
     msg(toolMsg, n ? `Applied ${n} settings.` : 'No known settings in that text.');
     if (n) areaBox.hidden = true;
