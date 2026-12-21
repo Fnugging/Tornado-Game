@@ -18,8 +18,12 @@ const CSS = `
 .map-editor .paint-swatches button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;min-width:0;padding:3px;background:radial-gradient(ellipse at center,#534d64,#2b2637);border:2px solid transparent;border-radius:6px}
 .map-editor .paint-swatches button:hover,.map-editor .paint-swatches button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
 body.editing-map .paint-swatches canvas{display:block;position:static;width:100%;height:auto;aspect-ratio:300/184;pointer-events:none;border-radius:3px}
-.dev .room-name{background:#352f47;color:white;font:inherit;border:1px solid #65597e;padding:7px;border-radius:4px;width:100%;box-sizing:border-box}
-.dev .room-status{color:#a1edd2;overflow-wrap:anywhere}
+.dev .room-bar{flex:none;padding:8px 14px 0}
+.dev .room-field{display:flex;align-items:center;gap:4px;padding:3px;background:#352f47;border:1px solid #65597e;border-radius:4px}
+.dev .room-field:focus-within{border-color:#ffe27a}
+.dev .room-name{flex:1;min-width:0;background:none;color:white;font:inherit;border:0;outline:0!important;padding:3px 6px}
+.dev .room-field button{flex:none;min-height:26px;padding:0 10px}
+.dev .room-status{color:#a1edd2;font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.editing-map > dialog.room-invite[open],dialog.room-invite[open]{display:block!important;background:#211d2d;color:#f6efff;padding:18px;border:1px solid #786a91;border-radius:9px;max-width:320px;font:14px/1.6 monospace}
 dialog.room-invite::backdrop{background:#0b08167a}
 .room-invite button{font:bold 13px monospace;border:none;border-radius:5px;padding:8px 18px;margin-right:8px;background:#ffdf83;cursor:pointer}
@@ -126,10 +130,11 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .dev-menu header{padding:10px 14px}
 .dev-menu .map-launch{margin:10px 14px;min-height:40px}
 .dev-menu .body{overflow-y:auto;padding:0;scrollbar-gutter:auto}
-.dev-menu .dev-pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:0 12px 10px;border-bottom:1px solid #ffffff26}
+.dev-menu .dev-pages{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;padding:0 14px 10px;border-bottom:1px solid #ffffff26}
+.dev-menu .dev-pages button{grid-column:span 3}
+.dev-menu .dev-pages button:nth-child(n+5){grid-column:span 4}   /* four, then three */
 .dev-menu .dev-pages button{padding:2px;font-size:12px}
-.dev-menu .dev-page h3{margin:0;color:#ffe27a;font-size:14px}
-.dev-menu .dev-page:not(#dev-multiplayer) h3{display:none}
+.dev-menu .dev-page h3{display:none}
 .dev-menu .dev-page h4{margin:6px 0 0;color:#ffe27a;font-size:13px}
 .dev-menu .dev-page h3+h4{margin-top:0}
 .dev-menu .btns.cats{display:grid;grid-template-columns:2.4fr repeat(6,1fr);gap:4px}
@@ -155,7 +160,8 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
   .dev-menu header{padding:2px 12px}
   .dev-menu .stats{padding:3px 12px;font-size:10px;line-height:1.25}
   .dev-menu .map-launch{margin:4px 12px;min-height:26px;padding:0}
-  .dev-menu .dev-pages{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:0 12px 4px}
+  .dev-menu .dev-pages{gap:3px;padding:0 12px 4px}
+  .dev .room-bar{padding:4px 12px 0}
   .dev-menu .dev-pages button{min-height:25px;font-size:11px}
 }
 @media(max-width:380px){
@@ -249,7 +255,7 @@ export function initDev(G) {
   // ---- storage ----
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
-  const MOVED = { time: 'world', debug: 'destruction' };   // pages that are now part of another
+  const MOVED = { time: 'world', debug: 'destruction', travel: 'navigation', camera: 'navigation' };   // pages that are now part of another
   let activePage = MOVED[saved.activePage] || saved.activePage || 'tornado';
   let saveTimer = 0;
   function persist() {
@@ -383,7 +389,7 @@ export function initDev(G) {
     }, { title: 'Spawn one just ahead of the tornado' }))),
     setting('slopeWeaken'), setting('slopePush'), setting('waterWeaken'), setting('waterPush'),
   );
-  const travel=section('travel','Travel',
+  const travel=[sub('Travel'),   // the first half of the Navigation page
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
     h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['bears','Bears'], ['berries','Berry bushes'], ['route90','Route 90'], ['outhouse','Outhouse'], ['beach', 'Beach']]
@@ -393,7 +399,7 @@ export function initDev(G) {
       btn('Nearest barn', () => { const c = G.nearestBarn(); if (c) G.teleport(c.x + 12, c.z); else msg(worldMsg, 'No barns left standing.'); }),
       btn('Click to teleport…', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).')),
     ),
-  );
+  ];
 
   // DESTRUCTION & PHYSICS
   const destruction = section('destruction', 'Destruction & physics',
@@ -445,7 +451,8 @@ export function initDev(G) {
     fly.lx = e.clientX; fly.ly = e.clientY;
   });
   addEventListener('pointerup', (e) => { if (e.button === 2) fly.look = false; });
-  const camera = section('camera', 'Camera',
+  const navigation = section('navigation', 'Navigation',
+    travel, sub('Camera'),
     setting('zoom'),
     h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0))),
     check('Free camera (WASD, Q/E, Shift, right-drag to look)', 'freeCam', freeCam),
@@ -527,14 +534,13 @@ export function initDev(G) {
   const style = h('style', {}, CSS);
   const closeBtn = btn('×', () => setOpen(false), { 'aria-label': 'Close dev menu', title: 'Close (P or Esc)' });
   const editor=createEditor(G,{h,btn,slider,freeCam,setPaused,close:()=>setOpen(false)});
-  const room=createRoom(G,editor,{h,btn,section,setOpen,setPaused});
+  const room=createRoom(G,editor,{h,btn,setOpen,setPaused});
   G.hooks.room=room;
   editor.launch.classList.add('map-launch');
   editor.launch.addEventListener('click',cancelPick);
   const pages=[
-    ['Tornado',tornado],['World',world],['Travel',travel],
-    ['Physics',destruction],['Camera',camera],['Graphics',graphics],
-    ['Models',models],['Online',room.panel],['Tools',tools]
+    ['Tornado',tornado],['World',world],['Navigation',navigation],['Physics',destruction],
+    ['Graphics',graphics],['Models',models],['Tools',tools]
   ];
   const body=h('div',{class:'body'},pages.map(([,page])=>page));
   const switches=pages.map(([name,page])=>btn(name,()=>{
@@ -581,12 +587,13 @@ export function initDev(G) {
       switches[i].classList.toggle('on',!page.hidden);
       switches[i].setAttribute('aria-pressed',String(!page.hidden));
     });
-    if(current===world||current===travel)current.append(worldMsg);
+    if(current===world||current===navigation)current.append(worldMsg);
     body.scrollTop=0;
   }
   const panel = h('div', { class: 'dev dev-menu', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
     h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), live, closeBtn),
     statsEl,   // always in view, above every button
+    room.panel,
     editor.launch,
     h('nav',{class:'dev-pages','aria-label':'Dev menu sections'},switches),body,
   );
@@ -623,7 +630,7 @@ export function initDev(G) {
       if(typing){
         if(e.target.matches('.num,select'))return;
         if(e.target.type==='search'&&e.target.value){e.target.value='';e.target.dispatchEvent(new Event('input'));}
-        else e.target.blur();
+        else{if(e.target.classList.contains('room-name'))e.target.value='';e.target.blur();}   // Esc backs out without hosting
         e.preventDefault();e.stopImmediatePropagation();return;
       }
       e.preventDefault();e.stopImmediatePropagation();
