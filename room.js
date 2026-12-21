@@ -26,15 +26,22 @@ function peerLibrary(){
   });
   return library;
 }
-export function createRoom(G,editor,{h,btn,section,setOpen,setPaused}){
+export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
   const {THREE:T,st,network,map,D,hooks}=G;
   let peer,conn,host=false,online=false,solo,serial=0,timer,lastSeen=0,transition=false,waiting=null,applying=false;
   let base,pending=null,inbox=[],lastSent=0,lastScan=0,other=null;
-  const name=h('input',{class:'room-name',type:'text',placeholder:'Server name',maxLength:40,'aria-label':'Server name'});
-  const status=h('div',{class:'room-status','aria-live':'polite'},'Solo');
-  const hostBtn=btn('Host',()=>connect(true)),go=btn('Go',()=>connect(false)),stop=btn('Disconnect',()=>disconnect());
-  const panel=section('multiplayer','Multiplayer · 2 players',name,h('div',{class:'btns'},hostBtn,go,stop),status,
-    h('div',{class:'note'},'Use a unique name. Share it privately. Only accept a player you trust. Internet required.'));
+  const name=h('input',{class:'room-name',type:'text',placeholder:'Server name',maxLength:40,autocomplete:'off',spellcheck:false,'aria-label':'Server name'});
+  const HINT='Name it to host · Go joins that name';
+  const status=h('div',{class:'room-status','aria-live':'polite'},HINT);
+  const go=btn('Go',join,{title:'Join whoever is hosting this name'}),stop=btn('Disconnect',()=>disconnect());
+  // Naming a server hosts it (Enter, or leaving the field); Go joins the player who already has that name.
+  const panel=h('div',{class:'room-bar',title:'Use a unique name and share it privately. Only accept a player you trust. Internet required.'},
+    h('div',{class:'room-field'},name,go,stop),status);
+  let tried='';   // the last name hosted or joined: leaving the field again doesn't start it over
+  function join(){
+    if(peer||name.disabled)disconnect(HINT,false);   // was hosting the name itself: give it up first
+    connect(false);
+  }
   const dialog=h('dialog',{class:'room-invite'}),question=h('div',{});
   dialog.append(question,btn('Yes',()=>answer(true)),btn('No',()=>answer(false)));
   document.body.append(dialog);
@@ -44,13 +51,18 @@ export function createRoom(G,editor,{h,btn,section,setOpen,setPaused}){
     G.keys.clear();document.exitPointerLock?.();question.textContent=text;waiting=fn;dialog.showModal();
   }
   function answer(yes){const f=waiting;waiting=null;dialog.close();f?.(yes)}
-  name.onkeydown=e=>{if(e.key==='Enter'&&!go.disabled)go.click()};
+  go.onpointerdown=e=>e.preventDefault();   // the field keeps its focus, so pressing Go never hosts first
+  name.onkeydown=e=>{if(e.key==='Enter'&&!name.disabled){e.preventDefault();connect(true);}};
+  name.onblur=e=>{
+    if(name.disabled||e.relatedTarget===go||document.activeElement===name)return;   // (still active: only the window lost focus)
+    if(name.value.trim()&&name.value.trim()!==tried)connect(true);
+  };
   function state(text,busy=true){
-    name.disabled=hostBtn.disabled=go.disabled=busy;stop.disabled=!busy;
-    status.textContent=text;
-    panel.querySelector('h3').textContent=online?'Multiplayer · Connected':'Multiplayer · 2 players';
+    name.disabled=busy;stop.hidden=!busy;
+    go.hidden=busy&&!(host&&!online&&!conn);   // while hosting with nobody in yet, Go still switches to joining
+    status.textContent=status.title=text;
   }
-  state('Solo',false);
+  state(HINT,false);
   const send=(type,data)=>{if(conn?.open)conn.send({type,data})};
   const root=new T.Group(),mat=new T.MeshBasicMaterial({color:0xff3038,depthTest:false,depthWrite:false});
   const orb=new T.Mesh(new T.SphereGeometry(.52,16,12),mat);
@@ -244,8 +256,8 @@ export function createRoom(G,editor,{h,btn,section,setOpen,setPaused}){
   }
   async function connect(asHost){
     const slug=name.value.trim().toLowerCase().replace(/\s+/g,'-');
-    if(!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)){state('Use 3–40 letters, numbers or hyphens.',false);return;}
-    name.value=slug;name.blur();host=asHost;sent=ack=0;resetLog();
+    if(!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)){tried=name.value.trim();state('Use 3–40 letters, numbers or hyphens.',false);return;}
+    name.value=tried=slug;host=asHost;name.disabled=true;name.blur();sent=ack=0;resetLog();
     const run=++serial,id='tornado-map-v2-'+slug;
     state(host?'Opening server…':'Finding server…');
     timer=setTimeout(()=>{if(run===serial&&!online)disconnect('Connection timed out · Check the server name or network.')},45000);
@@ -254,7 +266,7 @@ export function createRoom(G,editor,{h,btn,section,setOpen,setPaused}){
       peer=new Peer(host?id:undefined,{secure:true});
       peer.on('error',e=>{
         if(run!==serial||online&&conn?.open)return;
-        disconnect(({'peer-unavailable':'Server not found','unavailable-id':'Name already in use','network':'Signalling unavailable'})[e.type]||'Could not connect · '+e.type);
+        disconnect(({'peer-unavailable':'Server not found','unavailable-id':'Name already hosted · Press Go to join it','network':'Signalling unavailable'})[e.type]||'Could not connect · '+e.type);
       });
       peer.on('connection',c=>{if(host)wire(c,run);else c.close()});
       peer.on('open',()=>{

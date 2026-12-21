@@ -18,8 +18,12 @@ const CSS = `
 .map-editor .paint-swatches button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;min-width:0;padding:3px;background:radial-gradient(ellipse at center,#534d64,#2b2637);border:2px solid transparent;border-radius:6px}
 .map-editor .paint-swatches button:hover,.map-editor .paint-swatches button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
 body.editing-map .paint-swatches canvas{display:block;position:static;width:100%;height:auto;aspect-ratio:300/184;pointer-events:none;border-radius:3px}
-.dev .room-name{background:#352f47;color:white;font:inherit;border:1px solid #65597e;padding:7px;border-radius:4px;width:100%;box-sizing:border-box}
-.dev .room-status{color:#a1edd2;overflow-wrap:anywhere}
+.dev .room-bar{flex:none;padding:8px 14px 0}
+.dev .room-field{display:flex;align-items:center;gap:4px;padding:3px;background:#352f47;border:1px solid #65597e;border-radius:4px}
+.dev .room-field:focus-within{border-color:#ffe27a}
+.dev .room-name{flex:1;min-width:0;background:none;color:white;font:inherit;border:0;outline:0!important;padding:3px 6px}
+.dev .room-field button{flex:none;min-height:26px;padding:0 10px}
+.dev .room-status{color:#a1edd2;font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.editing-map > dialog.room-invite[open],dialog.room-invite[open]{display:block!important;background:#211d2d;color:#f6efff;padding:18px;border:1px solid #786a91;border-radius:9px;max-width:320px;font:14px/1.6 monospace}
 dialog.room-invite::backdrop{background:#0b08167a}
 .room-invite button{font:bold 13px monospace;border:none;border-radius:5px;padding:8px 18px;margin-right:8px;background:#ffdf83;cursor:pointer}
@@ -122,33 +126,47 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .dev .body>details[open]>summary{background:#3b324d}
 .dev .body>details>summary{padding:8px 10px}
 .dev .body>details>summary:hover{background:#483d5a}
-.dev-menu{font-size:13px;line-height:1.5}
+.dev-menu{font-size:13px;line-height:1.5;height:auto;max-height:calc(100vh - 16px)}   /* as tall as the page it shows (see fit) */
 .dev-menu header{padding:10px 14px}
 .dev-menu .map-launch{margin:10px 14px;min-height:40px}
 .dev-menu .body{overflow-y:auto;padding:0;scrollbar-gutter:auto}
-.dev-menu .dev-pages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:0 12px 10px;border-bottom:1px solid #ffffff26}
+.dev-menu .dev-pages{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;padding:0 14px 10px;border-bottom:1px solid #ffffff26}
+.dev-menu .dev-pages button{grid-column:span 3}
+.dev-menu .dev-pages button:nth-child(n+5){grid-column:span 4}   /* four, then three */
 .dev-menu .dev-pages button{padding:2px;font-size:12px}
-.dev-menu .dev-page h3{margin:0;color:#ffe27a;font-size:14px}
-.dev-menu .dev-page:not(#dev-multiplayer) h3{display:none}
-.dev-menu .btns.cats{display:grid;grid-template-columns:2.4fr repeat(6,1fr);gap:4px}
+.dev-menu .dev-page h3{display:none}
+.dev-menu .dev-page h4{margin:6px 0 0;padding-top:12px;border-top:1px solid #ffffff1f;color:#ffe27a;font-size:13px}
+.dev-menu .dev-page h3+h4{margin-top:0;padding-top:0;border-top:0}
+.dev-menu .dev-page .btns.cats{grid-auto-flow:row;grid-template-columns:2.4fr repeat(6,1fr);gap:4px}
 .dev-menu .cats button{padding:2px;font-size:12px}
 .dev-menu .sec{padding:12px 14px;gap:10px}
-.dev-menu .stats{padding:0;row-gap:8px;border:0}
+.dev-menu .stats{flex:none;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);padding:6px 14px;font-size:11px;line-height:1.4}
+.dev-menu .stats span{grid-column:span 3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev-menu .stats .half{grid-column:span 1}
 .dev-menu .btns,.dev-menu .check{gap:8px}
+/* a page's buttons share the full width evenly, so rows line up on both edges */
+.dev-menu .dev-page .btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.dev-menu .dev-page .btns.three{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dev-menu .dev-page .btns button{padding:3px 4px}
 .dev-menu button,.dev-menu select{min-height:35px}
 .dev-menu .row,.dev-menu .check,.dev-menu input[type=range]{min-height:28px}
 .dev-menu .row{grid-template-columns:min(148px,42%) minmax(0,1fr) 60px}
 .dev-menu .row label{white-space:normal;overflow-wrap:anywhere}
 .dev-menu input.num{padding:4px;border-color:#65597e}
 .dev-menu .note{font-size:12px;opacity:.8}
-@media(max-height:790px){
-  .dev-menu{height:calc(100vh - 16px)}
-}
 @media(max-height:700px){
   .dev-menu .sec{gap:6px;padding:8px 12px}
   .dev-menu header{padding:5px 12px}
   .dev-menu .map-launch{margin:6px 12px}
   .dev-menu button,.dev-menu select{min-height:30px}
+}
+@media(max-height:800px){   /* short window: a denser top leaves the page more room */
+  .dev-menu header{padding:2px 12px}
+  .dev-menu .stats{padding:3px 12px;font-size:10px;line-height:1.25}
+  .dev-menu .map-launch{margin:4px 12px;min-height:26px;padding:0}
+  .dev-menu .dev-pages{gap:3px;padding:0 12px 4px}
+  .dev .room-bar{padding:4px 12px 0}
+  .dev-menu .dev-pages button{min-height:25px;font-size:11px}
 }
 @media(max-width:380px){
   .dev-menu .btns.cats{display:flex;flex-wrap:wrap}
@@ -163,7 +181,6 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
   body.editing-map .paint-swatches canvas{max-height:52px;object-fit:cover}
 }
 @media(max-height:680px){
-  .dev:not(.map-editor){height:calc(100vh - 16px)}
   .map-editor .map-bottom .note{display:none}
   body.editing-map .paint-swatches canvas{max-height:36px;object-fit:cover}
 }
@@ -210,7 +227,6 @@ export function initDev(G) {
   // on/off settings that are saved too
   const FLAGS = {
     lockSize: { get: () => TUNE.lockSize, set: (v) => { TUNE.lockSize = v; }, dflt: G.TUNE_DEFAULTS.lockSize },
-    shake: { get: () => TUNE.shake, set: (v) => { TUNE.shake = v; }, dflt: G.TUNE_DEFAULTS.shake },
     pixel: { get: () => TUNE.pixel, set: (v) => G.setPixel(v), dflt: G.TUNE_DEFAULTS.pixel },
     enhanced: { get: () => G.look().state.enhanced, set: (v) => G.setLook({ enhanced: v }), dflt: true },
     blueDither: { get: () => G.look().state.blue, set: (v) => G.setLook({ blue: v }), dflt: false },
@@ -242,7 +258,8 @@ export function initDev(G) {
   // ---- storage ----
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
-  let activePage = saved.activePage || 'tornado';
+  const MOVED = { time: 'world', debug: 'destruction', travel: 'navigation', camera: 'navigation' };   // pages that are now part of another
+  let activePage = MOVED[saved.activePage] || saved.activePage || 'tornado';
   let saveTimer = 0;
   function persist() {
     clearTimeout(saveTimer);
@@ -311,16 +328,24 @@ export function initDev(G) {
     ui[key]();
     return h('label', { class: 'check' }, box, label);
   };
+  // an on/off setting as a button that lights up
+  const toggle = (label, key, title, f = FLAGS[key]) => {
+    const b = btn(label, () => { if (FLAGS[key]) setFlag(key, !f.get()); else f.set(!f.get()); ui[key](); }, { title });
+    ui[key] = () => { const on = !!f.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+    ui[key]();
+    return b;
+  };
   const section = (id, title, ...kids) => h('section',
     {class:'sec dev-page',id:'dev-'+id,'aria-label':title,hidden:true},
     h('h3',{},title),...kids);
+  const sub = (title) => h('h4', {}, title);   // a heading inside a page
   const msg = (el, text) => { el.textContent = text; clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ''; }, 3500); };
 
   const live=h('span',{class:'live'});
   const stat = {};
   const statsEl = h('div', { class: 'stats', 'aria-live': 'off' });
   for (const [k, label] of [['fps', 'FPS'], ['size', 'Size'], ['wind', 'Wind'], ['destroyed', 'Destroyed'], ['bodies', 'Bodies'], ['debris', 'Debris'], ['draw', 'Draw'], ['pos', 'Position']]) {
-    stat[k] = h('span');
+    stat[k] = h('span', { class: k === 'wind' || k === 'destroyed' ? 'half' : '' });   // the two short ones share a line
     statsEl.append(h('b', {}, label), stat[k]);
   }
 
@@ -337,6 +362,17 @@ export function initDev(G) {
     setting('growth'), setting('speed'), setting('wind'), setting('pull'), setting('swirl'), setting('lift'),
   );
 
+  // TIME (at the top of the World page)
+  const pauseBtn = btn('Pause', () => setPaused(!TUNE.paused));
+  const stepBtn = btn('Step 1 frame', () => G.step(), { disabled: true });
+  function setPaused(v) {
+    TUNE.paused = v;
+    pauseBtn.textContent = v ? 'Resume' : 'Pause';
+    pauseBtn.classList.toggle('on', v);
+    stepBtn.disabled = !v;
+  }
+  const time = [sub('Time'), h('div', { class: 'btns' }, pauseBtn, stepBtn), setting('timeScale')];
+
   // WORLD
   const worldMsg = h('div', { class: 'msg' });
   const spawnSel = h('select', { 'aria-label': 'Object to spawn' }, Object.entries(G.SPAWNABLE).map(([k, v]) => h('option', { value: k }, v)));
@@ -344,6 +380,7 @@ export function initDev(G) {
   const pickOnMap = (p, text) => { pending = p; document.body.classList.add('dev-pick'); msg(worldMsg, text); };
   const cancelPick = () => { pending = null; document.body.classList.remove('dev-pick'); };
   const world = section('world', 'World',
+    time, sub('Objects & edges'),
     h('div', { class: 'btns' },
       btn('Reset world', () => { room.reset(false);G.resetEnvironment(); msg(worldMsg, 'Every object rebuilt.'); }, { title: 'Rebuild every barn, fence and object in the zone' }),
       btn('Reset all', () => { room.reset(true);G.resetAll(); size.refresh(); msg(worldMsg, 'World, tornado and counters reset.'); }),
@@ -362,23 +399,21 @@ export function initDev(G) {
     }, { title: 'Spawn one just ahead of the tornado' }))),
     setting('slopeWeaken'), setting('slopePush'), setting('waterWeaken'), setting('waterPush'),
   );
-  const travel=section('travel','Travel',
+  const travel=[sub('Travel'),   // the first half of the Navigation page
     h('div', { class: 'row', style: 'grid-template-columns:44px 1fr' }, h('label', {}, 'Zone'),
       h('select', { 'aria-label': 'Zone' }, h('option', {}, 'Zone 1: ' + G.ZONE.name))),
-    h('div', { class: 'btns' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['bears','Bears'], ['berries','Berry bushes'], ['route90','Route 90'], ['outhouse','Outhouse'], ['beach', 'Beach']]
+    h('div', { class: 'btns three' }, [['north', 'North tile'], ['south', 'South tile'], ['mountains', 'Mountains'], ['lookout', 'Fire lookout'], ['route90','Route 90'], ['beach', 'Beach']]
       .map(([k, label]) => btn(label, () => { G.teleport(...G.spots[k]); msg(worldMsg, `Teleported to the ${label.toLowerCase()}.`); }))),
-    check('Show tile borders & edges', 'bounds'),
     h('div', { class: 'btns' },
-      btn('Nearest barn', () => { const c = G.nearestBarn(); if (c) G.teleport(c.x + 12, c.z); else msg(worldMsg, 'No barns left standing.'); }),
-      btn('Click to teleport…', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).')),
+      btn('Click TP', () => pickOnMap({ kind: 'teleport' }, 'Click the ground to teleport there (Esc cancels).'), { title: 'Then click the ground to go there' }),
+      toggle('Tile borders', 'bounds', 'Show the tile borders and map edges'),
     ),
-  );
+  ];
 
   // DESTRUCTION & PHYSICS
   const destruction = section('destruction', 'Destruction & physics',
     setting('strength'), setting('cap'), setting('gravity'), setting('collapse'), setting('impactMult'), setting('liftMult'),
-  );
-  const debug=section('debug','Debug',
+    sub('Debug'),
     check('Stress colours', 'stress'),
     check('Support connections', 'support'),
     check('Physics hitboxes', 'hitboxes'),
@@ -386,17 +421,6 @@ export function initDev(G) {
     check('Show impact damage numbers', 'impactNums'),
     h('div', { class: 'note' }, 'F3 toggles stress colours + support together.'),
   );
-
-  // TIME
-  const pauseBtn = btn('Pause', () => setPaused(!TUNE.paused));
-  const stepBtn = btn('Step 1 frame', () => G.step(), { disabled: true });
-  function setPaused(v) {
-    TUNE.paused = v;
-    pauseBtn.textContent = v ? 'Resume' : 'Pause';
-    pauseBtn.classList.toggle('on', v);
-    stepBtn.disabled = !v;
-  }
-  const time = section('time', 'Time', h('div', { class: 'btns' }, pauseBtn, stepBtn), setting('timeScale'));
 
   // CAMERA: free flight with WASD, Q/E down/up, Shift faster, hold the right mouse button to look
   const fly = { yaw: 0, pitch: -0.3, look: false, lx: 0, ly: 0 };
@@ -436,11 +460,10 @@ export function initDev(G) {
     fly.lx = e.clientX; fly.ly = e.clientY;
   });
   addEventListener('pointerup', (e) => { if (e.button === 2) fly.look = false; });
-  const camera = section('camera', 'Camera',
+  const navigation = section('navigation', 'Navigation',
+    travel, sub('Camera'),
     setting('zoom'),
-    h('div', { class: 'btns' }, btn('Auto zoom', () => setValue('zoom', 0))),
-    check('Free camera (WASD, Q/E, Shift, right-drag to look)', 'freeCam', freeCam),
-    check('Camera shake', 'shake'),
+    h('div', { class: 'btns' }, toggle('Free camera', 'freeCam', 'WASD to fly, Q/E down and up, Shift faster, right-drag to look', freeCam)),
   );
   const graphics=section('graphics','Graphics',
     check('Pixel filter (16-bit look)', 'pixel'),
@@ -456,14 +479,14 @@ export function initDev(G) {
   const area = h('textarea', { spellcheck: false, 'aria-label': 'Settings JSON' });
   const applyBtn = btn('Apply pasted settings', () => applyJSON(area.value));
   const areaBox = h('div', { class: 'sec', style: 'padding:0', hidden: true }, area, h('div', { class: 'btns' }, applyBtn, btn('Close', () => { areaBox.hidden = true; })));
-  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, shake: TUNE.shake, pixel: TUNE.pixel, enhanced: G.look().state.enhanced, blueDither: G.look().state.blue }, null, 2);
+  const settingsJSON = () => JSON.stringify({ ...values(), lockSize: TUNE.lockSize, pixel: TUNE.pixel, enhanced: G.look().state.enhanced, blueDither: G.look().state.blue }, null, 2);
   function applyJSON(text) {
     let o;
     try { o = JSON.parse(text); } catch { msg(toolMsg, 'That isn’t valid JSON.'); return; }
     let n = 0;
     for (const [k, v] of Object.entries(o || {})) {
       if (byKey[k] && typeof v === 'number') { setValue(k, v); n++; }
-      else if (['lockSize', 'shake', 'pixel', 'enhanced', 'blueDither'].includes(k) && typeof v === 'boolean') { setFlag(k, v); n++; }
+      else if (['lockSize', 'pixel', 'enhanced', 'blueDither'].includes(k) && typeof v === 'boolean') { setFlag(k, v); n++; }
     }
     msg(toolMsg, n ? `Applied ${n} settings.` : 'No known settings in that text.');
     if (n) areaBox.hidden = true;
@@ -518,52 +541,86 @@ export function initDev(G) {
   const style = h('style', {}, CSS);
   const closeBtn = btn('×', () => setOpen(false), { 'aria-label': 'Close dev menu', title: 'Close (P or Esc)' });
   const editor=createEditor(G,{h,btn,slider,freeCam,setPaused,close:()=>setOpen(false)});
-  const room=createRoom(G,editor,{h,btn,section,setOpen,setPaused});
+  const room=createRoom(G,editor,{h,btn,setOpen,setPaused});
   G.hooks.room=room;
   editor.launch.classList.add('map-launch');
   editor.launch.addEventListener('click',cancelPick);
   const pages=[
-    ['Tornado',tornado],['Time',time],['Camera',camera],['Graphics',graphics],
-    ['World',world],['Travel',travel],['Physics',destruction],['Debug',debug],
-    ['Models',models],['Online',room.panel],['Stats',section('stats','Live stats',statsEl)],['Tools',tools]
+    ['Tornado',tornado],['World',world],['Navigation',navigation],['Physics',destruction],
+    ['Graphics',graphics],['Models',models],['Tools',tools]
   ];
   const body=h('div',{class:'body'},pages.map(([,page])=>page));
   const switches=pages.map(([name,page])=>btn(name,()=>{
-    if(!page.hidden)return;
     cancelPick();
     worldMsg.textContent='';
-    showPage(page);persist();
+    showPage(page.hidden?page:null);persist();   // the open page's own button folds it away
   },{'aria-controls':page.id}));
+  // The panel grows with its page. When the window is too short for that, the page (not the stats or the
+  // page buttons, which stay put) is scaled down until it fits, to half size at most.
+  function fit(){
+    if(!body.isConnected||panel.hidden)return;
+    body.style.zoom=1;
+    if(body.scrollHeight<=body.clientHeight+1)return;
+    let lo=0.5,hi=1;
+    for(let i=0;i<7;i++){   // text re-wraps as it shrinks, so search for the largest size that fits
+      const z=(lo+hi)/2;body.style.zoom=z;
+      if(body.scrollHeight<=body.clientHeight+1)lo=z;else hi=z;
+    }
+    body.style.zoom=lo;
+  }
+  addEventListener('resize',()=>{slide?.finish();fit();});
+  body.addEventListener('click',()=>requestAnimationFrame(()=>{if(slide?.playState!=='running')resize();}));   // a click can add a message or open a box
+  // Changes what the panel shows, then slides its bottom edge from the old height to the new one.
+  let slide;
+  function resize(change){
+    const from=panel.offsetHeight;   // (mid-slide too, so quick clicks carry on from where it is)
+    slide?.cancel();
+    change?.();
+    fit();
+    const to=panel.offsetHeight;
+    if(!from||!to||Math.abs(to-from)<2||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+    body.style.overflowY='hidden';   // no scrollbar flashing by on the way
+    const a=slide=panel.animate({height:[from+'px',to+'px']},{duration:260,easing:'cubic-bezier(.45,0,.2,1)'});
+    a.onfinish=a.oncancel=()=>{if(slide===a||!slide)body.style.overflowY='';};
+  }
   function showPage(current){
-    activePage=current.id.slice(4);
+    resize(()=>swapPage(current));
+  }
+  function swapPage(current){
+    activePage=current?current.id.slice(4):'none';
     pages.forEach(([,page],i)=>{
       page.hidden=page!==current;
       switches[i].classList.toggle('on',!page.hidden);
       switches[i].setAttribute('aria-pressed',String(!page.hidden));
     });
-    if(current===world||current===travel)current.append(worldMsg);
+    if(current&&(current===world||current===navigation))current.append(worldMsg);
     body.scrollTop=0;
   }
   const panel = h('div', { class: 'dev dev-menu', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
     h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), live, closeBtn),
+    statsEl,   // always in view, above every button
+    room.panel,
     editor.launch,
     h('nav',{class:'dev-pages','aria-label':'Dev menu sections'},switches),body,
   );
-  showPage(pages.find(([,page])=>page.id==='dev-'+activePage)?.[1]||tornado);
+  showPage(activePage==='none'?null:pages.find(([,page])=>page.id==='dev-'+activePage)?.[1]||tornado);
   document.head.append(style);
   document.body.append(panel);
   // clicks and wheel in the panel never reach the game (no steering, no flinging)
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
 
   function setOpen(v) {
-    if(!v&&editor.active&&room.request(false))return;
-    if(!v)editor.leave();
+    if(!v&&editor.active){   // leaving the World Builder (Play, Esc) comes back to this menu
+      if(room.request(false))return;
+      editor.leave();v=true;
+    }
     panel.hidden = !v;
     document.body.classList.toggle('dev-open', v);
     if (v) {
       if (document.pointerLockElement) document.exitPointerLock();   // free the mouse
       refreshAll();
       tick(true);
+      fit();
     } else {
       if (panel.contains(document.activeElement)) document.activeElement.blur();
       cancelPick();
@@ -581,7 +638,7 @@ export function initDev(G) {
       if(typing){
         if(e.target.matches('.num,select'))return;
         if(e.target.type==='search'&&e.target.value){e.target.value='';e.target.dispatchEvent(new Event('input'));}
-        else e.target.blur();
+        else{if(e.target.classList.contains('room-name'))e.target.value='';e.target.blur();}   // Esc backs out without hosting
         e.preventDefault();e.stopImmediatePropagation();return;
       }
       e.preventDefault();e.stopImmediatePropagation();
@@ -636,7 +693,7 @@ export function initDev(G) {
       stat.fps.textContent = `${(frames / Math.max(sec, 1e-3)).toFixed(0)} fps · ${(acc / frames * 1000).toFixed(1)} ms frame · ${(cpu / frames).toFixed(1)} ms cpu`;
       frames = acc = cpu = 0;
     }
-    live.textContent=stat.fps.textContent.split(' · ')[0]+(TUNE.paused?' · Paused':'');
+    live.textContent=TUNE.paused?'Paused':'';
     const cat = G.CATS[Math.floor(Math.min(l, G.MAX_LVL))].name;
     stat.size.textContent = `${cat} · level ${l.toFixed(2)} · mass ${st.mass.toFixed(0)}${TUNE.lockSize ? ' · locked' : ''}`;
     stat.wind.textContent = `${Math.round(G.mph(l))} mph`;

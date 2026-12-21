@@ -378,8 +378,6 @@ body:not(.playing) .mapbtn{display:none}
 .start .startgo{margin-top:30px;font-size:14px;color:#ff1414;text-shadow:2px 2px 0 #2a2238}
 .start p{font-size:11px;line-height:2.1;margin:0 16px;text-shadow:2px 2px 0 #2a2238}
 .blink{animation:b 1s steps(2) infinite}@keyframes b{50%{opacity:0}}
-.stick{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border:3px solid rgba(255,255,255,.6);border-radius:50%;pointer-events:none;display:none}
-.stick i{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;background:rgba(255,255,255,.75);border-radius:50%}
 @media (prefers-reduced-motion:reduce){.blink{animation:none}.announce.go{animation:none;opacity:1;transform:none}.announce.leave{animation:none;opacity:0}.announce.go::before,.announce.go b,.startband::before{animation:none}@keyframes annr{0%,100%{opacity:0;transform:none}10%,85%{opacity:1;transform:none}}}
 /* phones: the size bar drops below the zone name, the minimap below it; the ability bar sits left of the side buttons */
 @media (max-width:700px){
@@ -691,7 +689,6 @@ body:not(.playing) .mapbtn{display:none}
   <div class="invpanel" id="achPanel" role="tabpanel" hidden></div>   <!-- achievements: empty until they're decided -->
 </div>
 <div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span><ul id="annStats"></ul><p class="blink anncont">PRESS SPACE TO CONTINUE</p></div>
-<div class="stick" id="stick"><i></i></div>
 <div class="start" id="start"><div><div class="startband"><h1>TORNADO GAME</h1></div><p class="blink startgo">PRESS ANY KEY TO START</p></div></div>
 <script type="module" src="./main.js"></script>
 </body>
