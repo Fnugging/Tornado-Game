@@ -67,20 +67,161 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const info=h('div',{class:'map-info','aria-live':'polite'});
   const say=text=>{info.textContent=text;};
   const count=h('small',{}),coords=h('div',{class:'map-coords'});
-  const search=h('input',{type:'search',placeholder:'Find a prop or animal…','aria-label':'Search models'});
-  const list=h('select',{'aria-label':'Choose model'});
+  const animalTypes=new Set(catalog.Animals.split(' '));
+  const groupFor=type=>animalTypes.has(type)?'entities':'props';
+  const categoryPicker=h('select',{'aria-label':'Model category'},
+    h('option',{value:'props'},'Props'),h('option',{value:'entities'},'Entities'));
+  const search=h('input',{type:'search',placeholder:'Find a prop…','aria-label':'Search models'});
+  // Share the placement mesh's geometry. Only the camera moves during inspection.
+  const thumb=h('canvas',{'aria-label':'Model preview. Drag to rotate.'});
+  const caption=h('strong',{});
+  const inspect=h('details',{class:'map-inspect',open:true,hidden:true},
+    h('summary',{},caption,h('small',{},'Drag to rotate')),thumb);
+  const studio=new T.Scene(), lens=new T.OrthographicCamera(-1,1,1,-1,.01,1000);
+  const sun=new T.DirectionalLight(0xffebd2,2.1);
+  sun.position.set(4,7,5);
+  studio.add(new T.HemisphereLight(0xfffaff,0xbca398,1.85),sun);
+  let mini=null,subject=null,drag=null,az=.62,el=.34;
+  function paintThumb(){
+    if(!subject||!inspect.open||inspect.hidden||!thumb.clientWidth)return;
+    const density=Math.min(devicePixelRatio,2);
+    thumb.width=Math.round(thumb.clientWidth*density);thumb.height=Math.round(thumb.clientHeight*density);
+    drawModel(subject,thumb,az,el);
+  }
+  function drawModel(mesh,target,az,el){
+    if(!mini)mini=new T.WebGLRenderer({alpha:true,antialias:true});
+    const w=target.width,h=target.height,ratio=w/h;
+    if(mini.domElement.width!==w||mini.domElement.height!==h)mini.setSize(w,h,false);
+    lens.position.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(200);
+    lens.lookAt(0,0,0);lens.updateMatrixWorld();
+    mesh.updateMatrixWorld();
+    const view=new T.Matrix4().multiplyMatrices(lens.matrixWorldInverse,mesh.matrixWorld);
+    const bounds=new T.Box3(),point=new T.Vector3(),pos=mesh.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++)bounds.expandByPoint(point.fromBufferAttribute(pos,i).applyMatrix4(view));
+    const center=bounds.getCenter(point),size=bounds.getSize(new T.Vector3());
+    const half=.57*Math.max(size.y,size.x/ratio,.01);
+    lens.left=center.x-half*ratio;lens.right=center.x+half*ratio;
+    lens.bottom=center.y-half;lens.top=center.y+half;
+    lens.updateProjectionMatrix();
+    studio.add(mesh);
+    try{
+      mini.render(studio,lens);
+      const ctx=target.getContext('2d');
+      ctx.clearRect(0,0,w,h);ctx.drawImage(mini.domElement,0,0);
+    }finally{studio.remove(mesh);}
+  }
+  function showThumb(mesh,item){
+    if(subject)studio.remove(subject);
+    drag=null;subject=null;inspect.hidden=!mesh||item.type==='fence';
+    if(inspect.hidden)return;
+    caption.textContent=label(item.type);
+    subject=new T.Mesh(mesh.geometry,G.models.objMat);
+    subject.rotation.copy(mesh.rotation);
+    az=.62;el=.34;
+    paintThumb();
+  }
+  inspect.ontoggle=paintThumb;
+  new ResizeObserver(paintThumb).observe(thumb);
+  thumb.onpointerdown=e=>{
+    if(e.button!==0)return;
+    thumb.setPointerCapture(e.pointerId);
+    drag={x:e.clientX,y:e.clientY,az,el};
+  };
+  thumb.onpointermove=e=>{
+    e.stopPropagation();
+    if(!drag||!thumb.hasPointerCapture(e.pointerId))return;
+    az=drag.az-(e.clientX-drag.x)*.017;
+    el=T.MathUtils.clamp(drag.el+(e.clientY-drag.y)*.014,-1.45,1.45);
+    paintThumb();
+  };
+  thumb.onlostpointercapture=()=>{drag=null;};
+
+  // One offscreen renderer feeds all the tiles. Cache only the pixels and
+  // recipe so browsing the catalog doesn't keep a second world in memory.
+  const cache=new WeakMap(),recipes=new Map(), tiles=new Map();
+  const grid=h('div',{class:'map-grid'});
+  const title=h('span',{}),total=h('small',{});
+  const shelf=h('details',{class:'map-shelf',open:true},
+    h('summary',{},title,total),grid);
+  const roll=btn('New seed',()=>{
+    if(working&&allowed.has(working.type)){
+      edit('seed',seed());
+      revealType(working.type);
+      inspect.open=true;
+    }else{
+      for(const type of tiles.keys())recipes.delete(type);
+      filter();
+    }
+  },{title:'Roll a new variation for the selection, or refresh the gallery'});
+  let current='',frame=0;
+  const recipe=type=>{
+    if(!recipes.has(type))recipes.set(type,fresh(type));
+    return recipes.get(type);
+  };
+  function chooseTile(type){
+    if(!type)return;
+    shelf.open=false;
+    begin(type,-1,recipe(type));
+  }
+  function queueTiles(){
+    if(frame||!active||!shelf.open)return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;
+      if(!active||!shelf.open)return;
+      const start=performance.now();
+      for(const [type,tile] of tiles){
+        const o=recipe(type);
+        if(tile.ready===o)continue;
+        let geometry;
+        try{
+          geometry=G.models.bake(mapModel(o).parts);
+          const mesh=new T.Mesh(geometry,G.models.objMat);
+          drawModel(mesh,tile.image,.65,.38);
+        }catch(err){console.warn('Preview unavailable',type,err);}
+        finally{geometry?.dispose();}
+        tile.ready=o;cache.set(o,tile.image);
+        if(performance.now()-start>6){queueTiles();break;}
+      }
+    });
+  }
+  shelf.ontoggle=queueTiles;
+  function highlight(){
+    title.textContent=current?label(current):'Choose model';
+    for(const [type,tile] of tiles)tile.button.setAttribute('aria-pressed',String(current===type));
+    roll.title=working&&allowed.has(working.type)?'Change selected model · Seed '+working.seed:'Refresh gallery variations';
+  }
   function filter(){
     const q=search.value.trim().toLowerCase();
-    list.replaceChildren();
+    search.placeholder=categoryPicker.value==='entities'?'Find an animal…':'Find a prop…';
+    tiles.clear();grid.replaceChildren();current='';
     for(const [category,keys] of Object.entries(catalog)){
-      const group=h('optgroup',{label:category});
-      for(const k of keys.split(' '))if((category+' '+label(k)+' '+k).toLowerCase().includes(q))
-        group.append(h('option',{value:k},label(k)));
-      if(group.children.length)list.append(group);
+      const matches=keys.split(' ').filter(k=>groupFor(k)===categoryPicker.value&&
+        (category+' '+label(k)+' '+k).toLowerCase().includes(q));
+      if(!matches.length)continue;
+      grid.append(h('strong',{},category));
+      for(const type of matches){
+        const o=recipe(type);
+        const image=cache.get(o)??h('canvas',{width:192,height:144,'aria-hidden':'true'});
+        const button=h('button',{type:'button',title:label(type),onclick:()=>chooseTile(type)},image,h('span',{},label(type)));
+        tiles.set(type,{image,button,ready:cache.get(o)?o:null});
+        grid.append(button);
+      }
     }
-    place.disabled=!list.value;
+    total.textContent=String(tiles.size);
+    if(!tiles.size)grid.append(h('strong',{},'No matches'));
+    grid.scrollTop=0;highlight();queueTiles();
   }
-  const place=btn('Place',()=>begin(list.value),{class:'map-primary'});
+  function revealType(type){
+    if(!allowed.has(type))return;
+    if(!tiles.has(type)){categoryPicker.value=groupFor(type);search.value='';filter();}
+    current=type;
+    const prior=recipe(type);
+    if(working&&(working.seed!==prior.seed||working.wear!==prior.wear)){
+      recipes.set(type,{...fresh(type),seed:working.seed,wear:working.wear});
+      queueTiles();
+    }
+    highlight();
+  }
   const select=btn('Select',()=>idle());
   const sample=btn('Pick world',()=>{idle();mode='sample';say('Click a world object to copy its type.');sync();});
   const fence=btn('Draw fence',()=>{idle();mode='fence';say('Click the first post, then each corner.');sync();});
@@ -103,7 +244,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     controls[key]=control;fields.append(control.row);
   }
   const adjust=h('div',{class:'map-fields'},h('label',{class:'check'},lock,' Lock to ground'),fields,
-    h('div',{class:'btns'},btn('↶ 15°',()=>turn(-15)),btn('↷ 15°',()=>turn(15)),btn('New look',()=>edit('seed',seed()))));
+    h('div',{class:'btns'},btn('↶ 15°',()=>turn(-15)),btn('↷ 15°',()=>turn(15))));
   const actions=h('div',{class:'btns'},move,copy,remove);
   const drawing=h('div',{class:'btns'},back,finish,loop);
   const file=h('input',{type:'file',accept:'.json,application/json',hidden:true});
@@ -112,8 +253,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const panel=h('section',{class:'dev map-editor',hidden:true,'aria-label':'Map editor'},
     h('header',{},'MAP EDITOR',count,btn('Play',close,{title:'Apply additions and return to play'})),
     h('div',{class:'body'},h('div',{class:'sec'},
-      h('div',{class:'btns'},select,sample,fence),search,
-      h('div',{class:'map-choice'},list,place),
+      h('div',{class:'btns'},select,sample,fence),h('div',{class:'map-choice'},categoryPicker,roll),search,
+      shelf,inspect,
       h('label',{class:'check'},repeat,' Keep placing copies'),
       info,coords,drawing,adjust,actions,h('div',{class:'btns'},undoBtn,redoBtn,cancel),
       h('div',{class:'note'},'WASD fly · Q / E down / up · Shift fast · Right-drag look · Wheel rotate · Esc cancel'),
@@ -122,9 +263,12 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const launch=btn('Open map editor',open,{class:'map-primary'});
   document.body.append(panel);
   for(const ev of ['pointerdown','wheel','contextmenu'])panel.addEventListener(ev,e=>e.stopPropagation());
-  search.oninput=filter;
-  search.onkeydown=e=>{if(e.key==='Enter' && list.value){search.blur();begin(list.value);}};
-  list.onchange=()=>{list.blur();begin(list.value);};
+  categoryPicker.onchange=()=>{
+    categoryPicker.blur();idle();shelf.open=true;search.value='';filter();
+    say(categoryPicker.value==='entities'?'Choose an animal to place.':'Choose a prop to place.');
+  };
+  search.oninput=()=>{if(working)idle();shelf.open=true;filter();};
+  search.onkeydown=e=>{if(e.key==='Enter'){search.blur();chooseTile(tiles.keys().next().value);}};
   file.onchange=async()=>{
     try{
       const f=file.files[0];if(!f)return;
@@ -168,7 +312,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function sync(){
     count.textContent=items.length+' added';
     const drawingNow=mode==='fence', chosen=selected>=0, prop=working && working.type!=='fence';
-    for(const [button,key] of [[select,'select'],[sample,'sample'],[fence,'fence'],[place,'place']])button.classList.toggle('on',mode===key);
+    for(const [button,key] of [[select,'select'],[sample,'sample'],[fence,'fence']])button.classList.toggle('on',mode===key);
     actions.hidden=!chosen||mode==='move';move.disabled=copy.disabled=!prop;
     adjust.hidden=!prop;drawing.hidden=!drawingNow;back.disabled=!path.length;finish.disabled=path.length<2;loop.disabled=path.length<3;
     undoBtn.disabled=!undo.length;redoBtn.disabled=!redo.length;
@@ -219,22 +363,24 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     say('Download requested for '+items.length+' additions. Keep the JSON file to share or load later.');
   }
   function idle(){
+    current='';highlight();showThumb(null);
     dispose(ghost);ghost=null;
     if(selected>=0 && views[selected])views[selected].visible=true;
     working=null;selected=-1;mode='select';path=[];dragStart=null;
     line.visible=marker.visible=false;
-    say('Choose a model and press Place, or click an addition to edit it.');sync();
+    say('Click a model to place it, or select an addition to edit it.');sync();
   }
   function choose(i){
-    idle();selected=i;working=items[i];
+    idle();selected=i;working=items[i];shelf.open=false;revealType(working.type);showThumb(views[i],working);
     say(label(working.type)+' · #'+(i+1));sync();
   }
   function begin(type,i=-1,source=null){
     idle();selected=i;
     working=i>=0?{...items[i]}:source?{...source}:fresh(type);
+    shelf.open=false;revealType(working.type);
     mode=i>=0?'move':'place';
     if(i>=0)views[i].visible=false;
-    ghost=model(working,true);ghost.visible=false;
+    ghost=model(working,true);ghost.visible=false;showThumb(ghost,working);
     cursor=[innerWidth*.38,innerHeight*.54];
     say(label(working.type)+' · Click the ground to '+mode+'.');sync();
   }
@@ -252,6 +398,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       else pose(views[selected],working);
       persist();
     }
+    if(rebuild){revealType(working.type);showThumb(ghost||views[selected],working);}
+    else if(subject){subject.rotation.copy((ghost||views[selected]).rotation);paintThumb();}
   }
   function turn(amount){
     if(working && working.type!=='fence')edit('yaw',(working.yaw+amount+540)%360-180);
@@ -342,7 +490,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       }
     }
     if(type==='fence')fence.click();
-    else if(allowed.has(type)){search.value='';filter();list.value=type;begin(type);}
+    else if(allowed.has(type))begin(type);
     else say('No supported object here. Click a building, animal or prop.');
   }
   addEventListener('pointermove',e=>{
@@ -405,7 +553,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(applied){applied=false;G.resetEnvironment();}
     scene.add(stage);
     document.body.classList.add('editing-map');
-    panel.hidden=false;hooks.mapFrame=preview;
+    panel.hidden=false;hooks.mapFrame=preview;shelf.open=true;queueTiles();
     views=items.map(o=>model(o));idle();
     try{restore.disabled=!localStorage.getItem(backup);}catch{restore.disabled=true;}
   }

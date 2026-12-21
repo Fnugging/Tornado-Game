@@ -56,6 +56,21 @@ body.editing-map > :not(canvas):not(.map-editor),.map-editor [hidden]{display:no
 .map-editor header button{flex:none}
 .map-editor header small{color:#a1edd2;opacity:1}
 .map-editor input[type=search],.map-editor select{font:inherit;color:white;background:#352f47;padding:6px;border:1px solid #625776;border-radius:4px;min-width:0}
+.map-editor .map-inspect{border:1px solid #625776;border-radius:5px;background:radial-gradient(ellipse at 50% 60%,#484259,#231f30);overflow:hidden}
+.map-editor .map-inspect summary{padding:6px 8px;background:#352f47;color:#ffdf83;cursor:pointer}
+.map-editor .map-inspect small{float:right;color:#c5bfd3}
+.map-editor .map-inspect:not([open]) small{display:none}
+body.editing-map .map-inspect canvas{position:static;width:100%;height:clamp(110px,21vh,185px);cursor:grab;touch-action:none;image-rendering:auto}
+body.editing-map .map-inspect canvas:active{cursor:grabbing}
+.map-editor .map-shelf{background:#1d1929;border:1px solid #625776;border-radius:5px}
+.map-editor .map-shelf summary{padding:7px 9px;cursor:pointer;color:#ffdf83;background:#352f47}
+.map-shelf summary small{float:right;color:#a1edd2}
+.map-editor .map-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px;max-height:min(45vh,390px);overflow:auto;overscroll-behavior:contain}
+.map-grid strong{grid-column:1/-1;text-transform:uppercase;letter-spacing:.08em;color:#bfb4d3;font-size:10px;padding:4px 1px}
+.map-editor .map-grid button{display:flex;flex-direction:column;align-items:center;min-width:0;padding:2px 2px 5px;background:radial-gradient(ellipse at 50% 45%,#50495e,#2f293d);border-color:#544d62}
+.map-editor .map-grid button:hover,.map-editor .map-grid button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
+.map-editor .map-grid button span{font-size:10px;line-height:1.15;overflow-wrap:anywhere}
+body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-ratio:4/3;image-rendering:auto;pointer-events:none}
 .map-editor .map-choice{display:grid;grid-template-columns:1fr auto;gap:5px}
 .map-editor .map-info{color:#ffdf83;min-height:2.7em}
 .map-editor .map-coords{white-space:pre;color:#a1edd2;font-size:11px}
