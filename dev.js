@@ -126,14 +126,18 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .dev-menu header{padding:10px 14px}
 .dev-menu .map-launch{margin:10px 14px;min-height:40px}
 .dev-menu .body{overflow-y:auto;padding:0;scrollbar-gutter:auto}
-.dev-menu .dev-pages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:0 12px 10px;border-bottom:1px solid #ffffff26}
+.dev-menu .dev-pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:0 12px 10px;border-bottom:1px solid #ffffff26}
 .dev-menu .dev-pages button{padding:2px;font-size:12px}
 .dev-menu .dev-page h3{margin:0;color:#ffe27a;font-size:14px}
 .dev-menu .dev-page:not(#dev-multiplayer) h3{display:none}
+.dev-menu .dev-page h4{margin:6px 0 0;color:#ffe27a;font-size:13px}
+.dev-menu .dev-page h3+h4{margin-top:0}
 .dev-menu .btns.cats{display:grid;grid-template-columns:2.4fr repeat(6,1fr);gap:4px}
 .dev-menu .cats button{padding:2px;font-size:12px}
 .dev-menu .sec{padding:12px 14px;gap:10px}
-.dev-menu .stats{padding:0;row-gap:8px;border:0}
+.dev-menu .stats{flex:none;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);padding:6px 14px;font-size:11px;line-height:1.4}
+.dev-menu .stats span{grid-column:span 3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev-menu .stats .half{grid-column:span 1}
 .dev-menu .btns,.dev-menu .check{gap:8px}
 .dev-menu button,.dev-menu select{min-height:35px}
 .dev-menu .row,.dev-menu .check,.dev-menu input[type=range]{min-height:28px}
@@ -149,6 +153,13 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
   .dev-menu header{padding:5px 12px}
   .dev-menu .map-launch{margin:6px 12px}
   .dev-menu button,.dev-menu select{min-height:30px}
+}
+@media(max-height:480px){   /* a phone on its side: keep room for the page under the stats */
+  .dev-menu header{padding:2px 12px}
+  .dev-menu .stats{padding:3px 12px;font-size:10px;line-height:1.25}
+  .dev-menu .map-launch{margin:4px 12px;min-height:26px;padding:0}
+  .dev-menu .dev-pages{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:0 12px 4px}
+  .dev-menu .dev-pages button{min-height:25px;font-size:11px}
 }
 @media(max-width:380px){
   .dev-menu .btns.cats{display:flex;flex-wrap:wrap}
@@ -242,7 +253,8 @@ export function initDev(G) {
   // ---- storage ----
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
-  let activePage = saved.activePage || 'tornado';
+  const MOVED = { time: 'world', debug: 'destruction' };   // pages that are now part of another
+  let activePage = MOVED[saved.activePage] || saved.activePage || 'tornado';
   let saveTimer = 0;
   function persist() {
     clearTimeout(saveTimer);
@@ -314,13 +326,14 @@ export function initDev(G) {
   const section = (id, title, ...kids) => h('section',
     {class:'sec dev-page',id:'dev-'+id,'aria-label':title,hidden:true},
     h('h3',{},title),...kids);
+  const sub = (title) => h('h4', {}, title);   // a heading inside a page
   const msg = (el, text) => { el.textContent = text; clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ''; }, 3500); };
 
   const live=h('span',{class:'live'});
   const stat = {};
   const statsEl = h('div', { class: 'stats', 'aria-live': 'off' });
   for (const [k, label] of [['fps', 'FPS'], ['size', 'Size'], ['wind', 'Wind'], ['destroyed', 'Destroyed'], ['bodies', 'Bodies'], ['debris', 'Debris'], ['draw', 'Draw'], ['pos', 'Position']]) {
-    stat[k] = h('span');
+    stat[k] = h('span', { class: k === 'wind' || k === 'destroyed' ? 'half' : '' });   // the two short ones share a line
     statsEl.append(h('b', {}, label), stat[k]);
   }
 
@@ -337,6 +350,17 @@ export function initDev(G) {
     setting('growth'), setting('speed'), setting('wind'), setting('pull'), setting('swirl'), setting('lift'),
   );
 
+  // TIME (at the top of the World page)
+  const pauseBtn = btn('Pause', () => setPaused(!TUNE.paused));
+  const stepBtn = btn('Step 1 frame', () => G.step(), { disabled: true });
+  function setPaused(v) {
+    TUNE.paused = v;
+    pauseBtn.textContent = v ? 'Resume' : 'Pause';
+    pauseBtn.classList.toggle('on', v);
+    stepBtn.disabled = !v;
+  }
+  const time = [sub('Time'), h('div', { class: 'btns' }, pauseBtn, stepBtn), setting('timeScale')];
+
   // WORLD
   const worldMsg = h('div', { class: 'msg' });
   const spawnSel = h('select', { 'aria-label': 'Object to spawn' }, Object.entries(G.SPAWNABLE).map(([k, v]) => h('option', { value: k }, v)));
@@ -344,6 +368,7 @@ export function initDev(G) {
   const pickOnMap = (p, text) => { pending = p; document.body.classList.add('dev-pick'); msg(worldMsg, text); };
   const cancelPick = () => { pending = null; document.body.classList.remove('dev-pick'); };
   const world = section('world', 'World',
+    time, sub('Objects & edges'),
     h('div', { class: 'btns' },
       btn('Reset world', () => { room.reset(false);G.resetEnvironment(); msg(worldMsg, 'Every object rebuilt.'); }, { title: 'Rebuild every barn, fence and object in the zone' }),
       btn('Reset all', () => { room.reset(true);G.resetAll(); size.refresh(); msg(worldMsg, 'World, tornado and counters reset.'); }),
@@ -377,8 +402,7 @@ export function initDev(G) {
   // DESTRUCTION & PHYSICS
   const destruction = section('destruction', 'Destruction & physics',
     setting('strength'), setting('cap'), setting('gravity'), setting('collapse'), setting('impactMult'), setting('liftMult'),
-  );
-  const debug=section('debug','Debug',
+    sub('Debug'),
     check('Stress colours', 'stress'),
     check('Support connections', 'support'),
     check('Physics hitboxes', 'hitboxes'),
@@ -386,17 +410,6 @@ export function initDev(G) {
     check('Show impact damage numbers', 'impactNums'),
     h('div', { class: 'note' }, 'F3 toggles stress colours + support together.'),
   );
-
-  // TIME
-  const pauseBtn = btn('Pause', () => setPaused(!TUNE.paused));
-  const stepBtn = btn('Step 1 frame', () => G.step(), { disabled: true });
-  function setPaused(v) {
-    TUNE.paused = v;
-    pauseBtn.textContent = v ? 'Resume' : 'Pause';
-    pauseBtn.classList.toggle('on', v);
-    stepBtn.disabled = !v;
-  }
-  const time = section('time', 'Time', h('div', { class: 'btns' }, pauseBtn, stepBtn), setting('timeScale'));
 
   // CAMERA: free flight with WASD, Q/E down/up, Shift faster, hold the right mouse button to look
   const fly = { yaw: 0, pitch: -0.3, look: false, lx: 0, ly: 0 };
@@ -523,9 +536,9 @@ export function initDev(G) {
   editor.launch.classList.add('map-launch');
   editor.launch.addEventListener('click',cancelPick);
   const pages=[
-    ['Tornado',tornado],['Time',time],['Camera',camera],['Graphics',graphics],
-    ['World',world],['Travel',travel],['Physics',destruction],['Debug',debug],
-    ['Models',models],['Online',room.panel],['Stats',section('stats','Live stats',statsEl)],['Tools',tools]
+    ['Tornado',tornado],['World',world],['Travel',travel],
+    ['Physics',destruction],['Camera',camera],['Graphics',graphics],
+    ['Models',models],['Online',room.panel],['Tools',tools]
   ];
   const body=h('div',{class:'body'},pages.map(([,page])=>page));
   const switches=pages.map(([name,page])=>btn(name,()=>{
@@ -546,6 +559,7 @@ export function initDev(G) {
   }
   const panel = h('div', { class: 'dev dev-menu', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
     h('header', {}, 'DEV MENU', h('small', {}, 'P / Esc'), live, closeBtn),
+    statsEl,   // always in view, above every button
     editor.launch,
     h('nav',{class:'dev-pages','aria-label':'Dev menu sections'},switches),body,
   );
@@ -636,7 +650,7 @@ export function initDev(G) {
       stat.fps.textContent = `${(frames / Math.max(sec, 1e-3)).toFixed(0)} fps · ${(acc / frames * 1000).toFixed(1)} ms frame · ${(cpu / frames).toFixed(1)} ms cpu`;
       frames = acc = cpu = 0;
     }
-    live.textContent=stat.fps.textContent.split(' · ')[0]+(TUNE.paused?' · Paused':'');
+    live.textContent=TUNE.paused?'Paused':'';
     const cat = G.CATS[Math.floor(Math.min(l, G.MAX_LVL))].name;
     stat.size.textContent = `${cat} · level ${l.toFixed(2)} · mass ${st.mass.toFixed(0)}${TUNE.lockSize ? ' · locked' : ''}`;
     stat.wind.textContent = `${Math.round(G.mph(l))} mph`;
