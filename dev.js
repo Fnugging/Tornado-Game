@@ -122,7 +122,7 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .dev .body>details[open]>summary{background:#3b324d}
 .dev .body>details>summary{padding:8px 10px}
 .dev .body>details>summary:hover{background:#483d5a}
-.dev-menu{font-size:13px;line-height:1.5}
+.dev-menu{font-size:13px;line-height:1.5;height:auto;max-height:calc(100vh - 16px)}   /* as tall as the page it shows (see fit) */
 .dev-menu header{padding:10px 14px}
 .dev-menu .map-launch{margin:10px 14px;min-height:40px}
 .dev-menu .body{overflow-y:auto;padding:0;scrollbar-gutter:auto}
@@ -145,16 +145,13 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .dev-menu .row label{white-space:normal;overflow-wrap:anywhere}
 .dev-menu input.num{padding:4px;border-color:#65597e}
 .dev-menu .note{font-size:12px;opacity:.8}
-@media(max-height:790px){
-  .dev-menu{height:calc(100vh - 16px)}
-}
 @media(max-height:700px){
   .dev-menu .sec{gap:6px;padding:8px 12px}
   .dev-menu header{padding:5px 12px}
   .dev-menu .map-launch{margin:6px 12px}
   .dev-menu button,.dev-menu select{min-height:30px}
 }
-@media(max-height:480px){   /* a phone on its side: keep room for the page under the stats */
+@media(max-height:800px){   /* short window: a denser top leaves the page more room */
   .dev-menu header{padding:2px 12px}
   .dev-menu .stats{padding:3px 12px;font-size:10px;line-height:1.25}
   .dev-menu .map-launch{margin:4px 12px;min-height:26px;padding:0}
@@ -174,7 +171,6 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
   body.editing-map .paint-swatches canvas{max-height:52px;object-fit:cover}
 }
 @media(max-height:680px){
-  .dev:not(.map-editor){height:calc(100vh - 16px)}
   .map-editor .map-bottom .note{display:none}
   body.editing-map .paint-swatches canvas{max-height:36px;object-fit:cover}
 }
@@ -547,7 +543,38 @@ export function initDev(G) {
     worldMsg.textContent='';
     showPage(page);persist();
   },{'aria-controls':page.id}));
+  // The panel grows with its page. When the window is too short for that, the page (not the stats or the
+  // page buttons, which stay put) is scaled down until it fits, to half size at most.
+  function fit(){
+    if(!body.isConnected||panel.hidden)return;
+    body.style.zoom=1;
+    if(body.scrollHeight<=body.clientHeight+1)return;
+    let lo=0.5,hi=1;
+    for(let i=0;i<7;i++){   // text re-wraps as it shrinks, so search for the largest size that fits
+      const z=(lo+hi)/2;body.style.zoom=z;
+      if(body.scrollHeight<=body.clientHeight+1)lo=z;else hi=z;
+    }
+    body.style.zoom=lo;
+  }
+  addEventListener('resize',()=>{slide?.finish();fit();});
+  body.addEventListener('click',()=>requestAnimationFrame(()=>{if(slide?.playState!=='running')resize();}));   // a click can add a message or open a box
+  // Changes what the panel shows, then slides its bottom edge from the old height to the new one.
+  let slide;
+  function resize(change){
+    const from=panel.offsetHeight;   // (mid-slide too, so quick clicks carry on from where it is)
+    slide?.cancel();
+    change?.();
+    fit();
+    const to=panel.offsetHeight;
+    if(!from||!to||Math.abs(to-from)<2||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+    body.style.overflowY='hidden';   // no scrollbar flashing by on the way
+    const a=slide=panel.animate({height:[from+'px',to+'px']},{duration:260,easing:'cubic-bezier(.45,0,.2,1)'});
+    a.onfinish=a.oncancel=()=>{if(slide===a||!slide)body.style.overflowY='';};
+  }
   function showPage(current){
+    resize(()=>swapPage(current));
+  }
+  function swapPage(current){
     activePage=current.id.slice(4);
     pages.forEach(([,page],i)=>{
       page.hidden=page!==current;
@@ -578,6 +605,7 @@ export function initDev(G) {
       if (document.pointerLockElement) document.exitPointerLock();   // free the mouse
       refreshAll();
       tick(true);
+      fit();
     } else {
       if (panel.contains(document.activeElement)) document.activeElement.blur();
       cancelPick();
