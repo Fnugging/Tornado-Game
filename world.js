@@ -207,7 +207,9 @@ export function railDist(x, z) {
   return best < RAIL_FAR * RAIL_FAR ? Math.sqrt(best) : Infinity;
 }
 // Ground height anywhere in the world (with the cuttings dug where the railway and the road run into the hills).
-export function heightAt(x, z) {
+let editedHeight=null;
+export function heightAt(x,z){return editedHeight?.(x,z)??baseHeight(x,z);}
+function baseHeight(x, z) {
   const h = landHeight(x, z);
   if (h <= 0) return h;
   let out = h;
@@ -282,8 +284,8 @@ export function rockAt(x, z) {
   const r = rockRaw(x, z);
   return r >= 0.8 && thinRock(x, z) ? 0.8 : r;   // (cleared thin rock reads as steep grass)
 }
-export const isSea = (x, z) => heightAt(x, z) < WATER_Y;
-export const seaDepth = (x, z) => Math.max(0, WATER_Y - heightAt(x, z));
+export const isSea = (x, z) => baseHeight(x, z) < WATER_Y;
+export const seaDepth = (x, z) => Math.max(0, WATER_Y - baseHeight(x, z));
 
 // ---------- The road: one old two-lane highway across the zone (roads.js builds it) ----------
 // It comes in off the east edge, swings south through the middle of the plains and runs out west into the foothills,
@@ -463,7 +465,7 @@ function hillside(x,z,h) {
 function gridMesh(xs, zs, colourAt, material, surfaces) {
   const nx = xs.length, nz = zs.length, hs = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) hs[j * nx + i] = heightAt(xs[i], zs[j]);
-  surfaces.push({xs,zs,hs});
+  const surface={xs,zs,hs};surfaces.push(surface);
   const tris = (nx - 1) * (nz - 1) * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9), kind = new Float32Array(tris * 3);
   let o = 0;
   const samples=new Array(nx*nz), hillVertices=[];
@@ -511,7 +513,7 @@ function gridMesh(xs, zs, colourAt, material, surfaces) {
     normal.setXYZ(v,n.x,n.y,n.z);
   }
   geo.computeBoundingSphere();
-  return new THREE.Mesh(geo, material);
+  surface.geo=geo;return new THREE.Mesh(geo, material);
 }
 const range = (a, b, step) => { const out = []; for (let v = a; v <= b + 1e-6; v += step) out.push(v); return out; };
 // rows reaching out from an edge: 4 m apart as far as the storm can go up the valleys (FINE), then wider and wider
@@ -550,7 +552,7 @@ export function buildLand(scene) {
     }
     return a;
   }
-  function surfaceY(x,z){
+  function surfaceY(x,z,raw=false){
     for(const {xs,zs,hs} of surfaces){
       if(x<xs[0]||x>xs[xs.length-1]||z<zs[0]||z>zs[zs.length-1])continue;
       const i=interval(xs,x), j=interval(zs,z), n=xs.length, k=i+j*n;
@@ -558,7 +560,7 @@ export function buildLand(scene) {
       return u+v<=1 ? hs[k]*(1-u-v)+hs[k+1]*u+hs[k+n]*v :
         hs[k+n+1]*(u+v-1)+hs[k+1]*(1-v)+hs[k+n]*(1-u);
     }
-    return heightAt(x,z);
+    return raw?baseHeight(x,z):heightAt(x,z);
   }
   // Every point of a terrain triangle is at least as high as its lowest
   // corner. Bound the full footprint, including coarse distant cells.
@@ -628,7 +630,149 @@ export function buildLand(scene) {
     scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
   const ocean = buildOcean(scene);
-  return { tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };
+  // Edit the existing triangle grid, including shared edge vertices on adjacent tiles.
+  // Only touched triangles need new normals or a copy of their original paint.
+  const palette={
+    plains:[1,0xc9a85a],grass:[4.36,0x859452],rock:[5,0x897b70],snow:[6,0xe7eaef]
+  };
+  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshPhongMaterial({
+    vertexColors:true,shininess:38,specular:0x536c70,side:THREE.DoubleSide
+  }));
+  water.visible=false;water.receiveShadow=true;scene.add(water);
+  const changed=new Set();
+  const key=(x,z)=>Math.floor(x/CELL)*10000+Math.floor(z/CELL);
+  const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),tone=new THREE.Color();
+  function writeCell(s,i,j,paint){
+    const {xs,zs,hs,geo}=s,n=xs.length,k=j*n+i,first=6*(j*(n-1)+i);
+    const {position:p,normal,color,landKind}=geo.attributes;
+    if(!s.before.has(first)){
+      s.before.set(first,[normal.array.slice(first*3,first*3+18),color.array.slice(first*3,first*3+18),landKind.array.slice(first,first+6)]);
+    }
+    const ids=[k,k+n,k+1,k+n,k+n+1,k+1];
+    const [norm,col,kinds]=s.before.get(first);
+    const raised=ids.some(id=>hs[id]!==s.base[id]);
+    if(raised)changed.add(key(xs[i],zs[j]));
+    for(let q=0;q<6;q++)p.setY(first+q,hs[ids[q]]);
+    for(const t of [first,first+3]){
+      if(raised){
+        a.fromBufferAttribute(p,t);b.fromBufferAttribute(p,t+1);c.fromBufferAttribute(p,t+2);
+        b.sub(a).cross(c.sub(a)).normalize();
+        for(let q=t;q<t+3;q++)normal.setXYZ(q,b.x,b.y,b.z);
+      }else normal.array.set(norm,first*3);
+      if(paint==='restore'){
+        color.array.set(col,first*3);landKind.array.set(kinds,first);
+      }else if(palette[paint]){
+        const [kind,hex]=palette[paint];
+        tone.setHex(hex).multiplyScalar(.91+.16*hash2(i+t,j));
+        for(let q=t;q<t+3;q++){color.setXYZ(q,tone.r,tone.g,tone.b);landKind.setX(q,kind);}
+      }
+    }
+    for(const attr of [p,normal,color,landKind]){
+      attr.addUpdateRange?.(first*attr.itemSize,6*attr.itemSize);attr.needsUpdate=true;
+    }
+    s.dirty=true;
+  }
+  function stamp([tool,x,z,r,strength,level]){
+    for(const s of surfaces){
+      const {xs,zs,hs}=s,n=xs.length;
+      if(x+r<xs[0]||x-r>xs.at(-1)||z+r<zs[0]||z-r>zs.at(-1))continue;
+      if(!s.base){s.base=hs.slice();s.before=new Map();s.wet=new Map();}
+      const i0=interval(xs,x-r),i1=interval(xs,x+r),j0=interval(zs,z-r),j1=interval(zs,z+r);
+      const sculpt=['raise','lower','lake','restore'].includes(tool);
+      if(sculpt)for(let j=j0;j<=j1+1;j++)for(let i=i0;i<=i1+1;i++){
+        const k=i+j*n,d=Math.hypot(xs[i]-x,zs[j]-z);
+        if(d>=r)continue;
+        const f=1-smooth(d/r,.12,1);
+        if(tool==='restore'){hs[k]=s.base[k];s.wet.delete(k);}
+        else if(tool==='lake'){
+          const plane=s.wet.get(k)??level;
+          hs[k]=Math.min(hs[k],plane-.05-f*strength);
+          s.wet.set(k,plane);
+        }else{
+          hs[k]=Math.max(-100,Math.min(800,hs[k]+(tool==='raise'?1:-1)*strength*f));
+          if(hs[k]>=s.wet.get(k))s.wet.delete(k);
+        }
+      }
+      for(let j=Math.max(0,j0-1);j<=Math.min(zs.length-2,j1+1);j++)
+        for(let i=Math.max(0,i0-1);i<=Math.min(n-2,i1+1);i++){
+          const inside=Math.hypot((xs[i]+xs[i+1])/2-x,(zs[j]+zs[j+1])/2-z)<=r;
+          if(sculpt||inside)writeCell(s,i,j,inside?tool:null);
+        }
+    }
+  }
+  function flush(){
+    const pos=[],col=[];
+    for(const s of surfaces){
+      if(!s.base)continue;
+      if(s.dirty){
+        // Allow for sculpting without scanning every vertex on each pointer move.
+        s.geo.boundingSphere.radius=Math.max(s.geo.boundingSphere.radius,3000);
+        s.dirty=false;
+      }
+      if(!s.wet.size)continue;
+      const {xs,zs,hs,wet}=s,n=xs.length,cells=new Set();
+      for(const k of wet.keys())for(const d of [0,1,n,n+1]){
+        const u=k-d;
+        if(u>=0&&u%n<n-1&&u<hs.length-n&&Math.abs(u%n-k%n)<=1)cells.add(u);
+      }
+      // Clip each water triangle to its bank. Shared edges intersect at the same height.
+      for(const k of cells)for(const ids of [[k,k+n,k+1],[k+n,k+n+1,k+1]]){
+        const first=ids.find(i=>wet.has(i));if(first===undefined)continue;
+        const poly=[];
+        for(let q=0;q<3;q++){
+          const u=ids[q],v=ids[(q+1)%3],wetU=wet.has(u);
+          const px=i=>xs[i%n],pz=i=>zs[Math.floor(i/n)];
+          if(wetU)poly.push([px(u),wet.get(u),pz(u),wet.get(u)-hs[u]]);
+          if(wetU===wet.has(v))continue;
+          const w=wetU?u:v,d=wetU?v:u,y=wet.get(w);
+          const t=Math.min(.995,(y-hs[w])/Math.max(.001,hs[d]-hs[w]));
+          poly.push([px(w)+(px(d)-px(w))*t,y,pz(w)+(pz(d)-pz(w))*t,0]);
+        }
+        for(let i=2;i<poly.length;i++)for(const [x,y,z,depth] of [poly[0],poly[i-1],poly[i]]){
+          pos.push(x,y+.018,z);
+          tone.setHex(0x70988a).lerp(deep,Math.min(1,depth/2.4));col.push(tone.r,tone.g,tone.b);
+        }
+      }
+    }
+    water.visible=!!pos.length;
+    water.geometry.dispose();water.geometry=new THREE.BufferGeometry();
+    if(pos.length){
+      water.geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      water.geometry.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+      water.geometry.computeVertexNormals();
+    }
+    editedHeight=changed.size?(x,z)=>changed.has(key(x,z))?surfaceY(x,z,true):undefined:null;
+  }
+  const deep=new THREE.Color(0x285769);
+  function lakeY(x,z){
+    if(!water.visible)return -Infinity;
+    for(const {xs,zs,hs,wet} of surfaces){
+      if(!wet?.size||x<xs[0]||x>xs[xs.length-1]||z<zs[0]||z>zs[zs.length-1])continue;
+      const i=interval(xs,x),j=interval(zs,z),n=xs.length,k=i+j*n;
+      const u=(x-xs[i])/(xs[i+1]-xs[i]),v=(z-zs[j])/(zs[j+1]-zs[j]);
+      const tri=u+v<=1?[[k,1-u-v],[k+1,u],[k+n,v]]:[[k+n+1,u+v-1],[k+1,1-v],[k+n,1-u]];
+      let y=0,w=0,bed=0;
+      for(const [id,t] of tri){
+        bed+=hs[id]*t;
+        if(wet.has(id)){y+=wet.get(id)*t;w+=t;}
+      }
+      if(w>.005&&y/w>bed)return y/w;
+    }
+    return -Infinity;
+  }
+  function replay(stamps){
+    for(const s of surfaces)if(s.base){
+      s.hs.set(s.base);
+      const width=s.xs.length-1;
+      for(const first of s.before.keys())writeCell(s,first/6%width,Math.floor(first/6/width),'restore');
+      s.wet.clear();s.before.clear();
+    }
+    changed.clear();
+    for(const op of stamps)stamp(op);
+    flush();
+  }
+
+  return { stamp,flush,replay,lakeY,tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };
 }
 
 // ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------

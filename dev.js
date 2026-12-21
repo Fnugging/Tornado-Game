@@ -62,6 +62,9 @@ body.editing-map > :not(canvas):not(.map-editor),.map-editor [hidden]{display:no
 .map-editor .map-inspect:not([open]) small{display:none}
 body.editing-map .map-inspect canvas{position:static;width:100%;height:clamp(110px,21vh,185px);cursor:grab;touch-action:none;image-rendering:auto}
 body.editing-map .map-inspect canvas:active{cursor:grabbing}
+.map-editor .brush-panel{display:grid;gap:8px;border:1px solid #65597e;background:#302a40;padding:9px;border-radius:6px}
+.map-editor .brush-panel label{display:grid;gap:4px;color:#a1edd2}
+.map-editor .brush-panel input{width:100%;accent-color:#ffdf83}
 .map-editor .map-shelf{background:#1d1929;border:1px solid #625776;border-radius:5px}
 .map-editor .map-shelf summary{padding:7px 9px;cursor:pointer;color:#ffdf83;background:#352f47}
 .map-shelf summary small{float:right;color:#a1edd2}

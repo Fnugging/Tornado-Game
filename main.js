@@ -4844,6 +4844,7 @@ function buildWorld() {
   seed=savedSeed;
   D.finalize();
   prepareBirds();
+  things.forEach((g,i)=>{g.userData.mapId="t"+i+":"+g.userData.type;});
 }
 
 // The old gas station by the highway (gasstation.js has the models and the layout): the store facing the road, the
@@ -7057,7 +7058,7 @@ function spill(c, from, skip = 0) {
 }
 // the top of the land, or the sea's surface over the sea
 const _sea = new THREE.Vector3();
-const landTop = (x, z) => Math.max(heightAt(x, z), seaDepth(x, z) > 0 ? WATER_Y : -Infinity);
+const landTop = (x, z) => Math.max(heightAt(x, z), land.lakeY(x,z), seaDepth(x, z) > 0 ? WATER_Y : -Infinity);
 // something falls in the sea: a splash, then the light and wooden float off bobbing, the rest sinks out of sight
 const FLOATS = new Set(['tumbleweed', 'crate', 'hay', 'plank', 'branch', 'debris', 'driftwood', 'rowboat', 'buoy', 'wheel', 'deadtree', 'pine']);
 const afloat = [];
@@ -7503,7 +7504,7 @@ function edges(dt, t) {
     v.multiplyScalar(Math.exp(-0.25 * smooth(s, 0, 60) * dt));
   }
   if (passable(p.x, p.z)) lastFree.copy(p);
-  const dep = seaDepth(p.x, p.z), out = p.z - SHORE_Z;
+  const dep = Math.max(seaDepth(p.x, p.z), land.lakeY(p.x,p.z)-heightAt(p.x,p.z)), out = p.z - SHORE_Z;
   if (dep > 0 || out > 0) {
     const k = EDGES.water.push;
     v.z -= k * 45 * (out > 0 ? 0.15 + smooth(out, 0, 70) ** 1.5 : 0) * dt;   // the headwind off the sea, always some, back to the beach
@@ -7519,7 +7520,7 @@ function edges(dt, t) {
   st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
   if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why, 'cooldown'); }
   // the funnel's foot rides up the hills, and on the water's surface at sea
-  const gy = Math.max(heightAt(p.x, p.z), WATER_Y);
+  const gy = landTop(p.x,p.z);
   st.base += (gy - st.base) * (1 - Math.exp(-6 * dt));
   st.wet += ((dep > 0.05 ? 1 : 0) - st.wet) * (1 - Math.exp(-3 * dt));
   // over the water: a ring of spray at its foot, mist hanging round it, sea water drawn up the funnel
@@ -7991,6 +7992,7 @@ function resetEnvironment() {
   tossed.length = 0;
   clearDebris();
   D.reset();
+  hooks.beforeMapReset?.();
   buildWorld();
   hooks.reloadMap?.();
   for (const p of ponds) { p.items = [...p.stock]; p.timer = 0; pondThings(p); }   // ponds restocked, their pads and reeds back

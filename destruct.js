@@ -1765,5 +1765,11 @@ export function createDestruction(ctx) {
   };
   // tear a piece off by hand (tests, debugging)
   const breakPiece = (pc) => { if (pc.state === 0 && pc.str !== Infinity) { snap(pc, now); pc.S.check = true; } };
-  return { add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
+  // Hide an intact structure without releasing its slots, so Undo can restore it.
+  function editorPiece(pc,hidden){
+    pc.state=hidden?4:0;
+    draw(pc,pc.p,pc.q,hidden?0:1);
+    meshes[pc.g].instanceMatrix.needsUpdate=true;
+  }
+  return { editorPiece, add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }
