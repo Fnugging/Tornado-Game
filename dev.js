@@ -544,10 +544,9 @@ export function initDev(G) {
   ];
   const body=h('div',{class:'body'},pages.map(([,page])=>page));
   const switches=pages.map(([name,page])=>btn(name,()=>{
-    if(!page.hidden)return;
     cancelPick();
     worldMsg.textContent='';
-    showPage(page);persist();
+    showPage(page.hidden?page:null);persist();   // the open page's own button folds it away
   },{'aria-controls':page.id}));
   // The panel grows with its page. When the window is too short for that, the page (not the stats or the
   // page buttons, which stay put) is scaled down until it fits, to half size at most.
@@ -581,13 +580,13 @@ export function initDev(G) {
     resize(()=>swapPage(current));
   }
   function swapPage(current){
-    activePage=current.id.slice(4);
+    activePage=current?current.id.slice(4):'none';
     pages.forEach(([,page],i)=>{
       page.hidden=page!==current;
       switches[i].classList.toggle('on',!page.hidden);
       switches[i].setAttribute('aria-pressed',String(!page.hidden));
     });
-    if(current===world||current===navigation)current.append(worldMsg);
+    if(current&&(current===world||current===navigation))current.append(worldMsg);
     body.scrollTop=0;
   }
   const panel = h('div', { class: 'dev dev-menu', role: 'dialog', 'aria-label': 'Dev menu', hidden: true },
@@ -597,15 +596,17 @@ export function initDev(G) {
     editor.launch,
     h('nav',{class:'dev-pages','aria-label':'Dev menu sections'},switches),body,
   );
-  showPage(pages.find(([,page])=>page.id==='dev-'+activePage)?.[1]||tornado);
+  showPage(activePage==='none'?null:pages.find(([,page])=>page.id==='dev-'+activePage)?.[1]||tornado);
   document.head.append(style);
   document.body.append(panel);
   // clicks and wheel in the panel never reach the game (no steering, no flinging)
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
 
   function setOpen(v) {
-    if(!v&&editor.active&&room.request(false))return;
-    if(!v)editor.leave();
+    if(!v&&editor.active){   // leaving the World Builder (Play, Esc) comes back to this menu
+      if(room.request(false))return;
+      editor.leave();v=true;
+    }
     panel.hidden = !v;
     document.body.classList.toggle('dev-open', v);
     if (v) {
