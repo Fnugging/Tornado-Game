@@ -741,7 +741,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function dispose(m){if(m){stage.remove(m);m.geometry.dispose();}}
   function model(o,isGhost=false){
     const source=mapModel(o);
-    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:o.type==='mountainrock'?G.map.cragMat:G.models.objMat);
+    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:o.type==='mountainrock'?G.map.cragMat:o.type==='road'?G.map.roadMat:G.models.objMat);
     mesh.userData.key=source.key;
     mesh.castShadow=mesh.receiveShadow=!isGhost;
     stage.add(mesh);

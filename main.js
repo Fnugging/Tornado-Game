@@ -8,7 +8,7 @@ import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, 
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
-import { buildRoads,roadGeometry,junctions } from './roads.js';
+import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
 import { createLook } from './look.js';
 
 // ---------- Seeded random ----------
@@ -8643,7 +8643,7 @@ function playMap(items){
         const source=mapModel(item),{defs,parts}=source;
         if(type==='road'){
           const geometry=source.geometry;
-          const mesh=new THREE.Mesh(geometry,objMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);continue;
+          const mesh=new THREE.Mesh(geometry,roadMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);continue;
         }
         if(type==='fence'){
           D.add(defs,null,{units:true,name:'fence',unitType:'post'});
@@ -8715,7 +8715,7 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
       remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
+    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
