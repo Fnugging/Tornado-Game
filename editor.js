@@ -151,6 +151,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   };
   thumb.onlostpointercapture=()=>{drag=null;};
 
+  const alias={mobilehome:'trailer caravan',semi:'lorry trailer',cow:'longhorn cattle',mountainrock:'cliff rock crag',wheel:'wagon',sedan:'car',junkcar:'wreck',skull:'longhorn',privy:'toilet',outhouse:'toilet',stocktank:'pond',driftwood:'log'};   // other words people search for
   // One offscreen renderer feeds all the tiles. Cache only the pixels and
   // recipe so browsing the catalog doesn't keep a second world in memory.
   const cache=new WeakMap(),recipes=new Map(), tiles=new Map();
@@ -203,7 +204,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     let animalN=0;
     for(const [category,keys] of Object.entries(catalog)){
       const matches=keys.split(' ').filter(k=>
-        (category+' '+label(k)+' '+k).toLowerCase().includes(q));
+        (category+' '+label(k)+' '+k+' '+(alias[k]||'')).toLowerCase().includes(q));
       if(!matches.length)continue;
       const target=category==='Animals'?animals:grid;if(target===animals)animalN+=matches.length;else target.append(h('strong',{},category));
       for(const type of matches){
@@ -229,7 +230,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     highlight();
   }
-  let terrain=[],changes={},worldPick=null,stroke=null,radius=12;
+  let terrain=[],changes={},worldPick=null,grip=[0,0],stroke=null,radius=12;
   const fences=['fence','railfence'];
   const brushKinds=['pine','deadtree','fieldstone','boulder','mountainrock'];
   const surfaceKinds=['plains','grass','tufts','mow','hills','rock','snow','lake','stream','dirt','restore'];
@@ -400,6 +401,21 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       simple.push(points.at(-1));return {type:'fence',seed:o.seed,...(o.rails&&{rails:true}),points:simple};
     });
   }
+  // The same for a road, cut along the line it's actually drawn on. A leftover under 8 m goes too.
+  function trimRoad(o,mesh,x,z){
+    const pts=mesh.geometry.userData.route,runs=[[]],reach=radius+3;
+    for(const p of pts)if(Math.hypot(p.x-x,p.z-z)<=reach)runs.push([]);else runs.at(-1).push([round(p.x),round(p.z)]);
+    if(runs.length===1)return null;
+    return runs.map(run=>{
+      const out=run.slice(0,1);let since=0;
+      for(let i=1;i<run.length;i++){
+        since+=Math.hypot(run[i][0]-run[i-1][0],run[i][1]-run[i-1][1]);
+        const straight=i<run.length-1&&Math.abs((run[i][0]-out.at(-1)[0])*(run[i+1][1]-run[i][1])-(run[i][1]-out.at(-1)[1])*(run[i+1][0]-run[i][0]))<.02;
+        if(i===run.length-1||since>=(straight?60:5)){if(since>=1)out.push(run[i]);else if(out.length>1)out[out.length-1]=run[i];since=0;}
+      }
+      return out;
+    }).filter(a=>a.length>1&&a.length<=256&&a.reduce((d,q,i)=>i?d+Math.hypot(q[0]-a[i-1][0],q[1]-a[i-1][1]):0,0)>=8).map(points=>({type:'road',seed:o.seed,points}));
+  }
   const cutPieces=new Set();
   function cutBase(x,z,r){
     for(const s of G.D.structures)if(s.name==='fence'){
@@ -431,8 +447,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       const near=(a,b)=>Math.hypot(a-x,b-z)<=radius;
       for(let i=items.length-1;i>=0;i--){
         const o=items[i];
-        if(o.type==='fence'){
-          const runs=trimFence(o,x,z);
+        if(o.type==='fence'||o.type==='road'){
+          const runs=o.type==='road'?trimRoad(o,views[i],x,z):trimFence(o,x,z);
           if(runs&&items.length+runs.length-1<=2000){
             dispose(views[i]);items.splice(i,1,...runs);views.splice(i,1,...runs.map(v=>model(v)));
           }
@@ -677,15 +693,41 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     for(const key of ['position','color'])for(const v of geometry.attributes[key]?.array||[])n=(n*31+Math.round(v*400))|0;
     return n;
   };
+  // A built-in object written as an addition: the same type and place, facing the same way.
+  function asAddition(r,at){
+    const deg=v=>round(v*180/Math.PI),q=new T.Quaternion().setFromEuler(new T.Euler((at.pitch||0)*Math.PI/180,at.yaw*Math.PI/180,(at.roll||0)*Math.PI/180,'YXZ'));
+    if(r.structure)q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.obj.yaw||0));
+    else if(!r.rock)q.multiply(r.q||r.obj.quaternion);
+    const e=new T.Euler().setFromQuaternion(q,'YXZ'),o={...fresh(r.obj.style||r.type),x:round(at.x),z:round(at.z),yaw:deg(e.y),pitch:deg(e.x),roll:deg(e.z)};
+    if(at.lift){o.lock=false;o.y=round(land.surfaceY(at.x,at.z)+at.lift);}
+    return o;
+  }
+  // A copy of a built-in object: the version of its model that comes closest to it.
+  function copyWorld(r){
+    const o=asAddition(r,savedPose(r));
+    if(r.rock)return o;
+    const geometry=G.models.bake(r.structure?G.map.structureParts(r.obj):r.obj.userData.parts);
+    const traits=(g,turn)=>{
+      const p=g.attributes.position,c=g.attributes.color,t=[0,0,0,0,0,0],v=new T.Vector3(),box=new T.Box3();
+      for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);if(turn)v.applyQuaternion(turn);box.expandByPoint(v);t[0]+=c.getX(i);t[1]+=c.getY(i);t[2]+=c.getZ(i);}
+      for(let k=0;k<3;k++)t[k]=t[k]/p.count*4;
+      box.getSize(v);t.splice(3,3,v.x,v.y,v.z);
+      return [p.count/400,...t];
+    };
+    // a structure's pieces are already turned: turn them back before comparing
+    const like=traits(geometry,r.structure?new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-(r.obj.yaw||0)):null);geometry.dispose();
+    let best=Infinity,pick=o;const until=performance.now()+350;
+    for(let n=1;n<=48&&best>.001&&(n<4||performance.now()<until);n++)for(const wear of r.structure?[0,.3,.6,.9]:[o.wear]){
+      const c={...o,seed:n,wear},m=model(c,true),t=traits(m.geometry);dispose(m);
+      const d=t.reduce((a,x,k)=>a+Math.abs(x-like[k]),0);
+      if(d<best){best=d;pick=c;}
+    }
+    return pick;
+  }
   // Another version of a built-in object: the original steps aside for an addition in the same place, facing the same way.
   function swapWorld(dir){
     const r=worldPick;if(!r||r.rock)return;
-    const moving=mode==='carry',at=moving?carried:savedPose(r),deg=v=>round(v*180/Math.PI),type=r.obj.style||r.type;
-    const q=new T.Quaternion().setFromEuler(new T.Euler((at.pitch||0)*Math.PI/180,at.yaw*Math.PI/180,(at.roll||0)*Math.PI/180,'YXZ'));
-    if(r.structure)q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.obj.yaw||0));
-    else q.multiply(r.q||r.obj.quaternion);
-    const e=new T.Euler().setFromQuaternion(q,'YXZ'),o={...fresh(type),x:round(at.x),z:round(at.z),yaw:deg(e.y),pitch:deg(e.x),roll:deg(e.z)};
-    if(at.lift){o.lock=false;o.y=round(land.surfaceY(at.x,at.z)+at.lift);}
+    const moving=mode==='carry',at=moving?carried:savedPose(r),o=asAddition(r,at);
     const now=shownWorld?shapeOf(shownWorld):0;
     o.seed=dir>0?1:99999;
     for(let n=0;n<8;n++){
@@ -698,14 +740,21 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     carried=null;mode='select';remember(before);
     changes[r.id]={x:at.x,z:at.z,yaw:at.yaw,pitch:at.pitch||0,roll:at.roll||0,lift:at.lift||0,deleted:true};transformWorld(r);
     items.push(o);views.push(model(o));persist();
-    if(moving)begin(null,items.length-1);else choose(items.length-1);
+    if(moving){const hold=grip;begin(null,items.length-1);grip=hold;}else choose(items.length-1);
   }
   function rotateWorld(deg){
     const o=carried||savedPose(worldPick);
     updateWorld({yaw:(o.yaw+deg+540)%360-180});
   }
+  // Picked up, an object keeps its place under the cursor instead of jumping to it.
+  function gripAt(x,z){const p=cursor&&aim(...cursor);grip=p&&Math.hypot(x-p[0],z-p[1])<60?[x-p[0],z-p[1]]:[0,0];}
+  function held(p){
+    if(!p||mode!=='move'&&mode!=='carry')return p;
+    const x=round(p[0]+grip[0]),z=round(p[1]+grip[1]);
+    return inside(x,z)?[x,z]:p;
+  }
   function grabWorld(){
-    mode='carry';carried={...savedPose(worldPick)};sync();
+    mode='carry';carried={...savedPose(worldPick)};gripAt(carried.x,carried.z);sync();
     say('Move over ground · Scroll to rotate · Click to drop · Esc to cancel.');
   }
   function deleteSelection(){
@@ -719,7 +768,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   const originalActions=h('div',{class:'btns'},btn('↶ 15°',()=>rotateWorld(-15)),btn('↷ 15°',()=>rotateWorld(15)),btn('Delete',()=>updateWorld({deleted:true})));
   const select=btn('Select',()=>idle());
-  const sample=btn('Copy',()=>{idle();mode='sample';say('Click a world object to copy its type.');sync();});
+  const sample=btn('Copy',()=>{idle();mode='sample';say('Click an object to copy it.');sync();});
   
   const finish=btn('Finish line',()=>finishFence(false)),loop=btn('Close loop',()=>finishFence(true));
   const back=btn('Undo point',()=>{
@@ -794,7 +843,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const actions=h('div',{class:'btns'},copy,remove);
   const drawing=h('div',{class:'btns'},back,finish,loop);
   const file=h('input',{type:'file',accept:'.json,application/json',hidden:true});
-  const restore=btn('Restore draft',()=>{try{load(localStorage.getItem(backup));}catch(e){say(e.message);}});
+  // The draft from the last visit is set aside before this visit's first edit writes over it.
+  const earlier=backup+'.previous';let setAside=false;
+  function keepDraft(){
+    if(setAside)return;setAside=true;
+    const old=localStorage.getItem(backup);
+    if(old&&old!==documentText())localStorage.setItem(earlier,old);
+  }
+  const lastDraft=()=>setAside&&localStorage.getItem(earlier)||localStorage.getItem(backup);
+  const restore=btn('Restore draft',()=>{try{load(lastDraft());}catch(e){say(e.message);}},{title:'Bring back what you built on your last visit. Undo returns to this.'});
   const save=btn('Save map ↓',download,{class:'map-primary'});
   const worldFields=h('div',{class:'map-fields'});
   const worldControls=['yaw','pitch','roll','lift'].map((key,i)=>{
@@ -840,7 +897,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   file.onchange=async()=>{
     try{
       const f=file.files[0];if(!f)return;
-      if(f.size>4000000)throw Error('Map exceeds 2 MB.');
+      if(f.size>4000000)throw Error('Map exceeds 4 MB.');
       const text=await f.text();if(active)load(text);
     }catch(e){say(e.message);}finally{file.value='';}
   };
@@ -941,7 +998,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const tag=()=>{for(const o of items)if(!o.uid)o.uid=crypto.randomUUID();};
   function persist(){
     if(hooks.room?.connected){tag();hooks.room.change();}
-    try{if(!hooks.room?.guest)localStorage.setItem(backup,documentText());}catch{}
+    try{if(!hooks.room?.guest){keepDraft();localStorage.setItem(backup,documentText());restore.disabled=!lastDraft();}}catch{}
     sync();
   }
   function rebuild(next){
@@ -955,13 +1012,17 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     const keep=mode==='place'?{...working}:null,tool=tools[mode]||mode==='fence'?mode:null;
     const pendingPath=path,scroll=panel.querySelector('.body');
     const top=scroll.scrollTop;
+    const was=mode==='select'?{i:selected,type:working?.type,world:worldPick?.id}:null;
     to.push(snapshot());rebuild(JSON.parse(from.pop()));
+    if(was?.world&&!changes[was.world]?.deleted&&originals.has(was.world)){worldPick=originals.get(was.world);previewWorld(worldPick);showWorld();sync();}
+    else if(was&&was.i>=0&&items[was.i]?.type===was.type)choose(was.i);
     if(keep)begin(null,-1,keep);
     if(tool){mode=tool;path=pendingPath;updateLine();updateBrush();sync();scroll.scrollTop=top;}
   }
   function load(text){
     if(!text)throw Error('No local draft yet.');
-    const next=validateExtras(JSON.parse(text));
+    let doc;try{doc=JSON.parse(text);}catch{throw Error('That file isn\'t a Tornado map.');}
+    const next=validateExtras(doc);
     remember();rebuild(next);say('Loaded '+items.length+' additions. Undo restores the previous layout.');
   }
   function download(){
@@ -987,7 +1048,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     say(label(working.type)+' · #'+(i+1));sync();
   }
   function begin(type,i=-1,source=null){
-    idle();selected=i;
+    idle();selected=i;grip=[0,0];
     working=i>=0?{...items[i]}:source?{...source}:fresh(type);
     revealType(working.type);
     mode=i>=0?'move':'place';
@@ -1119,7 +1180,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function preview(){
     if(!cursor)return;
     if(tools[mode]||mode==='carry'){
-      const target=aim(...cursor);
+      const target=held(aim(...cursor));
       ring.visible=false;
       if(!target)return;
       if(mode==='carry'){
@@ -1139,7 +1200,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       return;
     }
     if(!ghost&&mode!=='fence')return;
-    const target=snap(aim(...cursor));
+    const target=held(snap(aim(...cursor)));
     marker.visible=!!target;
     if(ghost)ghost.visible=!!target;
     if(!target)return;
@@ -1193,6 +1254,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       }
       return;
     }
+    if(mode==='sample'&&picked&&!changes[picked.id]?.deleted){begin(null,-1,copyWorld(picked));return;}
     if(type==='fence'){toolButtons[0].click();brushSelect.value='fence';updateBrush();sync();}
     else if(allowed.has(type))begin(type);
     else say('No supported object here. Click a building, animal or prop.');
@@ -1215,7 +1277,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     e.stopImmediatePropagation();e.preventDefault();
     document.activeElement?.blur();
     cursor=[e.clientX,e.clientY];
-    const target=snap(aim(...cursor));
+    const target=held(snap(aim(...cursor)));
     if(mode==='spawn'&&target){
       const [x,z]=target,b=G.map.BOUNDS;
       if(x<b.x0||z<b.z0||x>b.x1||z>b.z1){say('Choose a point inside the playable map.');return;}
@@ -1260,7 +1322,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   },true);
   canvas.addEventListener('dblclick',e=>{
     if(!active||mode!=='select'||e.button!==0)return;
-    if(worldPick)grabWorld();else if(selected>=0&&!working.points)begin(null,selected);
+    if(worldPick)grabWorld();else if(selected>=0&&!working.points){const {x,z}=working;begin(null,selected);gripAt(x,z);}
   });
   let rolled=0,rolledAt=0;
   addEventListener('wheel',e=>{
@@ -1294,8 +1356,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       e.stopImmediatePropagation();return;
     }
     if(stroke)return;
-    if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ')(e.shiftKey?redoBtn:undoBtn).click();
-    else if(e.code==='Delete'){if(!e.repeat)toolButtons[2].click();}
+    if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){if(path.length&&!e.shiftKey)back.click();else (e.shiftKey?redoBtn:undoBtn).click();}
+    else if(e.code==='Delete'){if(e.repeat);else if(selected>=0||worldPick)deleteSelection();else if(mode==='place')cancelAction();}
     else if(enter&&mode==='fence'&&path.length){
       if(path.length>1)finishFence(false);
       else say('Add another point to finish the line');
@@ -1319,7 +1381,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     document.body.classList.add('editing-map');
     panel.hidden=false;hooks.mapFrame=preview;shelf.open=true;queueTiles();
     views=items.map(o=>model(o));idle();
-    try{restore.disabled=!localStorage.getItem(backup);}catch{restore.disabled=true;}
+    try{restore.disabled=!lastDraft();}catch{restore.disabled=true;}
   }
   function leave(){
     if(!active)return;

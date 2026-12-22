@@ -45,14 +45,14 @@ const CSS = `
 .mvx .var img,.mvx .var .ph{width:60px;height:60px;border-radius:3px;background:#2a2436}
 .mvx .var.sel{border-color:#ffe27a}
 .mvx .var span{max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
-.mvx .info{grid-column:3;grid-row:1/3;border-left:1px solid rgba(255,255,255,.12);padding:10px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;background:rgba(22,18,30,.96)}
-.mvx .info h2{margin:0;font-size:13px;color:#ffe27a}
-.mvx .info dl{margin:0;display:grid;grid-template-columns:auto 1fr;column-gap:8px;row-gap:2px}
-.mvx .info dt{opacity:.6}.mvx .info dd{margin:0;color:#cfe8ff;overflow-wrap:anywhere}
-.mvx .info .btns{display:flex;flex-wrap:wrap;gap:5px}
-.mvx .info .msg{color:#9fe8a0;min-height:1.4em}
-.mvx .info h3{margin:4px 0 0;font-size:11px;opacity:.7;font-weight:400;text-transform:uppercase;letter-spacing:.05em}
-@media (max-width:900px){.mvx{grid-template-columns:190px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 128px auto}.mvx .side{grid-row:1/4}.mvx .info{grid-column:2;grid-row:3;max-height:30vh;justify-self:stretch}}
+.mvx .mvinfo{grid-column:3;grid-row:1/3;border-left:1px solid rgba(255,255,255,.12);padding:10px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;background:rgba(22,18,30,.96)}
+.mvx .mvinfo h2{margin:0;font-size:13px;color:#ffe27a}
+.mvx .mvinfo dl{margin:0;display:grid;grid-template-columns:auto 1fr;column-gap:8px;row-gap:2px}
+.mvx .mvinfo dt{opacity:.6}.mvx .mvinfo dd{margin:0;color:#cfe8ff;overflow-wrap:anywhere}
+.mvx .mvinfo .btns{display:flex;flex-wrap:wrap;gap:5px}
+.mvx .mvinfo .msg{color:#9fe8a0;min-height:1.4em}
+.mvx .mvinfo h3{margin:4px 0 0;font-size:11px;opacity:.7;font-weight:400;text-transform:uppercase;letter-spacing:.05em}
+@media (max-width:900px){.mvx{grid-template-columns:190px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 128px auto}.mvx .side{grid-row:1/4}.mvx .mvinfo{grid-column:2;grid-row:3;max-height:30vh;justify-self:stretch}}
 `;
 
 export function createModelViewer(G) {
@@ -129,7 +129,7 @@ export function createModelViewer(G) {
   const stripTitle = h('span', {}), stripRow = h('div', { class: 'row' });
   const seedBtn = h('button', { type: 'button', title: 'A new random seed', onclick: () => randomSeed() }, '🎲 Random seed');
   const strip = h('div', { class: 'strip' }, h('div', { class: 'title' }, stripTitle, seedBtn), stripRow);
-  const info = h('div', { class: 'info' });
+  const info = h('div', { class: 'mvinfo' });
   const el = h('div', { class: 'mvx', hidden: true, role: 'dialog', 'aria-label': 'Model viewer' }, side, view, strip, info);
   document.body.append(el);
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) el.addEventListener(ev, (e) => e.stopPropagation());
@@ -254,7 +254,7 @@ export function createModelViewer(G) {
       const l = new THREE.LineSegments(g, supMat); l.renderOrder = 2; l.material.depthTest = false; body.add(l);
     }
     // room it takes in the layout: a rolling tumbleweed needs its whole run
-    const room = size.clone(); if (rig?.reach) room.x += rig.reach * 2;
+    const room = size.clone(); if (T.explode) room.multiplyScalar(1.7); if (rig?.reach) room.x += rig.reach * 2;
     return { e, v, root, spin, size, room, bb, tick: rig?.tick, moves: rig?.what || (S.anim ? (T.explode ? 'Paused in exploded view' : 'Doesn\'t move') : null), tris: geo.attributes.position.count / 3, pieces: r.parts.length, draws: r.drawCalls, info: inf, structure: !!r.defs };
   }
 
@@ -296,7 +296,16 @@ export function createModelViewer(G) {
     animBtn.classList.toggle('on', S.anim);
     allBtn.classList.toggle('on', mode === 'all'); everyBtn.classList.toggle('on', mode === 'every'); cmpBtn.classList.toggle('on', !!pinned);
     if (refit) fit();
+    seedBtn.hidden = !cur || !seeded(cur);
     showInfo(); showStrip();
+  }
+  // Does another seed make another model? Some are always the same: no dice for those.
+  const varies = new Map();
+  function seeded(e) {
+    if (varies.has(e.id)) return varies.get(e.id);
+    const print = (seed) => { let n = 0; for (const p of M.build(e.id, { variant: e.vars[0]?.variant, seed }).parts) for (const v of [p.color.r, p.color.g, p.color.b, ...(p.m ? p.m.elements : [...p.pos.toArray(), ...p.scale.toArray(), ...p.quat.toArray()]), ...String(p.geo).split('').map((c) => c.charCodeAt(0))]) n = (n * 31 + Math.round(v * 1000)) | 0; return n; };
+    let is = true; try { is = new Set([1, 777, 4242].map(print)).size > 1; } catch { /* leave the button */ }
+    varies.set(e.id, is); return is;
   }
 
   // ---- camera: orbit, pan, zoom ----
@@ -443,7 +452,7 @@ export function createModelViewer(G) {
         h('div', { class: 'btns' }, h('button', { type: 'button', onclick: () => screenshot() }, 'Screenshot')), msg);
       return;
     }
-    const it = items[items.length - 1];
+    const it = mode === 'all' ? items[vi] || items[0] : items[items.length - 1];
     if (!cur || !it) return;
     const v = it.v, f = (n) => n.toFixed(2), I = it.info;
     const row = (k, val) => (val == null || val === '' ? [] : [h('dt', {}, k), h('dd', {}, String(val))]);

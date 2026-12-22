@@ -1773,5 +1773,6 @@ export function createDestruction(ctx) {
     draw(pc,pc.p,pc.q,hidden?0:1);
     meshes[pc.g].instanceMatrix.needsUpdate=true;
   }
-  return { editorPiece, add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
+  const drawDebug = () => { if (show.stress || lines.visible) debugDraw(); };
+  return { drawDebug, editorPiece, add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }

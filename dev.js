@@ -200,7 +200,7 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .map-editor .map-bottom .note{line-height:1.5;color:#d3cbe1}
 @container (max-width:380px){
   .map-editor header{flex-wrap:wrap}
-  .map-editor .btns{flex-wrap:wrap}
+  .map-editor .btns,.map-editor .map-bottom .btns{flex-wrap:wrap}
   .map-editor .row{grid-template-columns:76px minmax(0,1fr) 50px}
   .map-editor .brush-panel>label,.map-editor .water-choice{grid-template-columns:1fr}
   .map-editor .paint-swatches{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -256,7 +256,7 @@ export function initDev(G) {
   function setValue(key, v, save = true) {
     const d = byKey[key];
     if (!d || typeof v !== 'number' || !Number.isFinite(v)) return;
-    d.obj[key] = Math.max(d.key === 'timeScale' ? 0.01 : 0, v);
+    d.obj[key] = Math.min(d.max, Math.max(d.min, v));
     ui[key]?.();
     if (save) persist();
   }
@@ -719,10 +719,12 @@ export function initDev(G) {
     ui.freeCam?.();
     for (const k of ['stress', 'support']) ui[k]?.();   // F3 can change these
   }
+  let lastFrame = 0;
   G.hooks.frame = (dt, ms) => {
     if (shot) { shot = false; screenshot(); }
     if (panel.hidden) return;
-    frames++; acc += dt; cpu += ms;
+    const seen = performance.now(); frames++; acc += Math.min(5, (seen - (lastFrame || seen)) / 1000); lastFrame = seen;   // (the game's own dt is capped)
+    cpu += ms;
     calls = G.renderer.info.render.calls; tris = G.renderer.info.render.triangles;
     tick(false);
   };

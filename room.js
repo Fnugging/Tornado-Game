@@ -271,6 +271,7 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
     if(type==='activity'&&!host)network.follow(d,gone);
     if(type==='gone')remove(d);
     if(type==='spawn')spawn(d);
+    if(type==='model'&&G.models.ids.includes(d[0])&&d[2].every(Number.isFinite)&&Number.isInteger(d[3]))network.spawnModel(...d);
     if(type==='reset'){resetLog();if(d)G.resetAll();else G.resetEnvironment();}
     if(type==='damage')for(const [i,j] of d){
       const pc=D.structures[i]?.pieces[j];if(pc){broken.add(i+':'+j);if(!pc.state)D.breakPiece(pc);}
@@ -344,6 +345,12 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
   G.spawnAt=(type,x,z)=>{
     if(!online)return localSpawn(type,x,z);
     const d=[type,x,z,1+Math.floor(Math.random()*1e8)];spawn(d);send('spawn',d);
+  };
+  const localModel=G.models.spawn;
+  G.models.spawn=(id,v)=>{
+    if(!online)return localModel(id,v);
+    const d=[id,{variant:v?.variant,seed:v?.seed},network.modelSpot(),1+Math.floor(Math.random()*1e8)];
+    network.spawnModel(...d);send('model',d);
   };
   return {panel,request,change,frame,
     removed(id){if(online&&!gone.has(id)){gone.add(id);send('gone',[id]);}},

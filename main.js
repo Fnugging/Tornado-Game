@@ -6708,7 +6708,7 @@ let rmb = false, rmbX = 0;
 function rightDrag(e) {
   if (e.pointerType !== 'mouse') return;
   const held = started && (e.buttons & 2) !== 0;
-  if (held && rmb) camYaw -= (e.clientX - rmbX) * 0.008;
+  if (held && rmb && !TUNE.freeCam) camYaw -= (e.clientX - rmbX) * 0.008;
   rmb = held; rmbX = e.clientX;
 }
 addEventListener('pointermove', rightDrag);
@@ -8400,6 +8400,7 @@ renderer.setAnimationLoop(() => {
   const dt = annHold ? 0 : TUNE.paused ? (stepOnce ? 1 / 60 : 0) : real * TUNE.timeScale;
   stepOnce = false;
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
+  if (!dt) D.drawDebug();   // (paused: the debug views still show and follow their switches)
   updateCamera(real);
   hooks.mapFrame?.();hooks.room?.frame(real,now);
   land.animateCurrent(now*.001);
@@ -8450,7 +8451,7 @@ function resetAll() {
   kept.length = 0;
   flingMenu.kind = hurlMenu.kind = '';
   armedReadyShown = false; bigWas = 0;
-  stats.clear(); updateStats();
+  stats.clear();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
   big.length = 0;
@@ -8506,7 +8507,7 @@ const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmh
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain], outhouse: [STRUCT.outhouse, TYPES.outhouse.gain],
   mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0],
   gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence',
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence', railfence: 'fence',
   gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
@@ -8634,10 +8635,26 @@ function modelInfo(id) {
   };
 }
 // put one in the game just ahead of the storm
-function modelSpawn(id, { variant } = {}) {
-  const [kind, name] = id.split(':'), a = camYaw, x = st.p.x - Math.sin(a) * 14, z = st.p.z - Math.cos(a) * 14;
-  if (kind === 'struct') return spawnAt(STRUCT_SPAWN[name], x, z);
-  if (kind === 'thing') return spawn(name, x, z, undefined, { variant, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
+// the very model being looked at: the same variation and seed
+function modelSpawn(id, { variant, seed: sd = 1 } = {}, at = [st.p.x - Math.sin(camYaw) * 14, st.p.z - Math.cos(camYaw) * 14, camYaw]) {
+  const [kind, name] = id.split(':'), [x, z, yaw] = at;
+  if (name === 'mineFrame') return spawnAt('mine', x, z);   // (comes with its yard and cart)
+  if (kind === 'struct') {
+    const { defs } = modelBuild(id, { variant, seed: sd }), pos = new THREE.Vector3(x, land.surfaceY(x, z), z), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos);
+    if (STRUCT_SPAWN[name] === 'fence') { fenceSrc = null; return D.add(defs, m, { units: true, name: 'fence', unitType: 'post' }); }
+    return addStructure(STRUCT_SPAWN[name], defs, m, pos);
+  }
+  if (TYPES[name]?.structure) return modelSpawn('struct:' + TYPES[name].structure, { variant, seed: sd }, at);   // (a silo or water tower standing whole)
+  if (kind === 'thing') return spawn(name, x, z, yaw, { variant, mapParts: modelBuild(id, { variant, seed: sd }).parts, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
+}
+function addStructure(name, defs, m, origin) {
+  const spec = TYPES[name] || {};
+  if (spec.strMult) for (const d of defs) {
+    const strength = d.str ?? PIECES[d.kind]?.str ?? 1;
+    if (strength !== Infinity) d.str = strength * spec.strMult;
+  }
+  return D.add(defs, m, { name, origin, gain: spec.gain ?? 15, tall: !!spec.structure,
+    whole: spec.whole, salvType: spec.salvType, planks: spec.planks ?? 15, wreckAt: name === 'farmhouse' ? 0.6 : 0.75 });
 }
 // Map additions use the same seeded geometry in the editor and in play.
 function mapCrow(item,index){
@@ -8751,13 +8768,7 @@ function playMap(items){
         if(defs){
           const name=type.startsWith('farmhouse')?'farmhouse':type;
           const m=new THREE.Matrix4().makeRotationFromEuler(rot).setPosition(pos);
-          const spec=TYPES[name]||{};
-          if(spec.strMult)for(const d of defs){
-            const strength=d.str??PIECES[d.kind]?.str??1;
-            if(strength!==Infinity)d.str=strength*spec.strMult;
-          }
-          D.add(defs,m,{name,origin:pos,gain:spec.gain??15,tall:!!spec.structure,
-            whole:spec.whole,salvType:spec.salvType,planks:spec.planks??15,wreckAt:name==='farmhouse' ? .6 : .75});
+          addStructure(name,defs,m,pos);
         }else{
           const g=spawn(type,x,z,rot.y,{mapParts:parts??TYPES[type].build(),rx:rot.x,rz:rot.z});
           if(type==='mountainrock'){g.geometry.dispose();g.geometry=source.geometry;g.material=cragMat;}
@@ -8826,6 +8837,8 @@ const devParam = new URLSearchParams(location.search).get('dev');
       },
       dimensions:l=>[tbl(WIDTH,l),tbl(HEIGHT,l)],
       remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
+      spawnModel(id,v,at,s){const prev=seed,n=things.length;seed=s;try{modelSpawn(id,v,at);}finally{seed=prev;}for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);},
+      modelSpot:()=>[st.p.x-Math.sin(camYaw)*14,st.p.z-Math.cos(camYaw)*14,camYaw],
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
     map: {shareFencePosts,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,started:()=>started,disarm:()=>setArmed(false)},
