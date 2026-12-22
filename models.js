@@ -980,6 +980,135 @@ export function cowSkullGeometry(style = 0) {
   return skull.translate(0,-skull.boundingBox.min.y,0);
 }
 
+// ---- deer skull ----
+// Muzzle along +x, resting on its teeth. Built like the cow skull (half sections from the poll to the muzzle, with the
+// eye sockets let into them), on a deer's proportions: a narrow wedge of a face, round sockets standing out at the
+// sides, a small domed braincase, and antlers on short pedicles. style 0: whitetail (one beam sweeping forward with
+// upright tines), 1: mule deer (each beam forks, and forks again), 2: an old whitetail with one antler snapped off.
+export function deerSkullGeometry(style = 0) {
+  const b = new Builder(), V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+  const bone = [1, .975, .915], face = [.92, .872, .785], ledge = [1.12, 1.085, 1.01];
+  const old = [.66, .54, .405], shade = [.39, .29, .2], deep = [.087, .059, .043], pit = [.026, .016, .012];
+  const scale = (c, f) => c.map((v) => v * f);
+  const rows = [   // x, crown, floor, breadth on one side
+    [-.2, .148, .072, .046], [-.17, .186, .048, .076], [-.118, .204, .03, .086], [-.06, .206, .022, .09],
+    [-.018, .198, .02, .108], [.03, .184, .02, .112], [.074, .167, .021, .094], [.112, .148, .022, .072],
+    [.155, .131, .022, .058], [.2, .117, .022, .048],
+  ];
+  const edge = [[0, 1], [.34, .99], [.66, .945], [.91, .81], [1, .57], [.96, .35], [.76, .124], [.39, .045], [0, 0]];
+  const up = V(0, 1), front = V(1, 0), back = V(-1, 0);
+  for (const s of [-1, 1]) {
+    const side = V(0, 0, s);
+    const shell = rows.map(([x, top, floor, w], i) => edge.map(([z, y], j) =>
+      V(x, floor + (top - floor) * y - (j === 0 && i > 2 ? .005 : 0), s * z * w)));
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 8; j++) {
+      if (i >= 3 && i < 7 && j >= 2 && j < 5) continue;   // the socket
+      const tone = j < 2 ? (i === 1 ? ledge : bone) : j < 4 ? face : j === 4 ? bone : j < 7 ? old : shade;
+      b.quad(shell[i][j], shell[i + 1][j], shell[i + 1][j + 1], shell[i][j + 1],
+        scale(tone, 1 + .035 * Math.sin(i * 9 + j * 2 + s)), V(0, 1 - j / 3.6, s * Math.sin((j + .5) * Math.PI / 8)));
+    }
+    for (const i of [0, 9]) {   // the back of the head, and the dark end of the nose
+      const c = V(rows[i][0], i ? .07 : .108);
+      for (let j = 0; j < 8; j++) b.tri(c, shell[i][j], shell[i][j + 1], i ? deep : old, i ? front : back);
+    }
+    // eye socket: a raised rim, then a bowl going in
+    const border = [];
+    for (let i = 3; i < 7; i++) border.push(shell[i][2]);
+    for (let j = 2; j < 5; j++) border.push(shell[7][j]);
+    for (let i = 7; i > 3; i--) border.push(shell[i][5]);
+    for (let j = 5; j > 2; j--) border.push(shell[3][j]);
+    const centre = V(.03, .131, .103 * s), n = V(.2, .45, .87 * s).normalize();
+    const u = front.clone().addScaledVector(n, -n.x).normalize(), v = u.clone().cross(n).normalize();
+    if (v.y > 0) v.negate();
+    const radial = border.map((_, k) => {
+      const a = k < 4 ? -2.39 + k * .41 : k < 7 ? -.75 + (k - 4) * .5 : k < 11 ? .75 + (k - 7) * .41 : 2.39 + (k - 11) * .5;
+      return u.clone().multiplyScalar(.06 * Math.cos(a)).addScaledVector(v, .054 * Math.sin(a));
+    });
+    let last = border;
+    for (const [r, d, tone] of [[1.02, .012, face], [.9, .024, ledge], [.74, .02, bone], [.6, -.02, deep], [.33, -.044, pit]]) {
+      const ring = radial.map((q) => centre.clone().addScaledVector(q, r).addScaledVector(n, d));
+      for (let k = 0; k < ring.length; k++) {
+        const j = (k + 1) % ring.length;
+        b.quad(last[k], last[j], ring[j], ring[k], tone, n.clone().addScaledVector(radial[k], r > .9 ? 14 : r < .74 ? -32 : 0));
+      }
+      last = ring;
+    }
+    const bottom = centre.clone().addScaledVector(n, -.05);
+    last.forEach((p, k) => b.tri(p, last[(k + 1) % last.length], bottom, pit, n));
+
+    // thin nasal bones over the open nose, and the upper jaw running on past them to a narrow point
+    const lip = shell[9];
+    const bridge = [lip.slice(0, 4),
+      [V(.228, .107), V(.228, .112, s * .015), V(.226, .106, s * .028), V(.222, .095, s * .036)],
+      [V(.262, .096), V(.261, .1, s * .011), V(.255, .094, s * .02), V(.246, .085, s * .026)],
+      [V(.276, .09), V(.286, .092, s * .006), V(.274, .087, s * .013), V(.26, .079, s * .018)]];
+    const rail = [lip.slice(4),
+      [V(.245, .068, s * .044), V(.246, .046, s * .046), V(.246, .027, s * .038), V(.246, .019, s * .021), V(.246, .02)],
+      [V(.3, .05, s * .032), V(.303, .033, s * .037), V(.302, .016, s * .031), V(.299, .01, s * .016), V(.298, .011)],
+      [V(.345, .037, s * .017), V(.352, .022, s * .024), V(.348, .009, s * .021), V(.336, .005, s * .013), V(.318, .007)]];
+    const plate = (grid, roof) => {
+      const end = grid.length - 1, width = grid[0].length - 1;
+      const inner = grid.map((row) => row.map((p, j) =>
+        V(p.x, p.y + (roof ? -.009 : .009 * j / width), p.z - s * .009 * (roof ? j / width : 1 - j / width))));
+      for (let i = 0; i < end; i++) {
+        for (let j = 0; j < width; j++) {
+          const out = V(0, roof ? 1 : -j * .5, s * (roof ? j * .4 : 1 - j * .32));
+          b.quad(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1], roof ? [bone, ledge, face][j] : [bone, face, old, shade][j], out);
+          b.quad(inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1], i === 0 ? pit : j > 0 ? deep : shade, out.clone().negate());
+        }
+        const j = roof ? width : 0;
+        b.quad(grid[i][j], grid[i + 1][j], inner[i + 1][j], inner[i][j], face, roof ? side : up);
+      }
+      for (let j = 0; j < width; j++) b.quad(grid[end][j], grid[end][j + 1], inner[end][j + 1], inner[end][j], face, front);
+    };
+    plate(bridge, true); plate(rail, false);
+    // cheekbone, from behind the socket down to the tooth row, and the cheek teeth
+    tube(b, [V(-.075, .082, s * .078), V(-.03, .066, s * .106), V(.03, .058, s * .112), V(.085, .06, s * .092), V(.135, .062, s * .058)],
+      { sides: 6, radius: (t) => .011 + .007 * Math.sin(Math.PI * t), tone: (t) => (t < .3 ? face : bone), caps: [false, false] });
+    for (let j = 0; j < 5; j++) {
+      const x = .055 + .03 * j, z = s * (.066 - .006 * j);
+      tube(b, [V(x, .05, z), V(x + .001, .006 + .002 * (j % 2), z)], { sides: 4, radius: (t) => .021 - .004 * t, tone: () => face, capTone: old, caps: [false, true] });
+    }
+
+    // Antlers: a pedicle, a knobbly burr, then a beam that darkens from the burr and bleaches toward the tips.
+    const horn = [[0, .32, .195, .115], [.3, .47, .315, .195], [.65, .76, .6, .43], [1, 1.1, 1.02, .88]];
+    const P = ([x, y, z]) => V(x, y, z * s);
+    const tine = (from, to, r, t0, bow = .02) => {   // grows out of the beam's middle, bowed a little, to a point
+      const a = P(from), e = P(to), m = a.clone().lerp(e, .5); m.x += bow; m.z += s * bow * .6;
+      tube(b, smoothPath([a, m, e], 4), { sides: 6, radius: (t) => r * (1 - t) ** .75 + .003, tone: (t) => lerpT(horn, t0 + (1 - t0) * t), caps: [false, true] });
+    };
+    const base = [[-.082, .176, .046], [-.088, .214, .054], [-.094, .232, .059]];
+    const beam = (pts, seg, r0, r1, t1 = 1, jag = null) => {
+      const path = [...base.map(P), ...smoothPath([P(base[2]), ...pts.map(P)], seg).slice(1)], last = path.length - 1;
+      tube(b, path, { sides: 8, caps: [false, true], jag, capTone: jag ? old : undefined,
+        radius: (t, k) => { const i = Math.round(t * last);
+          return i === 0 ? .024 : i === 1 ? .036 + (k % 2) * .005 : i === 2 ? .028 : r0 + (r1 - r0) * ((i - 3) / (last - 3)) ** 1.15; },
+        tone: (t) => (t * last < 1 ? bone : lerpT(horn, t * t1)) });
+    };
+    if (style === 1) {   // mule deer
+      beam([[-.13, .33, .13], [-.165, .43, .215], [-.14, .54, .29], [-.06, .66, .34], [.03, .76, .33]], 11, .027, .005);
+      tine([-.098, .25, .066], [-.04, .33, .085], .013, .45, .008);
+      tine([-.1, .605, .318], [-.125, .765, .3], .015, .5, -.012);
+      const back = [[-.155, .4, .188], [-.172, .465, .243], [-.22, .56, .315], [-.255, .67, .345], [-.24, .79, .325]].map(P);
+      tube(b, smoothPath(back, 9), { sides: 7, radius: (t) => .0165 * (1 - t) ** .6 + .004, tone: (t) => lerpT(horn, .42 + .58 * t), caps: [false, true] });
+      tine([-.243, .615, .334], [-.335, .73, .37], .014, .55, -.012);
+    } else if (style === 2 && s === 1) {   // snapped off a hand's breadth above the burr
+      beam([[-.115, .31, .09], [-.15, .385, .155], [-.16, .43, .205]], 5, .028, .022, .45, (end, k) => (end && k >= 0 ? .016 * Math.sin(k * 5) : 0));
+      tine([-.1, .262, .068], [-.03, .36, .06], .014, .4, .014);
+    } else {   // whitetail
+      beam([[-.12, .315, .095], [-.155, .41, .185], [-.12, .49, .285], [-.02, .54, .345], [.1, .565, .34], [.2, .595, .285], [.255, .635, .215]], 14, .028, .006);
+      tine([-.1, .262, .068], [-.035, .39, .06], .015, .4, .014);
+      tine([-.132, .478, .27], [-.145, .735, .275], .02, .35, -.016);
+      tine([-.02, .54, .345], [-.035, .765, .315], .019, .4, -.014);
+      if (style === 0) tine([.1, .565, .34], [.09, .72, .3], .016, .5, -.01);
+    }
+  }
+  const skull = b.geometry();
+  skull.scale(1.12, 1.12, 1.12);
+  skull.computeBoundingBox();
+  return skull.translate(0, -skull.boundingBox.min.y, 0);
+}
+
 // ---- the 1940s pickup ----
 // Lofted along x like the skull: [t, above, below, half-width] keys, a rounder curve over the top and a squarer one
 // underneath. One shape per body panel, each closed, painted by its part's colour.

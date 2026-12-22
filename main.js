@@ -4,7 +4,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -2040,6 +2040,11 @@ const TYPES = {
   skull: { req: 0, gain: 1.2, r: 0.5, build: ({ variant } = {}) => {
     const colour = pick(BONE), style = variant ?? BONE.indexOf(colour);
     return [P(shape('cowSkull:' + style, () => cowSkullGeometry(style)), colour, 0, 0, 0, 1, 1, 1)];
+  } },
+  // a deer's skull with its antlers still on (one of 3 heads, models.js), resting on its teeth
+  deerskull: { req: 0, gain: 1.2, r: 0.5, build: ({ variant } = {}) => {
+    const colour = pick(BONE), style = variant ?? BONE.indexOf(colour) % 3;
+    return [P(shape('deerSkull:' + style, () => deerSkullGeometry(style)), colour, 0, 0, 0, 1, 1, 1)];
   } },
   // scattered wreckage: a broken board with a jagged end and a nail in it, or a piece of corrugated sheet
   debris: { req: 0, gain: 0.5, r: 0.5, build: () => {
@@ -5144,7 +5149,7 @@ function updatePuffs(dt) {
 // ---------- Paddocks: three big fenced rectangles a third of the way round the map from each other, 10 longhorns in each ----------
 // Reserve a neighboring barn site for every herd before placing the other farms.
 const PADDOCKS = 3, HERD = 10, PEN_HW = 20.8, PEN_HD = 12.8;   // half width and half depth, metres
-const CLEARABLE = new Set(['tumbleweed', 'debris', 'bone', 'ribs', 'skull', 'crate', 'wheel', 'hay']);
+const CLEARABLE = new Set(['tumbleweed', 'debris', 'bone', 'ribs', 'skull', 'deerskull', 'crate', 'wheel', 'hay']);
 const pens = [];
 function buildPaddocks() {
   pens.length = 0;
@@ -6680,7 +6685,7 @@ function toast(msg, cls = '', boxId = 'toast', hold = 2200, fresh = false) {   /
 }
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
-const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal', grain: 'Grain Sack', tumbleweed: 'Tumbleweed', bone: 'Bone', ribs: 'Cow ribs', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
+const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal', grain: 'Grain Sack', tumbleweed: 'Tumbleweed', bone: 'Bone', ribs: 'Cow ribs', skull: 'Cow Skull', deerskull: 'Deer Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn', farmhouse: 'Farmhouse',
   semi: 'Semi truck', tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   windmill: 'Windmill', derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
@@ -6953,7 +6958,7 @@ function updateModes(surgeOn) {
 }
 
 // ---------- Inventory window (I): everything the storm is holding ----------
-const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', grain: '#c8a868', tumbleweed: '#b08a52', bone: '#ece4d2', ribs:'#ded1ae', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
+const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', grain: '#c8a868', tumbleweed: '#b08a52', bone: '#ece4d2', ribs:'#ded1ae', skull: '#e2d8c2', deerskull: '#d8c4a0', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866', farmhouse: '#b4aa98',
   semi: '#56616a', tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', lilypad: '#6a7240', cattail: '#5a3a24', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
@@ -7058,7 +7063,7 @@ const MAKEUP = [
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
-  ['Bone', ['bone', 'skull', 'ribs']],
+  ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
   ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'grain']],
   ['Stone', ['boulder', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
@@ -8351,7 +8356,7 @@ function nearestBarn() {
 }
 // things the dev menu can drop into the world
 const SPAWNABLE = {
-  barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
+  barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)', deerskull: 'Deer skull',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Forest tree', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',

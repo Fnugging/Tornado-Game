@@ -3,7 +3,7 @@ export const catalog={
   Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign',
   Animals:'cow coyote bear crow frog turtle',
   Farm:'windmill stocktank tractor hay trough crate wheel',
-  Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull ribs bone',
+  Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull deerskull ribs bone',
   Vehicles:'pickup truck semi sedan junkcar rowboat orecart',
   Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire'
 };
