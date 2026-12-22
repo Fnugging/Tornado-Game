@@ -8685,8 +8685,15 @@ function playMap(items){
 // ?dev=0 hides it, ?dev=1 forces it on.
 const DEV_MENU = true;
 const devParam = new URLSearchParams(location.search).get('dev');
-if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
-  import('./dev.js').then((m) => m.initDev({
+{
+  // dev.js also holds the World Builder, which puts the game's own map (map.js) on the world, so it always loads;
+  // with the dev menu off it just can't be opened.
+  // To go back to the world as it was before the saved map, set SAVED_MAP = false (?map=original shows it once).
+  const SAVED_MAP = true;
+  const map = !SAVED_MAP || new URLSearchParams(location.search).get('map') === 'original' ? null
+    : import('./map.js').then((m) => m.default).catch((e) => { console.error('map failed to load', e); return null; });
+  Promise.all([import('./dev.js'), map]).then(([m, gameMap]) => m.initDev({
+    enabled: devParam === '1' || (DEV_MENU && devParam !== '0'), gameMap,
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
     network:{
       activity(){
@@ -8715,7 +8722,7 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
       remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
+    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,started:()=>started,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },

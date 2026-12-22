@@ -1255,7 +1255,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(line.visible)data.line=Array.from(line.geometry.attributes.position.array).slice(0,3000);
     return data;
   }
-  return {launch,leave,open,receive,presence,notice:say,
+  // The game's own map (map.js), put on the freshly built world at load. Leaves the player's local draft alone.
+  function ship(doc){
+    const next=validateExtras(doc);
+    items=next.items;terrain=next.terrain;changes=next.changes;hooks.mapSpawn=next.spawn||null;
+    applied=true;launch.textContent='Re-edit map (resets environment)';
+    if(G.map.started())G.resetEnvironment();else hooks.reloadMap();
+    if(hooks.mapSpawn)G.teleport(...hooks.mapSpawn);
+  }
+  return {launch,leave,open,receive,ship,presence,notice:say,
     finish(){endStroke();if(path.length>=2)finishFence(false);},
     doc(){tag();return JSON.parse(documentText())},
     previewModel(o){const [v]=readMap(encodeMap([o]),BOUNDS);if(v.points)return;const m=model(v,true);stage.remove(m);return m;},

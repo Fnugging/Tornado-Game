@@ -257,7 +257,7 @@ export function initDev(G) {
 
   // ---- storage ----
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
+  try { if (G.enabled) saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
   const MOVED = { time: 'world', debug: 'destruction', travel: 'navigation', camera: 'navigation' };   // pages that are now part of another
   let activePage = MOVED[saved.activePage] || saved.activePage || 'tornado';
   let saveTimer = 0;
@@ -610,6 +610,7 @@ export function initDev(G) {
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
 
   function setOpen(v) {
+    if(!G.enabled)return;   // (?dev=0 or a release build: only the game's map is wanted from here)
     if(!v&&editor.active){   // leaving the World Builder (Play, Esc) comes back to this menu
       if(room.request(false))return;
       editor.leave();v=true;
@@ -650,7 +651,7 @@ export function initDev(G) {
       return;
     }
     const isP = e.code === 'KeyP' || e.key === 'p' || e.key === 'P';   // by position or by letter (some browsers and layouts report only one)
-    if (typing || !isP || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!G.enabled || typing || !isP || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // P is the menu's, not the game's
     setOpen(panel.hidden);
@@ -732,6 +733,9 @@ export function initDev(G) {
     }, 'image/png');
   }
 
+  if (G.gameMap) {
+    try { editor.ship(G.gameMap); } catch (e) { console.error('the game map could not be applied', e); }
+  }
   if (saved.open) setOpen(true);
   window.__dev = { get viewer() { return viewer; }, openViewer, open: () => setOpen(true), close: () => setOpen(false), panel, values, flags, applyJSON, settingsJSON };
 }
