@@ -562,7 +562,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const crags=G.map.crags||[], rockSlots=new Map();
   function captureRocks(){
     if(!rockSlots.size){
-      let index=0;
+      // Saved maps know a rock by its number, so numbering must never shift: rocks within the builder's first
+      // border (252 m past the game's) are counted on their own, exactly as they always were, and the ones past it get numbers of their own.
+      const B=G.map.BOUNDS,home={x0:B.x0-252,x1:B.x1,z0:B.z0-252,z1:B.z1};
+      let index=0,beyond=100000;
       for(const mesh of crags){
         const slots=new Map();
         rockSlots.set(mesh,slots);
@@ -573,7 +576,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
           const {x,z}=base;
           if(!inside(x,z))continue;
           const radius=new T.Vector3().setFromMatrixScale(matrix);
-          slots.set(slot,{id:'r'+(index++)+':mountainrock',type:'mountainrock',obj:mesh,slot,matrix,base,x,z,
+          const near=x>=home.x0&&x<=home.x1&&z>=home.z0&&z<=home.z1;
+          slots.set(slot,{id:'r'+(near?index++:beyond++)+':mountainrock',type:'mountainrock',obj:mesh,slot,matrix,base,x,z,
             reach:.83*Math.min(radius.x,radius.z),ground:land.surfaceY(x,z),rock:true,active:false});
         }
       }
