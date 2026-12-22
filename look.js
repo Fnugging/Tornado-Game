@@ -350,8 +350,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
           vec3 natural=surfaceTint(diffuseColor.rgb,vKind);
           diffuseColor.rgb=natural;
           ${m.userData.outcrop?'':`
-          vec4 paint=texture2D(uPaint,(vWPos.xz+640.)/vec2(1536.,1792.));
-          vec4 hills=texture2D(uHills,(vWPos.xz+640.)/vec2(1536.,1792.));
+          vec4 paint=texture2D(uPaint,(vWPos.xz+1000.)/vec2(1536.,2048.));
+          vec4 hills=texture2D(uHills,(vWPos.xz+1000.)/vec2(1536.,2048.));
           float coverage=dot(paint,vec4(1.))+hills.a;
           if(coverage>0.){
             vec3 layer=vec3(0.);

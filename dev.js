@@ -106,6 +106,11 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .map-editor .map-info{color:#ffdf83;min-height:2.7em}
 .map-editor .map-coords{white-space:pre;color:#a1edd2;font-size:11px}
 .map-editor .map-fields{display:grid;gap:4px}
+.map-editor{container-type:inline-size}
+.map-edge{position:absolute;left:-3px;top:0;bottom:0;width:10px;cursor:ew-resize;touch-action:none}
+.map-edge:hover,.map-edge:active{background:linear-gradient(90deg,transparent 3px,#ffdf83 3px,#ffdf83 5px,transparent 5px)}
+.fine{display:block;min-width:0;cursor:ew-resize;touch-action:none}
+.fine input{pointer-events:none;width:100%;display:block}
 .map-editor .map-bottom{display:flex;padding:8px;gap:4px;border-top:1px solid #ffffff33}
 .map-editor .note{opacity:.82;font-size:11px}
 .map-editor input.num{border-color:#625776}
@@ -193,6 +198,13 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .map-editor .brush-panel input[type=color]{width:100%;padding:0;height:26px}
 .map-editor .map-grid:empty:after{content:'No matches';grid-column:1/-1}
 .map-editor .map-bottom .note{line-height:1.5;color:#d3cbe1}
+@container (max-width:380px){
+  .map-editor header{flex-wrap:wrap}
+  .map-editor .btns{flex-wrap:wrap}
+  .map-editor .row{grid-template-columns:76px minmax(0,1fr) 50px}
+  .map-editor .brush-panel>label,.map-editor .water-choice{grid-template-columns:1fr}
+  .map-editor .paint-swatches{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 `;
 
 export function initDev(G) {

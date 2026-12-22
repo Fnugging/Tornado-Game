@@ -33,7 +33,7 @@ export function readMap(text,bounds){
         const d=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
         if(d<1 || (length+=d)>8000)throw Error('Road and fence points must be at least 1 m apart. Total limit 8 km.');
       }
-      return {type,seed,points,uid:o.uid};
+      return type==='fence'&&o.rails===true?{type,seed,points,rails:true,uid:o.uid}:{type,seed,points,uid:o.uid};
     }
     if(!allowed.has(type)||typeof o.lock!=='boolean')throw Error('Unknown prop or ground setting.');
     const [x,z]=point([o.x,o.z]);
@@ -46,7 +46,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const {THREE:T,camera,hooks,renderer,TUNE}=G;
   const {scene,land,things,stands,mapModel,playMap}=G.map;
   // Include the fine mountain mesh beyond the playable boundary.
-  const BOUNDS={...G.map.BOUNDS,x0:G.map.BOUNDS.x0-252,z0:G.map.BOUNDS.z0-252};
+  const BOUNDS={...G.map.BOUNDS,x0:G.map.BOUNDS.x0-650,z0:G.map.BOUNDS.z0-650};   // well into the mountains, past where the storm can go
   const canvas=renderer.domElement;
   const labels={...G.SPAWNABLE,cow:'Longhorn',crow:'Crow',coyote:'Coyote',mine:'Mine entrance',dock:'Dock',gasstore:'Gas station',
     gascanopy:'Pump canopy',gassign:'Gas sign',skull:'Cow skull',ribs:'Ribs',bone:'Bone',frog:'Frog',turtle:'Turtle',
@@ -80,6 +80,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const thumb=h('canvas',{'aria-label':'Model preview. Drag to rotate.'});
   const caption=h('strong',{});
   function cycleVariation(dir){
+    if(worldPick&&!working){swapWorld(dir);return;}
     if(!working||working.points)return;
     const yaw=az,pitch=el;
     edit('seed',1+(working.seed-1+dir+99999)%99999);
@@ -121,8 +122,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       ctx.clearRect(0,0,w,h);ctx.drawImage(mini.domElement,0,0);
     }finally{studio.remove(mesh);}
   }
+  let shownWorld=null;   // the built-in object's own model, made for the preview
   function showThumb(mesh,item){
     if(subject)studio.remove(subject);
+    shownWorld?.dispose();shownWorld=null;
     drag=null;subject=null;inspect.hidden=!mesh||!!item.points;
     if(inspect.hidden)return;
     caption.textContent=label(item.type);
@@ -227,12 +230,13 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     highlight();
   }
   let terrain=[],changes={},worldPick=null,stroke=null,radius=12;
+  const fences=['fence','railfence'];
   const brushKinds=['pine','deadtree','fieldstone','boulder','mountainrock'];
-  const surfaceKinds=['plains','grass','hills','rock','snow','lake','stream','dirt','restore'];
+  const surfaceKinds=['plains','grass','tufts','mow','hills','rock','snow','lake','stream','dirt','restore'];
   const tools={paint:[['pine','Pine forest'],['deadtree','Dead trees'],['fieldstone','Field stones'],['boulder','Boulders'],['mountainrock','Giant outcrops']],
-    surface:[['plains','Golden plains'],['grass','Grass'],['hills','Hills'],['rock','Mountain rock'],['snow','Snow'],['lake','Lake'],['stream','Stream · drag downstream'],['dirt','Dirt track'],['restore','Restore original ground']],
-    erase:[['erase','Objects, rocks, fences and water']],shape:[['raise','Extrude · raise'],['smooth','Smooth'],['lower','Carve · lower'],['restore','Restore original ground']]};
-  const paintList=[...tools.surface,...tools.paint,['fence','Draw fence'],['road','Paved road']];
+    surface:[['plains','Golden plains'],['grass','Grass'],['tufts','Grass tufts'],['mow','Clear tufts'],['hills','Hills'],['rock','Mountain rock'],['snow','Snow'],['lake','Lake'],['stream','Stream · drag downstream'],['dirt','Dirt track'],['restore','Restore original ground']],
+    erase:[['erase','Objects, grass, rocks, fences and water']],shape:[['raise','Extrude · raise'],['smooth','Smooth'],['lower','Carve · lower'],['restore','Restore original ground']]};
+  const paintList=[...tools.surface,...tools.paint,['fence','Wire fence'],['railfence','Rail fence'],['road','Paved road']];
   const color=h('input',{type:'color',value:'#425951'});
   const recent=h('div',{class:'recent-water'});
   const waterKey='tornado.water.colors',defaultWater='#425951';
@@ -266,14 +270,14 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(!samples.has(type)){
         const image=h('canvas',{width:300,height:184});
         const button=btn('',()=>{if(type===brushSelect.value)return;brushSelect.value=type;brushSelect.dispatchEvent(new Event('change'));},{title:name,'aria-label':name});
-        button.append(image,h('span',{},({restore:'Restore',plains:'Plains',rock:'Rock',dirt:'Dirt',road:'Road',stream:'Stream',pine:'Pines',deadtree:'Dead trees',fieldstone:'Stones',boulder:'Boulders',mountainrock:'Outcrops',fence:'Fence'})[type]||name));
+        button.append(image,h('span',{},({restore:'Restore',plains:'Plains',rock:'Rock',dirt:'Dirt',road:'Road',stream:'Stream',pine:'Pines',deadtree:'Dead trees',fieldstone:'Stones',boulder:'Boulders',mountainrock:'Outcrops',fence:'Wire fence',railfence:'Rail fence'})[type]||name));
         swatches.append(button);samples.set(type,{button,image});
       }
       const {button,image}=samples.get(type);
       button.setAttribute('aria-pressed',String(brushSelect.value===type));
       const ctx=image.getContext?.('2d');if(!ctx)continue;
-      if(brushKinds.includes(type)||type==='fence'){
-        const source=type==='fence'?{type,seed:42,points:[[-3,0],[3,0]]}:recipe(type);
+      if(brushKinds.includes(type)||fences.includes(type)){
+        const source=fences.includes(type)?{type:'fence',rails:type==='railfence',seed:42,points:[[-3,0],[3,0]]}:recipe(type);
         if(image.dataset.tone===String(source.seed))continue;
         const shown=mapModel(source),geo=shown.geometry||G.models.bake(shown.parts);
         try{drawModel(new T.Mesh(geo,G.models.objMat),image,.58,.36);image.dataset.tone=String(source.seed);}
@@ -281,7 +285,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         continue;
       }
       ctx.setTransform(3,0,0,184/54,0,0);
-      const base={restore:'#c9a85a',grass:'#859452',hills:'#958f53',plains:'#c9a85a',rock:'#897b70',snow:'#e7eaef',lake:color.value,stream:color.value,dirt:'#ae8b5e',road:'#4d4b49'}[type];
+      const base={tufts:'#b39a4e',mow:'#c9a85a',restore:'#c9a85a',grass:'#859452',hills:'#958f53',plains:'#c9a85a',rock:'#897b70',snow:'#e7eaef',lake:color.value,stream:color.value,dirt:'#ae8b5e',road:'#4d4b49'}[type];
       if(image.dataset.tone===base)continue;
       image.dataset.tone=base;ctx.fillStyle=base;ctx.fillRect(0,0,100,54);
       if(type==='hills')for(let j=0;j<54;j+=2)for(let i=0;i<100;i+=2){
@@ -298,6 +302,11 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         ctx.fillStyle='#859452';ctx.beginPath();ctx.moveTo(0,50);ctx.lineTo(33,17);ctx.lineTo(69,54);ctx.fill();
         ctx.fillStyle='#fff';ctx.font='bold 38px sans-serif';ctx.fillText('↶',35,40);
       }
+      if(type==='tufts'||type==='mow')for(let k=0;k<9;k++){
+        const x=10+(k%5)*20+(k>4?10:0),y=k>4?48:28;
+        ctx.strokeStyle=type==='mow'?'#8a744a66':['#5f662c','#7e843e','#8d7a35'][k%3];ctx.lineWidth=2;
+        for(const [dx,up] of [[-6,11],[-2,17],[2,16],[7,10]]){ctx.beginPath();ctx.moveTo(x+dx*.3,y);ctx.lineTo(x+dx,y-(type==='mow'?3:up));ctx.stroke();}
+      }
       if(type==='lake'||type==='stream'){
         const g=ctx.createLinearGradient(0,0,0,54);
         g.addColorStop(0,'#a68a5a');g.addColorStop(.09,'#594b37');g.addColorStop(.12,'#868356');g.addColorStop(.4,'#86835600');g.addColorStop(1,type==='stream'?'#868356':'#86835600');
@@ -311,7 +320,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
   }
   color.oninput=textureTiles;
-  const fine=btn('Fine',()=>{sizeControl.value=.25;updateBrush()});
+  const fine=btn('Fine',()=>{sizeControl.value=sizeControl.min;updateBrush()});
   const single=btn('Single',()=>{sizeControl.value=1;updateBrush()});
   const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,h('label',{},sizeText,sizeControl),powerRow,edgeRow,waterRow,
     h('div',{class:'btns'},single,fine,btn('Small',()=>{sizeControl.value=8;updateBrush()}),btn('Wide',()=>{sizeControl.value=30;updateBrush()})));
@@ -333,7 +342,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function updateBrush(){
     if(!tools[mode]&&mode!=='fence')return;
     if(mode!=='shape'&&mode!=='erase'){
-      mode=brushKinds.includes(brushSelect.value)?'paint':['road','fence'].includes(brushSelect.value)?'fence':'surface';
+      mode=brushKinds.includes(brushSelect.value)?'paint':['road',...fences].includes(brushSelect.value)?'fence':'surface';
     }
     lastBrush[brushGroup()]=brushSelect.value;
     for(const child of [...brushPanel.children].slice(1))child.hidden=mode==='fence';
@@ -345,11 +354,11 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     if(mode==='fence'){say('Click points · Enter to finish · Esc to cancel');return;}
     const scatter=mode==='paint',lake=['lake','stream'].includes(brushSelect.value);
-    waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake;sizeControl.step=mode==='erase'?.25:1;sizeControl.min=mode==='erase'?.25:scatter?1:['stream','dirt'].includes(brushSelect.value)?2:4;radius=Math.max(+sizeControl.min,+sizeControl.value);
+    waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake||['tufts','mow'].includes(brushSelect.value);sizeControl.step=mode==='erase'||mode==='surface'&&!lake?.25:1;sizeControl.min=scatter?1:minRadius(mode==='erase'?'erase':brushSelect.value,true);radius=Math.max(+sizeControl.min,+sizeControl.value);
     sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
-    strengthText.textContent=brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
-    powerRow.hidden=!(scatter&&radius>1||lake||mode==='shape'&&brushSelect.value!=='restore');
-    single.hidden=!scatter;fine.hidden=mode!=='erase';
+    strengthText.textContent=brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter||brushSelect.value==='tufts'?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
+    powerRow.hidden=!(scatter&&radius>1||lake||mode==='surface'&&brushSelect.value==='tufts'||mode==='shape'&&brushSelect.value!=='restore');
+    single.hidden=!scatter;fine.hidden=+sizeControl.min>=1;
     say((scatter?'Click or drag to scatter random variations.':brushSelect.value==='stream'?'Drag downstream to set the current.':mode==='erase'?'Drag to erase objects, rocks, fences and water.':lake?'Drag from a low point to fill a lake.':'Drag on the ground to paint.')+' Scroll to resize.');
   }
   function outline([x,z]){
@@ -388,7 +397,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         const [a,b]=points[j-1],[u,v]=points[j],[e,f]=points[j+1];
         if(Math.abs((u-a)*(f-v)-(v-b)*(e-u))>.001)simple.push(points[j]);
       }
-      simple.push(points.at(-1));return {type:'fence',seed:o.seed,points:simple};
+      simple.push(points.at(-1));return {type:'fence',seed:o.seed,...(o.rails&&{rails:true}),points:simple};
     });
   }
   const cutPieces=new Set();
@@ -497,9 +506,23 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const inside=(x,z)=>x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1;
   const snapshot=()=>JSON.stringify({items,terrain,changes,spawn:hooks.mapSpawn});
   const documentText=()=>encodeMap(items,terrain,changes,hooks.mapSpawn);
+  // Move the ground from the strokes it has to these: only the new ones are dug when they carry on from it.
+  const sameOp=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+  function setTerrain(next){
+    let n=0;while(n<terrain.length&&n<next.length&&(terrain[n]===next[n]||sameOp(terrain[n],next[n])))n++;
+    const changed=n<terrain.length||n<next.length;
+    if(n<terrain.length)land.replay(next);
+    else if(changed){for(const op of next.slice(n))land.stamp(op);land.flush();}
+    terrain=next;
+    return changed;
+  }
   function restoreScene(next){
-    hooks.mapSpawn=next.spawn||null;items=next.items;terrain=next.terrain||[];changes=next.changes||{};
-    land.replay(terrain);alignWorld();
+    hooks.mapSpawn=next.spawn||null;items=next.items;changes=next.changes||{};
+    setTerrain(next.terrain||[]);alignWorld();
+  }
+  // the smallest brush each tool takes: paint is drawn at half a metre, a trail at a metre, sculpting at the ground's 4 m
+  function minRadius(tool,atLeast){
+    return tool==='erase'?.25:tool==='dirt'?1:tool==='stream'?2:['plains','grass','hills','rock','snow','tufts','mow'].includes(tool)?.5:tool==='restore'?(atLeast&&mode==='shape'?4:.5):4;
   }
   function validateExtras(doc){
     const ops=doc.terrain??[],edits=doc.changes??{};
@@ -507,7 +530,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(!Array.isArray(op)||!(['stream','dirt'].includes(op[0])?op.length===10:[6,8].includes(op.length)))return true;
       const [tool,x,z,r,s,y]=op;
       return ![...surfaceKinds,'erase','smooth','raise','lower'].includes(tool)||!op.slice(1).every(Number.isFinite)||
-        !inside(x,z)||r<(tool==='erase'?.25:['stream','dirt'].includes(tool)?2:4)||r>60||s<0||s>12||y< -110||y>810;
+        !inside(x,z)||r<minRadius(tool)||r>60||s<0||s>12||y< -110||y>810;
     }))throw Error('Invalid terrain brush data.');
     if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.keys(edits).length>20000||
       Object.entries(edits).some(([id,o])=>!/^([str])\d+:\w+$/.test(id)||!o||
@@ -631,17 +654,52 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       g.geometry.computeBoundingBox();worldBox.copy(g.geometry.boundingBox).applyMatrix4(m);
     }else worldBox.setFromObject(g);
     highlightWorld.visible=true;
-    say(label(r.type)+' · Double-click to move. Scroll to rotate.');
+    say(label(r.type)+' · Double-click to move · Scroll to rotate'+(r.rock?'':' · Arrows for other versions'));
   }
   function updateWorld(change){
     const r=worldPick;if(!r)return;
     const o={...(carried||savedPose(r)),...change};
     if(mode==='carry'){carried=o;transformWorld(r,o);showWorld();return;}
-    remember();changes[r.id]=o;transformWorld(r,o);
+    remember(dragStart??snapshot());changes[r.id]=o;transformWorld(r,o);
     if(o.deleted)idle();else showWorld();
     persist();
   }
   let carried=null;
+  // Show a built-in object in the preview, as it stands on the map.
+  function previewWorld(r){
+    if(r.rock){showThumb(null);return;}
+    const geometry=G.models.bake(r.structure?G.map.structureParts(r.obj):r.obj.userData.parts);
+    showThumb({geometry,rotation:r.structure?new T.Euler():r.obj.rotation},{type:r.type});
+    shownWorld=geometry;
+  }
+  const shapeOf=geometry=>{   // a fingerprint, to tell one version of a model from the next
+    let n=geometry.attributes.position.count;
+    for(const key of ['position','color'])for(const v of geometry.attributes[key]?.array||[])n=(n*31+Math.round(v*400))|0;
+    return n;
+  };
+  // Another version of a built-in object: the original steps aside for an addition in the same place, facing the same way.
+  function swapWorld(dir){
+    const r=worldPick;if(!r||r.rock)return;
+    const moving=mode==='carry',at=moving?carried:savedPose(r),deg=v=>round(v*180/Math.PI),type=r.obj.style||r.type;
+    const q=new T.Quaternion().setFromEuler(new T.Euler((at.pitch||0)*Math.PI/180,at.yaw*Math.PI/180,(at.roll||0)*Math.PI/180,'YXZ'));
+    if(r.structure)q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.obj.yaw||0));
+    else q.multiply(r.q||r.obj.quaternion);
+    const e=new T.Euler().setFromQuaternion(q,'YXZ'),o={...fresh(type),x:round(at.x),z:round(at.z),yaw:deg(e.y),pitch:deg(e.x),roll:deg(e.z)};
+    if(at.lift){o.lock=false;o.y=round(land.surfaceY(at.x,at.z)+at.lift);}
+    const now=shownWorld?shapeOf(shownWorld):0;
+    o.seed=dir>0?1:99999;
+    for(let n=0;n<8;n++){
+      const m=model(o,true),same=shapeOf(m.geometry)===now;dispose(m);
+      if(!same)break;
+      o.seed=1+(o.seed-1+dir+99999)%99999;
+    }
+    const before=snapshot();
+    try{readMap(encodeMap([...items,o]),BOUNDS);}catch(err){say(err.message);return;}
+    carried=null;mode='select';remember(before);
+    changes[r.id]={x:at.x,z:at.z,yaw:at.yaw,pitch:at.pitch||0,roll:at.roll||0,lift:at.lift||0,deleted:true};transformWorld(r);
+    items.push(o);views.push(model(o));persist();
+    if(moving)begin(null,items.length-1);else choose(items.length-1);
+  }
   function rotateWorld(deg){
     const o=carried||savedPose(worldPick);
     updateWorld({yaw:(o.yaw+deg+540)%360-180});
@@ -679,11 +737,46 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
 
   const copy=btn('Duplicate',()=>begin(null,-1,working));
   const undoBtn=btn('Undo',()=>history(undo,redo)),redoBtn=btn('Redo',()=>history(redo,undo));
+  // Drag to change a value by an amount, not to a place on the track: steady however wide the range is, Shift for a tenth.
+  // reach: how far a drag across the whole track goes; the thumb shows the value within that reach (height), or the range.
+  function scrub(control,{min,max,step,get,set,reset,reach}){
+    const range=control.row.querySelector('input[type=range]'),grip=h('span',{class:'fine',title:'Drag to adjust · Shift for fine · Double-click to reset'});
+    range.replaceWith(grip);grip.append(range);
+    let drag=null,centre=0;
+    const show=()=>{
+      if(reach){
+        const v=get();if(!drag&&Math.abs(v-centre)>1e-6)centre=v;
+        range.min=centre-reach/2;range.max=centre+reach/2;range.value=v;
+      }
+    };
+    const refresh=control.refresh;
+    control.refresh=()=>{refresh();show();};
+    range.step=step/10;
+    grip.addEventListener('pointerdown',e=>{
+      if(e.button||range.disabled)return;
+      e.preventDefault();grip.setPointerCapture(e.pointerId);
+      drag={x:e.clientX,v:get()};
+    });
+    grip.addEventListener('pointermove',e=>{
+      if(!drag||e.clientX===drag.x)return;
+      const by=(e.clientX-drag.x)/Math.max(60,grip.clientWidth)*(reach||max-min)*(e.shiftKey?.1:1);
+      drag.x=e.clientX;drag.v=Math.max(min,Math.min(max,drag.v+by));
+      const snap=e.shiftKey?step/10:step;
+      set(round(Math.round(drag.v/snap)*snap));control.refresh();
+    });
+    const end=()=>{if(!drag)return;drag=null;dragStart=null;control.refresh();};
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,end);
+    grip.addEventListener('dblclick',()=>{reset();control.refresh();});
+    show();
+    return control;
+  }
   const controls={},fields=h('div',{class:'map-fields'});
   for(const [key,name,min,max,step] of [['yaw','Rotation °',-180,180,1],['pitch','Pitch °',-180,180,1],
       ['roll','Roll °',-180,180,1],['y','Height m',-50,300,.1],['wear','Weathering',0,1,.05]]){
-    const control=slider(name,{min,max,step,get:()=>working?.[key]??0,
-      set:v=>edit(key,Math.max(min,Math.min(max,v))),reset:()=>edit(key,key==='wear' ? .3 : 0)});
+    const o={min,max,step:key==='y'?.01:step,get:()=>working?.[key]??0,
+      set:v=>edit(key,Math.max(min,Math.min(max,v))),reset:()=>edit(key,key==='wear' ? .3 : 0)};
+    if(key==='y')o.reset=()=>{if(working)edit('y',round(land.surfaceY(working.x,working.z)));};
+    const control=scrub(slider(name,o),{...o,step:key==='y'?.05:step,reach:key==='y'?8:0});
     control.row.addEventListener('pointerdown',()=>{dragStart=snapshot();},true);
     control.row.addEventListener('change',()=>{dragStart=null;});
     controls[key]=control;fields.append(control.row);
@@ -705,8 +798,12 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const save=btn('Save map ↓',download,{class:'map-primary'});
   const worldFields=h('div',{class:'map-fields'});
   const worldControls=['yaw','pitch','roll','lift'].map((key,i)=>{
-    const c=slider(['Yaw °','Pitch °','Roll °','Height Δ'][i],{min:-180,max:180,step:i===3?.1:1,
-      get:()=>worldPick?(carried||savedPose(worldPick))[key]||0:0,set:v=>updateWorld({[key]:v}),reset:()=>updateWorld({[key]:0})});
+    const o={min:-180,max:180,step:i===3?.01:1,
+      get:()=>worldPick?(carried||savedPose(worldPick))[key]||0:0,
+      set:v=>{if(((carried||savedPose(worldPick))[key]||0)!==v)updateWorld({[key]:v});},reset:()=>updateWorld({[key]:0})};
+    const c=scrub(slider(['Yaw °','Pitch °','Roll °','Height Δ'][i],o),{...o,step:i===3?.05:1,reach:i===3?8:0});
+    c.row.addEventListener('pointerdown',()=>{dragStart=snapshot();},true);
+    c.row.addEventListener('change',()=>{dragStart=null;});
     worldFields.append(c.row);return c;
   });
   worldFields.append(btn('Reset transform',()=>{updateWorld({yaw:0,pitch:0,roll:0,lift:0});sync()}));
@@ -716,11 +813,22 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       h('div',{class:'btns'},btn('Load…',()=>file.click()),restore,spawnButton,file),
       brushPanel,drawing,info,coords,originalActions,worldFields,actions,
       inspect,adjust,randomize,search,shelf,entities)),
-    h('div',{class:'map-bottom'},h('div',{class:'note'},'Double-click to grab · Wheel rotate / resize · Alt + wheel height · Enter finish · Esc cancel'),
+    h('div',{class:'map-bottom'},h('div',{class:'note'},'Double-click to grab · Wheel rotate / resize · Alt + wheel height · Shift fine · Enter finish · Esc cancel'),
       h('div',{class:'btns'},select,sample,...toolButtons),
       h('div',{class:'btns'},undoBtn,redoBtn,cancel)));
   const launch=btn('Open world builder',()=>{if(!hooks.room?.request(true))open()},{class:'map-primary'});
   document.body.append(panel);
+  // Drag the panel's left edge to make it narrower or wider; double-click puts it back.
+  const widthKey='tornado.map.panel.v1',edge=h('div',{class:'map-edge',title:'Drag to resize · Double-click to reset'});
+  let sizing=false;
+  const setWidth=w=>{panel.style.width=w?Math.round(Math.max(250,Math.min(innerWidth*.7,w)))+'px':'';};
+  const keepWidth=()=>{sizing=false;try{localStorage.setItem(widthKey,parseInt(panel.style.width)||0);}catch{}};
+  edge.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();sizing=true;edge.setPointerCapture(e.pointerId);});
+  edge.addEventListener('pointermove',e=>{if(sizing)setWidth(panel.getBoundingClientRect().right-e.clientX);});
+  for(const type of ['pointerup','pointercancel'])edge.addEventListener(type,keepWidth);
+  edge.addEventListener('dblclick',()=>{setWidth(0);keepWidth();});
+  try{setWidth(+localStorage.getItem(widthKey)||0);}catch{}
+  panel.append(edge);
   for(const ev of ['pointerdown','wheel','contextmenu'])panel.addEventListener(ev,e=>e.stopPropagation());
   search.oninput=()=>{shelf.open=entities.open=true;filter();};
   search.onkeydown=e=>{
@@ -779,8 +887,16 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     m.updateMatrixWorld();
   }
   const rooted=new Set((catalog.Buildings+' lilypad cattail pine deadtree mountainrock boulder fieldstone berrybush speedlimit route90').split(' '));
-  let lastRoads=[];
+  let lastRoads=[],lastFences='';
+  // Fences that meet share one post, so a change to one can change how its neighbour is drawn.
+  function joinFences(){
+    const now=items.map((o,i)=>o.type==='fence'&&views[i]?views[i].id:'').join('')+'/'+cutPieces.size;
+    if(now===lastFences||views.length!==items.length)return;
+    for(const o of G.map.shareFencePosts(items)){const i=items.indexOf(o),seen=views[i].visible;dispose(views[i]);views[i]=model(o);views[i].visible=seen;}
+    lastFences=items.map((o,i)=>o.type==='fence'?views[i].id:'').join('')+'/'+cutPieces.size;
+  }
   function sync(){
+    joinFences();
     const roads=views.filter(m=>m.geometry.userData?.route);
     if(roads.length!==lastRoads.length||roads.some((m,i)=>m!==lastRoads[i])){
       lastRoads=roads;G.map.joinRoads?.(roads);
@@ -920,14 +1036,14 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       }
       return out;
     }
-    for(const o of items)if(o.type===brushSelect.value){
+    for(const o of items)if(o.type===(brushSelect.value==='road'?'road':'fence')){
       o.points.forEach(([x,z],i)=>{
         test(x,z);if(!i||o.type==='road')return;
         const [a,b]=o.points[i-1],n=Math.round(Math.hypot(x-a,z-b)/3.2);
         for(let j=1;j<n;j++)test(a+(x-a)*j/n,b+(z-b)*j/n);
       });
     }
-    if(brushSelect.value==='fence')for(const s of G.D.structures)if(s.name==='fence')for(const p of s.pieces)if(!p.state&&p.dims.y>p.dims.x&&p.dims.y>p.dims.z)test(p.p.x,p.p.z);
+    if(fences.includes(brushSelect.value))for(const s of G.D.structures)if(s.name==='fence')for(const p of s.pieces)if(!p.state&&p.ground)test(p.p.x,p.p.z);
     if(path.length>=3)test(...path[0]);
     return out;
   }
@@ -939,9 +1055,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     const points=path.slice();
     if(closed&&points.at(-1)!==points[0])points.push(points[0]);
     const type=brushSelect.value==='road'?'road':'fence';
-    if(!add({type,seed:seed(),points}))return;
+    if(!add({type,seed:seed(),...(brushSelect.value==='railfence'&&{rails:true}),points}))return;
     clearPath();sync();
-    say((type==='road'?'Road':'Fence')+' added · Click to start another');
+    say((type==='road'?'Road':brushSelect.value==='railfence'?'Rail fence':'Wire fence')+' added · Click to start another');
   }
   function updateLine(end){
     if(!end)previousLine='';
@@ -1073,7 +1189,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(mode==='select'){
       idle();
       if(picked&&!changes[picked.id]?.deleted){
-        worldPick=picked;showWorld();sync();
+        worldPick=picked;previewWorld(picked);showWorld();sync();
       }
       return;
     }
@@ -1146,17 +1262,25 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!active||mode!=='select'||e.button!==0)return;
     if(worldPick)grabWorld();else if(selected>=0&&!working.points)begin(null,selected);
   });
+  let rolled=0,rolledAt=0;
   addEventListener('wheel',e=>{
     if(!active||e.target!==canvas)return;
     e.preventDefault();e.stopImmediatePropagation();
+    // Browsers turn Shift + wheel sideways. A mouse sends whole notches, a trackpad a stream of small moves: add those up.
+    const raw=(e.deltaY||e.deltaX)*(e.deltaMode===1?33:e.deltaMode===2?400:1),now=performance.now();
+    if(now-rolledAt>250||raw*rolled<0)rolled=0;
+    rolledAt=now;rolled+=raw;
+    const notch=Math.abs(rolled)>=40?Math.sign(rolled):0;
+    if(!notch)return;
+    rolled=0;
     if(e.altKey&&(worldPick||working&&!working.points)){
-      const d=-Math.sign(e.deltaY)*(e.shiftKey?.05:.5);
+      const d=-notch*(e.shiftKey?.01:.1);
       if(worldPick)updateWorld({lift:round(((carried||savedPose(worldPick)).lift||0)+d)});
       else{if(working.lock)edit('lock',false);edit('y',round(working.y+d));}
     }else if(tools[mode]){
-      sizeControl.value=Math.max(+sizeControl.min,radius-Math.sign(e.deltaY)*(e.shiftKey?5:mode==='erase'&&radius<=4?.25:1));updateBrush();cursor=[e.clientX,e.clientY];
-    }else if(worldPick)rotateWorld(Math.sign(e.deltaY)*(e.shiftKey?1:15));
-    else turn(Math.sign(e.deltaY)*(e.shiftKey?1:15));
+      sizeControl.value=Math.max(+sizeControl.min,radius-notch*(e.shiftKey?5:+sizeControl.step<1&&radius<=4?.25:1));updateBrush();cursor=[e.clientX,e.clientY];
+    }else if(worldPick)rotateWorld(notch*(e.shiftKey?1:15));
+    else turn(notch*(e.shiftKey?1:15));
   },{capture:true,passive:false});
   addEventListener('keydown',e=>{
     if(!active||hooks.room?.prompting)return;
@@ -1225,10 +1349,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(record)remember();
     const selectedID=items[selected]?.uid;
     const prior=new Map(items.map((o,i)=>[o.uid,[o,views[i]]]));
-    const landscape=JSON.stringify(terrain)!==JSON.stringify(next.terrain);
-    if(landscape)land.replay(next.terrain);
-    terrain=next.terrain;changes=next.changes;hooks.mapSpawn=next.spawn;
-    alignWorld();
+    const landscape=setTerrain(next.terrain),moved=JSON.stringify(changes)!==JSON.stringify(next.changes);
+    changes=next.changes;hooks.mapSpawn=next.spawn;
+    if(landscape||moved)alignWorld();
     items=next.items;
     views=items.map(o=>{
       const old=prior.get(o.uid);
@@ -1249,7 +1372,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function presence(){
     if(!active)return null;
     const data={eye:camera.position.toArray()};
-    if(ring.visible)data.ring=Array.from(ring.geometry.attributes.position.array);
+    if(ring.visible)data.ring=Array.from(ring.geometry.attributes.position.array,round);
     if(ghost?.visible)data.prop=working;
     if(worldPick&&carried)data.prop={...fresh(worldPick.type),seed:1,x:carried.x,z:carried.z,y:worldPick.obj.origin?.y??worldPick.obj.position.y,yaw:carried.yaw,lock:false};
     if(line.visible)data.line=Array.from(line.geometry.attributes.position.array).slice(0,3000);

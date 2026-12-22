@@ -1,19 +1,36 @@
 // Two peers. The host orders edits and owns the shared undo history.
-const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-export function mergeEdit(current,base,next){
-  const map=new Map(current.items.map(o=>[o.uid,o])),before=new Map(base.items.map(o=>[o.uid,o]));
-  const after=new Map(next.items.map(o=>[o.uid,o]));
-  for(const id of before.keys())if(!after.has(id))map.delete(id);
-  for(const [id,o] of after)if(!equal(o,before.get(id)))map.set(id,o);
-  const changes={...current.changes};
-  for(const id of new Set([...Object.keys(base.changes),...Object.keys(next.changes)])){
-    if(!equal(base.changes[id],next.changes[id])){
-      if(next.changes[id])changes[id]=next.changes[id];else delete changes[id];
-    }
-  }
-  const terrain=equal(base.terrain,next.terrain.slice(0,base.terrain.length))?
-    current.terrain.concat(next.terrain.slice(base.terrain.length)):next.terrain;
-  return {...current,items:[...map.values()],changes,terrain,spawn:equal(base.spawn,next.spawn)?current.spawn:next.spawn};
+// (the same values in any key order, a missing key the same as an undefined one)
+function equal(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(!equal(a[k],b[k]))return false;
+  return true;
+}
+// What changed between two maps, so an edit sends only itself. The strokes both share are kept by count.
+const sameOp=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+export function diffMap(from,to){
+  const d={},had=new Map(from.items.map(o=>[o.uid,o])),has=new Set(to.items.map(o=>o.uid));
+  const set=to.items.filter(o=>!had.has(o.uid)||!equal(o,had.get(o.uid))),del=[...had.keys()].filter(id=>!has.has(id));
+  if(set.length)d.set=set;
+  if(del.length)d.del=del;
+  const changes={};
+  for(const id of new Set([...Object.keys(from.changes),...Object.keys(to.changes)]))
+    if(!equal(from.changes[id],to.changes[id]))changes[id]=to.changes[id]??null;
+  if(Object.keys(changes).length)d.changes=changes;
+  let keep=0;while(keep<from.terrain.length&&keep<to.terrain.length&&sameOp(from.terrain[keep],to.terrain[keep]))keep++;
+  if(keep<from.terrain.length||keep<to.terrain.length){d.keep=keep;d.more=to.terrain.slice(keep);d.cut=keep<from.terrain.length;}
+  if(!equal(from.spawn??null,to.spawn??null))d.spawn=[to.spawn??null];
+  return Object.keys(d).length?d:null;
+}
+export function patchMap(map,d){
+  if(!d)return map;
+  const items=new Map(map.items.map(o=>[o.uid,o])),changes={...map.changes};
+  for(const id of d.del||[])items.delete(id);
+  for(const o of d.set||[])items.set(o.uid,o);
+  for(const [id,o] of Object.entries(d.changes||{}))if(o)changes[id]=o;else delete changes[id];
+  // strokes added by one player go after whatever the other has added since
+  const terrain=!d.more?map.terrain:d.cut?map.terrain.slice(0,d.keep).concat(d.more):map.terrain.concat(d.more);
+  return {...map,items:[...items.values()],changes,terrain,spawn:d.spawn?d.spawn[0]:map.spawn};
 }
 let library;
 function peerLibrary(){
@@ -29,7 +46,7 @@ function peerLibrary(){
 export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
   const {THREE:T,st,network,map,D,hooks}=G;
   let peer,conn,host=false,online=false,solo,serial=0,timer,lastSeen=0,transition=false,waiting=null,applying=false;
-  let base,pending=null,inbox=[],lastSent=0,lastScan=0,other=null;
+  let shared,base,pending=null,inbox=[],lastSent=0,lastScan=0,other=null;
   const name=h('input',{class:'room-name',type:'text',placeholder:'Server name',maxLength:40,autocomplete:'off',spellcheck:false,'aria-label':'Server name'});
   const HINT='Name it to host · Go joins that name';
   const status=h('div',{class:'room-status','aria-live':'polite'},HINT);
@@ -73,7 +90,21 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
   root.add(orb,ring,line,storm);root.visible=false;map.scene.add(root);
   for(const m of [orb,ring,line]){m.renderOrder=72;m.frustumCulled=false;}
   const dummy=new T.Object3D(),target=new T.Vector3();
-  let ghost,key='';
+  // The other player is drawn a moment in the past, between two reports of where they were, so uneven arrival doesn't show.
+  const moves=[],BEHIND=120;
+  let delay=0,level=0;
+  function follow(now){
+    const t=now-delay-BEHIND;
+    while(moves.length>2&&moves[1].t<=t)moves.shift();
+    const [a,b]=moves;
+    if(!a)return;
+    if(!b){target.fromArray(a.pos);level=a.level;return;}
+    const f=Math.max(0,Math.min(1.6,(t-a.t)/Math.max(1,b.t-a.t)));   // (a little past the last report if the next is late)
+    if(Math.hypot(b.pos[0]-a.pos[0],b.pos[2]-a.pos[2])>60){target.fromArray(f<1?a.pos:b.pos);level=b.level;orb.position.copy(target);return;}
+    for(const k of [0,1,2])target.setComponent(k,a.pos[k]+(b.pos[k]-a.pos[k])*f);
+    level=a.level+(b.level-a.level)*Math.min(1,f);
+  }
+  let ghost,aimAt=null,key='';
   function clearGhost(){if(ghost){root.remove(ghost);ghost.geometry.dispose();ghost.material.dispose();ghost=null;}key=''}
   function drawPath(m,a){
     m.visible=Array.isArray(a)&&a.length>=6&&a.length<=3000&&a.length%3===0&&a.every(Number.isFinite);
@@ -84,7 +115,12 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
   }
   function presence(p){
     if(!p||!!p.edit!==editor.active||!Array.isArray(p.pos)||p.pos.length!==3||!p.pos.every(Number.isFinite)||!Number.isFinite(p.level))return;
-    other=p;target.fromArray(p.pos);if(!root.visible)orb.position.copy(target);
+    other=p;target.fromArray(p.pos);
+    const now=performance.now(),lag=now-(Number.isFinite(p.at)?p.at:now);
+    if(!root.visible){orb.position.copy(target);moves.length=0;delay=lag;}
+    delay=lag<delay?lag:delay+(lag-delay)*.01;   // the quickest trip seen lately, letting it drift as the clocks do
+    moves.push({t:now-lag,pos:p.pos,level:p.level});
+    if(moves.length>40)moves.shift();
     root.visible=true;storm.visible=!p.edit;
     const edit=p.edit||{};
     drawPath(ring,edit.ring);drawPath(line,edit.line);
@@ -97,15 +133,17 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
       key=id;ghost.material=ghost.material.clone();ghost.material.color.setHex(0xff7777);
       ghost.material.opacity=.66;root.add(ghost);
     }
-    ghost.position.set(o.x,o.y,o.z);ghost.rotation.set(o.pitch*Math.PI/180,o.yaw*Math.PI/180,o.roll*Math.PI/180,'YXZ');
+    aimAt=new T.Vector3(o.x,o.y,o.z);if(ghost.userData.fresh!==false){ghost.position.copy(aimAt);ghost.userData.fresh=false;}
+    ghost.rotation.set(o.pitch*Math.PI/180,o.yaw*Math.PI/180,o.roll*Math.PI/180,'YXZ');
   }
   function render(dt,now){
     if(!other||!root.visible)return;
-    orb.position.lerp(target,1-Math.exp(-18*dt));
+    follow(performance.now());orb.position.lerp(target,1-Math.exp(-30*dt));
+    if(ghost&&aimAt)ghost.position.lerp(aimAt,1-Math.exp(-18*dt));
     orb.visible=G.camera.position.distanceTo(orb.position)>1;
     orb.scale.setScalar(Math.max(.65,G.camera.position.distanceTo(orb.position)*.013));
     if(!storm.visible)return;
-    const [w,height]=network.dimensions(other.level);
+    const [w,height]=network.dimensions(level);
     storm.position.copy(orb.position);
     for(let i=0;i<storm.count;i++){
       const y=i/storm.count,a=i*2.39996+now*.004/(1+y),r=w*(.55+.95*y+3*y**3)*(.84+.16*Math.sin(53*i));
@@ -117,7 +155,7 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
   function disconnect(reason='Disconnected · Solo',notify=true){
     serial++;clearTimeout(timer);
     if(notify)send('bye');
-    const c=conn,p=peer;conn=peer=null;online=false;pending=null;inbox=[];other=null;waiting=null;
+    const c=conn,p=peer;conn=peer=null;online=false;pending=null;inbox=[];other=null;waiting=null;moves.length=0;
     if(dialog.open)dialog.close();
     root.visible=false;clearGhost();c?.close();p?.destroy();
     transition=true;
@@ -156,7 +194,9 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
     try{
       if(edit&&!editor.active){setOpen(true);editor.open();resetLog();}
       else if(!edit&&editor.active)setOpen(false);
+      if(edit&&!host&&diffMap(editor.doc(),shared))apply(shared,false);   // start from what the host has
       base=editor.doc();
+      if(host)share(base,0);
     }finally{transition=false;}
   }
   function request(edit){
@@ -169,10 +209,15 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
   function change(){
     if(!online||applying||!editor.active)return;
     const next=editor.doc();
-    if(equal(base,next))return;
-    if(host)send('sync',{doc:next,ack:0});
-    else send('edit',{base,next,seq:++sent});
+    if(host)share(next,0);
+    else{const edit=diffMap(base,next);if(edit)send('edit',{edit,seq:++sent});}
     base=next;
+  }
+  // The host tells the other player only what has changed since it last told them.
+  function share(doc,ack){
+    const patch=diffMap(shared,doc);
+    if(patch||ack)send('sync',{patch,ack});
+    shared=doc;
   }
   let sent=0,ack=0;
   function apply(doc,record){
@@ -190,7 +235,7 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
         for(const s of d.spawns)spawn(s);
         const live=new Set(d.live);
         remove(map.things.map(g=>g.userData.mapId).filter(id=>id&&!live.has(id)));
-        ready();send('ready');
+        ready();shared=base;send('ready');
       }
       return;
     }
@@ -212,13 +257,15 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
       else state('Connected · 2/2');
       switchMode(mode);return;
     }
+    if(type==='sync'&&!host){
+      shared=patchMap(shared,d.patch);ack=Math.max(ack,d.ack);
+      if(editor.active&&ack>=sent&&diffMap(editor.doc(),shared))apply(shared,false);
+      return;
+    }
     if(editor.active){
       if(type==='edit'&&host){
-        apply(mergeEdit(editor.doc(),d.base,d.next),true);
-        send('sync',{doc:base,ack:d.seq});
-      }else if(type==='sync'&&!host){
-        ack=Math.max(ack,d.ack);if(ack>=sent)apply(d.doc,false);
-      }else if(type==='history'&&host){editor.history(d);send('sync',{doc:editor.doc(),ack:0});}
+        apply(patchMap(editor.doc(),d.edit),true);share(base,d.seq);
+      }else if(type==='history'&&host){editor.history(d);base=editor.doc();share(base,0);}
       return;
     }
     if(type==='activity'&&!host)network.follow(d,gone);
@@ -238,7 +285,7 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
         if(editor.active){disconnect('Leave the editor before hosting.');return;}
         ask('Someone wants to join '+name.value+'. Accept only if you are expecting your partner.',yes=>{
           if(!yes){disconnect('Join declined');return;}
-          ready();
+          ready();shared=base;
           send('world',{doc:base,x:st.p.x,z:st.p.z,spawns,live:map.things.map(g=>g.userData.mapId).filter(Boolean)});
         });
       }else state('Waiting for the host to accept…');
@@ -258,7 +305,7 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
     const slug=name.value.trim().toLowerCase().replace(/\s+/g,'-');
     if(!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)){tried=name.value.trim();state('Use 3–40 letters, numbers or hyphens.',false);return;}
     name.value=tried=slug;host=asHost;name.disabled=true;name.blur();sent=ack=0;resetLog();
-    const run=++serial,id='tornado-map-v2-'+slug;
+    const run=++serial,id='tornado-map-v3-'+slug;
     state(host?'Opening server…':'Finding server…');
     timer=setTimeout(()=>{if(run===serial&&!online)disconnect('Connection timed out · Check the server name or network.')},45000);
     try{
@@ -283,10 +330,11 @@ export function createRoom(G,editor,{h,btn,setOpen,setPaused}){
       while(inbox.length&&!editor.busy&&online)message(inbox.shift());
       if(!online)return;
       render(dt,now);
-      if(now-lastSent>65){
-        lastSent=now;
+      if(!editor.active)network.ease(dt);
+      if(now-lastSent>=38){
+        lastSent=now-lastSent>80?now:lastSent+38;   // about 26 a second, whatever the frame rate
         const edit=editor.presence();
-        send('presence',{edit,pos:edit?.eye||[st.p.x,st.base,st.p.z],level:st.vis});
+        send('presence',{at:Math.round(now),edit,pos:edit?.eye||[st.p.x,st.base,st.p.z],level:st.vis});
       }
       if(!editor.active&&now-lastScan>400){lastScan=now;damage();if(host&&network.activity)send('activity',network.activity());}
     }catch(e){console.warn(e);disconnect('Connection interrupted · Solo');}

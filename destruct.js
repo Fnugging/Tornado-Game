@@ -674,6 +674,8 @@ export function createDestruction(ctx) {
     // opt.whole: the piece that has to be in place for the storm to carry the structure off whole (main.js decides when)
     S.keyPc = opt.whole && byName.has(opt.whole) ? S.pieces[byName.get(opt.whole)] : null;
     S.origin = opt.origin ? opt.origin.clone() : S.center.clone().setY(0);
+    S.yaw = matrix ? Math.atan2(matrix.elements[8], matrix.elements[10]) : 0;   // (the World Builder rebuilds a structure facing the same way)
+    S.style = opt.style || '';
     S.calm = false;   // set by main.js: the wind leaves it standing (it's about to be lifted whole)
     for (const pc of S.pieces) S.salvSrc += (pc.salvage ? 1 : 0) + crumbleBits(pc);
     structures.push(S);

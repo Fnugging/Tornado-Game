@@ -337,15 +337,17 @@ function decayBarn(out, rng, decay) {
   });
 }
 
-// End and corner assemblies tension three strands between leaning cedar posts.
+// Cedar posts with three strands of barbed wire. A rail fence (brace) also has a timber along the back of every span.
+// A `core` post stands where another fence already has one: a slim pole hidden inside it, there only to hold this fence's wire.
 export const FENCE_FACE=.094,FENCE_WIRE=.022;
-export function fencePost(i,wood,wireYs,span,toNext=y=>new THREE.Vector3(span,y,.105),anchor=false,brace=false){
+export function fencePost(i,wood,wireYs,span,toNext=(y,z=.105)=>new THREE.Vector3(span,y,z),anchor=false,brace=false,core=false){
   const style=(i+(wood>>4))%3,top=anchor?1.54:1.29+style*.065;
   const wide=anchor?.265:.177+style*.009,name='p'+i,links=[name,'p'+(i+1)];
   const out=[
     {name,kind:'fpost',hex:wood,pos:[0,top/2,0],size:[wide,top,2*FENCE_FACE],geo:'cedar'+style,ground:true,unit:true,gain:.94-.08*wireYs.length},
     {kind:'fcap',hex:shade(wood,1.15),pos:[0,top+.026,0],size:[wide*.96,.052,.18],geo:style===1?'wedge':'taper',sup:[name],gain:.06}
   ];
+  if(core)out.splice(0,2,{name,kind:'fpost',hex:wood,pos:[0,.58,0],size:[.09,1.16,.09],ground:true,gain:0});
   const front=new THREE.Vector3(0,0,1);
   function between(a,b,hex,thickness,geo,kind,gain){
     const W=strut(a,b,front);
@@ -356,10 +358,10 @@ export function fencePost(i,wood,wireYs,span,toNext=y=>new THREE.Vector3(span,y,
     between(new THREE.Vector3(0,y,.105),toNext(y),level===2?0x695143:0x514d44,FENCE_WIRE,'barbs'+level,'wire',.08);
   });
   if(brace && wireYs.length){
-    const inset=y=>toNext(y).add(new THREE.Vector3(0,0,-.205));
+    const inset=y=>toNext(y,-.1);   // the back of the next post, whichever way it faces
     between(new THREE.Vector3(0,1.18,-.1),inset(1.18),shade(wood,.94),.148,'box','fcap',0);
     between(new THREE.Vector3(0,.19,-.12),inset(1.17),0x51483b,.028,'box','wire',0);
-    for(const y of [.2,1.18])out.push({kind:'fcap',hex:0x554c40,pos:[0,y,0],size:[wide+.023,.055,.212],sup:[name],gain:0});
+    if(!core)for(const y of [.2,1.18])out.push({kind:'fcap',hex:0x554c40,pos:[0,y,0],size:[wide+.023,.055,.212],sup:[name],gain:0});
   }
   return out;
 }
