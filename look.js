@@ -277,7 +277,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
       sh.uniforms.uTerrain = {value:terrain};
       sh.uniforms.uGravel={value:gravelMap};
       const terrainPosition=m.userData.outcrop
-        ? 'vWPos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vKind=5.;'
+        ? (m.vertexColors?'vWPos=(modelMatrix*vec4(transformed,1.)).xyz; vKind=5.;':'vWPos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vKind=5.;')
         : 'vWPos=(modelMatrix*vec4(transformed,1.)).xyz; vKind=landKind;';
       sh.vertexShader = 'attribute float landKind; varying float vKind; varying vec3 vWPos;\n'
         + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n'+terrainPosition);
