@@ -3,7 +3,7 @@ export const catalog={
   Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign',
   Animals:'cow coyote bear crow frog turtle',
   Farm:'windmill stocktank tractor hay trough crate wheel',
-  Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull ribs bone',
+  Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull deerskull ribs bone',
   Vehicles:'pickup truck semi sedan junkcar rowboat orecart',
   Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire'
 };
@@ -179,7 +179,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         if(tile.ready===o)continue;
         let geometry;
         try{
-          geometry=G.models.bake(mapModel(o).parts);
+          const source=mapModel(o);geometry=source.geometry||G.models.bake(source.parts);
           const mesh=new T.Mesh(geometry,G.models.objMat);
           drawModel(mesh,tile.image,.65,.38);
         }catch(err){console.warn('Preview unavailable',type,err);}
@@ -275,7 +275,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(brushKinds.includes(type)||type==='fence'){
         const source=type==='fence'?{type,seed:42,points:[[-3,0],[3,0]]}:recipe(type);
         if(image.dataset.tone===String(source.seed))continue;
-        const geo=G.models.bake(mapModel(source).parts);
+        const shown=mapModel(source),geo=shown.geometry||G.models.bake(shown.parts);
         try{drawModel(new T.Mesh(geo,G.models.objMat),image,.58,.36);image.dataset.tone=String(source.seed);}
         finally{geo.dispose();}
         continue;
@@ -449,7 +449,12 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         const t=Math.random()*Math.PI*2,d=i===0?0:radius*Math.sqrt(Math.random());
         const px=round(x+Math.cos(t)*d),pz=round(z+Math.sin(t)*d);
         if(!inside(px,pz)||items.some(o=>!o.points&&(o.x-px)**2+(o.z-pz)**2<gap*gap))continue;
-        const o={...fresh(type),x:px,z:pz,yaw:round(Math.random()*360-180)};
+        let yaw=Math.random()*360-180;
+        if(type==='mountainrock'){   // ledges run along the slope, like the cliffs already there
+          const gx=land.surfaceY(px+5,pz)-land.surfaceY(px-5,pz),gz=land.surfaceY(px,pz+5)-land.surfaceY(px,pz-5);
+          if(Math.hypot(gx,gz)>1.2)yaw=Math.atan2(-gx,-gz)*180/Math.PI+(Math.random()-.5)*36;
+        }
+        const o={...fresh(type),x:px,z:pz,yaw:round((yaw+540)%360-180)};
         items.push(o);views.push(model(o));
       }
       count.textContent=items.length+' added';
@@ -736,7 +741,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function dispose(m){if(m){stage.remove(m);m.geometry.dispose();}}
   function model(o,isGhost=false){
     const source=mapModel(o);
-    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:G.models.objMat);
+    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:o.type==='mountainrock'?G.map.cragMat:o.type==='road'?G.map.roadMat:G.models.objMat);
+    mesh.userData.key=source.key;
     mesh.castShadow=mesh.receiveShadow=!isGhost;
     stage.add(mesh);
     pose(mesh,o);
@@ -746,6 +752,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(o.points)return;
     const rad=Math.PI/180;
     m.rotation.set(o.pitch*rad,o.yaw*rad,o.roll*rad,'YXZ');
+    if(o.type==='mountainrock'){   // each of its rocks is fitted to the ground: refit them when it moves or the ground does
+      const source=mapModel(o);
+      if(source.key!==m.userData.key){m.geometry.dispose();m.geometry=source.geometry;m.userData.key=source.key;}
+    }
     if(o.lock){
       // Rooted models have buried foundations. Loose objects rest on the lowest rotated vertex.
       let offset=0;

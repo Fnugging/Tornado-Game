@@ -4,11 +4,11 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
-import { buildRoads,roadGeometry,junctions } from './roads.js';
+import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
 import { createLook } from './look.js';
 
 // ---------- Seeded random ----------
@@ -449,14 +449,14 @@ function bake(parts) {
   let o = 0;
   for (const p of parts) {
     const g = BASE[p.geo], A = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;   // C: the shape's own tones (models.js)
-    m.compose(p.pos, p.quat, p.scale);
+    if (p.m) m.copy(p.m); else m.compose(p.pos, p.quat, p.scale);   // m: a ready-made matrix (planted rocks lean, which pos/quat/scale can't)
     nm.getNormalMatrix(m);
     for (let i = 0; i < A.count; i++, o += 3) {
       v.fromBufferAttribute(A, i).applyMatrix4(m);
       pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
       nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
-      if (C) { col[o] = p.color.r * C.getX(i); col[o + 1] = p.color.g * C.getY(i); col[o + 2] = p.color.b * C.getZ(i); }
+      if (C && !p.plain) { col[o] = p.color.r * C.getX(i); col[o + 1] = p.color.g * C.getY(i); col[o + 2] = p.color.b * C.getZ(i); }
       else { col[o] = p.color.r; col[o + 1] = p.color.g; col[o + 2] = p.color.b; }
     }
   }
@@ -2040,6 +2040,11 @@ const TYPES = {
   skull: { req: 0, gain: 1.2, r: 0.5, build: ({ variant } = {}) => {
     const colour = pick(BONE), style = variant ?? BONE.indexOf(colour);
     return [P(shape('cowSkull:' + style, () => cowSkullGeometry(style)), colour, 0, 0, 0, 1, 1, 1)];
+  } },
+  // a deer's skull with its antlers still on (one of 3 heads, models.js), resting on its teeth
+  deerskull: { req: 0, gain: 1.2, r: 0.5, build: ({ variant } = {}) => {
+    const colour = pick(BONE), style = variant ?? BONE.indexOf(colour) % 3;
+    return [P(shape('deerSkull:' + style, () => deerSkullGeometry(style)), colour, 0, 0, 0, 1, 1, 1)];
   } },
   // scattered wreckage: a broken board with a jagged end and a nail in it, or a piece of corrugated sheet
   debris: { req: 0, gain: 0.5, r: 0.5, build: () => {
@@ -4722,9 +4727,68 @@ function fillRidges(block,centres,formation){
 // Scenery beyond the tree line. Unequal lengths of broken ledge follow
 // individual spurs, separated by open saddles and long slopes of bare rock.
 const crags=[];
+let cragMat;   // the cliffs' stone, for outcrops added in the World Builder
+// Set one bedrock block (foothillRock(v, true)) into the ground at (x, z) and return its matrix. Its foot reaches below the
+// lowest ground under it, however steep. crest: a height for its top to reach, tipped toward the valley.
+function plantBedrock(x,z,w,h,d,yaw,v,crest=null){
+  const m=new THREE.Object3D();
+  const base=Math.min(land.surfaceY(x,z),land.surfaceY(x+w*.48,z),land.surfaceY(x-w*.48,z),
+    land.surfaceY(x,z+d*.48),land.surfaceY(x,z-d*.48));
+  // Fit each rotated foundation beneath the lowest terrain triangle
+  // under it. Stretch down on steep slopes, keeping the crest in place.
+  const c=Math.abs(Math.cos(yaw)),s=Math.abs(Math.sin(yaw));
+  const rx=1.36*w*c+1.1*d*s, rz=1.36*w*s+1.1*d*c;
+  let low=land.surfaceFloor(x,z,rx,rz)-.08;
+  // Tip the bedding planes toward the valley. The uphill edge disappears
+  // into the bank while a short, fractured lip stays exposed downhill.
+  let gx=0,gz=0;
+  if(crest!==null){
+    gx=.46*clamp((land.surfaceY(x+rx,z)-land.surfaceY(x-rx,z))/(2*rx),-1,1);
+    gz=.46*clamp((land.surfaceY(x,z+rz)-land.surfaceY(x,z-rz))/(2*rz),-1,1);
+    low-=Math.abs(gx)*rx+Math.abs(gz)*rz;
+  }
+  const peak=[.83,1.29,1.05,1.5,.74,1.21][v];
+  if(crest!==null)h=Math.max(2,(crest-base)/(peak-.16));
+  const level=base-h*.16;
+  const stretch=Math.max(0,(level-h-low)/(1+peak));
+  m.position.set(x,level-peak*stretch,z);
+  m.rotation.set(0,yaw,0);m.scale.set(w,h+stretch,d);m.updateMatrix();
+  if(crest!==null){
+    const e=m.matrix.elements;
+    e[1]=gx*e[0]+gz*e[2];
+    e[9]=gx*e[8]+gz*e[10];
+  }
+  return m.matrix;
+}
+// An outcrop from the World Builder: a run of ledges along its own x axis with rubble at their feet, every block planted
+// separately like the cliffs above. key changes when the ground under it (or its place) does; geometry is made on demand.
+function mapOutcrop({x=0,z=0,yaw=0,seed:sd}){
+  const rnd=seeded(sd*7907+13), roll=(a,b)=>a+rnd()*(b-a);
+  const turn=yaw*Math.PI/180, cs=Math.cos(turn), sn=Math.sin(turn), size=roll(3.4,6.6), n=3+Math.floor(rnd()*4);
+  const home=new THREE.Matrix4().makeRotationY(turn).setPosition(x,land.surfaceY(x,z),z).invert();
+  const blocks=[];
+  const add=(u,f,w,h,d,a)=>{
+    const wx=x+u*cs+f*sn, wz=z-u*sn+f*cs, v=Math.floor(rnd()*6);
+    blocks.push({v,m:plantBedrock(wx,wz,w,h,d,turn+a,v).premultiply(home),
+      color:stoneColour(wx,wz).multiplyScalar(.96+.08*rnd())});
+  };
+  for(let i=0;i<n;i++){
+    const w=i?size*roll(.42,.82):size, u=i?(i%2?1:-1)*size*(.2+.78*Math.ceil(i/2)):0, f=i?size*roll(-.42,.42):0;
+    // taller on a slope, where its uphill side is buried
+    const px=x+u*cs+f*sn, pz=z-u*sn+f*cs, steep=Math.hypot(land.surfaceY(px+w,pz)-land.surfaceY(px-w,pz),land.surfaceY(px,pz+w)-land.surfaceY(px,pz-w))/(2*w);
+    add(u,f,w,w*(roll(.8,1.6)+.45*Math.min(1.2,steep)),w*roll(.68,.95),roll(-.3,.3));
+    for(let k=0;k<2;k++){
+      const a=roll(0,6.283), s=w*roll(.14,.36);
+      add(u+w*1.15*Math.cos(a),f+w*1.05*Math.sin(a),s,s*roll(.56,1.1),s*.85,a);
+    }
+  }
+  return {key:[x,z,...blocks.flatMap(b=>b.m.elements.map(e=>e.toFixed(2)))].join(),get geometry(){
+    return bake(blocks.map(b=>({geo:shape('bedrock'+b.v,()=>foothillRock(b.v,true)),m:b.m,color:b.color,plain:true})));
+  }};
+}
 function buildCrags(){
   const rand=seeded(54376), roll=(a,b)=>a+rand()*(b-a);
-  const groups=new Map(), m=new THREE.Object3D();
+  const groups=new Map();
 
   // Thin whole formations, keeping the broken slabs and their rubble together.
   // Keep the layout RNG advancing identically for the remaining groups.
@@ -4746,34 +4810,8 @@ function buildCrags(){
     w*=scale;h*=scale*scale;d*=scale;
     const v=Math.floor(rand()*6), id=v+':'+Math.floor(x/330)+':'+Math.floor(z/330);
     if(!groups.has(id))groups.set(id,{v,blocks:[]});
-    const base=Math.min(land.surfaceY(x,z),land.surfaceY(x+w*.48,z),land.surfaceY(x-w*.48,z),
-      land.surfaceY(x,z+d*.48),land.surfaceY(x,z-d*.48));
-    // Fit each rotated foundation beneath the lowest terrain triangle
-    // under it. Stretch down on steep slopes, keeping the crest in place.
-    const c=Math.abs(Math.cos(yaw)),s=Math.abs(Math.sin(yaw));
-    const rx=1.36*w*c+1.1*d*s, rz=1.36*w*s+1.1*d*c;
-    let low=land.surfaceFloor(x,z,rx,rz)-.08;
-    // Tip the bedding planes toward the valley. The uphill edge disappears
-    // into the bank while a short, fractured lip stays exposed downhill.
-    let gx=0,gz=0;
-    if(crest!==null){
-      gx=.46*clamp((land.surfaceY(x+rx,z)-land.surfaceY(x-rx,z))/(2*rx),-1,1);
-      gz=.46*clamp((land.surfaceY(x,z+rz)-land.surfaceY(x,z-rz))/(2*rz),-1,1);
-      low-=Math.abs(gx)*rx+Math.abs(gz)*rz;
-    }
-    const peak=[.83,1.29,1.05,1.5,.74,1.21][v];
-    if(crest!==null)h=Math.max(2,(crest-base)/(peak-.16));
-    const level=base-h*.16;
-    const stretch=Math.max(0,(level-h-low)/(1+peak));
-    m.position.set(x,level-peak*stretch,z);
-    m.rotation.set(0,yaw,0);m.scale.set(w,h+stretch,d);m.updateMatrix();
-    if(crest!==null){
-      const e=m.matrix.elements;
-      e[1]=gx*e[0]+gz*e[2];
-      e[9]=gx*e[8]+gz*e[10];
-    }
     rand();rand(); // retain the existing positions of the other formations
-    groups.get(id).blocks.push([m.matrix.clone(),stoneColour(x,z).multiplyScalar(.96+.08*rand())]);
+    groups.get(id).blocks.push([plantBedrock(x,z,w,h,d,yaw,v,crest),stoneColour(x,z).multiplyScalar(.96+.08*rand())]);
   }
   const centres=[];
   for(let i=0;i<235;i++){
@@ -4823,13 +4861,24 @@ function buildCrags(){
   // Instance colours come from the terrain itself. Ignore the dark baked
   // mine-rock bands and soften the lighting on the nearly vertical sides.
   const mat=new THREE.MeshLambertMaterial();
-  mat.userData.outcrop=true;
-  land.mats.push(mat);
-  mat.onBeforeCompile=sh=>{
+  cragMat=new THREE.MeshLambertMaterial({vertexColors:true});   // (one mesh an outcrop, not instanced)
+  mat.userData.outcrop=cragMat.userData.outcrop=true;
+  land.mats.push(mat,cragMat);
+  mat.onBeforeCompile=cragMat.onBeforeCompile=sh=>{
     sh.vertexShader=sh.vertexShader.replace('#include <beginnormal_vertex>',
-      '#include <beginnormal_vertex>\n objectNormal.y+=.36*length(objectNormal.xz);');
+      `#include <beginnormal_vertex>
+      #ifdef USE_INSTANCING
+        objectNormal.y+=.36*length(objectNormal.xz);
+      #else   // (baked blocks: their normals already have the blocks' height in them)
+        objectNormal.y+=.2*length(objectNormal.xz);
+      #endif`);
     sh.vertexShader='varying vec2 vDrift;\n'+sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nvDrift=(instanceMatrix*vec4(position,1.)).xz;');
+      `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vDrift=(instanceMatrix*vec4(position,1.)).xz;
+      #else
+        vDrift=(modelMatrix*vec4(position,1.)).xz;
+      #endif`);
     sh.fragmentShader='varying vec2 vDrift;\n'+sh.fragmentShader;
     mountainFog(sh);
   };
@@ -5144,7 +5193,7 @@ function updatePuffs(dt) {
 // ---------- Paddocks: three big fenced rectangles a third of the way round the map from each other, 10 longhorns in each ----------
 // Reserve a neighboring barn site for every herd before placing the other farms.
 const PADDOCKS = 3, HERD = 10, PEN_HW = 20.8, PEN_HD = 12.8;   // half width and half depth, metres
-const CLEARABLE = new Set(['tumbleweed', 'debris', 'bone', 'ribs', 'skull', 'crate', 'wheel', 'hay']);
+const CLEARABLE = new Set(['tumbleweed', 'debris', 'bone', 'ribs', 'skull', 'deerskull', 'crate', 'wheel', 'hay']);
 const pens = [];
 function buildPaddocks() {
   pens.length = 0;
@@ -6680,7 +6729,7 @@ function toast(msg, cls = '', boxId = 'toast', hold = 2200, fresh = false) {   /
 }
 
 // ---------- Pickup list: red names beside the funnel, max 3 kinds, fade after 3s ----------
-const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal', grain: 'Grain Sack', tumbleweed: 'Tumbleweed', bone: 'Bone', ribs: 'Cow ribs', skull: 'Cow Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
+const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal', grain: 'Grain Sack', tumbleweed: 'Tumbleweed', bone: 'Bone', ribs: 'Cow ribs', skull: 'Cow Skull', deerskull: 'Deer Skull', debris: 'Debris', crate: 'Crate', wheel: 'Wagon Wheel',
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn', farmhouse: 'Farmhouse',
   semi: 'Semi truck', tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   windmill: 'Windmill', derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
@@ -6953,7 +7002,7 @@ function updateModes(surgeOn) {
 }
 
 // ---------- Inventory window (I): everything the storm is holding ----------
-const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', grain: '#c8a868', tumbleweed: '#b08a52', bone: '#ece4d2', ribs:'#ded1ae', skull: '#e2d8c2', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
+const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', grain: '#c8a868', tumbleweed: '#b08a52', bone: '#ece4d2', ribs:'#ded1ae', skull: '#e2d8c2', deerskull: '#d8c4a0', debris: '#8a8e90', crate: '#9a7a4e', wheel: '#6e5238',
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866', farmhouse: '#b4aa98',
   semi: '#56616a', tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', lilypad: '#6a7240', cattail: '#5a3a24', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
@@ -7058,7 +7107,7 @@ const MAKEUP = [
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
-  ['Bone', ['bone', 'skull', 'ribs']],
+  ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
   ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'grain']],
   ['Stone', ['boulder', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
@@ -8351,7 +8400,7 @@ function nearestBarn() {
 }
 // things the dev menu can drop into the world
 const SPAWNABLE = {
-  barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)',
+  barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)', deerskull: 'Deer skull',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Forest tree', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
@@ -8521,6 +8570,7 @@ function mapCrow(item,index){
 const customRoads=[];
 function mapModel(item){
   if(item.type==='road')return {geometry:roadGeometry(item,land.surfaceY)};
+  if(item.type==='mountainrock')return mapOutcrop(item);
   const {type,seed:sd}=item;
   if(type==='lilypad'||type==='cattail'){
     const rnd=seeded(sd*7907+13);
@@ -8590,9 +8640,10 @@ function playMap(items){
       for(const item of items){
         const {type,x,y,z,yaw,pitch,roll}=item;
         if(type==='crow')continue;
-        const {defs,parts,geometry}=mapModel(item);
+        const source=mapModel(item),{defs,parts}=source;
         if(type==='road'){
-          const mesh=new THREE.Mesh(geometry,objMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);continue;
+          const geometry=source.geometry;
+          const mesh=new THREE.Mesh(geometry,roadMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);continue;
         }
         if(type==='fence'){
           D.add(defs,null,{units:true,name:'fence',unitType:'post'});
@@ -8612,7 +8663,8 @@ function playMap(items){
           D.add(defs,m,{name,origin:pos,gain:spec.gain??15,tall:!!spec.structure,
             whole:spec.whole,salvType:spec.salvType,planks:spec.planks??15,wreckAt:name==='farmhouse' ? .6 : .75});
         }else{
-          const g=spawn(type,x,z,rot.y,{mapParts:parts,rx:rot.x,rz:rot.z});
+          const g=spawn(type,x,z,rot.y,{mapParts:parts??TYPES[type].build(),rx:rot.x,rz:rot.z});
+          if(type==='mountainrock'){g.geometry.dispose();g.geometry=source.geometry;g.material=cragMat;}
           if(item.uid)g.userData.mapId='a'+item.uid;
           g.rotation.copy(rot);g.position.copy(pos);
           const u=g.userData;
@@ -8663,7 +8715,7 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
       remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,crags,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
+    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
