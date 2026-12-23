@@ -6434,7 +6434,7 @@ function liftWhole(t, reach0) {
     if (!S.calm || !started) continue;
     const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) continue;
-    if (bigAboard() >= bigMax()) continue;   // (Hurl full: it stays standing)
+    if (bigAboard() >= bigMax()) { storageFull(t); continue; }   // (Hurl full: it stays standing)
     const { parts, gain } = D.takeWhole(S, S.origin);
     const g = new THREE.Mesh(bake(parts), objMat);
     g.castShadow = true;
@@ -6738,7 +6738,7 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let tooBigAt = -99, shownCat = 0;
+let tooBigAt = -99, fullAt = -99, shownCat = 0;
 // The alert list above the storm: every alert (warnings, "now armed", ENGAGED) in one scrolling list, newest at the
 // bottom, never more than TOAST_MAX at once. A new one past that fades the top one out, and the rest slide up into
 // its place (#toast .toast.leaving in index.html); each also fades on its own after `hold` ms. The same alert again
@@ -7360,6 +7360,10 @@ function strain(g, t, dt, need, dx, dz) {
   u.shedT = (u.shedT ?? rr(0.3, 1)) - dt * k;
   if (u.shedT <= 0) { u.shedT = rr(0.7, 1.5); shedPart(g); }
   if (st.lvl < need) tooHeavy(t);   // (not when it's only that Hurl is full)
+}
+// something it could lift is in reach, but Hurl holds all it can: a line in the alert list, at most every 4 s
+function storageFull(t) {
+  if (t - fullAt > 4 && started) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
 }
 function tooHeavy(t) {
   if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); }
@@ -8089,11 +8093,15 @@ function step(dt, t) {
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+        storageFull(t);
       }
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
         if (stripBranch(g, t)) continue;
-        if (st.lvl >= STUMP_LVL && bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+        if (st.lvl >= STUMP_LVL) {
+          if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+          storageFull(t); shakeThing(g, t); continue;   // (light enough: just no room)
+        }
       }
       if (u.cow) {   // a beast too heavy yet (or no room for it) only shudders: never dragged through its fence
         shakeThing(g, t);
