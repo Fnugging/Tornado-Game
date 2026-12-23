@@ -62,8 +62,8 @@ function frameDoor(add, d) {
   }
 }
 
-// A barn: board-and-batten walls on a slab, a timber frame, a gambrel-free gable roof of sheathing under four
-// courses of lapped shingle sheets a side, a bent metal ridge cap, barge boards and fascia, X-braced doors and
+// A barn: board-and-batten walls on a slab, a timber frame, a gable roof of one-piece segments (shingled boards, or
+// bare boards; the gambrel is tin strips) on purlins, a bent metal ridge cap, barge boards and fascia, X-braced doors and
 // a loft door under a hay beam. Bare wood with split boards and nailed-on repairs.
 export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
   const roofY = (x) => form === 1 ? (x <= 2 ? 9.5 - x*.5 : 8.5 - (x-2)*1.75) : 7.65 - .6625*x;
@@ -79,6 +79,19 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
   const out = [];
   const add = (kind, hex, pos, size, o = {}) => { out.push({ kind, hex, pos, size, ...o }); };
   const SIDES = [['E', 1], ['W', -1]], ENDS = [['N', 1], ['S', -1]];
+  // A quarter of a roof in one-piece segments about a metre square, nC courses down the slope by nZ along it. Each course
+  // is nailed to its own purlin, which lies across the rafters raf(u) names. at(u, v, z): u down the slope, v out of it.
+  // The segments are the group roofEN ... (what decayBarn caves in), the gable-end ones rkEN, the bottom course evEN.
+  const covering = (s, X, e, Z, { at, al, u0, u1, nC, nZ, zl, thick, geo, hex, raf, lap = 0 }) => {
+    const SL = (u1 - u0) / nC, SW = zl / nZ, n = [X * Math.sin(al), Math.cos(al), 0];
+    for (let j = 0; j < nC; j++) {
+      const pur = `pur${s}${e}${j}`, u = u0 + SL * (j + 0.5);
+      add('rafter', shade(FRAME, 1.12), at(u, -0.054, Z * (zl / 2 - 0.01)), [0.16, 0.1, zl - 0.02], { name: pur, grp: ['pur' + s + e], rot: [0, 0, -X * al], sup: raf(u), need: 2, cov: ['seg' + pur] });
+      for (let q = 0; q < nZ; q++) add('roofing', hex(j), at(u, thick / 2 + (lap ? (j % 2) * 0.004 : 0), Z * SW * (q + 0.5)), [SL + lap, thick, SW - (lap ? 0.006 : 0)], {
+        geo: geo(j, q), rot: [0, X < 0 ? Math.PI : 0, -al], sup: [pur], n, bare: !!lap,
+        grp: ['roof', 'roof' + s, 'roof' + s + e, 'seg' + pur, ...(q === nZ - 1 ? ['rk' + s + e] : []), ...(j === nC - 1 ? ['ev' + s + e] : [])] });
+    }
+  };
   const T = 0.16, WALL = 4.86, END = 5;   // slab top; side walls' top (under the eaves); end walls' top (the gables stand on it)
 
   // foundation: stays put
@@ -159,39 +172,28 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
 
   if (form === 0) {
     // roof. Each slope is worked out on a plane through (±2, 7) at 45 degrees (y = 9 - |x| at v = 0):
-    // u runs down the slope from there, v out of it. Rafters run up to the ridge beam; the sheathing panels meet at
-    // the peak along their undersides; the shingle sheets lie in four lapped courses, each tipped up a little so its
-    // lower edge rests on the course below (no two faces lie flat on each other); a bent cap covers the peak.
+    // u runs down the slope from there, v out of it. Rafters run up to the ridge beam; the segments' undersides meet at
+    // the peak; a bent cap covers it.
     const RP = (X, u, v) => [X * (2 + S2 * (u + v)), 7 + S2 * (v - u)];
     const RZ = [-5.8, -2.9, 0, 2.9, 5.8];
     add('ridge', FRAME, [0, 8.72, 0], [0.26, 0.3, 12], { name: 'ridge', sup: ['tieN', 'tieS'], cov: ['cap', 'roof'] });
-    const TILT = 0.065, CL = 1.55, CT = 0.08, U0 = -2 / S2, STEP = (3.12 - U0 - CL) / 3;   // shingle courses: tilt, length, thickness
+    const U0 = -2 / S2, U1 = 3.1, RT = 0.2;   // the segments: from the peak to the eave, and their thickness
     for (const [s, X] of SIDES) {
-      const nx = X * S2, ny = S2;
       const top = (2 - 0.13) / S2, low = 2 / S2;   // rafters: from the ridge beam's face (x 0.13) to the wall's inner face (x 4)
       RZ.forEach((z, k) => add('rafter', FRAME, [...RP(X, (low - top) / 2, -0.11), z], [top + low, 0.22, 0.2], {
         name: `r${s}${k}`, rot: [0, 0, -X * Q], sup: ['plate' + s], req: ['ridge'],
         cov: z > 0 ? [`roof${s}N`] : z < 0 ? [`roof${s}S`] : [`roof${s}N`, `roof${s}S`] }));
-      const pTop = U0, pLow = 2.3 / S2 - 0.15;   // panels: undersides meeting at the peak; top edges out to x 4.3
       for (const [e, Z] of ENDS) {
         const raf = RZ.map((z, k) => (z * Z >= 0 ? `r${s}${k}` : null)).filter(Boolean);
-        add('panel', shade(roof, 0.53), [...RP(X, (pTop + pLow) / 2, 0.075), Z * 3.15], [pLow - pTop, 0.15, 6.3], {
-          name: `roof${s}${e}`, grp: ['roof', 'roof' + s], rot: [0, 0, -X * Q], sup: raf, need: 2, cov: [`sh${s}${e}`], n: [nx, ny, 0] });
-        for (let j = 0; j < 4; j++) for (let c = 0; c < 2; c++) {
-          const ua = U0 + j * STEP, u = ua + (CL / 2) * Math.cos(TILT) - (CT / 2) * Math.sin(TILT), v = 0.15 + (CL / 2) * Math.sin(TILT) + (CT / 2) * Math.cos(TILT);
-          add('shingle', shade(roof, .92 + rng() * .16), [...RP(X, u, v), Z * (1.575 + c * 3.15)], [CL, CT, 3.15], {
-            barnShakes: true, course: j, grp: [`sh${s}${e}`], rot: [0, 0, -X * (Q - TILT)], sup: [`roof${s}${e}`], n: [nx, ny, 0] });
-        }
+        covering(s, X, e, Z, { at: (u, v, z) => [...RP(X, u, v), z], al: Q, u0: U0, u1: U1, nC: 6, nZ: 5, zl: 6.3, thick: RT, raf: () => raf,
+          hex: () => shade(roof, 0.88 + rng() * 0.2), geo: () => 'roofing' + (rng() < wear * 0.4 ? 3 : Math.floor(rng() * 3)) });
         // barge board along the gable edge, its top just under the cap
         const bTop = -2 / S2 + 0.02, bLow = 3.12;
-        add('trim', EDGE, [...RP(X, (bTop + bLow) / 2, 0.105), Z * 6.33], [bLow - bTop, 0.25, 0.06], { rot: [0, 0, -X * Q], sup: [`roof${s}${e}`], n: [0, 0, Z] });
+        add('trim', EDGE, [...RP(X, (bTop + bLow) / 2, 0.105), Z * 6.33], [bLow - bTop, 0.25, 0.06], { rot: [0, 0, -X * Q], sup: [`rk${s}${e}`], need: 3, n: [0, 0, Z] });
       }
-      add('trim', EDGE, [X * 4.325, 4.787, 0], [0.05, 0.25, 12.6], { sup: [`roof${s}N`, `roof${s}S`], n: [X, 0, 0] });   // fascia under the eave
+      add('trim', EDGE, [X * 4.325, 4.787, 0], [0.05, 0.25, 12.6], { sup: [`ev${s}N`, `ev${s}S`], need: 4, n: [X, 0, 0] });   // fascia under the eave
     }
-    // the cap's arms rest on the top course where they end
-    let vc = 0.25;
-    const armEnd = (VCAP.L - VCAP.t) * S2;
-    for (let k = 0; k < 6; k++) vc = 0.15 + CT / Math.cos(TILT) + ((armEnd - 2) / S2 - vc - U0) * Math.tan(TILT);
+    const vc = RT + 0.012;   // the cap's arms rest on the top course
     const capH = (VCAP.L + VCAP.t) * S2, capTop = 9 + Math.SQRT2 * vc + VCAP.t * Math.SQRT2;
     add('cap', 0x5b5245, [0, capTop - capH / 2, 0], [2 * VCAP.L * S2, capH, 12.72], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
   } else {
@@ -209,7 +211,7 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
           add('rafter', FRAME, at(i*2.9,-.12), [len+.09,.24,.18], {
             name:'raf'+s+k+i, rot, sup:['plate'+s], req:['ridge'], cov:['roof'+s]});
         }
-        for (const [e,Z] of ENDS) {
+        if (tin) for (const [e,Z] of ENDS) {
           const id = s+e, name = (k ? 'lower' : 'roof')+id;
           add('beam', FRAME, at(Z*3.14,-.07), [.18,.14,6.28], {
             name, rot, grp:k ? ['sh'+id] : undefined,
@@ -223,6 +225,15 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
           add('trim',EDGE,at(Z*6.31,-.058),[len,.18,.105],{rot,sup:[name]});
         }
       }
+      if (!tin) {   // one straight slope of bare boards, over both runs of rafters
+        const al = Math.atan(.6625), ca = Math.cos(al), sa = Math.sin(al), U1 = 4.25/ca + .02;
+        const at = (u,v,z) => [X*(u*ca + v*sa), ridge - u*sa + v*ca, z];
+        for (const [e,Z] of ENDS) {
+          covering(s,X,e,Z,{at,al,u0:0,u1:U1,nC:5,nZ:5,zl:6.3,thick:.088,lap:.045,hex:W,
+            geo:() => 'barnPlanks'+Math.floor(rng()*2), raf:u => [0,Z,2*Z].map(i=>'raf'+s+(u*ca>2?1:0)+i)});
+          add('trim',EDGE,at(U1/2,-.058,Z*6.31),[U1,.18,.105],{rot:[0,0,-X*al],sup:['rk'+s+e],need:3});
+        }
+      }
       if (tin) add('trim',0x574336,[X*2.035,8.555,0],[.17,.12,12.63],{sup:['roof'+s]});
     }
     if (!tin) {
@@ -232,9 +243,12 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
         add('brace', W(),[6.48,2.18,i*3.85+(i>0?-.48:.48)],[.13,1.4,.15],{rot:[i>0?-Q:Q,0,0],sup:['shed'+i]});
       }
       add('beam',FRAME,[6.48,2.78,0],[.2,.18,8.42],{name:'eave',sup:['shed-1','shed0','shed1'],need:2});
-      for (let i=0; i<4; i++) {
-        add('shingle',W(),[5.5,3.37,(i-1.5)*2.1],[3.15,.11,2.095],{
-          geo:'barnPlanks'+i%2,rot:[0,0,-.42],sup:['eave'],req:['plateE'],barnShakes:true});
+      const ca = Math.cos(.42), sa = Math.sin(.42), at = (u,v,z) => [5.5 + u*ca + v*sa, 3.37 - u*sa + v*ca, z];
+      for (let q=0; q<7; q++) {
+        const z = (q-3)*1.2;
+        add('rafter',FRAME,at(0,-.11,z),[3.08,.1,.09],{name:'shr'+q,rot:[0,0,-.42],sup:['eave'],req:['plateE'],cov:['shs'+q]});
+        for (let j=0; j<3; j++) add('roofing',W(),at((j-1)*1.05,(j%2)*.004,z),[1.09,.11,1.194],{
+          geo:'barnPlanks'+(q+j)%2,rot:[0,0,-.42],sup:['shr'+q],grp:['shs'+q],bare:true,n:[sa,ca,0]});
       }
     }
   }
@@ -254,15 +268,11 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
   }
   add('loose', W(), [-4.657, 1.659, 1.5], [0.2, 3.4, 0.3], { rot: [0, 0, -0.25], sup: ['base'] });
   // wood the storm can salvage as planks (see PLANKS_MAX in destruct.js)
-  for (const d of out) if (BOARDS.has(d.kind)) d.salvage = 1;
+  for (const d of out) if (BOARDS.has(d.kind)) d.salvage = d.kind === 'roofing' ? HOUSE.roofShare : 1;
   const torn = d => ['gN3','gN4'].includes(d.name) || d.sup?.some(n => ['gN3','gN4'].includes(n));
   const remains = decayBarn(form === 1 ? out.filter(d => !torn(d)) : out, rng, wear);
   const byName = new Map(remains.filter((d) => d.name).map((d) => [d.name, d]));
   for (const d of remains) {
-    if (d.barnShakes && !d.geo) {
-      const stagger = d.course % 2;
-      d.geo = 'barnShake' + (stagger + (rng() < wear * .88 ? 2 : 0));
-    }
     if (d.geo) continue;
     if (d.kind === 'plank' || d.kind === 'gable' || d.kind === 'door') {
       const full = d.kind === 'plank' && d.size[1] > 4;
@@ -291,12 +301,13 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
     if (form !== 1 && rng() < .63) patch(W(),[x*2.61,2.32,6.228],[2.56,.225,.09],[0,0,x*.53],['f'+sd+1,'f'+sd+2]);
     for (const y of [.61,3.23]) patch(0x392e23,[x*1.31,y,6.215],[.35,.12,.13],[0,0,0],[x<0?'dpL':'dpR']);
   }
+  if (form !== 1) remains.planks = HOUSE.planks;   // (its roof gives planks too; a tin one gives scrap)
   return remains;
 }
 
 // Weather a barn. decay: 0 = old but whole ... 1 = falling apart.
 // Only pieces nothing else stands on are taken away (missing shingles, boards, glass, trim, the ridge cap),
-// so the support graph stays sound; past 0.65 a whole roof panel can go with its shingles, showing the rafters.
+// so the support graph stays sound; past 0.65 a whole quarter of the roof can go, showing the rafters.
 // (Battens don't count as standing on their boards: a board can go, and a batten with both its boards gone goes too.)
 // Remaining wood greys and darkens, and a board or two on the end walls hangs crooked from its top nail.
 function decayBarn(out, rng, decay) {
@@ -308,12 +319,12 @@ function decayBarn(out, rng, decay) {
   const gone = new Set();
   if (decay > 0.65 && rng() < decay) {   // a whole roof panel caved in
     const panel = `roof${rng() < 0.5 ? 'E' : 'W'}${rng() < 0.5 ? 'N' : 'S'}`;
-    for (const d of out) if (d.name === panel || grps(d).includes('sh' + panel.slice(4))) gone.add(d);
+    for (const d of out) if (d.name === panel || grps(d).includes('sh' + panel.slice(4)) || grps(d).includes(panel)) gone.add(d);
   }
   const CHANCE = { shingle: 0.7, shake: 0.5, siding: 0.14, plank: 0.35, gable: 0.4, glass: 1, trim: 0.3, door: 0.4, loose: 0.5 };
   for (const d of out) {
     if (gone.has(d) || !loose(d) || d.geo === 'wedge') continue;   // (a gable's wedges stay: without one, the step shows)
-    const p = d.barnShakes ? (d.geo ? .075 : 0) : d.name === 'cap' ? 0.6 : CHANCE[d.kind];
+    const p = d.barnShakes || d.bare ? .075 : d.name === 'cap' ? 0.6 : CHANCE[d.kind];
     if (p && rng() < p * decay) gone.add(d);
   }
   // anything left standing on nothing goes too
@@ -667,13 +678,13 @@ function chimneyTop(add, x, z, w, d, yTop, hex, sup, o = {}) {
 
 // ---------- Coast and foothill buildings ----------
 // A small timber building: corner posts on a footing, plates, walls, a door on the front (+z), a window in each side,
-// and a pitched roof of two panels with sheets or shingles on them, under a bent ridge cap.
+// and a pitched roof of one-piece segments (boards with their shingles on) laid on rafters, under a bent ridge cap.
 // Board walls (the fishing shack) are narrow upright boards with battens over the seams, round a framed door with a
 // header board over it and framed windows. Log walls (the cabin) are saddle-notched: the side walls sit half a log
 // higher than the front and back, so at each corner the logs cross one over the other, with half logs at the foot of
 // the sides and the top of the front and back to square it off; the door and windows are cut through the logs and
 // lined with jambs, the windows with a sill and a glazing bar.
-function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
+function hut(rng, decay, { w, d, h, logs, WOOD, roofHex }) {
   const pick = (a) => a[Math.floor(rng() * a.length)];
   const W = () => age(pick(WOOD), decay), FRAME = age(0x5e4c3c, decay), TRIM = age(logs ? 0x5a4632 : 0x8a8a80, decay);
   const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
@@ -748,24 +759,28 @@ function hut(rng, decay, { w, d, h, logs, WOOD, roofHex, sheet }) {
       for (const sz of [-1, 1]) add('trim', TRIM, [x + sx * 0.08, wy, sz * (WIN.half + 0.04)], [0.06, wh, 0.08], wo);
     }
   }
-  // roof: ridge, two panels, sheets or shingles on them
+  // roof: ridge, rafters, segments on them
   const rise = w * 0.32, ang = Math.atan2(rise, hw), slope = Math.hypot(hw + 0.4, rise + 0.3);
   // gable ends, front and back, closing the triangle up to the underside of the roof panels
   const k = rise / hw, apex = 0.45 + h + rise + 0.1 * k - 0.05 / Math.cos(ang);
   for (const sz of [1, -1]) gableEnd(add, Math.max(5, Math.round(w / 0.8)), hw, sz * (hd + 0.08), (logs ? 0.3 : 0.4) + h, apex, k, 0.1,
     { hex: W, name: (i) => `g${sz}${i}`, grp: ['walls', 'gables'], sup: ['tie' + sz], n: [0, 0, sz] });
   add('ridge', FRAME, [0, 0.4 + h + rise, 0], [0.2, 0.22, d + 0.4], { name: 'ridge', sup: ['tie-1', 'tie1'], cov: ['roof'] });
-  const cy = 0.45 + h + rise / 2, sa = Math.sin(ang), ca = Math.cos(ang);
+  const cy = 0.45 + h + rise / 2, sa = Math.sin(ang), ca = Math.cos(ang), RT = 0.18;   // RT: a segment's thickness
   for (const sx of [-1, 1]) {
-    const cx = sx * (hw / 2 + 0.1);
-    add('panel', age(0x6e5a48, decay), [cx, cy, 0], [slope, 0.1, d + 0.6], { name: 'roof' + sx, grp: ['roof'], rot: [0, 0, -sx * ang], sup: ['plate' + sx, 'ridge'], n: [sx * sa, ca, 0] });
-    const kk = Math.max(2, Math.round((d + 0.6) / (sheet ? 1.1 : 0.7)));
-    for (let i = 0; i < kk; i++) add(sheet ? 'roofsheet' : 'shingle', age(i % 2 ? roofHex : shade(roofHex, 0.9), decay),
-      [cx + sx * sa * 0.08, cy + 0.08, -(d + 0.6) / 2 + (i + 0.5) * (d + 0.6) / kk], [slope, 0.04, (d + 0.6) / kk - 0.04],
-      { rot: [0, 0, -sx * ang], sup: ['roof' + sx], n: [sx * sa, ca, 0] });
+    // u down the slope from its middle, v out of it from the segments' underside
+    const at = (u, v, z) => [sx * (hw / 2 + 0.1 + u * ca + (v - 0.05) * sa), cy - u * sa + (v - 0.05) * ca, z];
+    const nC = Math.round(slope / 0.85), nz = Math.round((d + 0.6) / 1.15), SL = slope / nC, SW = (d + 0.6) / nz;
+    const u0 = -(hw / 2 + 0.02) / ca, u1 = (hw / 2 - 0.1) / ca;   // rafters: from the ridge's face to the wall
+    for (let q = 0; q < nz; q++) {
+      const z = -(d + 0.6) / 2 + (q + 0.5) * SW, raf = `raf${sx}_${q}`;
+      add('rafter', FRAME, at((u0 + u1) / 2, -0.054, z), [u1 - u0, 0.1, 0.08], { name: raf, rot: [0, 0, -sx * ang], sup: ['plate' + sx, 'ridge'], need: 2, cov: ['seg' + raf] });
+      for (let j = 0; j < nC; j++) add('roofing', age(shade(roofHex, 0.88 + rng() * 0.18), decay), at(-slope / 2 + (j + 0.5) * SL, RT / 2, z), [SL, RT, SW], {
+        geo: 'roofing' + ((j * 3 + q * 5 + (sx > 0 ? 1 : 0)) % 4), rot: [0, sx < 0 ? Math.PI : 0, -ang], sup: [raf], grp: ['roof', 'seg' + raf], n: [sx * sa, ca, 0] });
+    }
   }
-  // the ridge cap: a chevron squeezed to the pitch, its arms resting on the sheets' top where they meet
-  const top0 = cy + 0.08 + 0.02 * ca + (hw / 2 + 0.1 + 0.1 * sa) * Math.tan(ang);   // the sheets' top surface over the middle
+  // the ridge cap: a chevron squeezed to the pitch, its arms resting on the segments' top where they meet
+  const top0 = cy + (RT - 0.05) * ca + (hw / 2 + 0.1 + (RT - 0.05) * sa) * Math.tan(ang) + 0.008;   // the segments' top surface over the middle
   const Wc = 0.5, H = (k * Wc * (VCAP.L + VCAP.t)) / (2 * VCAP.L), capTop = top0 + 0.004 + (2 * VCAP.t * H) / (VCAP.L + VCAP.t);
   add('cap', shade(roofHex, 0.8), [0, capTop - H / 2, 0], [Wc, H, d + 0.7], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
   return out;
@@ -1416,7 +1431,7 @@ export function farmhouse5(rng, decay = .4) {
 }
 
 export function cabin(rng, decay = 0.3) {
-  const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42, sheet: false });
+  const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42 });
   // a river-rock chimney up the west wall: three tapering courses of mortar, each resting on the one below, faced with
   // rounded stones of mixed greys and browns, and a flat capstone on top (main.js puffs smoke from 'chimTop')
   const ROCK = [0x8a8478, 0x9a9282, 0x7a7468, 0xa8a090, 0x6e6a62, 0x8e7e6a, 0x9a8a74];
@@ -1449,7 +1464,8 @@ export function cabin(rng, decay = 0.3) {
       name: `fw${row}_${i}`, sup: row ? [`fw${row - 1}_${i}`, `fw${row - 1}_${i + 1}`] : ['base'], str: 2.5, n: [1, 0, 0] });
   }
   out.push({ kind: 'crate', hex: 0x6e5236, pos: [2.9, 0.3, 2.3], size: [0.28, 0.6, 0.28], geo: 'cyl', sup: ['base'], str: 3 });
-  for (const d of out) if (BOARDS.has(d.kind)) d.salvage = 1;   // its logs (walls, frame, firewood) come away as logs
+  for (const d of out) if (BOARDS.has(d.kind)) { d.salvage = 1; d.planked = d.kind === 'roofing'; }   // its walls, frame and firewood come away as logs, its roof as planks
+  out.roofPlanks = HOUSE.cabinRoof;
   return out;
 }
 // A round timber pole from A to B (a cylinder piece: radius r): its position, turn and length.

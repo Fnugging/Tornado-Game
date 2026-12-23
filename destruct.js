@@ -510,7 +510,7 @@ for (let style = 0; style < 4; style++) {
   const geo = 'barnShake' + style, shakes = barnShakes(style);
   SHAPES.push({geo, base: geo, fill: 1, make: () => shakes});
 }
-// A segment of house roof, about a metre square: four sheathing boards with two rows of shingles nailed on, all one
+// A segment of house, barn or cabin roof, about a metre square: four sheathing boards with two rows of shingles nailed on, all one
 // piece, so they come away and tumble together. Local +x runs downhill, y out of the slope. The boards fill the lower
 // 60% and show as bare wood underneath, at the torn edges and where a shingle is missing (style 3); the instance colour
 // is the roof's, so the wood tones are given against it.
@@ -676,7 +676,7 @@ export function createDestruction(ctx) {
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? K.str,
-        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, scrap: !!d.scrap,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
       pc.need = Math.min(d.need || 1, pc.sup.length);
@@ -702,7 +702,8 @@ export function createDestruction(ctx) {
       if (pc.gain === undefined) pc.gain = pc.str === Infinity ? 0 : (opt.gain || 0) * pc.mass / massSum;
       S.radius = Math.max(S.radius, Math.hypot(pc.p.x - S.center.x, pc.p.z - S.center.z) + pc.bigDim / 2);
     }
-    S.salvSrc = 0; S.salvN = 0; S.planks = 0; S.plankMax = opt.planks ?? PLANKS_MAX;
+    S.salvSrc = 0; S.salvN = 0; S.planks = 0; S.plankMax = defs.planks ?? opt.planks ?? PLANKS_MAX;
+    S.roof = defs.roofPlanks ? { src: 0, n: 0, out: 0, max: defs.roofPlanks } : null;   // a log cabin's roof gives planks, apart from its logs
     S.salvType = opt.salvType || 'plank';   // what its wood comes away as (log cabins give logs)
     S.wreckAt = opt.wreckAt || 0.75;   // how much of it must be gone before it's announced as wrecked
     S.top = 0;
@@ -712,7 +713,7 @@ export function createDestruction(ctx) {
     S.keyPc = opt.whole && byName.has(opt.whole) ? S.pieces[byName.get(opt.whole)] : null;
     S.origin = opt.origin ? opt.origin.clone() : S.center.clone().setY(0);
     S.calm = false;   // set by main.js: the wind leaves it standing (it's about to be lifted whole)
-    for (const pc of S.pieces) S.salvSrc += pc.salvage + crumbleBits(pc);
+    for (const pc of S.pieces) { if (pc.planked && S.roof) S.roof.src += pc.salvage; else S.salvSrc += pc.salvage + crumbleBits(pc); }
     structures.push(S);
     if (built) finalize();
     return S;
@@ -1001,7 +1002,7 @@ export function createDestruction(ctx) {
     // so one knocked down by a throw far away waits on the ground for the storm to come by
     if (pc.unit) pc.unitType = S.unitType;
     // salvage: boards and timbers torn loose move the barn along toward its planks
-    if (pc.salvage) giveSalvage(S, pc.p, pc.salvage);
+    if (pc.salvage) giveSalvage(S, pc.p, pc.salvage, pc.planked);
     if (pc.scrap && ctx.loose) ctx.loose('scrap', pc.p);   // a sheet off a metal barn roof is a piece of scrap metal
     // a hay bale stored inside comes out as a real hay bale (main.js: into the storm if it's there, else onto the ground)
     if (pc.kind.name === 'hay' && ctx.loose) { ctx.loose('hay', pc.p); remove(pc); }
@@ -1252,8 +1253,14 @@ export function createDestruction(ctx) {
   }
   function crumbleBits(pc) { const g = crumbleGrid(pc); return g ? g.nx * g.ny * g.nz : 0; }
   // one more board, timber or bit gone: hand over whatever planks are now due (never more than PLANKS_MAX)
-  function giveSalvage(S, at, share = 1) {   // share: how much this piece counts for (a segment of house roof: HOUSE.roofShare)
+  function giveSalvage(S, at, share = 1, planked = false) {   // share: how much this piece counts for (a segment of house roof: HOUSE.roofShare)
     if (!ctx.salvage || !S || !S.salvSrc) return;
+    if (planked && S.roof) {
+      const R = S.roof;
+      R.n += share;
+      for (const due = Math.floor(R.max * R.n / R.src + 1e-9); R.out < due; R.out++) ctx.salvage('plank', at, S);
+      return;
+    }
     S.salvN += share;
     const due = Math.min(S.plankMax, Math.floor(S.plankMax * S.salvN / S.salvSrc + 1e-9));
     while (S.planks < due) { S.planks++; ctx.salvage(S.salvType, at, S); }

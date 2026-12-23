@@ -72,7 +72,7 @@ export const PIECES = {
   // farmhouses: clapboard siding (its weight counts the sheathing behind it) and asphalt shingles
   siding:    { str: 7, dens: 2.5, face: 'wall', role: 'wall' },
   shake:     { str: 0.5, dens: 0.4, face: 'roof', role: 'roof' },
-  roofing:   { str: 2.2, dens: 0.77, face: 'roof', role: 'roof' },   // a segment of house roof: sheathing boards and the shingles on them, one piece
+  roofing:   { str: 2.2, dens: 0.77, face: 'roof', role: 'roof' },   // a segment of house, barn or cabin roof: sheathing boards and the shingles on them, one piece
   crate:     { str: 3.5, dens: 0.6 },
   barrow:    { str: 3, dens: 1.2, snd: 'metal', mat: 'metal' },
   // fences
@@ -96,9 +96,10 @@ export const PIECES = {
   vpart:     { str: 1, dens: 2, snd: 'metal', mat: 'metal' },
 };
 
-// Farmhouses: the most planks one gives as it comes apart, and how many boards' worth of them a segment of its roof
-// counts for (at 3, a bit over half the planks come off the roof).
-export const HOUSE = { planks: 24, roofShare: 3 };
+// Farmhouses, and barns with a wooden roof: the most planks one gives as it comes apart, and how many boards' worth of
+// them a segment of its roof counts for (at 3, a bit over half the planks come off the roof). cabinRoof: the planks a log
+// cabin's roof gives, on top of the logs from its walls.
+export const HOUSE = { planks: 24, roofShare: 3, cabinRoof: 8 };
 
 // ---------- The edges of the world (world.js has where they are) ----------
 // In the foothills (north and west) and out in the sea (south) the storm weakens: thinner, slower, wobbly, its wind

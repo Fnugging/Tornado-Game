@@ -212,8 +212,8 @@ Things learned on the barn, silo and water tower:
   trailers keeping clear of farms) moves whenever the model changes.
 
 Things learned on the farmhouses, fences and hay bales:
-- **House roofs are one-piece segments.** A `roofing` piece is boards and shingles together, about a metre square, on
-  rafters (`gableRoof()`, `porch()`). Never lay shingles on a house roof as a separate layer: they must tear off as one.
+- **House, barn and cabin roofs are one-piece segments** (tin barns keep their strips). A `roofing` piece is boards and shingles together, about a metre square, on
+  rafters or purlins (`gableRoof()`, `porch()`, `barn()`, `hut()`). Never lay shingles on such a roof as a separate layer: they must tear off as one.
 - **Clapboard.** `house()` in `structures.js` lays siding as courses tipped out at the bottom. Trim over
   the boards stands off past their lips (`LIP`). Trim round an opening and the bands run the full depth
   (`OUT`), and the boards stop against them.
