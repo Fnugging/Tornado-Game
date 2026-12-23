@@ -21,6 +21,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).
   `roads.js` and `railway.js`: the highway and the railway.
 - `look.js`: the low-res render, 16-shade dither and lighting.
+- `gauge.js`: the Composition window's ring chart and the looping tornado clip in its middle.
 - `dev.js`: the dev menu (P). `modelviewer.js` + `registry.js`: the model viewer and its list of every model.
 - `editor.js`: World Builder catalogue, placement, brushes and saved map edits.
 - `map.js`: the map the game starts with, a World Builder save applied over the generated world at load. Its `changes`

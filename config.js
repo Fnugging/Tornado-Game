@@ -6,14 +6,14 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, cow: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   liftMult: 1,   // scales every lift threshold above
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
-    tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.05, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
+    tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
     coal: 0.6, grain: 0.9, crate: 0.8, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
-    gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
+    gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
   },
   // What things are made of, for sparks, splinters and sounds when they hit (anything not listed is wood).
   metal: ['semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy', 'scrap', 'derrick', 'windmill', 'pumpjack', 'locomotive', 'freightcar', 'gaspump', 'icebox', 'gascanopy', 'gassign'],
@@ -72,6 +72,7 @@ export const PIECES = {
   // farmhouses: clapboard siding (its weight counts the sheathing behind it) and asphalt shingles
   siding:    { str: 7, dens: 2.5, face: 'wall', role: 'wall' },
   shake:     { str: 0.5, dens: 0.4, face: 'roof', role: 'roof' },
+  roofing:   { str: 2.2, dens: 0.77, face: 'roof', role: 'roof', loose: 0.12, looseStr: 0.2 },   // a segment of house, barn or cabin roof: sheathing boards and the shingles on them, one piece (loose: the share of them with rusted nails, that a dust devil can pull off, and their strength)
   crate:     { str: 3.5, dens: 0.6 },
   barrow:    { str: 3, dens: 1.2, snd: 'metal', mat: 'metal' },
   // fences
@@ -93,6 +94,18 @@ export const PIECES = {
   band:      { str: 3, dens: 3, snd: 'metal', mat: 'metal', role: 'small' },
   // bits shaken off vehicles (exhausts, fenders, steering wheels, doors)
   vpart:     { str: 1, dens: 2, snd: 'metal', mat: 'metal' },
+};
+
+// Farmhouses, and barns with a wooden roof: the most planks one gives as it comes apart, and how many boards' worth of
+// them a segment of its roof counts for (at 3, a bit over half the planks come off the roof). cabinRoof: the planks a log
+// cabin's roof gives, on top of the logs from its walls.
+export const HOUSE = { planks: 24, roofShare: 3, cabinRoof: 8 };
+
+// Dust as a structure comes down, by its name (`other`: all the rest). cloud: how many big puffs burst out when a large part
+// of it gives way (it was 34; none now, so you can see it come apart); piece: the size of the small puffs where each piece breaks off or lands (1 = full size).
+export const COLLAPSE_DUST = {
+  fence: { cloud: 0, piece: 1 },
+  other: { cloud: 0, piece: 0.6 }
 };
 
 // ---------- The edges of the world (world.js has where they are) ----------

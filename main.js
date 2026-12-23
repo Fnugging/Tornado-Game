@@ -5,7 +5,8 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE } from './config.js';
+import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
@@ -31,11 +32,11 @@ const CATS = [
   { name: 'EF4', lo: 166, hi: 200 },
   { name: 'EF5', lo: 201, hi: 260 },
 ];
-const MASS = [0, 70, 270, 360, 800, 1500, 2600, 4000];   // mass where each category starts (EF0 at 70, EF1 200 after that)
+const MASS = [0, 140, 540, 720, 1600, 3000, 5200, 8000];   // mass where each category starts (EF0 at 140, EF1 400 after that): every step twice what it first was
 const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level
 // Top speed (m/s) at each level: dust devil, EF0 … EF5. Each is 35% faster than the one before; the dust devil is 8%
-// faster than it used to start (10.09). Change any number here to tune a level.
-const SPEED_BY_LVL = [10.90, 14.72, 19.87, 26.82, 36.21, 48.88, 65.99];
+// faster than it used to start (10.09), and the whole table is 1.5 times what that gave. Change any number here to tune a level.
+const SPEED_BY_LVL = [16.35, 22.08, 29.81, 40.23, 54.32, 73.32, 98.99];
 const WIDTH = [0.35, 0.9, 2.0, 3.2, 4.4, 5.8, 7.5, 9];   // funnel width factor at each level
 const MAX_LVL = 6.999;
 const tbl = (arr, l) => { l = clamp(l, 0, arr.length - 1.0001); const i = Math.floor(l); return arr[i] + (arr[i + 1] - arr[i]) * (l - i); };
@@ -700,7 +701,13 @@ function lilyPad(rnd, x, y, z, r, turn, hex, variant) {
   return out;
 }
 
+let stalks = 0;   // every plant gets its own number (part.stalk), so a clump can be pulled apart one at a time
 function cattail(rnd, x, z, h, spike) {
+  const id = ++stalks, out = cattailParts(rnd, x, z, h, spike);
+  for (const p of out) p.stalk = id;
+  return out;
+}
+function cattailParts(rnd, x, z, h, spike) {
   const v=Math.floor(rnd()*4), turn=rnd()*6.28;
   const out=[P(shape('reed'+v,()=>reedGeometry(814+v*71)),[0x707738,0x596934,0x858042,0x73713b][v],x,.045,z,h,h,h,0,turn,0)];
   if (!spike) return out;
@@ -2019,7 +2026,7 @@ const TYPES = {
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
-  outhouse: { gain:5, r:1.18, structure:'outhouse', planks:5, noSpawn:true, build:()=>[] },
+  outhouse: { gain:5, r:1.18, structure:'outhouse', whole:'floor', planks:5, noSpawn:true, build:()=>[] },
   coyote: { req:0, gain:2, r:.65, pivots:coyoteJoints, build:coyoteParts },
   compressor: {req:1.35,gain:6,r:1.5,build:({site}={})=>yardEquipment('compressor',site)},
   cablereel: {req:0.55,gain:3,r:0.84,build:({site}={})=>yardEquipment('cablereel',site)},
@@ -2037,6 +2044,20 @@ const TYPES = {
     const c = pick(BONE), l = rr(0.4, 0.8), s = 0.075, top = s * 0.62;
     const B = LATHE('longBone', [[0, 0], [0.42, 0.005], [0.62, 0.05], [0.58, 0.12], [0.36, 0.22], [0.27, 0.4], [0.25, 0.5], [0.27, 0.6], [0.36, 0.78], [0.58, 0.88], [0.62, 0.95], [0.42, 0.995], [0, 1]], 8);
     return [P(B, c, -l / 2, top, 0, s, l, s * 1.3, 0, 0, -Math.PI / 2)];   // ends broader across than up
+  } },
+  // what a longhorn breaks into, with its bones: a haunch with the shank bone showing, or a T-bone steak lying flat
+  meat: { req: 0, gain: 0.6, r: 0.4, noSpawn: true, build: ({ variant } = {}) => {
+    const v = variant ?? Math.floor(rand() * 2), RED = 0x9c3530, FAT = 0xe6cfae, H = -Math.PI / 2;
+    if (v === 1) {
+      const slab = [[-0.42, 0.02], [-0.34, -0.2], [-0.05, -0.27], [0.27, -0.2], [0.42, -0.02], [0.33, 0.2], [0.04, 0.26], [-0.28, 0.2]];
+      const T = PRISM('steak', slab), bar = PRISM('steakBar', [[-0.03, -0.17], [0.03, -0.17], [0.035, 0.17], [-0.035, 0.17]]);
+      return [P(T, FAT, 0, 0.05, 0, 1, 1, 0.09, H), P(T, RED, 0, 0.055, 0, 0.87, 0.85, 0.12, H),
+        P(bar, 0xece4d2, -0.12, 0.056, 0, 1, 1, 0.135, H), P(PRISM('steakStem', [[-0.085, -0.03], [0.28, -0.022], [0.28, 0.022], [-0.085, 0.03]]), 0xece4d2, 0, 0.055, 0, 1, 1, 0.128, H)];
+    }
+    const M = LATHE('haunch', [[0, 0], [0.74, 0], [0.96, 0.1], [1, 0.3], [0.86, 0.55], [0.56, 0.8], [0.34, 0.95], [0, 1]], 10);
+    const knob = LATHE('shank', [[0, 0], [0.45, 0], [0.42, 0.6], [0.7, 0.78], [1, 0.86], [0.9, 0.97], [0, 1]], 8), rim = LATHE('fatRim', [[0, 0], [1, 0], [1, 1], [0, 1]], 10);
+    return [P(M, RED, -0.4, 0.2, 0, 0.22, 0.62, 0.2, 0, 0, H), P(rim, FAT, -0.412, 0.2, 0, 0.15, 0.03, 0.135, 0, 0, H),
+      P(rim, 0xb4483f, -0.418, 0.2, 0, 0.115, 0.03, 0.1, 0, 0, H), P(knob, 0xece4d2, 0.12, 0.2, 0, 0.075, 0.38, 0.085, 0, 0, H)];
   } },
   // Keep the single colour draw so the other prairie props stay in place.
   skull: { req: 0, gain: 1.2, r: 0.5, build: ({ variant } = {}) => {
@@ -2150,14 +2171,10 @@ const TYPES = {
     const col = { shell: new THREE.Color(sh), skin: new THREE.Color(0x5e6440), stripe: new THREE.Color(0xc0b464), belly: new THREE.Color(0xc8b070), rim: new THREE.Color(0xb89a48) };
     return [P(shape(`turtle${i}`, () => turtleGeometry(col, 5 + i * 13)), 0xffffff, 0, 0, 0, 1, 1, 1)];
   } },
-  // a pond's lily pad and a clump of reeds and cattails from its edge: placed by the ponds themselves (pondThings),
+  // a pond's lily pad and a cattail from its edge (they stand in clumps drawn as one, but the storm pulls them out stalk by stalk: pluck()): placed by the ponds themselves (pondThings),
   // never on their own; they only feed the storm (NO_AMMO). The builds here are for the model viewer.
-  lilypad: { req: 0, gain: 0.2, r: 0.45, noSpawn: true, build: () => lilyPad(seeded(77), 0, 0.08, 0, 0.5, 0, 0x6a7240) },
-  cattail: { req: 0, gain: 0.3, r: 0.8, noSpawn: true, build: () => {
-    const q=seeded(4421), parts=[];
-    for(let i=0;i<6;i++) parts.push(...cattail(q,q()*1.2-.6,q()*1.2-.6,.85+q()*.85,i%2===0));
-    return parts;
-  } },
+  lilypad: { req: 0, gain: 0.1, r: 0.45, noSpawn: true, build: () => lilyPad(seeded(77), 0, 0.08, 0, 0.5, 0, 0x6a7240) },
+  cattail: { req: 0, gain: 0.015, r: 0.8, noSpawn: true, build: () => cattail(seeded(4421),0,0,1.2,true) },
   // an old work boot (models.js): a sole, the foot lofted from toe cap to heel, an upright shaft open at the top;
   // a pull tab and a strand of pond weed
   boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => {
@@ -2251,12 +2268,12 @@ const TYPES = {
   barn: { req: 2.4, gain: 20, r: 7.5, noSpawn: true, build: ({ variant } = {}) => {
     return defsToParts(STRUCT.barn(seeded(1 + Math.floor(rand() * 2147483640)),  .32, { form: variant }));
   } },
-  hay: {req:0,gain:3,r:.9,build:({variant}={})=>{
+  hay: {req:0,gain:3,r:.9,large:true,build:({variant}={})=>{
     const v=variant??LOOKS.hay++%3;
     return [P(shape('bale'+v,()=>prairieBale(v)),0xffffff,0,0,0,1,1,1)];
   }},
   stocktank:{req:.7,gain:4,r:2,large:true,build:roundStockTank},
-  trough: {req:0,gain:3,r:1.4,build:({variant}={})=>stockTrough(variant??LOOKS.trough++%3,pick([0x907151,0x856748,0x997957]))},
+  trough: {req:0,gain:3,r:1.4,large:true,build:({variant}={})=>stockTrough(variant??LOOKS.trough++%3,pick([0x907151,0x856748,0x997957]))},
   ribs: {req:0,gain:.9,r:.86,build:({variant}={})=>{
     const v=variant??Math.floor(rand()*3);
     return [P(shape('ribs'+v,()=>rangeRibs(v)),0xded1ae,0,0,0,1,1,1)];
@@ -2825,7 +2842,7 @@ const TYPES = {
       P('box', c2, ...at(L2 / 2, 0.009, 0), L2, 0.012, 0.08, 0, k, 0), P('box', c2, ...at(L2 / 2, 0.049, -0.034), L2, 0.068, 0.012, 0, k, 0)];
   } },
   // a longhorn steer, facing +x: mostly browns and blacks, some splashed with white, horns spreading wide
-  cow: { req: 1, gain: 3, r: 1.3, build: () => {
+  cow: { req: 1, gain: 3, r: 1.3, large: true, build: () => {
     const BROWN = [0x7a4a2a, 0x5e3820, 0x8a5230, 0x6a4026], BLACK = 0x2a2624, WHITE = 0xe8e2d4, TAN = 0xb08452;
     // (the same draws, in the same order, as the old box-built steer, so the herds come out the same)
     const k = rand(), coat = k < 0.32 ? pick(BROWN) : k < 0.54 ? BLACK : k < 0.74 ? BLACK : k < 0.92 ? pick(BROWN) : TAN;
@@ -3773,12 +3790,12 @@ const D = createDestruction({
   mph: (l) => mph(l) * (1 - 0.5 * st.weak),   // a weakened storm's wind is softer
   base: () => st.base, groundY: heightAt, slope: slopeAt, seaDepth, waterY: WATER_Y,
   started: () => started, audio: () => actx,
-  grow, destroyed: (type) => collected(type),
-  wrecked: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); },   // at 75% gone (destruct.js)
+  grow, destroyed: (type) => { if (!WRECK_MSG[type] && type !== 'post') tally.razed++; collected(type); },   // (those with a WRECKED message count when it shows; a fence post isn't a structure)
+  wrecked: (type) => { if (WRECK_MSG[type] && started) { wrecked(WRECK_MSG[type]); tally.razed++; } },   // at 75% gone (destruct.js)
   // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
   // (by a throw) they land on the ground by the building, to be picked up by going there
   salvage: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
-  loose: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),   // hay bales from inside a barn
+  loose: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 || (TYPES[type].large && bigAboard() >= bigMax()) ? toss(type, at) : gather(type, at)),   // hay bales from inside a barn, scrap off its metal roof
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); } },
@@ -4074,7 +4091,7 @@ function fencePosts(posts, span, rails = false) {
     const toNext = N ? (y, z = STRUCT.FENCE_FACE + STRUCT.FENCE_WIRE / 2) => new THREE.Vector3(0, y, z).applyMatrix4(N.m).applyMatrix4(inv) : undefined;
     const start=P.corner || !at.has(P.i-1);
     const ys=N ? P.ys : [];
-    defs.push(...placeDefs(STRUCT.fencePost(P.i,P.wood,ys,span,toNext,start||!N,rails,P.core),P.m));
+    defs.push(...placeDefs(STRUCT.fencePost(P.i,P.wood,ys,span,toNext,start||!N,rails,P.core,[P,N].map(p=>p?.core?1.285:1.37)),P.m));
   }
   return defs;
 }
@@ -4650,6 +4667,7 @@ land.cover=(()=>{
   const CELL=.8,CAP=9000,m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3(),c=new THREE.Color(),up=new THREE.Vector3(0,1,0);
   const planted=new Map(),tints=[0x7e843e,0x949249,0xb09c59,0xb89a4a];
   const hash=(i,j,k)=>{const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return v-Math.floor(v);};
+  const GRID=16,cells=new Map();   // the tufts by where they stand, so a brush only looks at those near it
   let list=null,mesh=null,box=null,replant=false;
   function collect(){   // before the first edit, while everything stands where it was built
     if(list)return;
@@ -4658,7 +4676,10 @@ land.cover=(()=>{
       g.getMatrixAt(i,m);
       if(!m.elements[5]&&!m.elements[0])continue;
       const x=m.elements[12],z=m.elements[14];
-      list.push({g,i,x,z,m:m.clone(),y:m.elements[13]-land.surfaceY(x,z),cut:false,hidden:false,moved:false});
+      const t={g,i,x,z,m:m.clone(),y:m.elements[13]-land.surfaceY(x,z),cut:false,hidden:false,moved:false},k=Math.floor(x/GRID)+','+Math.floor(z/GRID);
+      list.push(t);
+      if(!cells.has(k))cells.set(k,[]);
+      cells.get(k).push(t);
     }
   }
   const touch=(x,z,r)=>{
@@ -4671,7 +4692,10 @@ land.cover=(()=>{
       if(d<best){best=d;near=[i,j,px,pz];}
       if(d<=r&&hash(i,j,3)<density){add(i,j,px,pz);hit=true;}
     }
-    if(!hit&&near&&r<=2)add(...near);   // a brush smaller than the spacing still plants one
+    if(hit||!near||r>2)return;
+    const gap=.5*CELL/Math.sqrt(density);   // a brush smaller than the spacing still plants one, but never in a row
+    for(const t of planted.values())if(Math.hypot(t.x-near[2],t.z-near[3])<gap)return;
+    add(...near);
   }
   function add(i,j,x,z){
     const k=i+'/'+j;
@@ -4684,11 +4708,13 @@ land.cover=(()=>{
       for(const t of list)t.cut=false;
       planted.clear();replant=true;box=[-1e5,-1e5,1e5,1e5];
     },
-    stamp([tool,x,z,r,strength]){
+    stamp([tool,x,z,r,strength,tint]){
       collect();touch(x,z,r+16);
-      if(tool==='tufts'){plant(x,z,r,Math.min(1,.06+strength*.22));replant=true;return;}
+      if(tool==='tufts'){plant(x,z,r,tint?Math.min(1,.06+strength*.22):.015+.705*((strength-1)/11)**1.3);   // (a tint: strokes from before density 1 was sparse)
+       replant=true;return;}
       if(!['mow','erase','restore'].includes(tool))return;
-      for(const t of list)if(Math.hypot(t.x-x,t.z-z)<=r)t.cut=tool!=='restore';
+      for(let i=Math.floor((x-r)/GRID);i<=(x+r)/GRID;i++)for(let j=Math.floor((z-r)/GRID);j<=(z+r)/GRID;j++)
+        for(const t of cells.get(i+','+j)||[])if(Math.hypot(t.x-x,t.z-z)<=r)t.cut=tool!=='restore';
       for(const [k,t] of planted)if(Math.hypot(t.x-x,t.z-z)<=r){planted.delete(k);replant=true;}
     },
     flush(){
@@ -5404,7 +5430,7 @@ function moreWoods() {
 }
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = pick(FARM_STYLES)) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', style, decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', style, decay, planks: HOUSE.planks, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
@@ -5878,9 +5904,11 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
     const x=i*step-ext+(patch?.x??0), z=j*step-ext+(patch?.z??0);
     const u=x+scale*(.68*Math.sin(.47*z/scale+phi)+.27*Math.sin(.96*z+.43*x+phase));
     const v=z+scale*(.73*Math.sin(.53*x/scale+phase)+.28*Math.sin(1.17*x-.4*z+phi));
-    let d=1e3,pool=1e3,channel=1e3;
-    for (const blob of blobs) {
-      const [cx,cz,w,h,erase]=blob;
+    // a drawn lake keeps its field from one update to the next, and only works in the dabs added since
+    const f=patch?.field,at3=(i+j*stride)*3;
+    let d=f?f.v[at3]:1e3,pool=f?f.v[at3+1]:1e3,channel=f?f.v[at3+2]:1e3;
+    for (let n=f?f.n:0;n<blobs.length;n++) {
+      const blob=blobs[n],[cx,cz,w,h,erase]=blob;
       if(blob[10])continue;
       const q=(Math.sqrt(((u-cx)/w)**2+((v-cz)/h)**2)-1)*Math.min(w,h);
       if(erase){
@@ -5891,6 +5919,7 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
       const blend=Math.max(0,1-Math.abs(q-d)/1.16);
       d=Math.min(q,d)-.29*blend*blend;
     }
+    if(f){f.v[at3]=d;f.v[at3+1]=pool;f.v[at3+2]=channel;}
     d+=.14*Math.sin(2.52*x+phase)*Math.cos(2.23*z+phi)+.075*(patch?Math.sin(x*93+z*43)*.5:rnd()-.5);
     const width=.87+.33*Math.cos(.62*x+.41*z+phase)+.18*Math.sin(z*1.24+phi);
     if(!patch)d=Math.max(d,Math.hypot(x,z)-ext+1.43);
@@ -5908,6 +5937,7 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
     field[idx]=d;
     points.push({x,z,d:field[idx],width});
   }
+  if(patch?.field)patch.field.n=blobs.length;
   function distance(x,z) {
     const u=(x+ext-(patch?.x??0))/step,v=(z+ext-(patch?.z??0))/step,i=Math.floor(u),j=Math.floor(v);
     if (i<0 || j<0 || i>=count || j>=count) return Infinity;
@@ -5933,9 +5963,11 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
   function surface(poly, land) {
     if(poly.length<3) return;
     const path=land?bank:map;
-    path.moveTo(poly[0].x,poly[0].z);
-    for(let i=1;i<poly.length;i++) path.lineTo(poly[i].x,poly[i].z);
-    path.closePath();
+    if(!patch){   // (the outline for the map: only the ponds that came with the world use it)
+      path.moveTo(poly[0].x,poly[0].z);
+      for(let i=1;i<poly.length;i++) path.lineTo(poly[i].x,poly[i].z);
+      path.closePath();
+    }
     const vertices=poly.map(p=>{
       const t=clamp(p.d/p.width), depth=clamp(-p.d/2.15);
       const sample=patch?.surface(p.x,p.z);
@@ -6046,7 +6078,7 @@ function lakePlants(bed,k,rnd) {
   };
   let tail=null;
   land.animateCurrent=t=>flowTime.value=t;
-  const chunks=new Map(),dirty=new Set(),size=32;
+  const chunks=new Map(),dirty=new Set(),bare=new Set(),size=32;   // bare: drawn mid-stroke, their plants still to come
   const key=(i,j)=>i*10000+j;
   function clear(c){
     for(const m of c.meshes){scene.remove(m);m.geometry.dispose();}
@@ -6100,7 +6132,7 @@ function lakePlants(bed,k,rnd) {
       }
       joined.clear();
       for(const c of chunks.values())clear(c);
-      chunks.clear();dirty.clear();tail=null;
+      chunks.clear();dirty.clear();bare.clear();tail=null;
     },
     stamp(tool,x,z,r,y,tint,fx,fz,stream){
       // First dab of each stroke stores a zero direction. Carry distance across chunk boundaries.
@@ -6120,10 +6152,13 @@ function lakePlants(bed,k,rnd) {
       if(tool==='lake')joinStock(x,z,r);
       addBasin([x,z,r,r,tool==='restore',y,tint,fx,fz,path],path);
     },
-    flush(){
+    flush(live=false){
+      if(!live){for(const c of bare)dirty.add(c);bare.clear();}
       if(!dirty.size)return;
       for(const c of dirty){
         clear(c);
+        if(live)bare.add(c);
+        c.field||={n:0,v:new Float64Array(3*51*51).fill(1e3)};
         c.native=c.blobs.filter(b=>b[10]);
         c.at=(x,z)=>{
           let best=-Infinity,which;
@@ -6135,7 +6170,9 @@ function lakePlants(bed,k,rnd) {
         };
         // Blend by distance to the two shorelines, independently of stroke sampling density.
         const color=new THREE.Color(),other=new THREE.Color();
+        const wet=c.blobs.filter(b=>!b[4]),same=wet.length&&wet.every(b=>b[5]===wet[0][5]&&b[6]===wet[0][6])?{y:wet[0][5],color:color.setHex(wet[0][6])}:null;
         c.surface=(x,z)=>{
+          if(same)return same;
           let pool,river,pd=-Infinity,rd=-Infinity;
           for(const b of c.blobs)if(!b[4]){
             const d=b[10]?-b[10](x,z):b[2]-Math.hypot(b[0]-x,b[1]-z);
@@ -6173,7 +6210,7 @@ function lakePlants(bed,k,rnd) {
           bed.geo.setAttribute('current',new THREE.BufferAttribute(uv,3));
         }
         const m=new THREE.Mesh(bed.geo,flowing?streamMat:pondMaterial);m.receiveShadow=true;scene.add(m);c.meshes.push(m);
-        if(bed.edge.length){
+        if(!live&&bed.edge.length){
           const plants=lakePlants(bed,Math.min(4,bed.edge.length/300),seeded(7811+Math.abs(c.x*123+c.z)));
           const parts=plants.land.concat(...plants.loose.filter(([type,x,z])=>
             !c.at(x,z)[10]&&(type!=='lilypad'||!c.blobs.some(b=>b[9]&&Math.hypot(x-b[0],z-b[1])<b[2]+1.5))
@@ -6471,6 +6508,8 @@ function hold(g, count) {
   u.caught = false;
   u.fading = 0;
   held.push(g);
+  // cattails are whisked straight in and out of sight: never left swirling
+  if (QUICK.has(u.type)) { Object.assign(u.held, { rise: QUICK_TIME, top: 0.35, quick: true }); u.fading = QUICK_TIME; return; }
   // only so many of each kind swirl in view (dust devil 1, EF0 2, EF1 and up 3): the oldest of its kind fades out
   const same = held.filter((h) => h.userData.type === u.type && !h.userData.fading);
   for (let k = 0; k < same.length - shownPerType(); k++) same[k].userData.fading = PHYS.fadeTime;
@@ -6478,6 +6517,7 @@ function hold(g, count) {
   for (const h of held) if (!h.userData.large && !h.userData.fading) shown++;
   if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
 }
+const QUICK = new Set(['cattail']), QUICK_TIME = 0.35;   // seconds from the ground to gone
 const shownPerType = () => Math.min(3, Math.floor(st.lvl) + 1);
 // Structures that go whole once the storm is big enough (water towers, from EF1): below that the wind strips them
 // piece by piece; from then on it leaves them standing and carries the lot off into large storage. Thrown things
@@ -6490,12 +6530,12 @@ function liftWhole(t, reach0) {
     if (!S.calm || !started) continue;
     const dx = S.origin.x - st.p.x, dz = S.origin.z - st.p.z, reach = reach0 + T.r * 0.6;
     if (dx * dx + dz * dz > reach * reach) continue;
-    if (bigAboard() >= bigMax()) continue;   // (Hurl full: it stays standing)
+    if (bigAboard() >= bigMax()) { storageFull(t); continue; }   // (Hurl full: it stays standing)
     const { parts, gain } = D.takeWhole(S, S.origin);
     const g = new THREE.Mesh(bake(parts), objMat);
     g.castShadow = true;
     g.position.copy(S.origin);
-    g.userData = { type: S.name, parts, req: T.req, gain, r: T.r, large: true, rx: 0, rz: 0, y0: 0, roll: 0, ph: Math.random() * 6 };
+    g.userData = { type: S.name, parts, req: T.req, gain, r: T.r, large: true, rx: 0, rz: 0, y0: S.origin.y, roll: 0, ph: Math.random() * 6 };
     scene.add(g);
     D.fx('dust', S.origin, 6);
     D.fx('crunch', S.origin, 0.8);
@@ -6535,8 +6575,8 @@ function fishPonds(dt) {
 }
 // something the storm picks up that isn't standing on the map (a plank off a barn, a fish from a pond):
 // it joins the swirl where it is, and once caught the pickup list and the Fling ammo, but not the DESTROYED count
-function gather(type, at) {
-  const T = TYPES[type], parts = T.build({});
+function gather(type, at, parts = TYPES[type].build({})) {
+  const T = TYPES[type];
   const g = new THREE.Mesh(bake(parts), objMat);
   g.castShadow = true;
   g.userData = { type, parts, r: T.r, gain: T.gain, large: !!T.large };
@@ -6544,17 +6584,37 @@ function gather(type, at) {
   scene.add(g);
   hold(g, false);
 }
+// A clump of cattails: each stalk within reach is pulled out on its own; the clump is redrawn without it.
+// Returns false once the last one is gone.
+function pluck(g, reach) {
+  const u = g.userData, plants = new Map(), gone = new Set();
+  g.updateMatrixWorld();
+  for (const p of u.parts) { if (!plants.has(p.stalk)) plants.set(p.stalk, []); plants.get(p.stalk).push(p); }
+  for (const [id, parts] of plants) {
+    const root = parts[0].pos, at = root.clone().applyMatrix4(g.matrixWorld);
+    if (Math.hypot(at.x - st.p.x, at.z - st.p.z) > reach) continue;
+    gone.add(id);
+    gather(u.type, at, parts.map((p) => ({ ...p, pos: p.pos.clone().sub(root) })));
+  }
+  if (!gone.size) return true;
+  u.parts = u.parts.filter((p) => !gone.has(p.stalk));
+  if (!u.parts.length) return false;
+  g.geometry.dispose();
+  g.geometry = bake(u.parts);
+  return true;
+}
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
-const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'outhouse', 'derrick', 'windmill', 'pumpjack']);
+const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set(['tumbleweed', 'bone', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
+const NO_AMMO = new Set(['tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
 const kept = [];
 function collected(type, entry) {
+  if (entry && NOT_HELD.has(type)) tally.razed++;   // (swallowed whole; what's built of pieces is counted when it's wrecked)
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
-  if (NOT_HELD.has(type) || (!entry && (type === 'silo' || type === 'watertower'))) return;   // (torn down by the wind: counted, not kept; carried off whole, it's for Hurl)
+  if (NOT_HELD.has(type) || (!entry && (type === 'silo' || type === 'watertower' || type === 'outhouse'))) return;   // (torn down by the wind: counted, not kept; carried off whole, it's for Hurl)
   pickup(type, !!entry?.large);
   if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
   else if (!entry?.large) ammo.push(entry || { type, mesh: null });
@@ -6569,21 +6629,22 @@ function updateHeld(dt, t) {
     const hf = clamp(q.y0 / H + (top - q.y0 / H) * e, 0, 1);
     const fr = funnelR(hf);
     // light things ride in the funnel; bigger ones go round its outside at full size instead of squeezing in
-    const want = fr * 0.85 + 0.2 + (c.name === 'light' ? 0 : u.r * 0.7);
-    q.r += (want - q.r) * Math.min(1, dt * 3);
+    const want = q.quick ? fr * 0.4 : fr * 0.85 + 0.2 + (c.name === 'light' ? 0 : u.r * 0.7);
+    q.r += (want - q.r) * Math.min(1, dt * (q.quick ? 10 : 3));
     q.a += dt * c.spin * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
     axisAt(hf, t, _o);
     g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H + st.base, _o.z + Math.sin(q.a) * q.r);
+    if (st.slope && hf < 0.5) g.position.y = Math.max(g.position.y, groundTop(g.position.x, g.position.z) + 0.3);
     g.rotation.x += q.spin.x * dt; g.rotation.y += q.spin.y * dt; g.rotation.z += q.spin.z * dt;
     // it counts (growth, pickup list, ready to Fling or Hurl) a moment after it leaves the ground, not once it has
     // finished climbing the funnel
     if (!u.caught && q.t >= CATCH_AFTER) caught(g);
     if (u.fading) {   // one too many to draw: it fades out, still in the inventory
       u.fading -= dt;
-      if (u.fading > 0) { g.scale.setScalar(u.fading / PHYS.fadeTime); continue; }
+      if (u.fading > 0) { g.scale.setScalar(Math.min(1, u.fading / (q.quick ? QUICK_TIME : PHYS.fadeTime))); continue; }
       if (!u.caught) caught(g);
       held.splice(i, 1);
-      if (u.entry) u.entry.mesh = null;
+      if (u.entry) { u.entry.mesh = null; if (TYPES[u.type].structure) u.entry.parts = u.parts; }   // (a building carried off whole is thrown as the same one)
       scene.remove(g); g.geometry.dispose();
     }
   }
@@ -6683,6 +6744,7 @@ addEventListener('keydown', (e) => {
   if (e.target.closest?.('.dev button,.dev summary,input') && ['Space','Enter','NumpadEnter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return;
   if (e.code === 'F3') { e.preventDefault(); D.toggleDebug(); return; }
   if (annHold) { e.preventDefault(); if (e.code === 'Space' && !e.repeat) continueAnn(); return; }   // the level-up banner is waiting: only Space dismisses it, every other key does nothing
+  const playing = started;   // (the key that starts the game doesn't also Surge)
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   // 1, 2 and R only ever arm Fling, Hurl or Special (pressing the key again keeps it armed); clicking the button still toggles
@@ -6690,13 +6752,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit2' && !e.repeat && !annHold) { setArmed('hurl'); relock('hurl'); }
   if (e.code === 'Digit3' && !e.repeat) discharge();
   if (e.code === 'KeyR' && !e.repeat && !annHold) { setArmed('special'); relock('special'); }
-  // the Composition window: C opens its Composition tab, K its Achievements tab; the same key again closes it
-  if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
-  if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'ach'), 'ach');
+  if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
   if (e.code === 'KeyO' && !e.repeat) setOptions(!optsOpen);
-  if ((e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && !TUNE.freeCam) surge();   // free cam uses Shift to fly faster
+  if (e.code === 'Space' && playing && !e.repeat && !TUNE.freeCam) surge();
   if (e.code === 'Escape') { setInventory(false); setInfo(false); setOptions(false); setMap(false); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -6717,6 +6777,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 // mouse wheel (and trackpad scroll or pinch): zoom in and out; panels on top keep their own scrolling
 addEventListener('wheel', (e) => {
   if (e.target.closest && e.target.closest('.dev, .inv, .flingmenu')) return;
+  for (const R of reels) if (R.btn.contains(e.target)) { e.preventDefault(); R.wheel(e); return; }   // over Fling or Hurl it turns the button's item picker
   e.preventDefault();   // no page scroll, and no browser zoom on a trackpad pinch
   if (!started || TUNE.freeCam) return;
   const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 4 : 1);
@@ -6774,7 +6835,7 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let tooBigAt = -99, shownCat = 0;
+let tooBigAt = -99, fullAt = -99, shownCat = 0;
 // The alert list above the storm: every alert (warnings, "now armed", ENGAGED) in one scrolling list, newest at the
 // bottom, never more than TOAST_MAX at once. A new one past that fades the top one out, and the rest slide up into
 // its place (#toast .toast.leaving in index.html); each also fades on its own after `hold` ms. The same alert again
@@ -6808,10 +6869,10 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   post: 'Fence Post', hay: 'Hay Bale', trough: 'Water Trough', deadtree: 'Dead Tree', barn: 'Barn', farmhouse: 'Farmhouse',
   semi: 'Semi truck', tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   windmill: 'Windmill', derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
-  fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattails', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
+  fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  bear: 'Black Bear', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Forest Tree', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -6825,6 +6886,7 @@ function dropPick(type) {
 // pickup list colours: green can be flung, blue can be hurled, red is scrap that only feeds the storm
 function pickup(type, large = false) {
   if (!STRUCTURES.has(type)) stat(type);
+  tally.collected++;
   const use = large ? 'hurl' : NO_AMMO.has(type) ? 'feed' : 'fling';
   let e = picks.get(type);
   if (e) {
@@ -6894,8 +6956,8 @@ function placePickups() {
 const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collected, newest last
 // Hurl: tractors, mobile homes and the like, stored out of sight, as many as the storm's size allows
 const big = [];
-// how many large things the storm can carry, by size: dust devil and EF0 3, EF1 6, EF2 5, EF3 7, EF4 9, EF5 12
-const BIG_BY_LVL = [5, 8, 12, 14, 16, 18, 24];
+// how many large things the storm can carry, by size: dust devil, EF0 ... EF5
+const BIG_BY_LVL = [10, 16, 20, 32, 40, 50, 64];
 const bigMax = () => BIG_BY_LVL[Math.min(6, Math.floor(st.lvl))];
 let bigShown = 3;
 const flingBtn = $('fling'), ammoEl = $('ammo'), hurlBtn = $('hurl'), bigEl = $('bigCount');
@@ -6905,10 +6967,11 @@ let armed = '', flingCd = 0;   // armed: '' | 'fling' | 'hurl'
 // Hurl recharges for 3 s after each throw: a shade drains off the button with the seconds left on it
 const HURL_COOLDOWN = 3;
 let hurlCd = 0;
-// Discharge (key 3): everything it throws comes from the Fling pool; recharges like Hurl, with the same draining shade
+// Discharge (key 3): it throws anything the storm holds; recharges like Hurl, with the same draining shade
 const DISCHARGE = {
   count: 16,          // things thrown at once, evenly round the circle (fewer if the storm holds fewer)
-  range: [10.5, 1.125],   // how far out they land: metres, plus this much per metre of funnel height
+  range: 13.4,         // how far out they land (metres from the middle of the storm), whatever the size below `big`: it is for clearing what crowds the storm
+  big: { lvl: 3, count: 24, range: 26.8 },   // from EF2 up: more things, twice as far
   ring: 4,            // the blast ring round the storm: this far past the funnel's foot (it spreads to twice that)
   cooldown: 5,        // seconds
 };
@@ -6931,24 +6994,26 @@ function announceArmed() {
   armedReadyShown = true;
   toast('FLING IS NOW ARMED. FLING SOMETHING!', 'arm-fling', 'toast', ARMED_SHOW * 1000);
 }
-// The hover lists over the Fling and Hurl buttons: what each holds, with the kind it throws next in its own
-// "Chambered" slot on top. A click on a kind in the list chambers it. Until something is picked it's the newest thing
-// collected; when the chambered kind runs out, the next kind in the (alphabetical) list below it moves up, wrapping.
+// Where in `pool` the thing to throw next is. Until something is picked it's the newest thing collected; when that kind
+// runs out, the next kind in alphabetical order takes over, wrapping.
+function chamberIdx(C, pool) {
+  if (!pool.length) return -1;
+  const last = (t) => { for (let i = pool.length - 1; i >= 0; i--) if (pool[i].type === t) return i; return -1; };
+  if (!C.kind) C.kind = pool[pool.length - 1].type;
+  let i = last(C.kind);
+  if (i < 0) {
+    const kinds = [...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    C.kind = kinds.find((t) => nameOf(t).localeCompare(nameOf(C.kind)) > 0) || kinds[0];
+    i = last(C.kind);
+  }
+  return i;
+}
+// The hover list over the Special button: what it holds, with the kind it uses next in its own "Chambered" slot on
+// top. A click on a kind in the list chambers it. (Fling and Hurl have an item picker instead: itemReel().)
 function chamberMenu(btn, menu, pool, emptyText) {
   const list = menu.querySelector('.fmlist'), slot = menu.querySelector('.fmchamber');
   const C = { kind: '', open: false, hide: 0 };
-  C.idx = () => {
-    if (!pool.length) return -1;
-    const last = (t) => { for (let i = pool.length - 1; i >= 0; i--) if (pool[i].type === t) return i; return -1; };
-    if (!C.kind) C.kind = pool[pool.length - 1].type;
-    let i = last(C.kind);
-    if (i < 0) {
-      const kinds = [...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
-      C.kind = kinds.find((t) => nameOf(t).localeCompare(nameOf(C.kind)) > 0) || kinds[0];
-      i = last(C.kind);
-    }
-    return i;
-  };
+  C.idx = () => chamberIdx(C, pool);
   const row = (type, n, on) => {
     const b = document.createElement(on ? 'div' : 'button');
     if (!on) b.type = 'button';
@@ -6977,7 +7042,7 @@ function chamberMenu(btn, menu, pool, emptyText) {
     clearTimeout(C.hide);
     if (!open) { C.hide = setTimeout(() => { C.open = false; menu.hidden = true; }, 180); return; }
     if (!started) return;
-    for (const other of chamberMenus) if (other !== C && other.open) other.close();   // one list at a time
+    for (const other of [...chamberMenus, ...reels]) if (other !== C && other.open) other.close();   // one list at a time
     C.open = true;
     menu.hidden = false;
     menu.style.left = (btn.offsetLeft + btn.offsetWidth / 2) + 'px';
@@ -6997,40 +7062,154 @@ function chamberMenu(btn, menu, pool, emptyText) {
   });
   return C;
 }
+// The item picker on Fling and Hurl: hovering shows a wheel of tiles with the button at its middle, the next kind it
+// holds above and the one before below, a little smaller (each in the kind's Composition colour, with its name and how
+// many of it are held). The mouse wheel turns it up or down through the button; the tile in the button is what gets
+// thrown next, and it stays there (chamberIdx picks the first). Holding nothing, the button shows its own icon, faded, and a 0.
+const REEL = { off: 65, small: 0.84, notch: 60, wait: 90, ms: 190 };   // off: a neighbour's distance from the middle (px), small: its size; notch: wheel travel for a step; wait: ms between steps; ms: a step's turn
+const reels = [];
+const reelInk = document.createElement('canvas').getContext('2d');
+function itemReel(btn, pool, title, noteText) {
+  const R = { btn, kind: '', open: false, count: 0 };   // count: how many are held of the kind in the button
+  const icon = btn.querySelector('svg'), el = document.createElement('span'), tip = document.createElement('span');
+  el.className = 'reel'; tip.className = 'reeltip';
+  tip.innerHTML = `${title}<small></small>`;
+  const note = tip.querySelector('small');
+  icon.after(tip, el);
+  R.idx = () => chamberIdx(R, pool);
+  const counts = new Map();
+  const face = (type) => {
+    const t = document.createElement('span');
+    t.className = 'rtile';
+    t.dataset.type = type;
+    if (!type) { t.append(icon.cloneNode(true)); t.style.background = getComputedStyle(btn).backgroundColor; return t; }
+    t.style.background = SWATCH[type] || '#fff';
+    // the name in plain letters, one word a line, as large as its longest word allows
+    const words = nameOf(type).split(' '), name = document.createElement('span');
+    reelInk.font = '700 100px Arial, sans-serif';
+    name.style.fontSize = Math.min(12, 5400 / Math.max(...words.map((w) => reelInk.measureText(w).width))).toFixed(1) + 'px';
+    name.className = 'rname';
+    name.textContent = words.join('\n');
+    const num = document.createElement('b');
+    num.textContent = counts.get(type) || 0;
+    t.append(name, num);
+    return t;
+  };
+  const kindsOf = () => [...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  // a tile k places above the middle (below if negative); two places off is round the back of the wheel
+  const pose = (k) => {
+    const a = Math.abs(k), y = Math.sign(k) * (a > 1 ? REEL.off + 26 * (a - 1) : REEL.off * a), s = a > 1 ? REEL.small - 0.3 * (a - 1) : 1 - (1 - REEL.small) * a;
+    return { transform: `translateY(${-y}px) scale(${s})`, opacity: a > 1 ? 2 - a : 1 };
+  };
+  let shown = '', key = '', spin = 0;
+  // show what's picked and its neighbours; `step` turns the wheel to it: 1 down, -1 up
+  R.update = (step = 0, opening = false) => {
+    counts.clear();
+    for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+    if (!pool.length) R.kind = '';
+    note.textContent = noteText();
+    const now = pool.length ? pool[R.idx()].type : '', kinds = R.open ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
+    const kind = (k) => kinds[(((at + k) % n) + n) % n], wheel = R.open && n > 1;
+    btn.classList.toggle('wheeling', wheel);
+    const k2 = wheel ? [kind(-1), now, kind(1)].join('|') : now;
+    R.count = counts.get(now) || 0;
+    for (const t of el.children) if (t.dataset.type) t.querySelector('b').textContent = counts.get(t.dataset.type) || 0;
+    if (k2 === key && !step) return;
+    const was = shown;
+    if (!step && now !== shown) step = 1;   // (the picked kind ran out: the next one rolls in)
+    key = k2; shown = now;
+    clearTimeout(spin);
+    const settle = () => { el.classList.remove('turning'); for (const t of [...el.children]) { const k = +t.dataset.k; if (Math.abs(k) > (wheel ? 1 : 0) || (!k && !t.dataset.type)) t.remove(); } };   // (empty: the button's own icon)
+    const reach = wheel ? 2 : step ? 1 : 0;
+    el.replaceChildren();
+    for (let k = -reach; k <= reach; k++) {
+      if (!wheel && k && k !== -step) continue;   // (closed: only the old face going out)
+      const t = face(wheel || !k ? kind(k) : was), to = pose(k);
+      t.dataset.k = k;
+      t.style.zIndex = 3 - Math.abs(k);
+      if (!wheel && k) to.opacity = 0;
+      Object.assign(t.style, to);
+      el.append(t);
+      if (step) t.animate([pose(clamp(k + step, -2, 2)), to], { duration: REEL.ms, easing: 'ease-out' });
+      else if (opening && k) t.animate([{ ...pose(k * 0.4), opacity: 0 }, to], { duration: 120, easing: 'ease-out' });
+    }
+    if (step) { el.classList.add('turning'); spin = setTimeout(settle, REEL.ms); } else settle();
+  };
+  R.turn = (step) => {
+    const kinds = kindsOf(), n = kinds.length;
+    if (n < 2 || !step) return;
+    R.kind = kinds[(kinds.indexOf(pool[R.idx()].type) + step + n) % n];
+    updateBar(step, R);
+  };
+  let roll = 0, last = 0, hide = 0;
+  R.wheel = (e) => {
+    if (!started) return;
+    open();
+    const now = performance.now();
+    if (now - last > 400) roll = 0;
+    roll += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+    if (Math.abs(roll) < REEL.notch || now - last < REEL.wait) { if (Math.abs(roll) < REEL.notch) last = Math.max(last, now - REEL.wait); return; }
+    R.turn(Math.sign(roll));   // scrolling down turns the wheel down, bringing the next kind in from the top
+    roll = 0; last = now;
+  };
+  R.close = () => { clearTimeout(hide); R.open = false; btn.classList.remove('reeling'); R.update(); };
+  R.reset = () => { R.kind = ''; R.update(); };
+  const open = () => {
+    clearTimeout(hide);
+    for (const other of [...chamberMenus, ...reels]) if (other !== R && other.open) other.close();   // one at a time
+    if (R.open) return;
+    R.open = true;
+    btn.classList.add('reeling');
+    R.update(0, true);
+  };
+  btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && started) open(); });
+  btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { clearTimeout(hide); hide = setTimeout(R.close, 140); } });   // (time to cross the gap to a tile)
+  // a click on the tile above or below turns to it; only the button itself engages the ability
+  el.addEventListener('pointerdown', (e) => {
+    const k = +(e.target.closest('.rtile')?.dataset.k || 0);
+    if (!k) return;
+    e.stopPropagation();
+    if (e.button === 0) R.turn(Math.sign(k));
+  });
+  reels.push(R);
+  return R;
+}
 const chamberMenus = [];
-const flingMenu = chamberMenu(flingBtn, document.getElementById('flingMenu'), ammo, 'Nothing to fling yet');
-const hurlMenu = chamberMenu(hurlBtn, document.getElementById('hurlMenu'), big, 'Nothing to hurl yet');
+const flingMenu = itemReel(flingBtn, ammo, '<em>Fling:</em> Fire small objects at a target', () => (ammo.length ? '' : 'Nothing to fling yet'));
+const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at a target', () => (big.length ? `Holding ${big.length} of ${bigMax()}` : 'Nothing to hurl yet'));
+
 // Special: the same kind of list; it holds nothing until special abilities are added
 const specials = [], specialBtn = $('special');
 const specialMenu = chamberMenu(specialBtn, document.getElementById('specialMenu'), specials, 'No special abilities yet');
 function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'cooldown'); }
 specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
 specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
-chamberMenus.push(flingMenu, hurlMenu, specialMenu);
+chamberMenus.push(specialMenu);
 // a Discharge or Surge tooltip shuts any open list at once (instead of after the usual short pause), so they never overlap
-for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of chamberMenus) if (c.open) c.close(); });
+for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of [...chamberMenus, ...reels]) if (c.open) c.close(); });
 // Discharge (key 3, or a click): throws at once, no aiming (discharge())
 function kickSlot(id) { const b = $(id); b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); }
 $('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { e.stopPropagation(); start(); discharge(); } });
 $('discharge').addEventListener('click', (e) => { if (e.detail === 0) discharge(); });
-const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMenu.update(); };
-function updateBar() {
+const updateFlingMenu = (step, turned) => { for (const R of reels) R.update(R === turned ? step : 0); specialMenu.update(); };
+function updateBar(step = 0, turned = null) {   // (turned: the item picker being turned, by `step`)
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
   armedReadyShown = ammo.length > 0;
   if (big.length && !bigWas) toast('HURL IS NOW ARMED. HURL SOMETHING!', 'arm-hurl', 'toast', ARMED_SHOW * 1000);   // Hurl went from empty to holding something: say so, every time
   bigWas = big.length;
-  ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
   flingBtn.title = '';   // (the hover list shows what's loaded instead)
-  updateFlingMenu();
-  bigEl.textContent = `${big.length}/${bigMax()}`;
+  updateFlingMenu(step, turned);
+  ammoEl.textContent = flingMenu.count;   // how many of the kind that's next, not of everything
+  bigEl.textContent = hurlMenu.count;
   hurlBtn.classList.toggle('empty', !big.length);
-  $('discharge').classList.toggle('empty', !ammo.length);
+  $('discharge').classList.toggle('empty', !(ammo.length + big.length + kept.length));
   hurlBtn.classList.toggle('armed', armed === 'hurl');
   $('special').classList.toggle('armed', armed === 'special');
-  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
+  hurlBtn.title = '';
   document.body.classList.toggle('aiming', !!armed);
+  document.body.classList.toggle('aimfling', armed === 'fling'); document.body.classList.toggle('aimhurl', armed === 'hurl');   // (the crosshair in the ability's colour, index.html)
   updateInventory();
 }
 const nameOf = (type) => NAMES[type] || type;
@@ -7084,12 +7263,12 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
-// (no longer shown anywhere; kept so achievements can be built on them)
+// (per kind, for achievements later on; `tally` holds the totals the Composition window's Stats show)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
   'dock', 'gasstore', 'gascanopy', 'gassign']);   // counted when wrecked rather than when picked up
-const stats = new Map();
+const stats = new Map(), tally = { collected: 0, thrown: 0, razed: 0 };   // razed: structures destroyed
 function stat(type) {
   stats.set(type, (stats.get(type) || 0) + 1);
 }
@@ -7146,52 +7325,40 @@ $('zoneMapClose').addEventListener('click', () => { setMap(false); mapBtn.focus(
 zoneMapEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
 const invEl = $('inv'), invBtn = $('invBtn');
-let invOpen = false, invTab = 'comp';   // which tab shows: 'comp' (what the storm is made of) or 'ach' (achievements, empty for now)
-function setInventory(open, tab) {
+let invOpen = false;
+function setInventory(open) {
   if (open && mapOpen) setMap(false);
   invOpen = open;
-  if (tab) invTab = tab;
   if (open && infoOpen) setInfo(false);
   if (open && optsOpen) setOptions(false);
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);
-  for (const b of invEl.querySelectorAll('.invtab')) {
-    const on = b.dataset.tab === invTab;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-selected', String(on));
-  }
-  // the window keeps the Composition tab's size on every tab: lay out the Composition tab, measure it, then hold
-  // that height while another tab shows
-  invEl.style.height = '';
-  $('compPanel').hidden = false;
-  $('achPanel').hidden = true;
-  updateInventory();
-  if (open && invTab !== 'comp') {
-    invEl.style.height = invEl.offsetHeight + 'px';
-    $('compPanel').hidden = true;
-    $('achPanel').hidden = invTab !== 'ach';
-  }
+  if (open) { updateInventory(); stormGif.play(); } else { stormGif.stop(); ringMouse.on = false; ringTip(); }
 }
-for (const b of invEl.querySelectorAll('.invtab')) b.addEventListener('click', () => setInventory(true, b.dataset.tab));
+// the clip in the middle of the ring: things the storm picks up, from the game's own models (gauge.js)
+const stormGif = stormClip($('compStorm'), () => [
+  ['cow', 1.25, 0.6, 1, 1], ['crate', 0.62, 0.3, 2, 2], ['tire', 0.55, 0.16, 2, 3], ['hay', 0.7, 0.86, 1, 2], ['wheel', 0.65, 0.46, 2, 1],
+  ['junkcar', 1.15, 0.78, 1, 1], ['plank', 0.7, 0.08, 2, 2], ['fridge', 0.65, 0.7, 2, 1]
+].map(([type, size, h, turns, spin]) => ({ geo: bake(modelBuild('type:' + type, { variant: 0 }).parts), size, h, turns, spin })));
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
-  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile']],
+  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'outhouse']],
   ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox',
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'meat', 'grain']],
   ['Stone', ['boulder', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
 function updateInventory() {
   const all = [...ammo, ...big, ...kept], total = all.length;
-  // (the total is still tracked and shown in the window; the button itself shows no count)
   if (!invOpen) return;
+  updateStats();
   // every category is listed from the start (at 0% until something of it is caught)
   const cats = new Map(MAKEUP.map(([cat]) => [cat, { w: 0, items: new Map() }]));   // category -> { w: its weight, items: Map(type -> count) }
   let wSum = 0;
@@ -7201,12 +7368,14 @@ function updateInventory() {
     c.w += w; wSum += w;
     c.items.set(e.type, (c.items.get(e.type) || 0) + 1);
   }
-  $('invSub').textContent = total ? `${total} ITEM${total > 1 ? 'S' : ''}` : '';
   $('invEmpty').hidden = total > 0;
   const pct = (w) => { if (!wSum) return '0%'; const v = w / wSum * 100; return v > 0 && v < 1 ? '<1%' : Math.round(v) + '%'; };
   const grid = $('invGrid');
   grid.textContent = '';
-  for (const [cat, c] of [...cats].sort((a, b) => b[1].w - a[1].w)) {
+  const order = [...cats].sort((a, b) => b[1].w - a[1].w);
+  const ring = order.filter(([, c]) => c.w > 0).map(([cat, c]) => ({ cat, pct: pct(c.w), share: c.w / wSum, color: catColor(cat) })), look = JSON.stringify(ring);
+  if (look !== ringShown) { ringShown = look; ringSlices = ring; ringAt = drawRing($('compRing'), ring); ringTip(); }   // the ring's slices, in the list's order
+  for (const [cat, c] of order) {
     const shut = compClosed.has(cat);
     const head = document.createElement('button');
     head.type = 'button';
@@ -7223,6 +7392,39 @@ function updateInventory() {
       grid.append(row);
     }
   }
+}
+// the Stats under the ring (the storm's size and wind change by themselves, so they're refreshed while the window is open)
+function updateStats() {
+  if (!invOpen) return;
+  const l = Math.min(st.vis, MAX_LVL), rows = [['ITEMS HELD', ammo.length + big.length + kept.length], ['ITEMS COLLECTED', tally.collected], ['ITEMS THROWN', tally.thrown],
+    ['STRUCTURES DESTROYED', tally.razed], ['STORM SIZE', CATS[Math.floor(l)].name], ['WIND SPEED', Math.round(mph(l)) + ' MPH']];
+  const html = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  if (html !== statsShown) { statsShown = html; $('compStats').innerHTML = html; }
+}
+let statsShown = '';
+setInterval(updateStats, 250);
+let ringShown = '', ringSlices = [], ringAt = () => -1;
+// the ring's tooltip: the item type under the cursor, moving with it (and kept right while the slices change under it)
+const ringTipEl = $('ringTip'), ringMouse = { x: 0, y: 0, on: false };
+function ringTip() {
+  const b = $('compRing').getBoundingClientRect(), s = ringMouse.on && invOpen && b.width ? ringSlices[ringAt((ringMouse.x - b.left) / b.width, (ringMouse.y - b.top) / b.height)] : null;
+  ringTipEl.hidden = !s;
+  if (!s) return;
+  ringTipEl.innerHTML = `<b class="cat-${s.cat.toLowerCase()}">${s.cat.toUpperCase()}</b> ${s.pct}`;
+  ringTipEl.style.left = Math.min(ringMouse.x + 16, innerWidth - ringTipEl.offsetWidth - 6) + 'px';
+  ringTipEl.style.top = Math.max(6, ringMouse.y - ringTipEl.offsetHeight - 8) + 'px';
+}
+for (const type of ['pointermove', 'pointerdown', 'pointerleave']) $('compRing').parentElement.addEventListener(type, (e) => { Object.assign(ringMouse, { x: e.clientX, y: e.clientY, on: type !== 'pointerleave' }); ringTip(); });
+const catColors = new Map();
+function catColor(cat) {   // a category's colour, from its header's style (.cat-... in index.html)
+  if (!catColors.has(cat)) {
+    const e = document.createElement('i');
+    e.className = 'cat-' + cat.toLowerCase();
+    invEl.append(e);
+    catColors.set(cat, getComputedStyle(e).color);
+    e.remove();
+  }
+  return catColors.get(cat);
 }
 // category headers fold and unfold their lists (and stay that way while the window is rebuilt)
 const compClosed = new Set();
@@ -7257,13 +7459,20 @@ $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   //
 flingBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('fling'); });   // keyboard Enter/Space on the button
 hurlBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('hurl'); });
 
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 // the point on the ground under screen point (cx, cy); null if that's sky
 function groundAt(cx, cy, out = new THREE.Vector3()) {
   camera.updateMatrixWorld();
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  return ray.ray.intersectPlane(groundPlane, out);
+  // walk the ray to the ground itself, so aiming works up on the hills as it does on the plains
+  const { origin: a, direction: d } = ray.ray, under = (k) => a.y + d.y * k <= groundTop(a.x + d.x * k, a.z + d.z * k);
+  for (let k = 0, step = 1; k < 2500; k += step, step = Math.max(1, k * 0.02)) if (under(k + step)) {
+    let lo = k, hi = k + step;
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (under(mid)) hi = mid; else lo = mid; }
+    return out.copy(a).addScaledVector(d, hi);
+  }
+  return null;
 }
 function fireAt(cx, cy, mode = 'fling') {
   if (mode === 'special') { useSpecial(); return; }   // (no special abilities yet: just says so)
@@ -7289,7 +7498,8 @@ function fireAt(cx, cy, mode = 'fling') {
   updateBar();
 }
 // One thing out of the storm (an ammo or big entry, already taken out of its pool), thrown along dir to land d metres out
-function launchShot(entry, dir, d, hurl) {
+function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot of the storm, not from up in the swirl (Discharge)
+  tally.thrown++;
   const type = entry.type, T = TYPES[type];
   let m = entry.mesh;
   if (m) {   // straight out of the swirl, from where it is
@@ -7297,7 +7507,7 @@ function launchShot(entry, dir, d, hurl) {
     if (k >= 0) held.splice(k, 1);
     m.userData.fading = 0;
   } else {
-    const parts = T.build({});   // not drawn any more: rebuild it at the funnel's edge
+    const parts = entry.parts || T.build({});   // not drawn any more: rebuild it at the funnel's edge
     m = new THREE.Mesh(bake(parts), objMat);
     m.castShadow = true;
     m.userData = { type, parts, r: T.r };
@@ -7306,6 +7516,11 @@ function launchShot(entry, dir, d, hurl) {
   }
   m.scale.setScalar(1);
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
+  if (low) {
+    m.position.copy(st.p).addScaledVector(dir, funnelR(0) + 0.6);
+    m.position.y = landTop(m.position.x, m.position.z) + Math.max(1, m.userData.r * 0.6);
+    land.y = landTop(land.x, land.z);
+  }
   const u = m.userData;
   u.hurl = hurl;
   u.arc = weightOf(type) >= PHYS.heavyShot.min;
@@ -7325,24 +7540,27 @@ function launchShot(entry, dir, d, hurl) {
   addOutline(m);   // white edge while it flies, so you can follow it
   shots.push(m);
 }
-// Discharge (3): an area attack. Up to DISCHARGE.count things from the Fling pool burst out of the storm at once,
+// Discharge (3): an area attack. Up to DISCHARGE.count things from everything the storm holds (all that counts in
+// the Composition window: Fling ammo, Hurl's large things and the growth-only bits) burst out of the storm at once,
 // evenly round a circle (each a different way, the circle turned at random each time), with a blast ring on the
 // ground round the storm. No chamber: each pick is whatever the storm holds most of at that moment.
 function discharge() {
   if (annHold) return;
   lockOnly('discharge'); { const b = $('discharge'); b.classList.remove('lockpulse'); void b.offsetWidth; b.classList.add('lockpulse'); }   // the lock-on plays once per press, cooldown or not (index.html)
   if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
-  if (!ammo.length) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
-  const n = Math.min(DISCHARGE.count, ammo.length), d = DISCHARGE.range[0] + H * DISCHARGE.range[1], turn = Math.random() * Math.PI * 2;
+  const pools = [ammo, big, kept], total = ammo.length + big.length + kept.length;
+  if (!total) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
+  const { count, range: d } = st.lvl >= DISCHARGE.big.lvl ? DISCHARGE.big : DISCHARGE, n = Math.min(count, total), turn = Math.random() * Math.PI * 2;
   for (let k = 0; k < n; k++) {
     const counts = new Map();
-    for (const e of ammo) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+    for (const pool of pools) for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
     let most = null;
     for (const [t, c] of counts) if (!most || c > counts.get(most)) most = t;
-    let i = ammo.length - 1;
-    while (ammo[i].type !== most) i--;   // (the newest of that kind)
+    const from = pools.find((pool) => pool.some((e) => e.type === most));
+    let i = from.length - 1;
+    while (from[i].type !== most) i--;   // (the newest of that kind)
     const a = turn + (k / n) * Math.PI * 2;
-    launchShot(ammo.splice(i, 1)[0], new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), d, false);
+    launchShot(from.splice(i, 1)[0], new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), d, false, true);
   }
   impactBurst(st.p.clone().setY(0), funnelR(0) + DISCHARGE.ring);   // the blast round the storm itself
   dischargeCd = DISCHARGE.cooldown;
@@ -7385,7 +7603,14 @@ function strain(g, t, dt, need, dx, dz) {
   if (d > funnelR(0) + u.r) { const s = 0.5 * k * dt; g.position.x -= (dx / d) * s; g.position.z -= (dz / d) * s; }
   u.shedT = (u.shedT ?? rr(0.3, 1)) - dt * k;
   if (u.shedT <= 0) { u.shedT = rr(0.7, 1.5); shedPart(g); }
-  if (t - tooBigAt > 6) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); }
+  if (st.lvl < need) tooHeavy(t);   // (not when it's only that Hurl is full)
+}
+// something it could lift is in reach, but Hurl holds all it can: a line in the alert list, at most every 4 s
+function storageFull(t) {
+  if (t - fullAt > 4 && started) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
+}
+function tooHeavy(t) {
+  if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); }
 }
 // one of a vehicle's loose parts tears off: it becomes a free piece for the wind (destruct.js) and is gone from the vehicle
 function shedPart(g) {
@@ -7449,6 +7674,8 @@ function shakeThing(g, t) {
 // Tractors the same way: wrecked by thrown things, they come apart into tires and an engine.
 // (Sucked up whole instead, they stay in one piece for Hurl.)
 const BREAKS = {
+  // a longhorn goes down to its third direct Fling (or Discharge) hit, whatever is thrown (hits), or to one Hurl
+  cow: { hits: 3, contents: ['meat', 'meat', 'meat', 'bone', 'bone'] },
   // each takes hp of damage: a thrown thing does its load / 3.5 (heavier ammo, fewer hits); a Hurl always at least 1
   mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
   semi: { hp: 5, contents: ['tire','tire','tire','tire','engine','scrap'], msg: 'SEMI WRECKED!' },
@@ -7464,6 +7691,7 @@ const BREAKS = {
   derrick: { hp: 3, contents: Array(8).fill('scrap'), msg: 'OIL DERRICK WRECKED!' },
 };
 function breakOpen(o) {
+  if (STRUCTURES.has(o.userData.type)) tally.razed++;
   stat(o.userData.type);   // a trailer broken open or a tractor wrecked
   const c = o.position.clone();
   shatter(o, c.clone().setY(-1), 6);
@@ -7489,11 +7717,13 @@ function spill(c, from, skip = 0) {
   const B = BREAKS[from];
   st.shake = Math.max(st.shake, 0.4);
   for (const type of B.contents.slice(skip)) toss(type, c);
-  wrecked(B.msg);
+  if (B.msg) wrecked(B.msg);
 }
 // the top of the land, or the sea's surface over the sea
 const _sea = new THREE.Vector3();
 const landTop = (x, z) => Math.max(heightAt(x, z), land.lakeY(x,z), seaDepth(x, z) > 0 ? WATER_Y : -Infinity);
+// ...and never under the ground as it's drawn (its cells cut across the hollows)
+const groundTop = (x, z) => Math.max(landTop(x, z), land.surfaceY(x, z));
 // something falls in the sea: a splash, then the light and wooden float off bobbing, the rest sinks out of sight
 const FLOATS = new Set(['tumbleweed', 'crate', 'hay', 'plank', 'branch', 'debris', 'driftwood', 'rowboat', 'buoy', 'wheel', 'deadtree', 'pine']);
 const afloat = [];
@@ -7679,6 +7909,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
+const FRAGILE = new Set(['hay', 'trough']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
@@ -7703,6 +7934,15 @@ function smash(m, u) {
     if (d > far) continue;
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
+    if (B?.hits) {
+      if (!u.hurl && d > R) continue;   // (a near miss doesn't count)
+      ou.hp = u.hurl ? 0 : (ou.hp ?? B.hits) - 1;
+      if (ou.hp > 0) { if (ou.cow) { ou.cow.trot = Math.max(ou.cow.trot || 0, 2); ou.cow.wait = 0; } continue; }   // stung: it trots off
+      things.splice(k, 1);
+      breakOpen(o);
+      hits++;
+      continue;
+    }
     if (B) {   // mobile homes and tractors: dented and knocked askew, until enough hits break them open
       ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
       if (ou.hp > 0) {
@@ -7714,7 +7954,7 @@ function smash(m, u) {
       hits++;
       continue;
     }
-    if (ou.large || (!u.hurl && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
+    if ((ou.large && !FRAGILE.has(ou.type)) || (!u.hurl && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
     things.splice(k, 1);
     shatter(o, m.position, 7);
     hits++;
@@ -7958,8 +8198,9 @@ function edges(dt, t) {
   st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
   if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why, 'cooldown'); }
   // the funnel's foot rides up the hills, and on the water's surface at sea
-  const gy = landTop(p.x,p.z);
-  st.base += (gy - st.base) * (1 - Math.exp(-6 * dt));
+  const gy = groundTop(p.x, p.z), wide = W * 3;
+  st.base += (gy - st.base) * (1 - Math.exp(-(gy > st.base ? 22 : 9) * dt));   // (quick to climb, or its foot is buried)
+  st.slope = [[wide, 0], [-wide, 0], [0, wide], [0, -wide]].some(([x, z]) => Math.abs(groundTop(p.x + x, p.z + z) - gy) > 0.1);
   st.wet += ((dep > 0.05 ? 1 : 0) - st.wet) * (1 - Math.exp(-3 * dt));
   // over the water: a ring of spray at its foot, mist hanging round it, sea water drawn up the funnel
   if (st.wet > 0.3 && started && (sprayT -= dt) <= 0) {
@@ -8024,6 +8265,7 @@ function step(dt, t) {
     q.a += dt * (7 + 4 * q.s) / (0.4 + r * 0.25);
     axisAt(q.h, t, o);
     dummy.position.set(o.x + Math.cos(q.a) * r, q.h * H, o.z + Math.sin(q.a) * r);
+    if (st.slope && q.h < 0.4) dummy.position.y = Math.max(dummy.position.y, groundTop(dummy.position.x, dummy.position.z) - st.base);
     dummy.rotation.set(q.a, q.a * 1.3, 0);
     // dust devils fray out at the top; tornadoes fill out
     const sz = q.z * W * (0.4 + q.h * 0.9) * (1 - (1 - kT) * q.h * 0.55);
@@ -8041,6 +8283,7 @@ function step(dt, t) {
     // the debris skirt reaches out to 2.25x the funnel's width (it was 4.5x), still hugging the funnel inside
     const r = (DUST_IN + (q.r - 1.2) * (DUST_OUT - DUST_IN) / 3.3) * W * (1 + q.y * 0.6) * (1 + 0.4 * st.wet);
     dummy.position.set(st.p.x + Math.cos(q.a) * r, q.y * H * 0.22, st.p.z + Math.sin(q.a) * r);
+    if (st.slope) dummy.position.y += groundTop(dummy.position.x, dummy.position.z) - st.base;   // the skirt lies along the slope
     dummy.rotation.set(q.a * 2, q.a, 0);
     dummy.scale.setScalar(q.z * W * 0.45 * (1 - q.y * 0.5));
     dummy.updateMatrix();
@@ -8087,23 +8330,34 @@ function step(dt, t) {
       if (g.position.z > PLAINS.z1) g.position.z -= PLAINS.z1 - PLAINS.z0;
     }
     const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
-    const reach = u.type === "coyote" ? .8 : reach0 + u.r * 0.6;
+    const reach = u.type === "coyote" ? .8 : reach0 + (u.type === 'cattail' ? 2.7 : u.r * 0.6);
     if (dx * dx + dz * dz > reach * reach) {
-      if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; if (u.large) g.position.y = u.y0; u.shaking = false; }
+      if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; if (u.large && !u.cow) g.position.y = u.y0; u.shaking = false; }
       continue;
     }
     if (u.standing) releaseTree(g);
+    if (u.type === 'cattail') {   // pulled out stalk by stalk
+      if (started && !pluck(g, reach0)) { if (u.mapId) hooks.room?.removed(u.mapId); things.splice(i, 1); dropMesh(g); }
+      continue;
+    }
     if (u.large) {   // tractors and mobile homes: lifted whole once the storm is big enough, until then they strain
       const need = liftLevel(u.type);
       if (st.lvl >= need && started) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+        storageFull(t);
       }
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
         if (stripBranch(g, t)) continue;
-        if (st.lvl >= STUMP_LVL && bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+        if (st.lvl >= STUMP_LVL) {
+          if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
+          storageFull(t); shakeThing(g, t); continue;   // (light enough: just no room)
+        }
       }
-      strain(g, t, dt, need, dx, dz);
+      if (u.cow) {   // a beast too heavy yet (or no room for it) only shudders: never dragged through its fence
+        shakeThing(g, t);
+        if (st.lvl < need) tooHeavy(t);
+      } else strain(g, t, dt, need, dx, dz);
       continue;
     }
     if (u.scrap && u.req <= st.lvl && started) { tearScrap(g, t, i); continue; }
@@ -8117,7 +8371,7 @@ function step(dt, t) {
       g.rotation.x = u.rx + Math.sin(t * 31 + i) * amp;
       g.rotation.z = u.rz + Math.cos(t * 27 + i) * amp;
       u.shaking = true;
-      if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); }
+      tooHeavy(t);
     }
   }
   herdApart();   // after the cattle have moved, so none is drawn inside another
@@ -8150,6 +8404,8 @@ resize();
 lookFx.setDither(TUNE.pixel);
 const setLook = (opts) => lookFx.set(opts);
 const _sv = new THREE.Vector3();
+const CAM_PITCH = 0.42, CAM_STEEP = 0.72, CAM_NEAR = 0.4;   // looking down at (radians); at most; and the closest it comes in
+let camTip = CAM_PITCH, camPull = 1;
 function updateCamera(dt) {
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
   const targetD = TUNE.zoom > 0 ? TUNE.zoom : (30 + H * 2.6) * portrait;
@@ -8161,25 +8417,34 @@ function updateCamera(dt) {
   if (TUNE.freeCam && hooks.freeCam) {
     hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
   } else {
-    const pitch = 0.42;
     if (snapCam) { camFocus.set(st.p.x, Math.max(0, st.base), st.p.z); camYawCur = camYaw; }
     else {
       camFocus.lerp(_sv.set(st.p.x, Math.max(0, st.base), st.p.z), 1 - Math.exp(-3 * dt));
       camYawCur += Math.atan2(Math.sin(camYaw - camYawCur), Math.cos(camYaw - camYawCur)) * (1 - Math.exp(-10 * dt));
     }
-    const ring = camD * Math.cos(pitch);
-    want.set(camFocus.x + Math.sin(camYawCur) * ring, camFocus.y + camD * Math.sin(pitch), camFocus.z + Math.cos(camYawCur) * ring);
-    want.y = Math.max(want.y, heightAt(want.x, want.z) + 8 + camD * 0.08);   // never inside the hills behind
-    if (snapCam) { camPos.copy(want); snapCam = false; }
-    camPos.set(want.x, camPos.y + (want.y - camPos.y) * (1 - Math.exp(-6 * dt)), want.z);   // only rising over hills is eased
+    // With a hill behind it the camera tips up a little to see over; where that isn't enough it comes in closer.
+    // It never climbs above the storm to look straight down.
+    const sx = Math.sin(camYawCur), sz = Math.cos(camYawCur), reach = camD * Math.cos(CAM_PITCH), clear = (8 + camD * 0.08) / reach, top = Math.tan(CAM_STEEP);
+    let rise = Math.tan(CAM_PITCH), pull = 1, last = 0;
+    for (let i = 1; i <= 24; i++) {
+      const r = reach * i / 24, t = (groundTop(camFocus.x + sx * r, camFocus.z + sz * r) - camFocus.y) / r + clear;
+      if (t > top) { pull = Math.max(CAM_NEAR, (i - 1 + (i > 1 ? Math.max(0, top - last) / (t - last) : 0)) / 24); rise = top; break; }
+      rise = Math.max(rise, t); last = t;
+    }
+    const ease = snapCam ? 1 : 1 - Math.exp(-4 * dt);
+    camTip += (Math.atan(rise) - camTip) * ease; camPull += (pull - camPull) * ease;
+    snapCam = false;
+    const d = camD * camPull, ring = d * Math.cos(camTip);
+    camPos.set(camFocus.x + sx * ring, camFocus.y + d * Math.sin(camTip), camFocus.z + sz * ring);
+    camPos.y = Math.max(camPos.y, groundTop(camPos.x, camPos.z) + 2.5);   // (and never in the ground)
     camera.position.copy(camPos);
     if (TUNE.shake && st.shake > 0.01) {
       const a = st.shake * (0.25 + H * 0.02);
       camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a;
     }
-    look3.set(st.p.x, H * 0.38, st.p.z);
+    look3.set(st.p.x, camFocus.y + H * 0.38, st.p.z);
     camera.lookAt(look3);
-    focus.set(st.p.x, 0, st.p.z);
+    focus.set(st.p.x, camFocus.y, st.p.z);
   }
   sky.position.copy(camera.position);
   // The near plane moves out with the camera: depth precision is spent where the ground is, not in the first metre,
@@ -8204,7 +8469,7 @@ function updateCamera(dt) {
   }
   // centred on the focus, snapped to whole shadow-map texels across the light, so shadows don't crawl as the storm moves
   const texel = 2 * ext / sun.shadow.mapSize.x;
-  _sv.set(focus.x, 0, focus.z).applyMatrix4(SUN_INV);
+  _sv.set(focus.x, TUNE.freeCam ? 0 : focus.y, focus.z).applyMatrix4(SUN_INV);
   _sv.x = Math.round(_sv.x / texel) * texel; _sv.y = Math.round(_sv.y / texel) * texel;
   _sv.applyMatrix4(SUN_ROT);
   sun.target.position.copy(_sv);
@@ -8449,9 +8714,9 @@ function resetAll() {
   st.destroyed = 0;
   ammo.length = 0;
   kept.length = 0;
-  flingMenu.kind = hurlMenu.kind = '';
+  flingMenu.reset(); hurlMenu.reset();
   armedReadyShown = false; bigWas = 0;
-  stats.clear();
+  stats.clear(); Object.assign(tally, { collected: 0, thrown: 0, razed: 0 });
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
   big.length = 0;
@@ -8464,6 +8729,7 @@ function teleport(x, z, yaw) {
   if (yaw !== undefined) camYaw = yaw;
   if (!inValley(x, z)) { x = clamp(x, BOUNDS.x0, PLAINS.x1); z = clamp(z, BOUNDS.z0, SHORE_Z + SEA_MAX); }
   st.p.set(x, 0, z);
+  st.base = groundTop(x, z);
   st.v.set(0, 0, 0);
   snapCam = true;
 }
@@ -8654,7 +8920,7 @@ function addStructure(name, defs, m, origin) {
     if (strength !== Infinity) d.str = strength * spec.strMult;
   }
   return D.add(defs, m, { name, origin, gain: spec.gain ?? 15, tall: !!spec.structure,
-    whole: spec.whole, salvType: spec.salvType, planks: spec.planks ?? 15, wreckAt: name === 'farmhouse' ? 0.6 : 0.75 });
+    whole: spec.whole, salvType: spec.salvType, planks: spec.planks ?? (name === 'farmhouse' ? HOUSE.planks : 15), wreckAt: name === 'farmhouse' ? 0.6 : 0.75 });
 }
 // Map additions use the same seeded geometry in the editor and in play.
 function mapCrow(item,index){
@@ -8722,7 +8988,7 @@ function shareFencePosts(items){
   const has=(x,z)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(taken.get((cell(x)+i)+','+(cell(z)+j))?.some(p=>Math.hypot(p[0]-x,p[1]-z)<.25))return true;return false;};
   for(const S of D.structures)if(S.name==='fence')for(const pc of S.pieces)if(!pc.state&&pc.ground)add(pc.p.x,pc.p.z);
   const changed=[];
-  for(const item of items){
+  for(const item of [...items.filter(o=>o.rails),...items.filter(o=>!o.rails)]){   // (rail fences keep the full posts: theirs are taller)
     if(item.type!=='fence')continue;
     const at=[],pts=item.points;
     for(let k=1;k<pts.length;k++){

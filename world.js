@@ -726,11 +726,17 @@ export function buildLand(scene) {
   const changed=new Set();
   const key=(x,z)=>Math.floor(x/CELL)*10000+Math.floor(z/CELL);
   const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),tone=new THREE.Color();
+  let later=null;
   function writeCell(s,i,j,paint,stroke){
     const {xs,zs,hs,geo}=s,n=xs.length,k=j*n+i,first=6*(j*(n-1)+i);
     const {position:p,normal,color,landKind}=geo.attributes;
     if(!s.before.has(first)){
       s.before.set(first,[normal.array.slice(first*3,first*3+18),color.array.slice(first*3,first*3+18),landKind.array.slice(first,first+6)]);
+    }
+    if(later&&!palette[paint]){   // replaying a whole map: each cell takes its final shape once, at the end
+      if(paint==='restore'){const [,col,kinds]=s.before.get(first);color.array.set(col,first*3);landKind.array.set(kinds,first);}
+      if(!later.has(s))later.set(s,new Set());
+      later.get(s).add(k);return;
     }
     const ids=[k,k+n,k+1,k+n,k+n+1,k+1];
     const [norm,col,kinds]=s.before.get(first);
@@ -768,7 +774,7 @@ export function buildLand(scene) {
   const detail=new Map();
   const address=(i,j)=>i*10000+j;
   function stamp([tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]){
-    api.cover?.stamp([tool,x,z,r,strength]);
+    api.cover?.stamp([tool,x,z,r,strength,tint]);
     if(tool==='tufts'||tool==='mow')return;
     if(api.useMask&&(palette[tool]||tool==='restore'))paintWeights(tool,x,z,r,tool==='restore'?0:edge);
     const fill=!!palette[tool]||tool==='dirt'||tool==='erase';
@@ -843,9 +849,13 @@ export function buildLand(scene) {
           const plane=level;
           const cell=reach(s,i,j),deep=r-cell-2;
           if(d<deep)hs[k]=Math.min(s.wet.has(k)?hs[k]:Infinity,plane-.09-strength*(1-smooth(d/deep,.24,1)));
-          else if(s.wet.has(k)||d>=r+4+cell)continue;
-          else hs[k]=d<r-2?plane-.09:d<r+5?plane-.04:Math.max(hs[k],plane-.04);   // (further out, only fill hollows)
-          s.wet.set(k,plane);
+          else if(d>=r+4+cell||d>=r+5&&s.wet.has(k))continue;
+          else if(d>=r+5)hs[k]=Math.max(hs[k],plane-.04);   // (further out, only fill hollows)
+          else{   // what an earlier dab only filled round its edge still has to go under when the brush reaches it
+            const y=plane-(d<r-2?.09:.04);
+            hs[k]=s.wet.has(k)?Math.min(hs[k],y):y;
+          }
+          s.wet.set(k,Math.min(plane,s.wet.get(k)??Infinity));
         }else{
           const held=tool==='lower'&&hs[k]>=s.wet.get(k)-.1;   // the ground that holds up a lake's bank can't be dug out from under it
           hs[k]=Math.max(held?hs[k]:-100,Math.min(800,hs[k]+(tool==='raise'?1:-1)*strength*f));
@@ -862,8 +872,8 @@ export function buildLand(scene) {
     for(const [s,k,y,i,j] of smoothValues)for(const u of [i-1,i])for(const v of [j-1,j])
       if(u>=0&&u<s.xs.length-1&&v>=0&&v<s.zs.length-1)writeCell(s,u,v,null);
   }
-  function flush(){
-    api.stockCuts?.flush();api.ponds?.flush();
+  function flush(live=false){   // live: mid-stroke, when the water's plants can wait
+    api.stockCuts?.flush();api.ponds?.flush(live);
     const pos=[],col=[];
     for(const s of surfaces){
       if(!s.base)continue;
@@ -933,7 +943,12 @@ export function buildLand(scene) {
       s.wet.clear();s.before.clear();
     }
     changed.clear();
-    for(const op of stamps)stamp(op);
+    later=new Map();
+    try{for(const op of stamps)stamp(op);}
+    finally{
+      const cells=later;later=null;
+      for(const [s,ks] of cells)for(const k of ks)writeCell(s,k%s.xs.length,Math.floor(k/s.xs.length),null);
+    }
     flush();
   }
 

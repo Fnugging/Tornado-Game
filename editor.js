@@ -418,7 +418,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   const cutPieces=new Set();
   function cutBase(x,z,r){
-    for(const s of G.D.structures)if(s.name==='fence'){
+    for(const s of G.D.structures)if(s.name==='fence'&&Math.hypot(x-s.center.x,z-s.center.z)<=r+s.radius+4){
       const gone=new Set();
       s.pieces.forEach((pc,i)=>{
         const dx=x-pc.p.x,dz=z-pc.p.z;
@@ -437,6 +437,16 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         }
       });
     }
+  }
+  // The level a new stroke's water stands at: the lake's it starts in or beside, or else just under the ground there.
+  function waterLevel([x,z]){
+    const ground=land.surfaceY(x,z)-.045;
+    let y=land.lakeY(x,z);
+    for(let ring=1;y===-Infinity&&ring<=3;ring++)for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,d=(radius+2)*ring/3,v=land.lakeY(x+Math.cos(a)*d,z+Math.sin(a)*d);
+      if(Math.abs(v-ground)<1.5){y=v;break;}
+    }
+    return y===-Infinity?ground:y;
   }
   function brushDab(x,z){
     const type=brushSelect.value;
@@ -486,7 +496,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(items.length>=2000)say('Map limit reached · 2,000 objects.');
     }else{
       if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
-      const op=[type,round(x),round(z),radius,['lake','stream'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,parseInt(color.value.slice(1),16)];
+      const op=[type,round(x),round(z),radius,['lake','stream','tufts'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,type==='tufts'?0:parseInt(color.value.slice(1),16)];
       if(type==='stream'||type==='dirt')op.push(...(stroke.dir||[0,0]));
       terrain.push(op);land.stamp(op);
     }
@@ -504,13 +514,14 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     stroke.last=target;
     if(mode!=='paint'){
-      land.flush();
+      land.flush(true);
       for(let i=0;i<items.length;i++)if(items[i].lock)pose(views[i],items[i]);
     }
   }
   function endStroke(){
     if(!stroke)return;
     const before=stroke.before;stroke=null;
+    if(mode!=='paint')land.flush();
     if(before!==snapshot()){
       remember(before);alignWorld();
       if(mode!=='paint'){
@@ -1290,7 +1301,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(tools[mode]&&target){
       if(['lake','stream'].includes(brushSelect.value))rememberColor();
       canvas.setPointerCapture(e.pointerId);
-      stroke={before:snapshot(),id:e.pointerId,level:round(Math.max(land.lakeY(...target),land.surfaceY(...target)-.045))};
+      stroke={before:snapshot(),id:e.pointerId,level:round(waterLevel(target))};
       paintTo(target);return;
     }
     if(mode==='carry'&&target){
@@ -1356,7 +1367,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(e.code==='Escape'&&stroke){
       const prev=stroke.before,tool=mode;stroke=null;rebuild(JSON.parse(prev));mode=tool;updateBrush();sync();e.preventDefault();e.stopImmediatePropagation();return;
     }
-    if(['Digit1','Digit2','Digit3','KeyR','KeyC','KeyK','KeyI','KeyM','KeyO'].includes(e.code) && !e.ctrlKey && !e.metaKey){
+    if(['Digit1','Digit2','Digit3','KeyR','KeyC','KeyI','KeyM','KeyO'].includes(e.code) && !e.ctrlKey && !e.metaKey){
       e.stopImmediatePropagation();return;
     }
     if(stroke)return;
