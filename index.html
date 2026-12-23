@@ -158,9 +158,9 @@ body:not(.playing) .zonebar{display:none}
 /* every window's frame: a raised bevel lit from the top left, then a flat face (the window's own background), with the
    panels sunk into it: each has a mitred bevel of its own, dark above and left, light below and right. Two panels side by
    side leave a strip of face between them, so a bar and the frame it meets are one piece. --bv-*: light, face, shade */
-.inv,.zonemap{--bv-hi:#fbf8ff;--bv-face:#b9aec8;--bv-lo:#6f6283;padding:5px;border:3px solid;border-color:var(--bv-hi) var(--bv-lo) var(--bv-lo) var(--bv-hi);background:var(--bv-face)}
-.inv:not(.compwin)::before,.zonemap::before{content:"";position:absolute;inset:3px;z-index:-1}
-.inv:not(.compwin)::before,.zonemap::before,.comptop,.compfoot,.complist{background:#2a2238;border:2px solid;border-color:var(--bv-lo) var(--bv-hi) var(--bv-hi) var(--bv-lo)}
+.inv,.zonemap{--bv-hi:#fbf8ff;--bv-face:#b9aec8;--bv-lo:#6f6283;padding:3px;border:1px solid;border-color:var(--bv-hi) var(--bv-lo) var(--bv-lo) var(--bv-hi);background:var(--bv-face)}
+.inv:not(.compwin)::before,.zonemap::before{content:"";position:absolute;inset:2px;z-index:-1}
+.inv:not(.compwin)::before,.zonemap::before,.comptop,.compfoot,.complist{background:#2a2238;border:1px solid;border-color:var(--bv-lo) var(--bv-hi) var(--bv-hi) var(--bv-lo)}
 .invhead{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 8px 8px 12px;border-bottom:1px solid #1a1424;box-shadow:0 1px 0 rgba(255,255,255,.2)}
 .invhead b{font-weight:400;font-size:12px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
 .invclose{flex:none;width:28px;height:28px;padding:0;display:grid;place-items:center;color:#fff;background:linear-gradient(#8a7ca0,#65577b);border:2px solid;border-color:#d9cfe8 #40354f #40354f #d9cfe8;border-radius:3px;cursor:var(--cur-hand)}
@@ -205,7 +205,7 @@ body:not(.playing) .mapbtn{display:none}
 .zmwrap{position:relative;display:flex;justify-content:center;padding:10px 12px 12px}
 /* the map sits centred in the space between the growth bar (bottom 56px) and the action buttons (top 124px up), the
    same gap above and below */
-.zonemap canvas{position:static;display:block;width:auto;height:max(160px,min(calc(100vh - 303px),680px));aspect-ratio:1/2;border:2px solid rgba(255,255,255,.35);image-rendering:pixelated}
+.zonemap canvas{position:static;display:block;width:auto;height:max(160px,min(calc(100vh - 295px),680px));aspect-ratio:1/2;border:2px solid rgba(255,255,255,.35);image-rendering:pixelated}
 .zmn{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:10px;color:#ff3b3b;text-shadow:1px 1px 0 #2a2238}
 .statsec{padding:10px 0 2px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a;display:flex;justify-content:space-between}
 .statsec:first-child{padding-top:0}
@@ -269,8 +269,8 @@ body:not(.playing) .mapbtn{display:none}
 /* Composition: colour-coded category headers that fold their lists, and plain rows (no boxes) under them */
 /* the Composition window: a square in the middle of the screen, centred like the map between the growth bar and the
    action buttons. Left: the ring chart (gauge.js) and, under it, the stats; right: the list, the window's full height */
-.compwin{--side:max(280px,min(calc(100vh - 200px),calc(100vw - 200px),680px));left:0;right:0;top:56px;bottom:124px;margin:auto;padding:3px;gap:3px;z-index:4;width:var(--side);height:var(--side);max-height:none;flex-direction:row;font-size:clamp(6px,calc(var(--side)*.0135),9px)}
-.compmain{flex:0 0 64%;min-width:0;display:flex;flex-direction:column;gap:3px}
+.compwin{--side:max(280px,min(calc(100vh - 200px),calc(100vw - 200px),680px));left:0;right:0;top:56px;bottom:124px;margin:auto;padding:2px;gap:2px;z-index:4;width:var(--side);height:var(--side);max-height:none;flex-direction:row;font-size:clamp(6px,calc(var(--side)*.0135),9px)}
+.compmain{flex:0 0 64%;min-width:0;display:flex;flex-direction:column;gap:2px}
 .comptop{flex:1;min-height:0;display:flex;flex-direction:column}
 .complist{flex:1;min-width:0;display:flex;flex-direction:column}
 .compwin .invhead{flex:none;height:46px;padding:0 8px 0 12px;border:0;box-shadow:none}
