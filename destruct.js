@@ -510,6 +510,43 @@ for (let style = 0; style < 4; style++) {
   const geo = 'barnShake' + style, shakes = barnShakes(style);
   SHAPES.push({geo, base: geo, fill: 1, make: () => shakes});
 }
+// A segment of house roof, about a metre square: four sheathing boards with two rows of shingles nailed on, all one
+// piece, so they come away and tumble together. Local +x runs downhill, y out of the slope. The boards fill the lower
+// 60% and show as bare wood underneath, at the torn edges and where a shingle is missing (style 3); the instance colour
+// is the roof's, so the wood tones are given against it.
+function roofingSegment(style) {
+  const pos = [], col = [], WOOD = [2.5, 1.95, 1.2], TOP = 0.1;
+  const quad = (a, b, c, d, k, wood) => { for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(...(wood ? WOOD.map((w) => w * k) : [k, k, k])); } };
+  for (let i = 0; i < 4; i++) {   // boards across the slope
+    const x0 = i / 4 - 0.5, x1 = (i + 1) / 4 - 0.5, k = [0.9, 1.12, 0.78, 1][(i + style) % 4], y0 = -0.5, y1 = TOP;
+    quad([x0, y0, -0.5], [x1, y0, -0.5], [x1, y0, 0.5], [x0, y0, 0.5], k, true);
+    quad([x0, y1, -0.5], [x0, y1, 0.5], [x1, y1, 0.5], [x1, y1, -0.5], k * 0.45, true);
+    quad([x0, y0, 0.5], [x1, y0, 0.5], [x1, y1, 0.5], [x0, y1, 0.5], k * 0.8, true);
+    quad([x0, y0, -0.5], [x0, y1, -0.5], [x1, y1, -0.5], [x1, y0, -0.5], k * 0.8, true);
+  }
+  quad([-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, TOP, 0.5], [-0.5, TOP, -0.5], 0.7, true);
+  quad([0.5, -0.5, -0.5], [0.5, TOP, -0.5], [0.5, TOP, 0.5], [0.5, -0.5, 0.5], 0.7, true);
+  for (let row = 0; row < 2; row++) {
+    const cuts = (row + style) % 2 ? [0, 0.2, 0.6, 1] : [0, 0.4, 0.8, 1];
+    for (let i = 0; i < 3; i++) {
+      const m = (i * 3 + row * 5 + style * 4) % 11;
+      if (style === 3 && row === 1 && i === 1) continue;
+      const l = cuts[i] - 0.5 + (i ? 0.008 : 0), r = cuts[i + 1] - 0.5 - (i < 2 ? 0.008 : 0), x = row / 2 - 0.5, end = x + 0.535 - (m % 4) * 0.008, h = 0.38 + (m % 3) * 0.05, low = TOP + 0.03;
+      const a = [x, low, l], b = [x, low, r], c = [end, h, r], d = [end, h, l], e = [end, low, r], f = [end, low, l], k = [0.85, 1.18, 0.7, 0.98, 1.3, 0.89, 1.07][m % 7];
+      quad(a, b, c, d, k); quad(d, c, e, f, k * 0.46);
+      for (const p of [a, d, f, b, e, c]) { pos.push(...p); col.push(0.43, 0.43, 0.43); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+for (let style = 0; style < 4; style++) {
+  const geo = 'roofing' + style, seg = roofingSegment(style);
+  SHAPES.push({ geo, base: geo, fill: 1, make: () => seg });
+}
 // A strip of standing-seam tin or six rough-sawn roof boards. Local +x runs
 // downhill. Vary the oxidised metal at the seams and along the lower edge.
 function barnRoofStrip(tin, pattern) {
@@ -675,7 +712,7 @@ export function createDestruction(ctx) {
     S.keyPc = opt.whole && byName.has(opt.whole) ? S.pieces[byName.get(opt.whole)] : null;
     S.origin = opt.origin ? opt.origin.clone() : S.center.clone().setY(0);
     S.calm = false;   // set by main.js: the wind leaves it standing (it's about to be lifted whole)
-    for (const pc of S.pieces) S.salvSrc += (pc.salvage ? 1 : 0) + crumbleBits(pc);
+    for (const pc of S.pieces) S.salvSrc += pc.salvage + crumbleBits(pc);
     structures.push(S);
     if (built) finalize();
     return S;
@@ -964,7 +1001,7 @@ export function createDestruction(ctx) {
     // so one knocked down by a throw far away waits on the ground for the storm to come by
     if (pc.unit) pc.unitType = S.unitType;
     // salvage: boards and timbers torn loose move the barn along toward its planks
-    if (pc.salvage) giveSalvage(S, pc.p);
+    if (pc.salvage) giveSalvage(S, pc.p, pc.salvage);
     if (pc.scrap && ctx.loose) ctx.loose('scrap', pc.p);   // a sheet off a metal barn roof is a piece of scrap metal
     // a hay bale stored inside comes out as a real hay bale (main.js: into the storm if it's there, else onto the ground)
     if (pc.kind.name === 'hay' && ctx.loose) { ctx.loose('hay', pc.p); remove(pc); }
@@ -1215,9 +1252,9 @@ export function createDestruction(ctx) {
   }
   function crumbleBits(pc) { const g = crumbleGrid(pc); return g ? g.nx * g.ny * g.nz : 0; }
   // one more board, timber or bit gone: hand over whatever planks are now due (never more than PLANKS_MAX)
-  function giveSalvage(S, at) {
+  function giveSalvage(S, at, share = 1) {   // share: how much this piece counts for (a segment of house roof: HOUSE.roofShare)
     if (!ctx.salvage || !S || !S.salvSrc) return;
-    S.salvN++;
+    S.salvN += share;
     const due = Math.min(S.plankMax, Math.floor(S.plankMax * S.salvN / S.salvSrc + 1e-9));
     while (S.planks < due) { S.planks++; ctx.salvage(S.salvType, at, S); }
   }

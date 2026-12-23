@@ -5,7 +5,7 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE } from './config.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
@@ -5335,7 +5335,7 @@ function moreWoods() {
 }
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = pick(FARM_STYLES)) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', decay, planks: 15, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', decay, planks: HOUSE.planks, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
@@ -8740,7 +8740,7 @@ function playMap(items){
             if(strength!==Infinity)d.str=strength*spec.strMult;
           }
           D.add(defs,m,{name,origin:pos,gain:spec.gain??15,tall:!!spec.structure,
-            whole:spec.whole,salvType:spec.salvType,planks:spec.planks??15,wreckAt:name==='farmhouse' ? .6 : .75});
+            whole:spec.whole,salvType:spec.salvType,planks:spec.planks??(name==='farmhouse' ? HOUSE.planks : 15),wreckAt:name==='farmhouse' ? .6 : .75});
         }else{
           const g=spawn(type,x,z,rot.y,{mapParts:parts??TYPES[type].build(),rx:rot.x,rz:rot.z});
           if(type==='mountainrock'){g.geometry.dispose();g.geometry=source.geometry;g.material=cragMat;}

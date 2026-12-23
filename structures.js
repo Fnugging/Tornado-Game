@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VCAP, ARC, STAVE, HOOP } from './destruct.js';
+import { HOUSE } from './config.js';
 
 // ---------- Destructible structure definitions ----------
 // Each builder returns a list of piece definitions in the object's own space
@@ -16,7 +17,7 @@ import { VCAP, ARC, STAVE, HOOP } from './destruct.js';
 const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 const Q = Math.PI / 4, S2 = Math.SQRT1_2;
 // wood the storm salvages as planks: wall planks, gable boards, doors, the leaning board, and the frame timbers
-const BOARDS = new Set(['plank', 'siding', 'gable', 'door', 'loose', 'post', 'dpost', 'beam', 'brace', 'rafter', 'ridge']);
+const BOARDS = new Set(['plank', 'siding', 'gable', 'door', 'loose', 'post', 'dpost', 'beam', 'brace', 'rafter', 'ridge', 'roofing']);
 
 // A gable end: n upright boards from `base` up to the roof's underside, which falls from `apex` over the middle
 // at `k` metres per metre out. Each board stops flat where the roof meets its outer edge and carries a wedge
@@ -850,52 +851,55 @@ function houseWalls(hw, hd) {
 }
 
 // A gable roof over walls 2hw by 2hd whose tops (the frieze) are at yTop, rising k metres a metre, its ridge along z:
-// a ridge beam, a sheathing panel a quarter (roofEN ...: the names decayBarn caves in), lapped courses of shingles on
-// each (sh EN ...), barge boards up the gable edges, fascia along the eaves and a ridge cap bent to the pitch. The
-// panels' undersides meet along the peak and clear the frieze's outer edge; the eaves overhang `over`, the gables `rake`.
+// a ridge beam, rafters, and roofing laid on them in segments about a metre square, each one a single piece: sheathing
+// boards with their shingles nailed on (roofing0..3 in destruct.js), so the storm takes both together. A quarter's
+// segments are the group roofEN ..., its gable-end ones rkEN, its bottom course evEN (what the barge boards, fascia and
+// soffit hang from). Then barge boards, fascia and a ridge cap bent to the pitch. The segments' undersides meet along
+// the peak and clear the frieze's outer edge; the eaves overhang `over`, the gables `rake`.
 function gableRoof(add, rng, o) {
-  const { hw, hd, yTop, k, roof, edge, over = 0.45, rake = 0.35, tp = 0.12, CT = 0.07 } = o;
+  const { hw, hd, yTop, k, roof, edge, over = 0.45, rake = 0.35, RT = 0.2 } = o;   // RT: a segment's thickness, boards and shingles
   const al = Math.atan(k), ca = Math.cos(al), sa = Math.sin(al);
   const Yu = yTop + 0.005 + k * (hw + OUT), Lp = (hw + over) / ca, zl = hd + rake;
   const RP = (X, u, v) => [X * (u * ca + v * sa), Yu - u * sa + v * ca];   // u down the slope from the peak, v out of it
   add('ridge', 0x5e4c3c, [0, Yu - 0.1 * k - 0.12, 0], [0.2, 0.24, 2 * hd], { name: 'ridge', sup: ['tieN', 'tieS'], cov: ['roof'] });
   // Continuous nailer under the cap closes the seam between the two angled roof decks.
   add('trim', shade(roof, .74), [0, Yu + .075, 0], [.23, .18, 2 * zl], { sup: ['ridge'] });
-  const Uend = Lp + 0.06, nC = Math.max(3, Math.round(Uend / .88)), STEP = (Uend - 0.3) / nC, CL = STEP + 0.3, nz = Math.max(1, Math.round(zl / 3.2));
-  const TILT = Math.atan(CT / STEP) + 0.003;   // (each course's lower edge rests just clear of the one below)
+  const Uend = Lp + 0.06, nC = Math.max(3, Math.round(Lp / 0.85)), SL = Lp / nC, nz = Math.max(2, Math.round(zl / 1.15)), SW = zl / nz;
   const Wc = 0.64, H = (k * Wc * (VCAP.L + VCAP.t)) / (2 * VCAP.L), ue = Wc / 2 / ca;
-  const vc = tp + CT / Math.cos(TILT) + ue * Math.tan(TILT) + 0.004, capTop = Yu + vc / ca + (2 * VCAP.t * H) / (VCAP.L + VCAP.t);
+  const vc = RT + 0.012, capTop = Yu + vc / ca + (2 * VCAP.t * H) / (VCAP.L + VCAP.t);
   for (const [s, X] of [['E', 1], ['W', -1]]) {
     const n = [X * sa, ca, 0];
     for (const [e, Z] of [['N', 1], ['S', -1]]) {
-      add('panel', shade(roof, 0.78), [...RP(X, Lp / 2, tp / 2), (Z * zl) / 2], [Lp, tp, zl], {
-        name: `roof${s}${e}`, grp: ['roof', 'roof' + s], rot: [0, 0, -X * al], sup: ['plate' + s, 'ridge'], cov: [`sh${s}${e}`], n, str: 5.5 });
-      for (let j = 0; j < nC; j++) for (let q = 0; q < nz; q++) {
-        const ua = j * STEP, u = ua + (CL / 2) * Math.cos(TILT) - (CT / 2) * Math.sin(TILT), v = tp + (CL / 2) * Math.sin(TILT) + (CT / 2) * Math.cos(TILT);
-        add('shake', shade(roof, (j % 2 ? 1 : 0.92) * (0.94 + rng() * 0.12)), [...RP(X, u, v), Z * (zl / nz) * (q + 0.5)], [CL, CT, zl / nz], {
-          geo: 'barnShake' + (j % 2), grp: [`sh${s}${e}`], rot: [0, X < 0 ? Math.PI : 0, TILT - al], sup: [`roof${s}${e}`], n });
+      for (let q = 0; q < nz; q++) {
+        const z = Z * SW * (q + 0.5), raf = `raf${s}${e}${q}`, u0 = (0.1 + 0.12 * sa) / ca, u1 = (hw - 0.03) / ca;
+        add('rafter', 0x6b5644, [...RP(X, (u0 + u1) / 2, -0.064), z], [u1 - u0, 0.12, 0.08], { name: raf, rot: [0, 0, -X * al], sup: ['plate' + s, 'ridge'], need: 2, cov: ['seg' + raf] });
+        for (let j = 0; j < nC; j++) {
+          add('roofing', shade(roof, (j % 2 ? 1 : 0.92) * (0.94 + rng() * 0.12)), [...RP(X, SL * (j + 0.5), RT / 2), z], [SL, RT, SW], {
+            geo: 'roofing' + ((j * 3 + q * 5 + (X > 0 ? 1 : 0)) % 4), rot: [0, X < 0 ? Math.PI : 0, -al], sup: [raf], n,
+            grp: ['roof', 'roof' + s, `roof${s}${e}`, 'seg' + raf, ...(q === nz - 1 ? [`rk${s}${e}`] : []), ...(j === nC - 1 ? [`ev${s}${e}`] : [])] });
+        }
       }
       // The inner rake laps the siding. Close the outer rake joint under the ridge cap.
-      const end = 'roof' + s + e;
+      const end = { sup: [`rk${s}${e}`], need: Math.ceil(nC / 2) };   // (a barge board needs half the segments it is nailed to)
       const slope = [0, 0, -X * al];
       add('trim', shade(edge, .84), [...RP(X, Lp / 2, -.056), Z * (hd + .092)],
-        [Lp, .13, .075], { rot: slope, sup: [end], n: [0,0,Z] });
+        [Lp, .13, .075], { rot: slope, ...end, n: [0,0,Z] });
       const bS = .1 * k + .01;
       if (X === 1) add('trim', edge, [0, Yu + vc / ca - .18, Z * (zl + .026)],
         [.27, .27, .054], { rot: [0, 0, Math.PI / 4], sup: ['ridge'], n: [0,0,Z] });
-      add('trim', edge, [...RP(X, (bS + Uend) / 2, (vc - .094) / 2), Z * (zl + 0.025)], [Uend - bS, vc + .106, 0.05], { rot: [0, 0, -X * al], sup: [`roof${s}${e}`], n: [0, 0, Z] });
+      add('trim', edge, [...RP(X, (bS + Uend) / 2, (vc - .094) / 2), Z * (zl + 0.025)], [Uend - bS, vc + .106, 0.05], { rot: [0, 0, -X * al], ...end, n: [0, 0, Z] });
     }
     const xu = hw + over, yu = Yu - Lp * sa;   // fascia under the eave, its top at the panels' lower edge
     // Box in the eaves between the fascia and the wall with solid end returns.
     const span = over - LIP, center = X * (xu - span / 2);
     for (const Z of [-1, 1]) {
-      const sup = ['roof' + s + (Z > 0 ? 'N' : 'S')];
-      add('trim', shade(edge, .76), [center, yu - .12, Z * zl / 2], [span, .061, zl], { sup, n: [0,-1,0] });
+      const sup = ['ev' + s + (Z > 0 ? 'N' : 'S')], need = Math.ceil(nz / 2);
+      add('trim', shade(edge, .76), [center, yu - .12, Z * zl / 2], [span, .061, zl], { sup, need, n: [0,-1,0] });
       add('trim', edge, [center, yu - .06, Z * (zl - .04)], [span, .15, .08], { sup, n: [0,0,Z] });
       add('trim', edge, [center, yu + k * span / 2, Z * (zl - .04)], [span, k * span, .08],
         { geo: 'wedge', rot: [0, X > 0 ? 0 : Math.PI, 0], sup, n: [0,0,Z] });
     }
-    add('trim', edge, [X * (xu + 0.025), yu - 0.1, 0], [0.05, 0.2, 2 * zl], { sup: [`roof${s}N`, `roof${s}S`], n: [X, 0, 0] });
+    add('trim', edge, [X * (xu + 0.025), yu - 0.1, 0], [0.05, 0.2, 2 * zl], { sup: [`ev${s}N`, `ev${s}S`], need: nz, n: [X, 0, 0] });
   }
   // the ridge cap: a chevron squeezed to the pitch, its arms resting on the top courses where they end
   add('cap', shade(roof, 0.85), [0, capTop - H / 2, 0], [Wc, H, 2 * zl + 0.1], { geo: 'vcap', name: 'cap', sup: ['ridge'], n: [0, 1, 0] });
@@ -935,20 +939,25 @@ function porch(add, rng, o) {
   const sx = [...xs].sort((a, b) => a - b);
   for (let i = 0; i + 1 < sx.length; i++) if (!(sx[i] < steps[0] && sx[i + 1] > steps[1])) run(sx[i] + 0.075, sx[i + 1] - 0.075, 'x');
   for (const x of [sx[0], sx[sx.length - 1]]) run(hd + OUT, pz - 0.075, x);
-  // the roof: a panel from the band on the wall down over the beam, shingles in lapped courses, a fascia, rake boards
+  // the roof: rafters from the band on the wall to the beam, one-piece segments of boards and shingles on them (as on
+  // the house), a fascia, rake boards
   const zw = hd + OUT, yA = attachY, rn = pz + 0.1 - zw, be = Math.atan((yA - beamTop) / rn), cb = Math.cos(be), sb = Math.sin(be);
   const tq = 0.08, Lr = (rn + 0.3) / cb, RQ = (u, v) => [zw + u * cb + v * sb, yA - u * sb + v * cb];
   const at = (u, v, x = 0) => { const [z, y] = RQ(u, v); return [x, y, z]; };
-  add('panel', shade(roof, 0.78), at(Lr / 2, tq / 2), [2 * PW, tq, Lr], { name: 'proof', rot: [be, 0, 0], sup: ['pbeam'], cov: ['psh'], n: [0, cb, sb] });
-  const CT = 0.05, nC = Math.max(2, Math.round(Lr / 1.1)), STEP = (Lr + 0.05 - 0.25) / nC, CL = STEP + 0.25, nx = Math.ceil((2 * PW) / 3.6), TILT = Math.atan(CT / STEP) + 0.003;
-  for (let j = 0; j < nC; j++) for (let q = 0; q < nx; q++) {
-    const u = j * STEP + (CL / 2) * Math.cos(TILT) - (CT / 2) * Math.sin(TILT), v = tq + (CL / 2) * Math.sin(TILT) + (CT / 2) * Math.cos(TILT);
-    add('shake', shade(roof, (j % 2 ? 1 : 0.92) * (0.94 + rng() * 0.12)), at(u, v, -PW + ((q + 0.5) * 2 * PW) / nx), [CL, CT, (2 * PW) / nx], { geo: 'barnShake' + (j % 2), grp: ['psh'], rot: [be - TILT, -Math.PI / 2, 0], sup: ['proof'], n: [0, cb, sb] });
+  const PT = tq + 0.07, nC = Math.max(2, Math.round(Lr / 0.85)), SL = Lr / nC, nx = Math.max(3, Math.round((2 * PW) / 1.15)), SW = (2 * PW) / nx;
+  for (let q = 0; q < nx; q++) {
+    const x = -PW + (q + 0.5) * SW, raf = 'praf' + q, u1 = (pz - 0.102 - zw) / cb - 0.09 * Math.tan(be);
+    add('rafter', shade(post, 0.8), at(u1 / 2, -0.049, x), [0.06, 0.09, u1], { name: raf, rot: [be, 0, 0], sup: ['pbeam'], cov: ['seg' + raf], grp: ['prafs'] });
+    for (let j = 0; j < nC; j++) {
+      add('roofing', shade(roof, (j % 2 ? 1 : 0.92) * (0.94 + rng() * 0.12)), at(SL * (j + 0.5), PT / 2, x), [SL, PT, SW], {
+        geo: 'roofing' + ((j * 3 + q * 5) % 4), rot: [be, -Math.PI / 2, 0], sup: [raf], n: [0, cb, sb],
+        grp: ['proof', 'seg' + raf, ...(j === nC - 1 ? ['pev'] : []), ...(q === 0 ? ['prk-1'] : q === nx - 1 ? ['prk1'] : [])] });
+    }
   }
   const [ze, ye] = RQ(Lr, 0);
-  add('trim', edge, [0, ye - 0.09, ze + 0.025], [2 * PW, 0.18, 0.05], { sup: ['proof'], n: [0, 0, 1] });
+  add('trim', edge, [0, ye - 0.09, ze + 0.025], [2 * PW, 0.18, 0.05], { sup: ['pev'], need: Math.ceil(nx / 2), n: [0, 0, 1] });
   const r0 = 0.08 * Math.tan(be) + 0.005;
-  for (const X of [-1, 1]) add('trim', edge, at((r0 + Lr + 0.04) / 2, 0.03, X * (PW + 0.025)), [0.05, 0.22, Lr + 0.04 - r0], { rot: [be, 0, 0], sup: ['proof'], n: [X, 0, 0] });
+  for (const X of [-1, 1]) add('trim', edge, at((r0 + Lr + 0.04) / 2, 0.03, X * (PW + 0.025)), [0.05, 0.22, Lr + 0.04 - r0], { rot: [be, 0, 0], sup: ['prk' + X], need: Math.ceil(nC / 2), n: [X, 0, 0] });
   return { pz, floorY, under: (z) => yA - (z - zw) * Math.tan(be) };
 }
 
@@ -1165,8 +1174,8 @@ function finishFarm({ out }, rng, decay) {
       d.hex = shade(d.hex, 1 - wear * (.09 + rng() * .31));
     } else if (d.kind === 'trim') {
       d.hex = shade(d.hex, 1 - wear * rng() * .33);
-    } else if (d.kind === 'shake' && d.geo?.startsWith('barnShake')) {
-      if (rng() < wear * .16) d.geo = 'barnShake2';
+    } else if (d.kind === 'roofing') {
+      d.salvage = HOUSE.roofShare;
       d.hex = shade(d.hex, 1.08 + rng() * .13);
     }
   }
@@ -1222,11 +1231,11 @@ export function farmhouse2(rng, decay = 0.4) {
   const { add, P, hd } = H;
   // a porch swing hanging from the ceiling on four chains, its seat and slatted back
   const sx = 1.75, sz = hd + 0.9, seatY = P.floorY + 0.45, wood = 0x857361;
-  add('crate', wood, [sx, seatY, sz], [1.2, 0.05, 0.45], { name: 'swing', sup: ['proof'] });
+  add('crate', wood, [sx, seatY, sz], [1.2, 0.05, 0.45], { name: 'swing', sup: ['prafs'] });
   add('crate', wood, [sx, seatY + 0.28, sz - 0.25], [1.2, 0.45, 0.04], { rot: [-0.2, 0, 0], sup: ['swing'] });
   for (const dx of [-0.56, 0.56]) for (const dz of [-0.18, 0.18]) {
     const y0 = seatY + 0.025, y1 = P.under(sz + dz) - 0.005;
-    add('trim', 0x4c4848, [sx + dx, (y0 + y1) / 2, sz + dz], [0.02, y1 - y0, 0.02], { sup: ['proof'] });
+    add('trim', 0x4c4848, [sx + dx, (y0 + y1) / 2, sz + dz], [0.02, y1 - y0, 0.02], { sup: ['prafs'] });
   }
   // Faded striped seat cushion and worn armrests on the porch swing.
   const swing = { sup: ['swing'] };
