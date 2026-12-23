@@ -7264,7 +7264,7 @@ function updateSurgeUI() {
   const now = clockNow(), left = Math.max(0, surgeReady - now), on = now < surgeEnd;
   surgeBtn.classList.toggle('active', on);
   surgeBtn.classList.toggle('cooling', left > 0 && !on);
-  surgeDur.style.width = on ? ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) + '%' : '0';
+  surgeDur.style.backgroundSize = (on ? ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) : 0) + '% 7px';
   if (on) surgeBar.style.width = ((surgeEnd - now) / SURGE_TIME * 100).toFixed(1) + '%';   // the bar under SURGE!
   surgeCd.style.height = left > 0 && !on ? (left / (SURGE_COOLDOWN - SURGE_TIME) * 100).toFixed(1) + '%' : '0';
   surgeCdTxt.textContent = left > 0 && !on ? Math.ceil(left) : '';

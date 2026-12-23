@@ -91,7 +91,7 @@ body:not(.playing) .wrecks{display:none}
 #surge:hover .tipup,#discharge:hover .tipup{opacity:1}
 .tipup .tipname{font-weight:normal;color:#2ee8ff}   /* Surge Blue */
 #discharge .tipup .tipname{color:#ff7a3a}   /* Discharge orange, as in the Info window */
-#surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ff2a2a;pointer-events:none}
+#surge .dur{position:absolute;inset:0;border-radius:8px;background:linear-gradient(#ff2a2a,#ff2a2a) 0 100%/0 7px no-repeat;pointer-events:none}   /* fills the button, so its rounded corners trim the bar inside the border */
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:var(--cur)}
 #discharge,#discharge:hover{background:#d95a24}   /* burnt orange */
