@@ -822,6 +822,8 @@ export function createDestruction(ctx) {
     // opt.whole: the piece that has to be in place for the storm to carry the structure off whole (main.js decides when)
     S.keyPc = opt.whole && byName.has(opt.whole) ? S.pieces[byName.get(opt.whole)] : null;
     S.origin = opt.origin ? opt.origin.clone() : S.center.clone().setY(0);
+    S.yaw = matrix ? Math.atan2(matrix.elements[8], matrix.elements[10]) : 0;   // (the World Builder rebuilds a structure facing the same way)
+    S.style = opt.style || '';
     S.calm = false;   // set by main.js: the wind leaves it standing (it's about to be lifted whole)
     for (const pc of S.pieces) { if (pc.planked && S.roof) S.roof.src += pc.salvage; else S.salvSrc += pc.salvage + crumbleBits(pc); }
     structures.push(S);
@@ -1926,5 +1928,6 @@ export function createDestruction(ctx) {
     draw(pc,pc.p,pc.q,hidden?0:1);
     meshes[pc.g].instanceMatrix.needsUpdate=true;
   }
-  return { editorPiece, add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
+  const drawDebug = () => { if (show.stress || lines.visible) debugDraw(); };
+  return { drawDebug, editorPiece, add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }

@@ -9,6 +9,7 @@
 // a ground colour in GROUND_COLOUR and objects in main.js, and the bounds, mountains, coast and east edge follow.
 // (North is -z, east is +x.)
 import * as THREE from 'three';
+import { SHAPERS, reachOf, shape, erode } from './sculpt.js';
 
 export const TILE = 680, CELLS = 170, CELL = TILE / CELLS;
 export const EAST_EXTRA = TILE * 0.25;   // the plains run this much further east than the tiles (25% wider)
@@ -65,6 +66,20 @@ export const MTN = 0.25;
 // Reserved northwest basin. Fade its perimeter into the surrounding spurs.
 export function mountainDensity(x,z) {
   return smooth(Math.hypot(x-HILL_X,z-HILL_Z),148,229);
+}
+// The valley in that corner is open ground right up to the foot of the peaks round it, rock or not (the storm can
+// go anywhere in here): its outline, clockwise from the west side of the plains.
+const VALLEY = [[-398, -180], [-440, -235], [-490, -262], [-560, -285], [-605, -300], [-618, -345], [-588, -378], [-582, -430],
+  [-568, -480], [-592, -540], [-606, -590], [-608, -645], [-560, -662], [-515, -640], [-478, -608], [-445, -575], [-418, -545],
+  [-410, -505], [-385, -478], [-330, -458], [-250, -446], [-205, -425], [-180, -396], [-180, -180]];
+export function inValley(x, z) {
+  if (x > -180 || z > -180 || x < -618 || z < -662) return false;
+  let inside = false;
+  for (let i = 0, j = VALLEY.length - 1; i < VALLEY.length; j = i++) {
+    const [ax, az] = VALLEY[i], [bx, bz] = VALLEY[j];
+    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside;
+  }
+  return inside;
 }
 function mountain(s, x, z) {
   if (s <= 0) return 0;
@@ -659,10 +674,10 @@ export function buildLand(scene) {
   // Edit the existing triangle grid, including shared edge vertices on adjacent tiles.
   // Only touched triangles need new normals or a copy of their original paint.
   // A filtered RGBA weight map, independent of the ground triangulation.
-  // Two samples per metre, origin (-640,-640). Only touched rows are uploaded.
+  // Two samples per metre, origin (-1000,-1000). Only touched rows are uploaded.
   const emptyPaint=new THREE.DataTexture(new Uint8Array(4),1,1);emptyPaint.needsUpdate=true;
   const hills={value:emptyPaint};let hillMask=null,hillFull=false;
-  const weights={value:emptyPaint},mw=3072,mh=3584;
+  const weights={value:emptyPaint},mw=3072,mh=4096;
   let mask=null,fullUpload=false;
   function paintWeights(tool,x,z,r,edge){
     if(!mask){
@@ -678,7 +693,7 @@ export function buildLand(scene) {
       tex.onUpdate=()=>{hillFull=false;};
     }
     const channel=['plains','grass','rock','snow'].indexOf(tool);
-    const cx=(x+640)*2,cz=(z+640)*2,R=2*r;
+    const cx=(x+1000)*2,cz=(z+1000)*2,R=2*r;
     const left=Math.max(0,Math.floor(cx-R)),right=Math.min(mw,Math.ceil(cx+R));
     for(let j=Math.max(0,Math.floor(cz-R));j<Math.min(mh,cz+R);j++){
       for(let i=left;i<right;i++){
@@ -688,7 +703,7 @@ export function buildLand(scene) {
         const k=(i+j*mw)*4;
         if(hillMask){
           if(tool==='hills'){
-            const u=(i+.5)/2-640,v=(j+.5)/2-640;
+            const u=(i+.5)/2-1000,v=(j+.5)/2-1000;
             const c=woodlandColour(u,v,surfaceY(u,v,true),47);
             hillMask[k]=Math.round(c.r*255);hillMask[k+1]=Math.round(c.g*255);hillMask[k+2]=Math.round(c.b*255);
           }
@@ -712,11 +727,17 @@ export function buildLand(scene) {
   const changed=new Set();
   const key=(x,z)=>Math.floor(x/CELL)*10000+Math.floor(z/CELL);
   const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),tone=new THREE.Color();
+  let later=null;
   function writeCell(s,i,j,paint,stroke){
     const {xs,zs,hs,geo}=s,n=xs.length,k=j*n+i,first=6*(j*(n-1)+i);
     const {position:p,normal,color,landKind}=geo.attributes;
     if(!s.before.has(first)){
       s.before.set(first,[normal.array.slice(first*3,first*3+18),color.array.slice(first*3,first*3+18),landKind.array.slice(first,first+6)]);
+    }
+    if(later&&!palette[paint]){   // replaying a whole map: each cell takes its final shape once, at the end
+      if(paint==='restore'){const [,col,kinds]=s.before.get(first);color.array.set(col,first*3);landKind.array.set(kinds,first);}
+      if(!later.has(s))later.set(s,new Set());
+      later.get(s).add(k);return;
     }
     const ids=[k,k+n,k+1,k+n,k+n+1,k+1];
     const [norm,col,kinds]=s.before.get(first);
@@ -753,7 +774,16 @@ export function buildLand(scene) {
   // A finer signed distance field keeps round banks and worn trail edges independent of terrain resolution.
   const detail=new Map();
   const address=(i,j)=>i*10000+j;
-  function stamp([tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]){
+  // The ground as the current stroke of a shaping tool found it. Its dabs share a tool and a number.
+  let shaping=null;
+  function stamp(op){
+    let [tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]=op;
+    const shaper=SHAPERS.includes(tool),brush=r;
+    if(!shaper)shaping=null;
+    else if(tool==='ramp'||shaping?.tool!==tool||shaping.level!==level)shaping={tool,level,held:new Map()};
+    if(tool==='ramp'){x+=fx/2;z+=fz/2;r+=Math.hypot(fx,fz)/2;}   // (from here on, the circle round all of it)
+    api.cover?.stamp([tool,x,z,r,strength,tint]);
+    if(tool==='tufts'||tool==='mow')return;
     if(api.useMask&&(palette[tool]||tool==='restore'))paintWeights(tool,x,z,r,tool==='restore'?0:edge);
     const fill=!!palette[tool]||tool==='dirt'||tool==='erase';
     if(fill){
@@ -796,7 +826,12 @@ export function buildLand(scene) {
       }
       if(tool==='erase'||api.useMask&&palette[tool])return;
     }
-    const radius=tool==='lake'?r+5:r;
+    // A lake's bank wanders a metre or two either side of the brush's circle, and one ground cell spans the gap between
+    // two heights: so the bed only drops where every corner of its cells is well under water, and the ground stands
+    // level with the water for a cell beyond the bank. Otherwise the hole shows past the water's edge.
+    const span=(a,i)=>Math.max(a[i]-(a[i-1]??a[i]),(a[i+1]??a[i])-a[i]);
+    const reach=(s,i,j)=>Math.hypot(span(s.xs,i),span(s.zs,j));
+    const radius=tool==='lake'?r+12:tool==='restore'?r+8:r;
     const smoothValues=[];
 
     for(const s of surfaces){
@@ -804,24 +839,48 @@ export function buildLand(scene) {
       if(x+radius<xs[0]||x-radius>xs.at(-1)||z+radius<zs[0]||z-radius>zs.at(-1))continue;
       if(!s.base){s.base=hs.slice();s.before=new Map();s.wet=new Map();}
       const i0=interval(xs,x-radius),i1=interval(xs,x+radius),j0=interval(zs,z-radius),j1=interval(zs,z+radius);
-      const sculpt=['raise','lower','lake','restore','smooth'].includes(tool);
+      const sculpt=shaper||['raise','lower','lake','restore','smooth','erode'].includes(tool);
       if(sculpt)for(let j=j0;j<=j1+1;j++)for(let i=i0;i<=i1+1;i++){
         const k=i+j*n,d=Math.hypot(xs[i]-x,zs[j]-z);
         if(d>=radius)continue;
+        if(shaper){
+          if(reachOf(op,xs[i],zs[j])[0]>=brush)continue;
+          let mine=shaping.held.get(s);if(!mine)shaping.held.set(s,mine=new Map());
+          let held=mine.get(k);if(!held)mine.set(k,held=[hs[k],0]);
+          const y=shape(op,xs[i],zs[j],held),wet=s.wet.get(k);
+          if(y===null)continue;
+          hs[k]=Math.max(hs[k]>=wet-.1?hs[k]:-100,Math.min(800,y));   // (a lake's bank can't be dug out from under it)
+          if(hs[k]>=wet)s.wet.delete(k);
+          continue;
+        }
         const f=edge?1-smooth(d/r,1-edge,1):1;
+        if(tool==='erode'){
+          const near=[[4,0],[-4,0],[0,4],[0,-4]].map(([dx,dz])=>surfaceY(xs[i]+dx,zs[j]+dz,true));
+          smoothValues.push([s,k,erode(xs[i],zs[j],hs[k],near,4,strength,f),i,j]);continue;
+        }
         if(tool==='smooth'){
           let sum=0;
           for(const [dx,dz] of [[4,0],[-4,0],[0,4],[0,-4]])sum+=surfaceY(xs[i]+dx,zs[j]+dz,true);
           smoothValues.push([s,k,hs[k]+(sum/4-hs[k])*f*Math.min(.85,strength*.5),i,j]);continue;
         }
-        if(tool==='restore'){hs[k]=s.base[k];s.wet.delete(k);}
+        if(tool==='restore'){
+          if(d<r){hs[k]=s.base[k];s.wet.delete(k);}
+          else if(s.wet.has(k)&&d<r+reach(s,i,j)+2)hs[k]=Math.max(hs[k],s.wet.get(k)-.04);
+        }
         else if(tool==='lake'){
           const plane=level;
-          const cut=.09+strength*(1-smooth(d/r,.24,1));
-          hs[k]=d<r?Math.min(s.wet.has(k)?hs[k]:Infinity,plane-cut):s.wet.has(k)?hs[k]:plane-.015;
-          s.wet.set(k,plane);
+          const cell=reach(s,i,j),deep=r-cell-2;
+          if(d<deep)hs[k]=Math.min(s.wet.has(k)?hs[k]:Infinity,plane-.09-strength*(1-smooth(d/deep,.24,1)));
+          else if(d>=r+4+cell||d>=r+5&&s.wet.has(k))continue;
+          else if(d>=r+5)hs[k]=Math.max(hs[k],plane-.04);   // (further out, only fill hollows)
+          else{   // what an earlier dab only filled round its edge still has to go under when the brush reaches it
+            const y=plane-(d<r-2?.09:.04);
+            hs[k]=s.wet.has(k)?Math.min(hs[k],y):y;
+          }
+          s.wet.set(k,Math.min(plane,s.wet.get(k)??Infinity));
         }else{
-          hs[k]=Math.max(-100,Math.min(800,hs[k]+(tool==='raise'?1:-1)*strength*f));
+          const held=tool==='lower'&&hs[k]>=s.wet.get(k)-.1;   // the ground that holds up a lake's bank can't be dug out from under it
+          hs[k]=Math.max(held?hs[k]:-100,Math.min(800,hs[k]+(tool==='raise'?1:-1)*strength*f));
           if(hs[k]>=s.wet.get(k))s.wet.delete(k);
         }
       }
@@ -831,12 +890,12 @@ export function buildLand(scene) {
           if(sculpt||inside)writeCell(s,i,j,inside?tool:null,[x,z,r,edge]);
         }
     }
-    for(const [s,k,y] of smoothValues)s.hs[k]=y;
+    for(const [s,k,y] of smoothValues)s.hs[k]=s.hs[k]>=s.wet.get(k)-.1?Math.max(s.hs[k],y):y;
     for(const [s,k,y,i,j] of smoothValues)for(const u of [i-1,i])for(const v of [j-1,j])
       if(u>=0&&u<s.xs.length-1&&v>=0&&v<s.zs.length-1)writeCell(s,u,v,null);
   }
-  function flush(){
-    api.stockCuts?.flush();api.ponds?.flush();
+  function flush(live=false){   // live: mid-stroke, when the water's plants can wait
+    api.stockCuts?.flush();api.ponds?.flush(live);
     const pos=[],col=[];
     for(const s of surfaces){
       if(!s.base)continue;
@@ -885,6 +944,7 @@ export function buildLand(scene) {
       water.geometry.computeVertexNormals();
     }
     editedHeight=changed.size?(x,z)=>changed.has(key(x,z))?surfaceY(x,z,true):undefined:null;
+    api.cover?.flush();
   }
   const deep=new THREE.Color(0x285769);
   function lakeY(x,z){
@@ -896,6 +956,7 @@ export function buildLand(scene) {
   function replay(stamps){
     if(hillMask){hillMask.fill(0);hillFull=true;hills.value.clearUpdateRanges();hills.value.needsUpdate=true;}
     if(mask){mask.fill(0);fullUpload=true;weights.value.clearUpdateRanges();weights.value.needsUpdate=true;}
+    api.cover?.reset();
     api.stockCuts?.reset();api.ponds?.reset();detail.clear();
     for(const s of surfaces)if(s.base){
       s.hs.set(s.base);
@@ -903,8 +964,13 @@ export function buildLand(scene) {
       for(const first of s.before.keys())writeCell(s,first/6%width,Math.floor(first/6/width),'restore');
       s.wet.clear();s.before.clear();
     }
-    changed.clear();
-    for(const op of stamps)stamp(op);
+    changed.clear();shaping=null;
+    later=new Map();
+    try{for(const op of stamps)stamp(op);}
+    finally{
+      const cells=later;later=null;
+      for(const [s,ks] of cells)for(const k of ks)writeCell(s,k%s.xs.length,Math.floor(k/s.xs.length),null);
+    }
     flush();
   }
 

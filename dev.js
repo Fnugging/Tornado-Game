@@ -17,6 +17,12 @@ const CSS = `
 .map-editor .paint-swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px}
 .map-editor .paint-swatches button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;min-width:0;padding:3px;background:radial-gradient(ellipse at center,#534d64,#2b2637);border:2px solid transparent;border-radius:6px}
 .map-editor .paint-swatches button:hover,.map-editor .paint-swatches button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
+.map-editor .shape-help{margin:0;padding:3px 8px 8px;color:#d3cbe1;line-height:1.45}
+.map-editor .level-row{display:flex;align-items:center;gap:7px;color:#a1edd2}
+.map-editor .level-row[hidden]{display:none}
+.map-editor .brush-panel .level-row label{display:flex;align-items:center;gap:6px;flex:1}
+.map-editor .brush-panel .level-row input[type=checkbox]{width:auto}
+.map-editor .brush-panel .level-row input[type=number]{width:72px}
 body.editing-map .paint-swatches canvas{display:block;position:static;width:100%;height:auto;aspect-ratio:300/184;pointer-events:none;border-radius:3px}
 .dev .room-bar{flex:none;padding:8px 14px 0}
 .dev .room-field{display:flex;align-items:center;gap:4px;padding:3px;background:#352f47;border:1px solid #65597e;border-radius:4px}
@@ -89,6 +95,9 @@ body.editing-map .map-inspect canvas:active{cursor:grabbing}
 .map-editor .map-shelf{background:#1d1929;border:1px solid #625776;border-radius:5px}
 .map-editor .map-shelf summary{padding:7px 9px;cursor:pointer;color:#ffdf83;background:#352f47}
 .map-shelf summary small{float:right;color:#a1edd2}
+.map-editor .body>div:empty,.map-editor .note:empty,.map-coords:empty{display:none}
+.map-editor .shelf-head{display:flex;justify-content:space-between;gap:10px;padding:7px 9px;color:#ffdf83;background:#352f47;font-weight:bold}
+.map-editor .shelf-head small{color:#a1edd2;font-weight:normal;white-space:pre}
 .map-editor .map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:5px;padding:6px;}
 .map-editor .body>.sec{display:flex;flex-direction:column;height:100%;box-sizing:border-box}
 .map-editor .body>.sec>*{flex:none}
@@ -106,6 +115,11 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .map-editor .map-info{color:#ffdf83;min-height:2.7em}
 .map-editor .map-coords{white-space:pre;color:#a1edd2;font-size:11px}
 .map-editor .map-fields{display:grid;gap:4px}
+.map-editor{container-type:inline-size}
+.map-edge{position:absolute;left:-3px;top:0;bottom:0;width:10px;cursor:ew-resize;touch-action:none}
+.map-edge:hover,.map-edge:active{background:linear-gradient(90deg,transparent 3px,#ffdf83 3px,#ffdf83 5px,transparent 5px)}
+.fine{display:block;min-width:0;cursor:ew-resize;touch-action:none}
+.fine input{pointer-events:none;width:100%;display:block}
 .map-editor .map-bottom{display:flex;padding:8px;gap:4px;border-top:1px solid #ffffff33}
 .map-editor .note{opacity:.82;font-size:11px}
 .map-editor input.num{border-color:#625776}
@@ -193,6 +207,13 @@ body.editing-map .map-grid canvas{position:static;width:100%;height:auto;aspect-
 .map-editor .brush-panel input[type=color]{width:100%;padding:0;height:26px}
 .map-editor .map-grid:empty:after{content:'No matches';grid-column:1/-1}
 .map-editor .map-bottom .note{line-height:1.5;color:#d3cbe1}
+@container (max-width:380px){
+  .map-editor header{flex-wrap:wrap}
+  .map-editor .btns,.map-editor .map-bottom .btns{flex-wrap:wrap}
+  .map-editor .row{grid-template-columns:76px minmax(0,1fr) 50px}
+  .map-editor .brush-panel>label,.map-editor .water-choice{grid-template-columns:1fr}
+  .map-editor .paint-swatches{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 `;
 
 export function initDev(G) {
@@ -244,7 +265,7 @@ export function initDev(G) {
   function setValue(key, v, save = true) {
     const d = byKey[key];
     if (!d || typeof v !== 'number' || !Number.isFinite(v)) return;
-    d.obj[key] = Math.max(d.key === 'timeScale' ? 0.01 : 0, v);
+    d.obj[key] = Math.min(d.max, Math.max(d.min, v));
     ui[key]?.();
     if (save) persist();
   }
@@ -257,7 +278,7 @@ export function initDev(G) {
 
   // ---- storage ----
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
+  try { if (G.enabled) saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { saved = {}; }
   const MOVED = { time: 'world', debug: 'destruction', travel: 'navigation', camera: 'navigation' };   // pages that are now part of another
   let activePage = MOVED[saved.activePage] || saved.activePage || 'tornado';
   let saveTimer = 0;
@@ -610,6 +631,7 @@ export function initDev(G) {
   for (const ev of ['pointerdown', 'wheel', 'contextmenu']) panel.addEventListener(ev, (e) => e.stopPropagation());
 
   function setOpen(v) {
+    if(!G.enabled)return;   // (?dev=0 or a release build: only the game's map is wanted from here)
     if(!v&&editor.active){   // leaving the World Builder (Play, Esc) comes back to this menu
       if(room.request(false))return;
       editor.leave();v=true;
@@ -650,7 +672,7 @@ export function initDev(G) {
       return;
     }
     const isP = e.code === 'KeyP' || e.key === 'p' || e.key === 'P';   // by position or by letter (some browsers and layouts report only one)
-    if (typing || !isP || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!G.enabled || typing || !isP || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // P is the menu's, not the game's
     setOpen(panel.hidden);
@@ -706,10 +728,12 @@ export function initDev(G) {
     ui.freeCam?.();
     for (const k of ['stress', 'support']) ui[k]?.();   // F3 can change these
   }
+  let lastFrame = 0;
   G.hooks.frame = (dt, ms) => {
     if (shot) { shot = false; screenshot(); }
     if (panel.hidden) return;
-    frames++; acc += dt; cpu += ms;
+    const seen = performance.now(); frames++; acc += Math.min(5, (seen - (lastFrame || seen)) / 1000); lastFrame = seen;   // (the game's own dt is capped)
+    cpu += ms;
     calls = G.renderer.info.render.calls; tris = G.renderer.info.render.triangles;
     tick(false);
   };
@@ -732,6 +756,9 @@ export function initDev(G) {
     }, 'image/png');
   }
 
+  if (G.gameMap) {
+    try { editor.ship(G.gameMap); } catch (e) { console.error('the game map could not be applied', e); }
+  }
   if (saved.open) setOpen(true);
   window.__dev = { get viewer() { return viewer; }, openViewer, open: () => setOpen(true), close: () => setOpen(false), panel, values, flags, applyJSON, settingsJSON };
 }

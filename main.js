@@ -7,7 +7,7 @@ const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in 
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES, HOUSE } from './config.js';
 import { drawRing, stormClip } from './gauge.js';
-import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
 import { createLook } from './look.js';
@@ -475,7 +475,7 @@ const EAST_X = LIMIT + EAST_EXTRA;   // the open ground now runs this far east (
 const HILL_MAX = 240, SEA_MAX = 85;   // metres into the hills / past the waterline the storm can never pass (the rock stops it first)
 const SEA_GRACE = 2, SEA_DRAIN = [1, 2, 4, 6];   // squares past the waterline before the sea drains growth; growth lost a second in each square after
 const lastFree = new THREE.Vector3();   // where the storm last stood off the rock
-const passable = (x, z) => hillDepth(x, z) <= HILL_MAX && rockAt(x, z) < 1;
+const passable = (x, z) => hillDepth(x, z) <= HILL_MAX && rockAt(x, z) < 1 || inValley(x, z);
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
 const land = buildLand(scene);
 buildRailway(scene);
@@ -724,8 +724,10 @@ function cattailParts(rnd, x, z, h, spike) {
 }
 
 // hay bales: [roll, ends, twine] for each look, and a count to take them in turn
-const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0 };   // take each model's looks in turn (no draws from the map's numbers)
-const HAY = { n: 0, looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
+const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0, hay: 0 };   // take each model's looks in turn (no draws from the map's numbers)
+// where the built-in world starts in each of those turns: the set the saved map (map.js) was laid out with
+const WORLD_LOOKS = { trough: 1, mobilehome: 2, junkcar: 1, gaspump: 2, icebox: 1, sedan: 0, hay: 0 };
+const HAY = { looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 // Portable equipment. Local +Z is the working face of each prop.
 function yardEquipment(type,site=0) {
   const wear=seeded(8321+site*3419+type.length*27);
@@ -2295,7 +2297,7 @@ const TYPES = {
     return defsToParts(STRUCT.barn(seeded(1 + Math.floor(rand() * 2147483640)),  .32, { form: variant }));
   } },
   hay: {req:0,gain:3,r:.9,large:true,build:({variant}={})=>{
-    const v=variant??HAY.n++%3;
+    const v=variant??LOOKS.hay++%3;
     return [P(shape('bale'+v,()=>prairieBale(v)),0xffffff,0,0,0,1,1,1)];
   }},
   stocktank:{req:.7,gain:4,r:2,large:true,build:roundStockTank},
@@ -4109,16 +4111,15 @@ function fenceLine(x0, z0, ang, n, check = true) {
 
 // The posts of a fence, placed: each one's wire runs to the face of the next post along (by number), wherever it is
 // and however it leans; with no next post (it fell to a clear-out), straight on for a span.
-function fencePosts(posts, span) {
+function fencePosts(posts, span, rails = false) {
   const at = new Map(posts.map((P) => [P.i, P])), inv = new THREE.Matrix4(), defs = [];
   for (const P of posts) {
     const N = at.get(P.i + 1) || (P.loop != null ? at.get(P.loop) : null);
     inv.copy(P.m).invert();
-    const toNext = N ? (y) => new THREE.Vector3(0, y, STRUCT.FENCE_FACE + STRUCT.FENCE_WIRE / 2).applyMatrix4(N.m).applyMatrix4(inv) : undefined;
+    const toNext = N ? (y, z = STRUCT.FENCE_FACE + STRUCT.FENCE_WIRE / 2) => new THREE.Vector3(0, y, z).applyMatrix4(N.m).applyMatrix4(inv) : undefined;
     const start=P.corner || !at.has(P.i-1);
-    const end=N && !N.ys.length;
     const ys=N ? P.ys : [];
-    defs.push(...placeDefs(STRUCT.fencePost(P.i,P.wood,ys,span,toNext,start||!N,start||end),P.m));
+    defs.push(...placeDefs(STRUCT.fencePost(P.i,P.wood,ys,span,toNext,start||!N,rails,P.core,[P,N].map(p=>p?.core?1.285:1.37)),P.m));
   }
   return defs;
 }
@@ -4641,6 +4642,7 @@ function scatterScree(block) {
 
 // Fixed ground cover stays behind when the tornado pulls out a tree.
 // Tapered bent blades, dark at the roots with straw-coloured tips.
+const grassMeshes=[];   // the foothills' clumps (land.cover moves them with the ground)
 function forestGrass(){
   const rand=seeded(823551), b=new Builder(), V=THREE.Vector3;
   for(let i=0;i<9;i++){
@@ -4652,6 +4654,7 @@ function forestGrass(){
     b.tri(l,r,p(1,0),[1.14,1.08,.92]);
   }
   const geo=b.geometry(), mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  grassMeshes.geo=geo;grassMeshes.mat=mat;
   const patches=new Map(), dummy=new THREE.Object3D();
   function patch(x,z,radius,number){
     if(hillDepth(x,z)<1 || mountainDensity(x,z)<.05 || rockAt(x,z)>.88)return;
@@ -4681,9 +4684,99 @@ function forestGrass(){
     const mesh=new THREE.InstancedMesh(geo,mat,clump.length);
     clump.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
     mesh.receiveShadow=true;
-    scene.add(mesh);
+    scene.add(mesh);grassMeshes.push(mesh);
   }
 }
+
+// The grass on the ground (the prairie's tufts and the foothills' clumps) under World Builder edits: it rides up and down
+// with the terrain, hides under lakes, goes where it is erased or cleared, and can be planted. Everything is worked out
+// from the strokes alone, so undo, reloading and the other player's screen all end up with the same grass.
+land.cover=(()=>{
+  const CELL=.8,CAP=9000,m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3(),c=new THREE.Color(),up=new THREE.Vector3(0,1,0);
+  const planted=new Map(),tints=[0x7e843e,0x949249,0xb09c59,0xb89a4a];
+  const hash=(i,j,k)=>{const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return v-Math.floor(v);};
+  const GRID=16,cells=new Map();   // the tufts by where they stand, so a brush only looks at those near it
+  let list=null,mesh=null,box=null,replant=false;
+  function collect(){   // before the first edit, while everything stands where it was built
+    if(list)return;
+    list=[];
+    for(const g of [tuftMesh,...grassMeshes])for(let i=0;i<g.count;i++){
+      g.getMatrixAt(i,m);
+      if(!m.elements[5]&&!m.elements[0])continue;
+      const x=m.elements[12],z=m.elements[14];
+      const t={g,i,x,z,m:m.clone(),y:m.elements[13]-land.surfaceY(x,z),cut:false,hidden:false,moved:false},k=Math.floor(x/GRID)+','+Math.floor(z/GRID);
+      list.push(t);
+      if(!cells.has(k))cells.set(k,[]);
+      cells.get(k).push(t);
+    }
+  }
+  const touch=(x,z,r)=>{
+    box=box?[Math.min(box[0],x-r),Math.min(box[1],z-r),Math.max(box[2],x+r),Math.max(box[3],z+r)]:[x-r,z-r,x+r,z+r];
+  };
+  function plant(x,z,r,density){
+    let near=null,best=Infinity,hit=false;
+    for(let i=Math.floor((x-r)/CELL);i<=(x+r)/CELL;i++)for(let j=Math.floor((z-r)/CELL);j<=(z+r)/CELL;j++){
+      const px=(i+hash(i,j,1))*CELL,pz=(j+hash(i,j,2))*CELL,d=Math.hypot(px-x,pz-z);
+      if(d<best){best=d;near=[i,j,px,pz];}
+      if(d<=r&&hash(i,j,3)<density){add(i,j,px,pz);hit=true;}
+    }
+    if(hit||!near||r>2)return;
+    const gap=.5*CELL/Math.sqrt(density);   // a brush smaller than the spacing still plants one, but never in a row
+    for(const t of planted.values())if(Math.hypot(t.x-near[2],t.z-near[3])<gap)return;
+    add(...near);
+  }
+  function add(i,j,x,z){
+    const k=i+'/'+j;
+    if(!planted.has(k)&&planted.size<CAP)planted.set(k,{i,j,x,z});
+  }
+  return {
+    collect,
+    reset(){
+      collect();
+      for(const t of list)t.cut=false;
+      planted.clear();replant=true;box=[-1e5,-1e5,1e5,1e5];
+    },
+    stamp([tool,x,z,r,strength,tint]){
+      collect();touch(x,z,r+16);
+      if(tool==='tufts'){plant(x,z,r,tint?Math.min(1,.06+strength*.22):.015+.705*((strength-1)/11)**1.3);   // (a tint: strokes from before density 1 was sparse)
+       replant=true;return;}
+      if(!['mow','erase','restore'].includes(tool))return;
+      for(let i=Math.floor((x-r)/GRID);i<=(x+r)/GRID;i++)for(let j=Math.floor((z-r)/GRID);j<=(z+r)/GRID;j++)
+        for(const t of cells.get(i+','+j)||[])if(Math.hypot(t.x-x,t.z-z)<=r)t.cut=tool!=='restore';
+      for(const [k,t] of planted)if(Math.hypot(t.x-x,t.z-z)<=r){planted.delete(k);replant=true;}
+    },
+    flush(){
+      if(!box||!list)return;
+      const [x0,z0,x1,z1]=box,dirty=new Set();box=null;
+      for(const t of list){
+        if(t.x<x0||t.x>x1||t.z<z0||t.z>z1)continue;
+        const hidden=t.cut||!!land.ponds?.near(t.x,t.z),y=land.surfaceY(t.x,t.z)+t.y,moved=Math.abs(y-t.m.elements[13])>1e-4;
+        if(hidden===t.hidden&&!moved&&!t.moved)continue;
+        m.copy(t.m);m.elements[13]=y;
+        if(hidden)m.makeScale(0,0,0);
+        t.hidden=hidden;t.moved=moved;t.g.setMatrixAt(t.i,m);dirty.add(t.g);
+      }
+      for(const g of dirty){g.instanceMatrix.needsUpdate=true;g.boundingSphere=null;}
+      if(!mesh&&!planted.size){replant=false;return;}
+      if(!mesh){
+        mesh=new THREE.InstancedMesh(grassMeshes.geo,grassMeshes.mat,CAP);
+        mesh.receiveShadow=true;mesh.frustumCulled=false;scene.add(mesh);
+      }
+      let n=0;
+      for(const {i,j,x,z} of planted.values()){
+        if(land.ponds?.near(x,z))continue;
+        const w=.85+.8*hash(i,j,4);
+        mesh.setMatrixAt(n,m.compose(p.set(x,land.surfaceY(x,z)-.027,z),q.setFromAxisAngle(up,hash(i,j,5)*6.283),s.set(w,w*(.75+.5*hash(i,j,6)),w)));
+        mesh.setColorAt(n,c.setHex(tints[Math.floor(hash(i,j,7)*tints.length)]));
+        n++;
+      }
+      mesh.count=n;mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+      replant=false;
+    },
+    count:()=>({all:list?.length||0,cut:list?.filter(t=>t.hidden).length||0,planted:planted.size})
+  };
+})();
 
 // Use the material values of the rendered triangles, including their
 // corners. Random circles in the foothills can miss a narrow exposed band.
@@ -4963,6 +5056,7 @@ function placeLookout() {
 }
 let planting=false;
 function buildWorld() {
+  Object.assign(LOOKS, WORLD_LOOKS);   // the same looks every time the world is rebuilt
   for(const stand of stands){scene.remove(stand);stand.dispose();}
   stands.length=0;
   planting=true;
@@ -5364,7 +5458,7 @@ function moreWoods() {
 }
 function buildFarmhouse(x, z, ry,hrng = seeded(1 + Math.floor(rand() * 2147483640)), decay = rand(), style = pick(FARM_STYLES)) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(_e.set(0, ry, 0)), ONE);
-  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', decay, planks: HOUSE.planks, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
+  D.add(STRUCT[style](hrng, decay), m, { gain: 15, name: 'farmhouse', style, decay, planks: HOUSE.planks, wreckAt: 0.6, origin: new THREE.Vector3(x, 0, z) });
   placed.push({ x, z, r: FARM_R });
 }
 const penToWorld = (P, lx, lz) => [P.x + lx * P.c - lz * P.s, P.z + lx * P.s + lz * P.c];
@@ -5838,9 +5932,11 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
     const x=i*step-ext+(patch?.x??0), z=j*step-ext+(patch?.z??0);
     const u=x+scale*(.68*Math.sin(.47*z/scale+phi)+.27*Math.sin(.96*z+.43*x+phase));
     const v=z+scale*(.73*Math.sin(.53*x/scale+phase)+.28*Math.sin(1.17*x-.4*z+phi));
-    let d=1e3,pool=1e3,channel=1e3;
-    for (const blob of blobs) {
-      const [cx,cz,w,h,erase]=blob;
+    // a drawn lake keeps its field from one update to the next, and only works in the dabs added since
+    const f=patch?.field,at3=(i+j*stride)*3;
+    let d=f?f.v[at3]:1e3,pool=f?f.v[at3+1]:1e3,channel=f?f.v[at3+2]:1e3;
+    for (let n=f?f.n:0;n<blobs.length;n++) {
+      const blob=blobs[n],[cx,cz,w,h,erase]=blob;
       if(blob[10])continue;
       const q=(Math.sqrt(((u-cx)/w)**2+((v-cz)/h)**2)-1)*Math.min(w,h);
       if(erase){
@@ -5851,6 +5947,7 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
       const blend=Math.max(0,1-Math.abs(q-d)/1.16);
       d=Math.min(q,d)-.29*blend*blend;
     }
+    if(f){f.v[at3]=d;f.v[at3+1]=pool;f.v[at3+2]=channel;}
     d+=.14*Math.sin(2.52*x+phase)*Math.cos(2.23*z+phi)+.075*(patch?Math.sin(x*93+z*43)*.5:rnd()-.5);
     const width=.87+.33*Math.cos(.62*x+.41*z+phase)+.18*Math.sin(z*1.24+phi);
     if(!patch)d=Math.max(d,Math.hypot(x,z)-ext+1.43);
@@ -5868,6 +5965,7 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
     field[idx]=d;
     points.push({x,z,d:field[idx],width});
   }
+  if(patch?.field)patch.field.n=blobs.length;
   function distance(x,z) {
     const u=(x+ext-(patch?.x??0))/step,v=(z+ext-(patch?.z??0))/step,i=Math.floor(u),j=Math.floor(v);
     if (i<0 || j<0 || i>=count || j>=count) return Infinity;
@@ -5893,9 +5991,11 @@ function lakeBed(blobs, ext, rnd, water, patch=null) {
   function surface(poly, land) {
     if(poly.length<3) return;
     const path=land?bank:map;
-    path.moveTo(poly[0].x,poly[0].z);
-    for(let i=1;i<poly.length;i++) path.lineTo(poly[i].x,poly[i].z);
-    path.closePath();
+    if(!patch){   // (the outline for the map: only the ponds that came with the world use it)
+      path.moveTo(poly[0].x,poly[0].z);
+      for(let i=1;i<poly.length;i++) path.lineTo(poly[i].x,poly[i].z);
+      path.closePath();
+    }
     const vertices=poly.map(p=>{
       const t=clamp(p.d/p.width), depth=clamp(-p.d/2.15);
       const sample=patch?.surface(p.x,p.z);
@@ -6006,7 +6106,7 @@ function lakePlants(bed,k,rnd) {
   };
   let tail=null;
   land.animateCurrent=t=>flowTime.value=t;
-  const chunks=new Map(),dirty=new Set(),size=32,tufts=new Map();
+  const chunks=new Map(),dirty=new Set(),bare=new Set(),size=32;   // bare: drawn mid-stroke, their plants still to come
   const key=(i,j)=>i*10000+j;
   function clear(c){
     for(const m of c.meshes){scene.remove(m);m.geometry.dispose();}
@@ -6060,10 +6160,7 @@ function lakePlants(bed,k,rnd) {
       }
       joined.clear();
       for(const c of chunks.values())clear(c);
-      chunks.clear();dirty.clear();tail=null;
-      for(const [i,m] of tufts)tuftMesh.setMatrixAt(i,m);
-      if(tufts.size)tuftMesh.instanceMatrix.needsUpdate=true;
-      tufts.clear();
+      chunks.clear();dirty.clear();bare.clear();tail=null;
     },
     stamp(tool,x,z,r,y,tint,fx,fz,stream){
       // First dab of each stroke stores a zero direction. Carry distance across chunk boundaries.
@@ -6083,10 +6180,13 @@ function lakePlants(bed,k,rnd) {
       if(tool==='lake')joinStock(x,z,r);
       addBasin([x,z,r,r,tool==='restore',y,tint,fx,fz,path],path);
     },
-    flush(){
+    flush(live=false){
+      if(!live){for(const c of bare)dirty.add(c);bare.clear();}
       if(!dirty.size)return;
       for(const c of dirty){
         clear(c);
+        if(live)bare.add(c);
+        c.field||={n:0,v:new Float64Array(3*51*51).fill(1e3)};
         c.native=c.blobs.filter(b=>b[10]);
         c.at=(x,z)=>{
           let best=-Infinity,which;
@@ -6098,7 +6198,9 @@ function lakePlants(bed,k,rnd) {
         };
         // Blend by distance to the two shorelines, independently of stroke sampling density.
         const color=new THREE.Color(),other=new THREE.Color();
+        const wet=c.blobs.filter(b=>!b[4]),same=wet.length&&wet.every(b=>b[5]===wet[0][5]&&b[6]===wet[0][6])?{y:wet[0][5],color:color.setHex(wet[0][6])}:null;
         c.surface=(x,z)=>{
+          if(same)return same;
           let pool,river,pd=-Infinity,rd=-Infinity;
           for(const b of c.blobs)if(!b[4]){
             const d=b[10]?-b[10](x,z):b[2]-Math.hypot(b[0]-x,b[1]-z);
@@ -6136,7 +6238,7 @@ function lakePlants(bed,k,rnd) {
           bed.geo.setAttribute('current',new THREE.BufferAttribute(uv,3));
         }
         const m=new THREE.Mesh(bed.geo,flowing?streamMat:pondMaterial);m.receiveShadow=true;scene.add(m);c.meshes.push(m);
-        if(bed.edge.length){
+        if(!live&&bed.edge.length){
           const plants=lakePlants(bed,Math.min(4,bed.edge.length/300),seeded(7811+Math.abs(c.x*123+c.z)));
           const parts=plants.land.concat(...plants.loose.filter(([type,x,z])=>
             !c.at(x,z)[10]&&(type!=='lilypad'||!c.blobs.some(b=>b[9]&&Math.hypot(x-b[0],z-b[1])<b[2]+1.5))
@@ -6148,16 +6250,9 @@ function lakePlants(bed,k,rnd) {
           }
         }
       }
-      const m=new THREE.Matrix4(),zero=new THREE.Matrix4().makeScale(0,0,0);
-      for(let i=0;i<tuftMesh.count;i++){
-        if(tufts.has(i))m.copy(tufts.get(i));else tuftMesh.getMatrixAt(i,m);
-        const x=m.elements[12],z=m.elements[14],c=chunks.get(key(Math.floor(x/size),Math.floor(z/size)));
-        if(!dirty.has(c))continue;
-        if(c.distance(x,z)<1.4){tufts.set(i,m.clone());tuftMesh.setMatrixAt(i,zero);}
-        else if(tufts.delete(i))tuftMesh.setMatrixAt(i,m);
-      }
-      clearMouthPlants();tuftMesh.instanceMatrix.needsUpdate=true;dirty.clear();
+      clearMouthPlants();dirty.clear();
     },
+    near(x,z){return chunks.get(key(Math.floor(x/size),Math.floor(z/size)))?.distance?.(x,z)<1.4;},   // in the water or on its bank
     level(x,z){
       const c=chunks.get(key(Math.floor(x/size),Math.floor(z/size)));
       return c?.distance?.(x,z)<0?c.surface(x,z).y:-Infinity;
@@ -6567,6 +6662,7 @@ function updateHeld(dt, t) {
     q.a += dt * c.spin * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
     axisAt(hf, t, _o);
     g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H + st.base, _o.z + Math.sin(q.a) * q.r);
+    if (st.slope && hf < 0.5) g.position.y = Math.max(g.position.y, groundTop(g.position.x, g.position.z) + 0.3);
     g.rotation.x += q.spin.x * dt; g.rotation.y += q.spin.y * dt; g.rotation.z += q.spin.z * dt;
     // it counts (growth, pickup list, ready to Fling or Hurl) a moment after it leaves the ground, not once it has
     // finished climbing the funnel
@@ -6700,7 +6796,7 @@ let rmb = false, rmbX = 0;
 function rightDrag(e) {
   if (e.pointerType !== 'mouse') return;
   const held = started && (e.buttons & 2) !== 0;
-  if (held && rmb) camYaw -= (e.clientX - rmbX) * 0.008;
+  if (held && rmb && !TUNE.freeCam) camYaw -= (e.clientX - rmbX) * 0.008;
   rmb = held; rmbX = e.clientX;
 }
 addEventListener('pointermove', rightDrag);
@@ -7391,13 +7487,20 @@ $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   //
 flingBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('fling'); });   // keyboard Enter/Space on the button
 hurlBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('hurl'); });
 
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 // the point on the ground under screen point (cx, cy); null if that's sky
 function groundAt(cx, cy, out = new THREE.Vector3()) {
   camera.updateMatrixWorld();
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  return ray.ray.intersectPlane(groundPlane, out);
+  // walk the ray to the ground itself, so aiming works up on the hills as it does on the plains
+  const { origin: a, direction: d } = ray.ray, under = (k) => a.y + d.y * k <= groundTop(a.x + d.x * k, a.z + d.z * k);
+  for (let k = 0, step = 1; k < 2500; k += step, step = Math.max(1, k * 0.02)) if (under(k + step)) {
+    let lo = k, hi = k + step;
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (under(mid)) hi = mid; else lo = mid; }
+    return out.copy(a).addScaledVector(d, hi);
+  }
+  return null;
 }
 function fireAt(cx, cy, mode = 'fling') {
   if (mode === 'special') { useSpecial(); return; }   // (no special abilities yet: just says so)
@@ -7647,6 +7750,8 @@ function spill(c, from, skip = 0) {
 // the top of the land, or the sea's surface over the sea
 const _sea = new THREE.Vector3();
 const landTop = (x, z) => Math.max(heightAt(x, z), land.lakeY(x,z), seaDepth(x, z) > 0 ? WATER_Y : -Infinity);
+// ...and never under the ground as it's drawn (its cells cut across the hollows)
+const groundTop = (x, z) => Math.max(landTop(x, z), land.surfaceY(x, z));
 // something falls in the sea: a splash, then the light and wooden float off bobbing, the rest sinks out of sight
 const FLOATS = new Set(['tumbleweed', 'crate', 'hay', 'plank', 'branch', 'debris', 'driftwood', 'rowboat', 'buoy', 'wheel', 'deadtree', 'pine']);
 const afloat = [];
@@ -8097,14 +8202,15 @@ function edges(dt, t) {
     }
     // right up against the rock, a gentle shove back downhill, and the climb is a little heavy going
     const rk = rockAt(p.x, p.z);
-    if (rk > 0.85) {
+    if (rk > 0.85 && !inValley(p.x, p.z)) {
       const g = slopeAt(p.x, p.z), l = Math.hypot(g.x, g.z) || 1;
       v.x -= (g.x / l) * 30 * smooth(rk, 0.85, 1) * dt; v.z -= (g.z / l) * 30 * smooth(rk, 0.85, 1) * dt;
     }
     v.multiplyScalar(Math.exp(-0.25 * smooth(s, 0, 60) * dt));
   }
   if (passable(p.x, p.z)) lastFree.copy(p);
-  const dep = Math.max(seaDepth(p.x, p.z), land.lakeY(p.x,p.z)-heightAt(p.x,p.z)), out = p.z - SHORE_Z;
+  const lake = land.lakeY(p.x, p.z);
+  const dep = Math.max(seaDepth(p.x, p.z), lake > -Infinity ? Math.max(0.1, lake - heightAt(p.x, p.z)) : 0), out = p.z - SHORE_Z;
   if (dep > 0 || out > 0) {
     const k = EDGES.water.push;
     v.z -= k * 45 * (out > 0 ? 0.15 + smooth(out, 0, 70) ** 1.5 : 0) * dt;   // the headwind off the sea, always some, back to the beach
@@ -8120,8 +8226,9 @@ function edges(dt, t) {
   st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
   if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why, 'cooldown'); }
   // the funnel's foot rides up the hills, and on the water's surface at sea
-  const gy = landTop(p.x,p.z);
-  st.base += (gy - st.base) * (1 - Math.exp(-6 * dt));
+  const gy = groundTop(p.x, p.z), wide = W * 3;
+  st.base += (gy - st.base) * (1 - Math.exp(-(gy > st.base ? 22 : 9) * dt));   // (quick to climb, or its foot is buried)
+  st.slope = [[wide, 0], [-wide, 0], [0, wide], [0, -wide]].some(([x, z]) => Math.abs(groundTop(p.x + x, p.z + z) - gy) > 0.1);
   st.wet += ((dep > 0.05 ? 1 : 0) - st.wet) * (1 - Math.exp(-3 * dt));
   // over the water: a ring of spray at its foot, mist hanging round it, sea water drawn up the funnel
   if (st.wet > 0.3 && started && (sprayT -= dt) <= 0) {
@@ -8186,6 +8293,7 @@ function step(dt, t) {
     q.a += dt * (7 + 4 * q.s) / (0.4 + r * 0.25);
     axisAt(q.h, t, o);
     dummy.position.set(o.x + Math.cos(q.a) * r, q.h * H, o.z + Math.sin(q.a) * r);
+    if (st.slope && q.h < 0.4) dummy.position.y = Math.max(dummy.position.y, groundTop(dummy.position.x, dummy.position.z) - st.base);
     dummy.rotation.set(q.a, q.a * 1.3, 0);
     // dust devils fray out at the top; tornadoes fill out
     const sz = q.z * W * (0.4 + q.h * 0.9) * (1 - (1 - kT) * q.h * 0.55);
@@ -8203,6 +8311,7 @@ function step(dt, t) {
     // the debris skirt reaches out to 2.25x the funnel's width (it was 4.5x), still hugging the funnel inside
     const r = (DUST_IN + (q.r - 1.2) * (DUST_OUT - DUST_IN) / 3.3) * W * (1 + q.y * 0.6) * (1 + 0.4 * st.wet);
     dummy.position.set(st.p.x + Math.cos(q.a) * r, q.y * H * 0.22, st.p.z + Math.sin(q.a) * r);
+    if (st.slope) dummy.position.y += groundTop(dummy.position.x, dummy.position.z) - st.base;   // the skirt lies along the slope
     dummy.rotation.set(q.a * 2, q.a, 0);
     dummy.scale.setScalar(q.z * W * 0.45 * (1 - q.y * 0.5));
     dummy.updateMatrix();
@@ -8323,6 +8432,8 @@ resize();
 lookFx.setDither(TUNE.pixel);
 const setLook = (opts) => lookFx.set(opts);
 const _sv = new THREE.Vector3();
+const CAM_PITCH = 0.42, CAM_STEEP = 0.72, CAM_NEAR = 0.4;   // looking down at (radians); at most; and the closest it comes in
+let camTip = CAM_PITCH, camPull = 1;
 function updateCamera(dt) {
   const portrait = Math.max(1, 1 / camera.aspect) ** 0.6;
   const targetD = TUNE.zoom > 0 ? TUNE.zoom : (30 + H * 2.6) * portrait;
@@ -8334,25 +8445,34 @@ function updateCamera(dt) {
   if (TUNE.freeCam && hooks.freeCam) {
     hooks.freeCam(dt, focus);       // the dev menu flies the camera and says where it's looking
   } else {
-    const pitch = 0.42;
     if (snapCam) { camFocus.set(st.p.x, Math.max(0, st.base), st.p.z); camYawCur = camYaw; }
     else {
       camFocus.lerp(_sv.set(st.p.x, Math.max(0, st.base), st.p.z), 1 - Math.exp(-3 * dt));
       camYawCur += Math.atan2(Math.sin(camYaw - camYawCur), Math.cos(camYaw - camYawCur)) * (1 - Math.exp(-10 * dt));
     }
-    const ring = camD * Math.cos(pitch);
-    want.set(camFocus.x + Math.sin(camYawCur) * ring, camFocus.y + camD * Math.sin(pitch), camFocus.z + Math.cos(camYawCur) * ring);
-    want.y = Math.max(want.y, heightAt(want.x, want.z) + 8 + camD * 0.08);   // never inside the hills behind
-    if (snapCam) { camPos.copy(want); snapCam = false; }
-    camPos.set(want.x, camPos.y + (want.y - camPos.y) * (1 - Math.exp(-6 * dt)), want.z);   // only rising over hills is eased
+    // With a hill behind it the camera tips up a little to see over; where that isn't enough it comes in closer.
+    // It never climbs above the storm to look straight down.
+    const sx = Math.sin(camYawCur), sz = Math.cos(camYawCur), reach = camD * Math.cos(CAM_PITCH), clear = (8 + camD * 0.08) / reach, top = Math.tan(CAM_STEEP);
+    let rise = Math.tan(CAM_PITCH), pull = 1, last = 0;
+    for (let i = 1; i <= 24; i++) {
+      const r = reach * i / 24, t = (groundTop(camFocus.x + sx * r, camFocus.z + sz * r) - camFocus.y) / r + clear;
+      if (t > top) { pull = Math.max(CAM_NEAR, (i - 1 + (i > 1 ? Math.max(0, top - last) / (t - last) : 0)) / 24); rise = top; break; }
+      rise = Math.max(rise, t); last = t;
+    }
+    const ease = snapCam ? 1 : 1 - Math.exp(-4 * dt);
+    camTip += (Math.atan(rise) - camTip) * ease; camPull += (pull - camPull) * ease;
+    snapCam = false;
+    const d = camD * camPull, ring = d * Math.cos(camTip);
+    camPos.set(camFocus.x + sx * ring, camFocus.y + d * Math.sin(camTip), camFocus.z + sz * ring);
+    camPos.y = Math.max(camPos.y, groundTop(camPos.x, camPos.z) + 2.5);   // (and never in the ground)
     camera.position.copy(camPos);
     if (TUNE.shake && st.shake > 0.01) {
       const a = st.shake * (0.25 + H * 0.02);
       camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a;
     }
-    look3.set(st.p.x, H * 0.38, st.p.z);
+    look3.set(st.p.x, camFocus.y + H * 0.38, st.p.z);
     camera.lookAt(look3);
-    focus.set(st.p.x, 0, st.p.z);
+    focus.set(st.p.x, camFocus.y, st.p.z);
   }
   sky.position.copy(camera.position);
   // The near plane moves out with the camera: depth precision is spent where the ground is, not in the first metre,
@@ -8377,7 +8497,7 @@ function updateCamera(dt) {
   }
   // centred on the focus, snapped to whole shadow-map texels across the light, so shadows don't crawl as the storm moves
   const texel = 2 * ext / sun.shadow.mapSize.x;
-  _sv.set(focus.x, 0, focus.z).applyMatrix4(SUN_INV);
+  _sv.set(focus.x, TUNE.freeCam ? 0 : focus.y, focus.z).applyMatrix4(SUN_INV);
   _sv.x = Math.round(_sv.x / texel) * texel; _sv.y = Math.round(_sv.y / texel) * texel;
   _sv.applyMatrix4(SUN_ROT);
   sun.target.position.copy(_sv);
@@ -8573,6 +8693,7 @@ renderer.setAnimationLoop(() => {
   const dt = annHold ? 0 : TUNE.paused ? (stepOnce ? 1 / 60 : 0) : real * TUNE.timeScale;
   stepOnce = false;
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
+  if (!dt) D.drawDebug();   // (paused: the debug views still show and follow their switches)
   updateCamera(real);
   hooks.mapFrame?.();hooks.room?.frame(real,now);
   land.animateCurrent(now*.001);
@@ -8634,7 +8755,9 @@ function resetAll() {
 }
 function teleport(x, z, yaw) {
   if (yaw !== undefined) camYaw = yaw;
-  st.p.set(clamp(x, BOUNDS.x0, PLAINS.x1), 0, clamp(z, BOUNDS.z0, SHORE_Z + SEA_MAX));
+  if (!inValley(x, z)) { x = clamp(x, BOUNDS.x0, PLAINS.x1); z = clamp(z, BOUNDS.z0, SHORE_Z + SEA_MAX); }
+  st.p.set(x, 0, z);
+  st.base = groundTop(x, z);
   st.v.set(0, 0, 0);
   snapCam = true;
 }
@@ -8676,9 +8799,9 @@ function spawnAt(type, x, z) {
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], farmhouse3: [STRUCT.farmhouse3, 15], farmhouse4: [STRUCT.farmhouse4, 15], farmhouse5: [STRUCT.farmhouse5, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain], outhouse: [STRUCT.outhouse, TYPES.outhouse.gain],
-  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0],
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0],
   gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence',
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence', railfence: 'fence',
   gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
@@ -8692,7 +8815,8 @@ function defsToParts(defs) {
 }
 // build a model: { parts, defs (structures: their piece definitions, for support lines), drawCalls }
 function modelBuild(id, { variant, seed: sd = 1 } = {}) {
-  const [kind, name] = id.split(':'), s0 = seed;
+  const [kind, name] = id.split(':'), s0 = seed, looks = { ...LOOKS };
+  for (const k in LOOKS) LOOKS[k] = Math.abs(Math.floor(sd));   // a model's look comes from its own seed, never from what was built before it
   seed = 7919 + Math.abs(Math.floor(sd)) * 104729 % 2147483000;
   try {
     if (kind === 'pad') return { parts: lilyPad(seeded(5 + sd * 31), 0, 0, 0, 0.6, 0, 0x6a7240, variant), drawCalls: 1 };
@@ -8703,11 +8827,11 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
     if (kind === 'struct') {
       const rng = seeded(sd * 7907 + 13), decay = (name === 'waterTower' || name === 'silo') ? TOWER_AGES[variant ?? 1] : (variant ?? 1) * (name === 'barn' ? .16 : .3);
       let defs;
-      if (name === 'fence') {   // a short run of posts with their wire, as the game lays them
+      if (name === 'fence' || name === 'railfence') {   // a short run of posts with their wire, as the game lays them
         defs = [];
         const posts = [];
         for (let i = 0; i < 4; i++) posts.push({ i, wood: pick(WOOD), ys: i < 3 ? [0.45, 0.8, 1.12] : [], m: new THREE.Matrix4().makeRotationZ((i % 2 ? 1 : -1) * 0.04).setPosition(i * 3.2 - 4.8, 0, 0) });
-        defs.push(...fencePosts(posts, 3.2));
+        defs.push(...fencePosts(posts, 3.2, name === 'railfence'));
       } else defs = STRUCTS[name][0](rng, decay, { land: 0, form: name === 'barn' ? variant : undefined });
       const parts=defsToParts(defs);
       if(name==='mineFrame'){
@@ -8719,7 +8843,7 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
     const T = TYPES[name], parts = T.build({ wire: true, span: 2.4, variant });
     const all = parts.tree ? Object.assign(treeParts(parts.tree),{tree:parts.tree,style:parts.style}) : parts;
     return { parts: all, drawCalls: 1 + (all.some((p) => p.leg) ? 4 : 0) + (T.pivots ? Object.keys(T.pivots).length : 0) };
-  } finally { seed = s0; }
+  } finally { seed = s0; Object.assign(LOOKS, looks); }
 }
 // the same model moving as the game moves it, for the viewer's Animate switch: { object, tick(dt), what, reach }, or
 // null for one that never moves. It runs the game's own pump() and stride(), and rolls the way tumbleweeds do.
@@ -8805,10 +8929,26 @@ function modelInfo(id) {
   };
 }
 // put one in the game just ahead of the storm
-function modelSpawn(id, { variant } = {}) {
-  const [kind, name] = id.split(':'), a = camYaw, x = st.p.x - Math.sin(a) * 14, z = st.p.z - Math.cos(a) * 14;
-  if (kind === 'struct') return spawnAt(STRUCT_SPAWN[name], x, z);
-  if (kind === 'thing') return spawn(name, x, z, undefined, { variant, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
+// the very model being looked at: the same variation and seed
+function modelSpawn(id, { variant, seed: sd = 1 } = {}, at = [st.p.x - Math.sin(camYaw) * 14, st.p.z - Math.cos(camYaw) * 14, camYaw]) {
+  const [kind, name] = id.split(':'), [x, z, yaw] = at;
+  if (name === 'mineFrame') return spawnAt('mine', x, z);   // (comes with its yard and cart)
+  if (kind === 'struct') {
+    const { defs } = modelBuild(id, { variant, seed: sd }), pos = new THREE.Vector3(x, land.surfaceY(x, z), z), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos);
+    if (STRUCT_SPAWN[name] === 'fence') { fenceSrc = null; return D.add(defs, m, { units: true, name: 'fence', unitType: 'post' }); }
+    return addStructure(STRUCT_SPAWN[name], defs, m, pos);
+  }
+  if (TYPES[name]?.structure) return modelSpawn('struct:' + TYPES[name].structure, { variant, seed: sd }, at);   // (a silo or water tower standing whole)
+  if (kind === 'thing') return spawn(name, x, z, yaw, { variant, mapParts: modelBuild(id, { variant, seed: sd }).parts, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
+}
+function addStructure(name, defs, m, origin) {
+  const spec = TYPES[name] || {};
+  if (spec.strMult) for (const d of defs) {
+    const strength = d.str ?? PIECES[d.kind]?.str ?? 1;
+    if (strength !== Infinity) d.str = strength * spec.strMult;
+  }
+  return D.add(defs, m, { name, origin, gain: spec.gain ?? 15, tall: !!spec.structure,
+    whole: spec.whole, salvType: spec.salvType, planks: spec.planks ?? (name === 'farmhouse' ? HOUSE.planks : 15), wreckAt: name === 'farmhouse' ? 0.6 : 0.75 });
 }
 // Map additions use the same seeded geometry in the editor and in play.
 function mapCrow(item,index){
@@ -8844,7 +8984,7 @@ function mapModel(item){
     return {parts:sets.flat()};
   }
   if(type==='fence'){
-    const posts=[], pts=item.points;
+    const posts=[], pts=item.points, cores=sharedPosts.get(item);
     for(let k=1;k<pts.length;k++){
       const [x,z]=pts[k-1],dx=pts[k][0]-x,dz=pts[k][1]-z;
       const n=Math.max(1,Math.round(Math.hypot(dx,dz)/3.2)), ang=Math.atan2(-dz,dx);
@@ -8857,7 +8997,8 @@ function mapModel(item){
     const closed=pts.length>3 && pts[0].every((v,i)=>v===pts.at(-1)[i]);
     if(closed){posts.pop();posts.at(-1).loop=0;}
     else posts.at(-1).ys=[];
-    const defs=fencePosts(posts,3.2);
+    if(cores)for(const i of cores)if(posts[i])posts[i].core=true;
+    const defs=fencePosts(posts,3.2,!!item.rails);
     if(closed)for(const d of defs)if(d.sup)d.sup=d.sup.map(s=>s==='p'+posts.length?'p0':s);
     return {defs,parts:defsToParts(defs)};
   }
@@ -8866,15 +9007,32 @@ function mapModel(item){
     const defs=STRUCTS[id][0](seeded(sd*7907+13),item.wear,{land:0});
     return {defs,parts:defsToParts(defs)};
   }
-  const looks={...LOOKS};
-  try{
-    for(const key in LOOKS)LOOKS[key]=sd;
-    return modelBuild('thing:'+type,{seed:sd});
-  }finally{Object.assign(LOOKS,looks);}
+  return modelBuild('thing:'+type,{seed:sd});
+}
+// Where drawn fences meet (one snapped to another, or to one of the map's own), only the first keeps a full post there.
+const sharedPosts=new WeakMap();   // fence item -> the posts it leaves to another fence
+function shareFencePosts(items){
+  const taken=new Map(),cell=v=>Math.floor(v),add=(x,z)=>{const k=cell(x)+','+cell(z);if(!taken.has(k))taken.set(k,[]);taken.get(k).push([x,z]);};
+  const has=(x,z)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(taken.get((cell(x)+i)+','+(cell(z)+j))?.some(p=>Math.hypot(p[0]-x,p[1]-z)<.25))return true;return false;};
+  for(const S of D.structures)if(S.name==='fence')for(const pc of S.pieces)if(!pc.state&&pc.ground)add(pc.p.x,pc.p.z);
+  const changed=[];
+  for(const item of [...items.filter(o=>o.rails),...items.filter(o=>!o.rails)]){   // (rail fences keep the full posts: theirs are taller)
+    if(item.type!=='fence')continue;
+    const at=[],pts=item.points;
+    for(let k=1;k<pts.length;k++){
+      const [x,z]=pts[k-1],dx=pts[k][0]-x,dz=pts[k][1]-z,n=Math.max(1,Math.round(Math.hypot(dx,dz)/3.2));
+      for(let i=0;i<n || (i===n && k===pts.length-1);i++)at.push([x+dx*i/n,z+dz*i/n]);
+    }
+    const cores=at.map((p,i)=>has(...p)?i:-1).filter(i=>i>=0);
+    if(String(cores)!==String(sharedPosts.get(item)||[])){sharedPosts.set(item,cores);changed.push(item);}
+    for(const p of at)add(...p);
+  }
+  return changed;
 }
 function playMap(items){
   junctions([highway]);
   if(!items.length)return;
+  shareFencePosts(items);
   const oldSeed=seed;
   try{
     const birds=items.filter(o=>o.type==='crow');
@@ -8904,13 +9062,7 @@ function playMap(items){
         if(defs){
           const name=type.startsWith('farmhouse')?'farmhouse':type;
           const m=new THREE.Matrix4().makeRotationFromEuler(rot).setPosition(pos);
-          const spec=TYPES[name]||{};
-          if(spec.strMult)for(const d of defs){
-            const strength=d.str??PIECES[d.kind]?.str??1;
-            if(strength!==Infinity)d.str=strength*spec.strMult;
-          }
-          D.add(defs,m,{name,origin:pos,gain:spec.gain??15,tall:!!spec.structure,
-            whole:spec.whole,salvType:spec.salvType,planks:spec.planks??(name==='farmhouse' ? HOUSE.planks : 15),wreckAt:name==='farmhouse' ? .6 : .75});
+          addStructure(name,defs,m,pos);
         }else{
           const g=spawn(type,x,z,rot.y,{mapParts:parts??TYPES[type].build(),rx:rot.x,rz:rot.z});
           if(type==='mountainrock'){g.geometry.dispose();g.geometry=source.geometry;g.material=cragMat;}
@@ -8934,8 +9086,15 @@ function playMap(items){
 // ?dev=0 hides it, ?dev=1 forces it on.
 const DEV_MENU = true;
 const devParam = new URLSearchParams(location.search).get('dev');
-if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
-  import('./dev.js').then((m) => m.initDev({
+{
+  // dev.js also holds the World Builder, which puts the game's own map (map.js) on the world, so it always loads;
+  // with the dev menu off it just can't be opened.
+  // To go back to the world as it was before the saved map, set SAVED_MAP = false (?map=original shows it once).
+  const SAVED_MAP = true;
+  const map = !SAVED_MAP || new URLSearchParams(location.search).get('map') === 'original' ? null
+    : import('./map.js').then((m) => m.default).catch((e) => { console.error('map failed to load', e); return null; });
+  Promise.all([import('./dev.js'), map]).then(([m, gameMap]) => m.initDev({
+    enabled: devParam === '1' || (DEV_MENU && devParam !== '0'), gameMap,
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
     network:{
       activity(){
@@ -8944,7 +9103,9 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
       },
       follow({rail,vehicles},gone){
         if(train&&!train.off&&rail?.length===3&&rail.every(Number.isFinite)){
-          [train.pos,train.dir,train.wait]=rail;
+          const off=rail[0]-train.pos;
+          if(Math.abs(off)>12||rail[1]!==train.dir){[train.pos,train.dir,train.wait]=rail;train.off2=0;}
+          else{train.off2=off;train.wait=rail[2];}
         }
         if(!Array.isArray(vehicles)||vehicles.length>TRAFFIC.max)return;
         const ids=new Set();
@@ -8953,18 +9114,28 @@ if (devParam === '1' || (DEV_MENU && devParam !== '0')) {
           ids.add(id);
           let g=cars.find(o=>o.userData.mapId===id&&o.userData.car&&o.parent);
           if(!g){g=spawn(type,0,0,0,{variant});placed.pop();g.userData.mapId=id;cars.push(g);}
-          g.userData.car={s,dir,v,vmax,variant};placeCar(g);
+          const c=g.userData.car,off=c?s-c.s:Infinity;
+          if(Math.abs(off)<12&&c.dir===dir)Object.assign(c,{v,vmax,off});   // close enough: ease over to it (ease, below)
+          else{g.userData.car={s,dir,v,vmax,variant};placeCar(g);}
         }
         for(let i=cars.length-1;i>=0;i--){
           const g=cars[i];if(ids.has(g.userData.mapId))continue;
           if(g.userData.car)this.remove(g);cars.splice(i,1);
         }
       },
+      // a joined player's traffic drives itself between the host's reports; each report's difference is spread out, not jumped
+      ease(dt){
+        const f=1-Math.exp(-3*dt);
+        for(const g of cars){const c=g.userData.car;if(c?.off){const d=c.off*f;c.s+=d;c.off-=d;}}
+        if(train?.off2){const d=train.off2*f;train.pos+=d;train.off2-=d;}
+      },
       dimensions:l=>[tbl(WIDTH,l),tbl(HEIGHT,l)],
       remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
+      spawnModel(id,v,at,s){const prev=seed,n=things.length;seed=s;try{modelSpawn(id,v,at);}finally{seed=prev;}for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);},
+      modelSpot:()=>[st.p.x-Math.sin(camYaw)*14,st.p.z-Math.cos(camYaw)*14,camYaw],
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,disarm:()=>setArmed(false)},
+    map: {shareFencePosts,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,started:()=>started,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },

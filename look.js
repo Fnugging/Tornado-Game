@@ -167,7 +167,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
         vec3 dx = abs(R.z - P.z) < abs(P.z - L.z) ? R - P : P - L;
         vec3 dy = abs(U.z - P.z) < abs(P.z - D.z) ? U - P : P - D;
         vec3 N = normalize(cross(dx, dy));
-        if (N.z < 0.) N = -N;
+        if (dot(N, P) > 0.) N = -N;   // towards the eye, not just the screen: ground sloping away low in the view faces past it
         float a = texture2D(tBlue, gl_FragCoord.xy / 64.).r * 6.2831853;
         vec3 rv = vec3(cos(a), sin(a), 0.);
         vec3 T = normalize(rv - N * dot(rv, N)), B = cross(N, T);
@@ -350,8 +350,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
           vec3 natural=surfaceTint(diffuseColor.rgb,vKind);
           diffuseColor.rgb=natural;
           ${m.userData.outcrop?'':`
-          vec4 paint=texture2D(uPaint,(vWPos.xz+640.)/vec2(1536.,1792.));
-          vec4 hills=texture2D(uHills,(vWPos.xz+640.)/vec2(1536.,1792.));
+          vec4 paint=texture2D(uPaint,(vWPos.xz+1000.)/vec2(1536.,2048.));
+          vec4 hills=texture2D(uHills,(vWPos.xz+1000.)/vec2(1536.,2048.));
           float coverage=dot(paint,vec4(1.))+hills.a;
           if(coverage>0.){
             vec3 layer=vec3(0.);
