@@ -1,3 +1,4 @@
+import { SCULPT, shape, erode } from './sculpt.js';
 // Map documents describe additions to the generated plains in world metres and degrees.
 export const catalog={
   Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign',
@@ -236,7 +237,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const surfaceKinds=['plains','grass','tufts','mow','hills','rock','snow','lake','stream','dirt','restore'];
   const tools={paint:[['pine','Pine forest'],['deadtree','Dead trees'],['fieldstone','Field stones'],['boulder','Boulders'],['mountainrock','Giant outcrops']],
     surface:[['plains','Golden plains'],['grass','Grass'],['tufts','Grass tufts'],['mow','Clear tufts'],['hills','Hills'],['rock','Mountain rock'],['snow','Snow'],['lake','Lake'],['stream','Stream · drag downstream'],['dirt','Dirt track'],['restore','Restore original ground']],
-    erase:[['erase','Objects, grass, rocks, fences and water']],shape:[['raise','Extrude · raise'],['smooth','Smooth'],['lower','Carve · lower'],['restore','Restore original ground']]};
+    erase:[['erase','Objects, grass, rocks, fences and water']],shape:[['raise','Raise','Drag to push the ground up. Hold Shift to lower it.'],['lower','Lower','Drag to dig down. Hold Shift to raise it.'],
+      ['smooth','Smooth','Drag to even out bumps and soften edges.'],['flatten','Flatten','Drag to level the ground at the height where you start, or at a height you set.'],
+      ['ramp','Ramp','Drag from the bottom to the top and let go: one even slope joins the two.'],['hill','Hill','Click to add a rounded hill. Hold Shift for a crater.'],
+      ['plateau','Plateau','Drag to raise a flat top with steep sides.'],['ridge','Ridge','Drag along a line to raise a crest. Hold Shift for a valley.'],
+      ['valley','Valley','Drag along a line to cut a valley. Hold Shift for a ridge.'],['crater','Crater','Click to dig a bowl with a raised lip. Hold Shift for a hill.'],
+      ['terrace','Terraces','Drag over a slope to cut it into steps.'],['roughen','Roughen','Drag to add natural bumps and dips.'],
+      ['erode','Erode','Drag over slopes to wear them down and cut gullies.'],['restore','Restore','Drag to bring back the original ground.']]};
+  const opposite={raise:'lower',lower:'raise',hill:'crater',crater:'hill',ridge:'valley',valley:'ridge'};
+  const tall=['hill','plateau','crater','ridge','valley'],single1=['hill','crater'];   // set by height; placed one at a time
   const paintList=[...tools.surface,...tools.paint,['fence','Wire fence'],['railfence','Rail fence'],['road','Paved road']];
   const color=h('input',{type:'color',value:'#425951'});
   const recent=h('div',{class:'recent-water'});
@@ -264,6 +273,90 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const swatches=h('div',{class:'paint-swatches'});
   const paintTitle=h('span',{}),paintShelf=h('details',{class:'map-shelf',open:true},
     h('summary',{},paintTitle,h('small',{},String(paintList.length))),swatches);
+  const shapeTitle=h('span',{}),shapeTiles=h('div',{class:'paint-swatches'}),shapeHelp=h('p',{class:'note shape-help'});
+  const shapeShelf=h('details',{class:'map-shelf',open:true},h('summary',{},shapeTitle,h('small',{},String(tools.shape.length))),shapeTiles,shapeHelp);
+  // Flatten: level at the height where the stroke starts, or one that's typed or picked up from the last start.
+  const levelLock=h('input',{type:'checkbox',onchange:updateBrush}),levelValue=h('input',{type:'number',step:.5,min:-100,max:800,value:0,'aria-label':'Height to flatten to',onchange:()=>{levelLock.checked=true;updateBrush();}});
+  const levelRow=h('div',{class:'level-row'},h('label',{class:'check'},levelLock,'Always flatten to'),levelValue,h('span',{},'m'));
+  // Each picture is a small block of ground that the real tool has worked on. Pointing at one plays it, before to after.
+  const shapeCards=new Map();
+  function shapeBlock(tool){
+    const N=26,M=15,at=(i,j)=>[(i-N/2)*2,(j-M/2)*2];
+    const start=(x,z)=>{
+      if(tool==='smooth')return 3+3.2*Math.sin(x*.55)*Math.cos(z*.5)+1.6*Math.sin(x*1.1+z);
+      if(tool==='flatten')return 4+3.5*Math.sin(x*.2+.6)*Math.cos(z*.2);
+      if(tool==='terrace'||tool==='erode')return 1+13*Math.exp(-(x*x+z*z)/190);
+      if(tool==='ramp')return x>4?9:1;
+      if(tool==='restore'||tool==='roughen')return 2;
+      return 3+.5*Math.sin(x*.25)*Math.cos(z*.3);
+    };
+    const from=[],to=[];
+    for(let j=0;j<=M;j++)for(let i=0;i<=N;i++)from.push(start(...at(i,j)));
+    let now=from.slice();
+    const op=(...a)=>[tool,...a],dabs={flatten:[op(12,0,24,0,4,.1)],ramp:[op(-15,0,6,0,1,.3,9,23,0)],hill:[op(0,0,17,11,5,.5)],
+      plateau:[op(-3,0,15,8,3,.3),op(4,0,15,8,3,.3)],crater:[op(0,0,17,7,5,.4)],terrace:[op(0,0,60,3.6,5,0)],roughen:[op(16,0,25,7,5,.2)],
+      ridge:[-20,-14,-8,-2,4,10,16,22].map(x=>op(x,4*Math.sin(x*.16),10,11,5,.3)),valley:[-26,-20,-14,-8,-2,4,10,16,22,28].map(x=>op(x,4*Math.sin(x*.16),10,7,5,.4))}[tool];
+    if(dabs){
+      const held=from.map(y=>[y,0]);
+      for(const o of dabs)held.forEach((p,k)=>{const y=shape(o,...at(k%(N+1),Math.floor(k/(N+1))),p);if(y!==null)now[k]=y;});
+    }else for(let pass=0;pass<({smooth:9,erode:9}[tool]||1);pass++){
+      const old=now.slice(),get=(i,j)=>old[Math.min(N,Math.max(0,i))+(N+1)*Math.min(M,Math.max(0,j))];
+      now=old.map((y,k)=>{
+        const i=k%(N+1),j=Math.floor(k/(N+1)),[x,z]=at(i,j),d=Math.hypot(x,z*1.1),near=[get(i+1,j),get(i-1,j),get(i,j+1),get(i,j-1)];
+        if(tool==='smooth')return i<11?y:y+((near[0]+near[1]+near[2]+near[3])/4-y)*.7;
+        if(tool==='erode')return erode(x*2.2,z*2.2,y,near,2,1.1,1);
+        const f=Math.max(0,1-d/15);
+        return tool==='raise'?y+10*f*f*(3-2*f):tool==='lower'?y-8*f*f*(3-2*f):y;
+      });
+    }
+    if(tool==='restore'){const dug=from.map((y,k)=>{const [x,z]=at(k%(N+1),Math.floor(k/(N+1)));return y+5*Math.sin(x*.32)*Math.cos(z*.38);});return {N,M,at,from:dug,to:from.map((y,k)=>k%(N+1)<12?dug[k]:y)};}
+    return {N,M,at,from,to:now};
+  }
+  function drawShape(card,t){
+    const {N,M,at,from,to}=card.block,y=k=>from[k]+(to[k]-from[k])*t,pos=[],col=[],c=new T.Color(),w=N+1,floor=-8;
+    const tri=(a,b,d,hex,shade=1)=>{pos.push(...a,...b,...d);c.setHex(hex).multiplyScalar(shade);for(let q=0;q<3;q++)col.push(c.r,c.g,c.b);};
+    const u=new T.Vector3(),v=new T.Vector3(),light=new T.Vector3(-.78,.55,.3).normalize();   // low light from the left: a pit and a mound read differently
+    const lit=(a,b,d,hex)=>{
+      u.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).cross(v.set(d[0]-a[0],d[1]-a[1],d[2]-a[2])).normalize();
+      tri(a,b,d,hex,(.3+.85*Math.max(0,u.dot(light)))*(1+Math.min(0,(a[1]+b[1]+d[1])/3-2)*.05));
+    };
+    const p=(i,j)=>{const [x,z]=at(i,j);return [x,y(i+j*w),z];},base=(i,j)=>{const [x,z]=at(i,j);return [x,floor,z];};
+    const moved=(...ks)=>ks.some(k=>Math.abs(to[k]-from[k])>.35);
+    for(let j=0;j<M;j++)for(let i=0;i<N;i++){
+      const k=i+j*w,on=moved(k,k+1,k+w,k+w+1),a=p(i,j),b=p(i+1,j),d=p(i,j+1),e=p(i+1,j+1);
+      const tone=on?0xf2c65f:0x98a35a;   // what the tool changed stands out from the grass around it
+      lit(a,d,b,tone);lit(d,e,b,tone);
+    }
+    for(let i=0;i<N;i++){tri(p(i,M),base(i,M),p(i+1,M),0x7a5a3e);tri(base(i,M),base(i+1,M),p(i+1,M),0x7a5a3e);}
+    for(let j=0;j<M;j++){tri(p(N,j+1),base(N,j+1),p(N,j),0x674a35);tri(base(N,j+1),base(N,j),p(N,j),0x674a35);}
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute([...pos,0,11,0,0,11,0,0,11,0],3));   // (a speck: every frame fits the same box)
+    geo.setAttribute('color',new T.Float32BufferAttribute([...col,0,0,0,0,0,0,0,0,0],3));
+    try{drawModel(new T.Mesh(geo,shapeMat),card.image,.42,.5);}finally{geo.dispose();}
+  }
+  const shapeMat=new T.MeshBasicMaterial({vertexColors:true});
+  function shapeShelfTiles(){
+    for(const [type,name,help] of tools.shape){
+      if(!shapeCards.has(type)){
+        const image=h('canvas',{width:300,height:184});
+        const button=btn('',()=>{if(type===brushSelect.value)return;brushSelect.value=type;brushSelect.dispatchEvent(new Event('change'));},{title:help,'aria-label':name});
+        button.append(image,h('span',{},name));shapeTiles.append(button);
+        const card={button,image,block:shapeBlock(type),run:0};shapeCards.set(type,card);
+        drawShape(card,1);
+        button.onpointerenter=()=>{
+          const run=++card.run,t0=performance.now();
+          const frame=()=>{
+            if(run!==card.run||!active)return;
+            const t=Math.min(1,Math.max(0,(performance.now()-t0-250)/900));
+            drawShape(card,t*t*(3-2*t));if(t<1)requestAnimationFrame(frame);
+          };
+          frame();
+        };
+        button.onpointerleave=()=>{card.run++;drawShape(card,1);};
+      }
+      shapeCards.get(type).button.setAttribute('aria-pressed',String(brushSelect.value===type));
+    }
+  }
   const samples=new Map();
   function textureTiles(){
     for(const [type,name] of paintList){
@@ -323,13 +416,16 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   color.oninput=textureTiles;
   const fine=btn('Fine',()=>{sizeControl.value=sizeControl.min;updateBrush()});
   const single=btn('Single',()=>{sizeControl.value=1;updateBrush()});
-  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,h('label',{},sizeText,sizeControl),powerRow,edgeRow,waterRow,
+  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,shapeShelf,h('label',{},sizeText,sizeControl),powerRow,edgeRow,levelRow,waterRow,
     h('div',{class:'btns'},single,fine,btn('Small',()=>{sizeControl.value=8;updateBrush()}),btn('Wide',()=>{sizeControl.value=30;updateBrush()})));
-  const lastBrush={};
+  const lastBrush={},powers={},sizes=[12,32];
+  let kept='';
+  const powerKind=type=>mode==='shape'?tall.includes(type)?'height':type==='terrace'?'step':type==='roughen'?'bumps':'force':'';
   const brushGroup=()=>mode==='paint'||mode==='fence'?'surface':mode;
   const toolButtons=Object.entries({surface:'Paint',shape:'Terrain',erase:'Delete'}).map(([key,text])=>btn(text,()=>{
     if(key==='erase' && deleteSelection())return;
     if(key==='surface')paintShelf.open=true;
+    if(key==='shape')shapeShelf.open=true;
     const body=brushPanel.closest?.('.body');if(body)body.scrollTop=0;
     if(key===brushGroup())return;
     idle();mode=key;
@@ -347,8 +443,21 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     lastBrush[brushGroup()]=brushSelect.value;
     for(const child of [...brushPanel.children].slice(1))child.hidden=mode==='fence';
-    brushSelect.hidden=mode!=='shape';
-    paintShelf.hidden=['shape','erase'].includes(mode);
+    brushSelect.hidden=true;
+    paintShelf.hidden=['shape','erase'].includes(mode);shapeShelf.hidden=mode!=='shape';
+    const type=brushSelect.value,shaping=mode==='shape',high=shaping&&tall.includes(type);
+    if(shaping){
+      const [,name,help]=tools.shape.find(([id])=>id===type);
+      shapeTitle.textContent='Terrain · '+name;shapeHelp.textContent=help;shapeShelfTiles();
+    }
+    levelRow.hidden=!shaping||type!=='flatten';levelRow.classList.toggle('on',levelLock.checked);
+    if(kept!==powerKind(type)){   // the slider is a height for some tools and a strength for the rest: each keeps its own setting
+      const wide=kept==='height';
+      powers[kept]=strength.value;kept=powerKind(type);
+      if(wide!==high){sizes[+wide]=sizeControl.value;if(high)sizeControl.max=150;sizeControl.value=sizes[+high];}   // (tall shapes need room for their sides)
+      strength.max=high?60:12;strength.value=powers[kept]??(high?12:3);
+    }
+    sizeControl.max=shaping&&type!=='restore'?150:60;
     if(!paintShelf.hidden){
       paintTitle.textContent='Paint · '+paintList.find(([id])=>id===brushSelect.value)?.[1];
       textureTiles();
@@ -357,9 +466,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     const scatter=mode==='paint',lake=['lake','stream'].includes(brushSelect.value);
     waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake||['tufts','mow'].includes(brushSelect.value);sizeControl.step=mode==='erase'||mode==='surface'&&!lake?.25:1;sizeControl.min=scatter?1:minRadius(mode==='erase'?'erase':brushSelect.value,true);radius=Math.max(+sizeControl.min,+sizeControl.value);
     sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
-    strengthText.textContent=brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter||brushSelect.value==='tufts'?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
-    powerRow.hidden=!(scatter&&radius>1||lake||mode==='surface'&&brushSelect.value==='tufts'||mode==='shape'&&brushSelect.value!=='restore');
+    strengthText.textContent=high?(['valley','crater'].includes(type)?'Depth · ':'Height · ')+strength.value+' m':shaping&&type==='terrace'?'Step height · '+strength.value+' m':shaping&&type==='roughen'?'Bump height · '+strength.value+' m':brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter||brushSelect.value==='tufts'?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
+    powerRow.hidden=!(scatter&&radius>1||lake||mode==='surface'&&brushSelect.value==='tufts'||mode==='shape'&&!['restore','flatten','ramp'].includes(type));
     single.hidden=!scatter;fine.hidden=+sizeControl.min>=1;
+    if(shaping){say('Scroll to resize.');return;}
     say((scatter?'Click or drag to scatter random variations.':brushSelect.value==='stream'?'Drag downstream to set the current.':mode==='erase'?'Drag to erase objects, rocks, fences and water.':lake?'Drag from a low point to fill a lake.':'Drag on the ground to paint.')+' Scroll to resize.');
   }
   function outline([x,z]){
@@ -448,8 +558,13 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     return y===-Infinity?ground:y;
   }
+  function rampLine(a,b){
+    const pts=[];
+    for(let i=0;i<=24;i++){const f=i/24,x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;pts.push(new T.Vector3(x,Math.max(land.surfaceY(x,z),land.surfaceY(...a)*(1-f)+land.surfaceY(...b)*f)+.3,z));}
+    line.geometry.dispose();line.geometry=new T.BufferGeometry().setFromPoints(pts);line.visible=true;
+  }
   function brushDab(x,z){
-    const type=brushSelect.value;
+    const type=stroke?.tool||brushSelect.value;
     if(mode==='erase'){
       if(terrain.length>=10000){say('Stroke limit reached');return;}
       const op=['erase',round(x),round(z),radius,0,0];
@@ -496,13 +611,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(items.length>=2000)say('Map limit reached · 2,000 objects.');
     }else{
       if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
-      const op=[type,round(x),round(z),radius,['lake','stream','tufts'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,type==='tufts'?0:parseInt(color.value.slice(1),16)];
+      const direct=tall.includes(type)||['terrace','roughen'].includes(type);
+      const op=[type,round(x),round(z),radius,direct?+strength.value:['lake','stream','tufts'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,type==='tufts'?0:parseInt(color.value.slice(1),16)];
       if(type==='stream'||type==='dirt')op.push(...(stroke.dir||[0,0]));
       terrain.push(op);land.stamp(op);
     }
   }
   function paintTo(target,final=false){
     if(!target||!stroke)return;
+    if(mode==='shape'&&(stroke.tool==='ramp'||stroke.last&&single1.includes(stroke.tool)))return;
     const [x,z]=target,step=mode==='erase'?radius*.6:Math.max(.6,Math.min(brushSelect.value==='stream'?2.5:Infinity,radius*.28)),last=stroke.last;
     const dist=last?Math.hypot(x-last[0],z-last[1]):0;
     if(last&&dist<(final?.15:step))return;
@@ -518,9 +635,18 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       for(let i=0;i<items.length;i++)if(items[i].lock)pose(views[i],items[i]);
     }
   }
+  // One slope from the ground at one end to the ground at the other.
+  function layRamp(a,b){
+    if(!b||Math.hypot(b[0]-a[0],b[1]-a[1])<4){say('Drag from the bottom of the ramp to the top.');return;}
+    if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
+    const op=['ramp',a[0],a[1],radius,0,round(land.surfaceY(...a)),+feather.value/100,round(land.surfaceY(...b)),round(b[0]-a[0]),round(b[1]-a[1])];
+    terrain.push(op);land.stamp(op);
+  }
   function endStroke(){
     if(!stroke)return;
-    const before=stroke.before;stroke=null;
+    const before=stroke.before;
+    if(stroke.tool==='ramp')layRamp(stroke.from,stroke.to);
+    stroke=null;line.visible=false;
     if(mode!=='paint')land.flush();
     if(before!==snapshot()){
       remember(before);alignWorld();
@@ -554,10 +680,11 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function validateExtras(doc){
     const ops=doc.terrain??[],edits=doc.changes??{};
     if(!Array.isArray(ops)||ops.length>10000||ops.some(op=>{
-      if(!Array.isArray(op)||!(['stream','dirt'].includes(op[0])?op.length===10:[6,8].includes(op.length)))return true;
+      if(!Array.isArray(op)||!(['stream','dirt','ramp'].includes(op[0])?op.length===10:[6,8].includes(op.length)))return true;
       const [tool,x,z,r,s,y]=op;
-      return ![...surfaceKinds,'erase','smooth','raise','lower'].includes(tool)||!op.slice(1).every(Number.isFinite)||
-        !inside(x,z)||r<minRadius(tool)||r>60||s<0||s>12||y< -110||y>810;
+      return ![...surfaceKinds,'erase',...SCULPT].includes(tool)||!op.slice(1).every(Number.isFinite)||
+        !inside(x,z)||r<minRadius(tool)||r>(SCULPT.includes(tool)?150:60)||s<(tool==='terrace'?.25:0)||s>(SCULPT.includes(tool)?60:12)||y< -110||y>810||
+        tool==='ramp'&&(!inside(x+op[8],z+op[9])||Math.abs(op[7])>810)||op.length>6&&(op[6]<0||op[6]>1);
     }))throw Error('Invalid terrain brush data.');
     if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.keys(edits).length>20000||
       Object.entries(edits).some(([id,o])=>!/^([str])\d+:\w+$/.test(id)||!o||
@@ -1205,6 +1332,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         }
       }else{
         outline(target);
+        const [x,z]=target,gx=land.surfaceY(x+2,z)-land.surfaceY(x-2,z),gz=land.surfaceY(x,z+2)-land.surfaceY(x,z-2);
+        coords.textContent='Height '+land.surfaceY(x,z).toFixed(1)+' m   Slope '+Math.round(Math.atan(Math.hypot(gx,gz)/4)*180/Math.PI)+'°';
+        if(stroke?.tool==='ramp'){stroke.to=target;rampLine(stroke.from,target);}
         if(stroke&&stroke.moved){stroke.moved=false;paintTo(target);}
       }
       return;
@@ -1301,7 +1431,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(tools[mode]&&target){
       if(['lake','stream'].includes(brushSelect.value))rememberColor();
       canvas.setPointerCapture(e.pointerId);
-      stroke={before:snapshot(),id:e.pointerId,level:round(waterLevel(target))};
+      const type=brushSelect.value,tool=mode==='shape'&&e.shiftKey&&opposite[type]||type;
+      stroke={before:snapshot(),id:e.pointerId,tool,from:target,level:round(waterLevel(target))};
+      if(mode==='shape'){
+        const ground=round(land.surfaceY(...target));
+        // flatten and plateau share the height they start from; the other shapes take a number that tells strokes apart
+        if(tool==='flatten'){if(!levelLock.checked)levelValue.value=ground;stroke.level=Math.max(-100,Math.min(800,+levelValue.value||0));}
+        else if(tool==='plateau')stroke.level=ground;
+        else stroke.level=round(terrain.length%800+Math.random()*.9);
+      }
       paintTo(target);return;
     }
     if(mode==='carry'&&target){
@@ -1365,7 +1503,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     const enter=e.key==='Enter'||e.code==='Enter'||e.code==='NumpadEnter';
     if((enter||e.code==='Escape')&&e.repeat){e.preventDefault();e.stopImmediatePropagation();return;}
     if(e.code==='Escape'&&stroke){
-      const prev=stroke.before,tool=mode;stroke=null;rebuild(JSON.parse(prev));mode=tool;updateBrush();sync();e.preventDefault();e.stopImmediatePropagation();return;
+      const prev=stroke.before,tool=mode;stroke=null;line.visible=false;rebuild(JSON.parse(prev));mode=tool;updateBrush();sync();e.preventDefault();e.stopImmediatePropagation();return;
     }
     if(['Digit1','Digit2','Digit3','KeyR','KeyC','KeyI','KeyM','KeyO'].includes(e.code) && !e.ctrlKey && !e.metaKey){
       e.stopImmediatePropagation();return;

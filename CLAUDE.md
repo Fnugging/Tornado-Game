@@ -18,6 +18,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
   damage, effects and sounds.
 - `structures.js`: what each structure is made of (barn, farmhouses, silo, water tower, fences, dock, cabin…).
 - `models.js`: hand-built shapes (tubes, hulls, animals, vehicle bodies).
+- `sculpt.js`: what each World Builder terrain tool does to the ground (`world.js` digs with it, `editor.js` draws the tool pictures with it).
 - `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).
   `roads.js` and `railway.js`: the highway and the railway.
 - `look.js`: the low-res render, 16-shade dither and lighting.

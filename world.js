@@ -9,6 +9,7 @@
 // a ground colour in GROUND_COLOUR and objects in main.js, and the bounds, mountains, coast and east edge follow.
 // (North is -z, east is +x.)
 import * as THREE from 'three';
+import { SHAPERS, reachOf, shape, erode } from './sculpt.js';
 
 export const TILE = 680, CELLS = 170, CELL = TILE / CELLS;
 export const EAST_EXTRA = TILE * 0.25;   // the plains run this much further east than the tiles (25% wider)
@@ -773,7 +774,14 @@ export function buildLand(scene) {
   // A finer signed distance field keeps round banks and worn trail edges independent of terrain resolution.
   const detail=new Map();
   const address=(i,j)=>i*10000+j;
-  function stamp([tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]){
+  // The ground as the current stroke of a shaping tool found it. Its dabs share a tool and a number.
+  let shaping=null;
+  function stamp(op){
+    let [tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]=op;
+    const shaper=SHAPERS.includes(tool),brush=r;
+    if(!shaper)shaping=null;
+    else if(tool==='ramp'||shaping?.tool!==tool||shaping.level!==level)shaping={tool,level,held:new Map()};
+    if(tool==='ramp'){x+=fx/2;z+=fz/2;r+=Math.hypot(fx,fz)/2;}   // (from here on, the circle round all of it)
     api.cover?.stamp([tool,x,z,r,strength,tint]);
     if(tool==='tufts'||tool==='mow')return;
     if(api.useMask&&(palette[tool]||tool==='restore'))paintWeights(tool,x,z,r,tool==='restore'?0:edge);
@@ -831,11 +839,25 @@ export function buildLand(scene) {
       if(x+radius<xs[0]||x-radius>xs.at(-1)||z+radius<zs[0]||z-radius>zs.at(-1))continue;
       if(!s.base){s.base=hs.slice();s.before=new Map();s.wet=new Map();}
       const i0=interval(xs,x-radius),i1=interval(xs,x+radius),j0=interval(zs,z-radius),j1=interval(zs,z+radius);
-      const sculpt=['raise','lower','lake','restore','smooth'].includes(tool);
+      const sculpt=shaper||['raise','lower','lake','restore','smooth','erode'].includes(tool);
       if(sculpt)for(let j=j0;j<=j1+1;j++)for(let i=i0;i<=i1+1;i++){
         const k=i+j*n,d=Math.hypot(xs[i]-x,zs[j]-z);
         if(d>=radius)continue;
+        if(shaper){
+          if(reachOf(op,xs[i],zs[j])[0]>=brush)continue;
+          let mine=shaping.held.get(s);if(!mine)shaping.held.set(s,mine=new Map());
+          let held=mine.get(k);if(!held)mine.set(k,held=[hs[k],0]);
+          const y=shape(op,xs[i],zs[j],held),wet=s.wet.get(k);
+          if(y===null)continue;
+          hs[k]=Math.max(hs[k]>=wet-.1?hs[k]:-100,Math.min(800,y));   // (a lake's bank can't be dug out from under it)
+          if(hs[k]>=wet)s.wet.delete(k);
+          continue;
+        }
         const f=edge?1-smooth(d/r,1-edge,1):1;
+        if(tool==='erode'){
+          const near=[[4,0],[-4,0],[0,4],[0,-4]].map(([dx,dz])=>surfaceY(xs[i]+dx,zs[j]+dz,true));
+          smoothValues.push([s,k,erode(xs[i],zs[j],hs[k],near,4,strength,f),i,j]);continue;
+        }
         if(tool==='smooth'){
           let sum=0;
           for(const [dx,dz] of [[4,0],[-4,0],[0,4],[0,-4]])sum+=surfaceY(xs[i]+dx,zs[j]+dz,true);
@@ -942,7 +964,7 @@ export function buildLand(scene) {
       for(const first of s.before.keys())writeCell(s,first/6%width,Math.floor(first/6/width),'restore');
       s.wet.clear();s.before.clear();
     }
-    changed.clear();
+    changed.clear();shaping=null;
     later=new Map();
     try{for(const op of stamps)stamp(op);}
     finally{

@@ -17,6 +17,12 @@ const CSS = `
 .map-editor .paint-swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px}
 .map-editor .paint-swatches button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;min-width:0;padding:3px;background:radial-gradient(ellipse at center,#534d64,#2b2637);border:2px solid transparent;border-radius:6px}
 .map-editor .paint-swatches button:hover,.map-editor .paint-swatches button[aria-pressed=true]{border-color:#ffdf83;color:#ffdf83;background:#494059}
+.map-editor .shape-help{margin:0;padding:3px 8px 8px;color:#d3cbe1;line-height:1.45}
+.map-editor .level-row{display:flex;align-items:center;gap:7px;color:#a1edd2}
+.map-editor .level-row[hidden]{display:none}
+.map-editor .brush-panel .level-row label{display:flex;align-items:center;gap:6px;flex:1}
+.map-editor .brush-panel .level-row input[type=checkbox]{width:auto}
+.map-editor .brush-panel .level-row input[type=number]{width:72px}
 body.editing-map .paint-swatches canvas{display:block;position:static;width:100%;height:auto;aspect-ratio:300/184;pointer-events:none;border-radius:3px}
 .dev .room-bar{flex:none;padding:8px 14px 0}
 .dev .room-field{display:flex;align-items:center;gap:4px;padding:3px;background:#352f47;border:1px solid #65597e;border-radius:4px}
