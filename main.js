@@ -6966,20 +6966,21 @@ function chamberMenu(btn, menu, pool, emptyText) {
   return C;
 }
 // The item picker on Fling and Hurl: hovering shows a wheel of tiles with the button at its middle, the next kind it
-// holds above and the one before below, a little smaller (each in the kind's Composition colour, with its name on it).
-// The mouse wheel turns it up or down through the button, starting from the button's own icon; the tile in the button
-// is what gets thrown next, and it stays there. On the icon nothing is picked and the game chooses (chamberIdx).
+// holds above and the one before below, a little smaller (each in the kind's Composition colour, with its name and how
+// many of it are held). The mouse wheel turns it up or down through the button; the tile in the button is what gets
+// thrown next, and it stays there (chamberIdx picks the first). Holding nothing, the button shows its own icon, faded, and a 0.
 const REEL = { off: 65, small: 0.84, notch: 60, wait: 90, ms: 190 };   // off: a neighbour's distance from the middle (px), small: its size; notch: wheel travel for a step; wait: ms between steps; ms: a step's turn
 const reels = [];
 const reelInk = document.createElement('canvas').getContext('2d');
-function itemReel(btn, pool, title, emptyText) {
-  const R = { btn, kind: '', picked: false, open: false };
+function itemReel(btn, pool, title, noteText) {
+  const R = { btn, kind: '', open: false, count: 0 };   // count: how many are held of the kind in the button
   const icon = btn.querySelector('svg'), el = document.createElement('span'), tip = document.createElement('span');
   el.className = 'reel'; tip.className = 'reeltip';
   tip.innerHTML = `${title}<small></small>`;
   const note = tip.querySelector('small');
   icon.after(tip, el);
   R.idx = () => chamberIdx(R, pool);
+  const counts = new Map();
   const face = (type) => {
     const t = document.createElement('span');
     t.className = 'rtile';
@@ -6992,10 +6993,12 @@ function itemReel(btn, pool, title, emptyText) {
     name.style.fontSize = Math.min(12, 5400 / Math.max(...words.map((w) => reelInk.measureText(w).width))).toFixed(1) + 'px';
     name.className = 'rname';
     name.textContent = words.join('\n');
-    t.append(name);
+    const num = document.createElement('b');
+    num.textContent = counts.get(type) || 0;
+    t.append(name, num);
     return t;
   };
-  const kindsOf = () => ['', ...[...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))];
+  const kindsOf = () => [...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   // a tile k places above the middle (below if negative); two places off is round the back of the wheel
   const pose = (k) => {
     const a = Math.abs(k), y = Math.sign(k) * (a > 1 ? REEL.off + 26 * (a - 1) : REEL.off * a), s = a > 1 ? REEL.small - 0.3 * (a - 1) : 1 - (1 - REEL.small) * a;
@@ -7004,18 +7007,22 @@ function itemReel(btn, pool, title, emptyText) {
   let shown = '', key = '', spin = 0;
   // show what's picked and its neighbours; `step` turns the wheel to it: 1 down, -1 up
   R.update = (step = 0, opening = false) => {
-    if (!pool.length) R.picked = false;
-    note.textContent = pool.length ? '' : emptyText;
-    const now = R.picked ? pool[R.idx()].type : '', kinds = R.open ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
+    counts.clear();
+    for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+    if (!pool.length) R.kind = '';
+    note.textContent = noteText();
+    const now = pool.length ? pool[R.idx()].type : '', kinds = R.open ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
     const kind = (k) => kinds[(((at + k) % n) + n) % n], wheel = R.open && n > 1;
     btn.classList.toggle('wheeling', wheel);
     const k2 = wheel ? [kind(-1), now, kind(1)].join('|') : now;
+    R.count = counts.get(now) || 0;
+    for (const t of el.children) if (t.dataset.type) t.querySelector('b').textContent = counts.get(t.dataset.type) || 0;
     if (k2 === key && !step) return;
     const was = shown;
     if (!step && now !== shown) step = 1;   // (the picked kind ran out: the next one rolls in)
     key = k2; shown = now;
     clearTimeout(spin);
-    const settle = () => { el.classList.remove('turning'); for (const t of [...el.children]) { const k = +t.dataset.k; if (Math.abs(k) > (wheel ? 1 : 0) || (!k && !t.dataset.type)) t.remove(); } };   // (the icon in the middle: the button's own)
+    const settle = () => { el.classList.remove('turning'); for (const t of [...el.children]) { const k = +t.dataset.k; if (Math.abs(k) > (wheel ? 1 : 0) || (!k && !t.dataset.type)) t.remove(); } };   // (empty: the button's own icon)
     const reach = wheel ? 2 : step ? 1 : 0;
     el.replaceChildren();
     for (let k = -reach; k <= reach; k++) {
@@ -7032,12 +7039,10 @@ function itemReel(btn, pool, title, emptyText) {
     if (step) { el.classList.add('turning'); spin = setTimeout(settle, REEL.ms); } else settle();
   };
   R.turn = (step) => {
-    if (!pool.length || !step) return;
     const kinds = kindsOf(), n = kinds.length;
-    const at = R.picked ? kinds.indexOf(pool[R.idx()].type) : 0, to = kinds[(at + step + n) % n];
-    R.picked = !!to;
-    R.kind = to;
-    R.update(step);
+    if (n < 2 || !step) return;
+    R.kind = kinds[(kinds.indexOf(pool[R.idx()].type) + step + n) % n];
+    updateBar(step, R);
   };
   let roll = 0, last = 0, hide = 0;
   R.wheel = (e) => {
@@ -7051,7 +7056,7 @@ function itemReel(btn, pool, title, emptyText) {
     roll = 0; last = now;
   };
   R.close = () => { clearTimeout(hide); R.open = false; btn.classList.remove('reeling'); R.update(); };
-  R.reset = () => { R.kind = ''; R.picked = false; R.update(); };
+  R.reset = () => { R.kind = ''; R.update(); };
   const open = () => {
     clearTimeout(hide);
     for (const other of [...chamberMenus, ...reels]) if (other !== R && other.open) other.close();   // one at a time
@@ -7073,8 +7078,8 @@ function itemReel(btn, pool, title, emptyText) {
   return R;
 }
 const chamberMenus = [];
-const flingMenu = itemReel(flingBtn, ammo, '<em>Fling:</em> Fire small objects at a target', 'Nothing to fling yet');
-const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at a target', 'Nothing to hurl yet');
+const flingMenu = itemReel(flingBtn, ammo, '<em>Fling:</em> Fire small objects at a target', () => (ammo.length ? '' : 'Nothing to fling yet'));
+const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at a target', () => (big.length ? `Holding ${big.length} of ${bigMax()}` : 'Nothing to hurl yet'));
 
 // Special: the same kind of list; it holds nothing until special abilities are added
 const specials = [], specialBtn = $('special');
@@ -7089,18 +7094,18 @@ for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', 
 function kickSlot(id) { const b = $(id); b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); }
 $('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { e.stopPropagation(); start(); discharge(); } });
 $('discharge').addEventListener('click', (e) => { if (e.detail === 0) discharge(); });
-const updateFlingMenu = () => { flingMenu.update(); hurlMenu.update(); specialMenu.update(); };
-function updateBar() {
+const updateFlingMenu = (step, turned) => { for (const R of reels) R.update(R === turned ? step : 0); specialMenu.update(); };
+function updateBar(step = 0, turned = null) {   // (turned: the item picker being turned, by `step`)
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
   armedReadyShown = ammo.length > 0;
   if (big.length && !bigWas) toast('HURL IS NOW ARMED. HURL SOMETHING!', 'arm-hurl', 'toast', ARMED_SHOW * 1000);   // Hurl went from empty to holding something: say so, every time
   bigWas = big.length;
-  ammoEl.textContent = ammo.length;
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
   flingBtn.title = '';   // (the hover list shows what's loaded instead)
-  updateFlingMenu();
-  bigEl.textContent = `${big.length}/${bigMax()}`;
+  updateFlingMenu(step, turned);
+  ammoEl.textContent = flingMenu.count;   // how many of the kind that's next, not of everything
+  bigEl.textContent = hurlMenu.count;
   hurlBtn.classList.toggle('empty', !big.length);
   $('discharge').classList.toggle('empty', !(ammo.length + big.length + kept.length));
   hurlBtn.classList.toggle('armed', armed === 'hurl');
