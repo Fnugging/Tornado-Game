@@ -7252,12 +7252,11 @@ let surgeEnd = -1, surgeReady = 0;
 const surging = () => clockNow() < surgeEnd;
 function surge() {
   if (!started || annHold) return;
-  lockOnly('surge'); surgeBtn.classList.remove('lockpulse'); void surgeBtn.offsetWidth; surgeBtn.classList.add('lockpulse');   // the lock-on plays once per press, cooldown or not (index.html)
+  kickSlot('surge');   // the button presses in on every press, cooldown or not
   const now = clockNow();
   if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`, 'cooldown'); return; }
   surgeEnd = now + SURGE_TIME;
   surgeReady = now + SURGE_COOLDOWN;
-  surgeBtn.classList.remove('kick'); void surgeBtn.offsetWidth; surgeBtn.classList.add('kick');
 }
 surgeBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); surge(); } });
 surgeBtn.addEventListener('click', (e) => { if (e.detail === 0) surge(); });   // keyboard Enter/Space on the button
@@ -7459,17 +7458,11 @@ $('invClose').addEventListener('click', () => { setInventory(false); invBtn.focu
 invEl.addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks in the window never steer or throw
 function setArmed(mode) {
   if (mode && mode !== armed) toast(mode.toUpperCase() + ' ENGAGED', 'arm-' + mode, 'toast', ARM_SHOW * 1000, true);   // FLING / HURL / SPECIAL ENGAGED, a new line on every swap
-  armed = mode || ''; if (armed) lockOnly(armed); updateBar();
+  armed = mode || ''; updateBar();
 }
 const toggleArmed = (mode) => { if (!annHold) setArmed(armed === mode ? '' : mode); };
 // replays the lock-on snap on an engaged button (Fling, Hurl, Special), on every press of its key
 function relock(mode) { const b = $(mode); b.classList.remove('relock'); void b.offsetWidth; b.classList.add('relock'); }
-// Only the button pressed last shows lock-on brackets: an engaged Fling, Hurl or Special keeps its white border but
-// hides its brackets while another button is pressed, and any other pulse still playing stops.
-function lockOnly(id) {
-  for (const b of ['fling', 'hurl', 'special']) $(b).classList.toggle('unlocked', b !== id);
-  for (const b of ['discharge', 'surge']) if (b !== id) $(b).classList.remove('lockpulse');
-}
 flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
 hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('hurl'); } });
 $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
@@ -7563,7 +7556,7 @@ function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot 
 // ground round the storm. No chamber: each pick is whatever the storm holds most of at that moment.
 function discharge() {
   if (annHold) return;
-  lockOnly('discharge'); { const b = $('discharge'); b.classList.remove('lockpulse'); void b.offsetWidth; b.classList.add('lockpulse'); }   // the lock-on plays once per press, cooldown or not (index.html)
+  kickSlot('discharge');   // the button presses in on every press, cooldown or not
   if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
   const pools = [ammo, big, kept], total = ammo.length + big.length + kept.length;
   if (!total) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
@@ -7581,7 +7574,6 @@ function discharge() {
   }
   impactBurst(st.p.clone().setY(0), funnelR(0) + DISCHARGE.ring);   // the blast round the storm itself
   dischargeCd = DISCHARGE.cooldown;
-  kickSlot('discharge');
   updateBar();
 }
 // A storm too small to take a dead tree tears its branches off one at a time, leaving stubs on the trunk.

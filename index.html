@@ -91,7 +91,7 @@ body:not(.playing) .wrecks{display:none}
 #surge:hover .tipup,#discharge:hover .tipup{opacity:1}
 .tipup .tipname{font-weight:normal;color:#2ee8ff}   /* Surge Blue */
 #discharge .tipup .tipname{color:#ff7a3a}   /* Discharge orange, as in the Info window */
-#surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ffe27a;pointer-events:none}
+#surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ff2a2a;pointer-events:none}
 #surge.active{border-color:#ffe27a;box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,226,122,.45)}
 #surge.cooling{cursor:var(--cur)}
 #discharge,#discharge:hover{background:#d95a24}   /* burnt orange */
@@ -112,7 +112,7 @@ body:not(.playing) .wrecks{display:none}
 .actionbar .slot{border-color:#fff;box-shadow:3px 3px 0 #2a2238}   /* (outlined like the side buttons) */
 .actionbar .slot .key{top:100%;z-index:1;left:50%;transform:translateX(-50%);margin-top:7px;font-size:9px;opacity:1;white-space:nowrap;color:#fff;text-shadow:-1px 0 0 #1a1424,1px 0 0 #1a1424,0 -1px 0 #1a1424,0 1px 0 #1a1424,2px 2px 0 #1a1424}
 .actionbar .slot .label{margin-top:21px;font-size:8px;text-shadow:-1px 0 0 #1a1424,1px 0 0 #1a1424,0 -1px 0 #1a1424,0 1px 0 #1a1424,2px 2px 0 #1a1424}
-/* an engaged ability (Fling, Hurl or Special armed, Surge running) is locked on: four corner brackets, white and as
+/* an engaged ability (Fling, Hurl or Special armed) is locked on: four corner brackets, white and as
    thick as the button's border, snap in from out across the gap between buttons to sit just clear of its border */
 .actionbar .slot.armed,.actionbar #surge.active{border-color:#fff;box-shadow:3px 3px 0 #2a2238}
 .actionbar .slot::after{content:"";position:absolute;inset:-6px;pointer-events:none;opacity:0;filter:drop-shadow(2px 2px 0 #2a2238);
@@ -123,16 +123,11 @@ body:not(.playing) .wrecks{display:none}
     linear-gradient(#fff,#fff) 0 14px/2px 3px,linear-gradient(#fff,#fff) 0 calc(100% - 14px)/2px 3px,linear-gradient(#fff,#fff) 100% 14px/2px 3px,linear-gradient(#fff,#fff) 100% calc(100% - 14px)/2px 3px;background-repeat:no-repeat}
 .actionbar .slot.armed::after{opacity:1;animation:lockon .15s ease-out}
 @keyframes lockon{0%{inset:-18px;opacity:.5}70%{inset:-5px;opacity:1}100%{inset:-6px;opacity:1}}
-/* Discharge and Surge aren't held: each press (cooldown or not) plays the lock-on once: the same snap in, a short hold, a fade */
-.actionbar #discharge.lockpulse::after,.actionbar #surge.lockpulse::after{animation:lockpulse .55s ease-out forwards}
-@keyframes lockpulse{0%{inset:-18px;opacity:.5}19%{inset:-5px;opacity:1}27%{inset:-6px;opacity:1}64%{inset:-6px;opacity:1}100%{inset:-6px;opacity:0}}
-/* Fling, Hurl and Special: each press of the key (relock in main.js) replays the Discharge/Surge pulse's snap on the
+/* Fling, Hurl and Special: each press of the key (relock in main.js) replays the snap on the
    one set of brackets, which then stay on (no fade) while the ability is engaged */
 .actionbar .slot.armed.relock::after{animation:relock .55s ease-out forwards}
-.actionbar .slot.armed.unlocked::after{opacity:0;animation:none}   /* engaged, but another button was pressed since (lockOnly in main.js) */
 @keyframes relock{0%{inset:-18px;opacity:.5}19%{inset:-5px;opacity:1}27%{inset:-6px;opacity:1}100%{inset:-6px;opacity:1}}
 @media (prefers-reduced-motion:reduce){.actionbar .slot.armed::after{animation:none}.actionbar .slot.armed.relock::after{animation:none}}
-@media (prefers-reduced-motion:reduce){.actionbar #discharge.lockpulse::after,.actionbar #surge.lockpulse::after{animation:lockfade .55s step-end forwards}@keyframes lockfade{0%{inset:-6px;opacity:1}100%{inset:-6px;opacity:0}}}
 
 /* Aiming: a crosshair, Fling green for Fling, Hurl blue for Hurl, red for Special (the system one can't be coloured), with a thin dark edge so it shows on the sky too */
 body.aiming canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Cg fill='%232a2238'%3E%3Crect x='14' y='2' width='4' height='11'/%3E%3Crect x='14' y='19' width='4' height='11'/%3E%3Crect x='2' y='14' width='11' height='4'/%3E%3Crect x='19' y='14' width='11' height='4'/%3E%3Crect x='14' y='14' width='4' height='4'/%3E%3C/g%3E%3Cg fill='%23ff2a2a'%3E%3Crect x='15' y='3' width='2' height='9'/%3E%3Crect x='15' y='20' width='2' height='9'/%3E%3Crect x='3' y='15' width='9' height='2'/%3E%3Crect x='20' y='15' width='9' height='2'/%3E%3Crect x='15' y='15' width='2' height='2'/%3E%3C/g%3E%3C/svg%3E") 16 16, crosshair}
