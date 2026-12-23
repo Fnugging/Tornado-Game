@@ -271,10 +271,16 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const strength=h('input',{type:'range',min:1,max:12,value:3,'aria-label':'Brush strength',oninput:updateBrush});
   const powerRow=h('label',{},strengthText,strength);
   const swatches=h('div',{class:'paint-swatches'});
-  const paintTitle=h('span',{}),paintShelf=h('details',{class:'map-shelf',open:true},
-    h('summary',{},paintTitle,h('small',{},String(paintList.length))),swatches);
-  const shapeTitle=h('span',{}),shapeTiles=h('div',{class:'paint-swatches'}),shapeHelp=h('p',{class:'note shape-help'});
-  const shapeShelf=h('details',{class:'map-shelf',open:true},h('summary',{},shapeTitle,h('small',{},String(tools.shape.length))),shapeTiles,shapeHelp);
+  // Always open. The ground under the brush is read out where the tool's name would only repeat the lit tile.
+  const readouts=[];
+  const brushShelf=(title,...body)=>{const out=h('small',{});readouts.push(out);return h('div',{class:'map-shelf'},h('div',{class:'shelf-head'},h('span',{},title),out),...body);};
+  function readGround(x,z){
+    const gx=land.surfaceY(x+2,z)-land.surfaceY(x-2,z),gz=land.surfaceY(x,z+2)-land.surfaceY(x,z-2);
+    for(const out of readouts)out.textContent='Height '+land.surfaceY(x,z).toFixed(1)+' m   Slope '+Math.round(Math.atan(Math.hypot(gx,gz)/4)*180/Math.PI)+'°';
+  }
+  const paintShelf=brushShelf('Paint',swatches);
+  const shapeTiles=h('div',{class:'paint-swatches'}),shapeHelp=h('p',{class:'note shape-help'});
+  const shapeShelf=brushShelf('Terrain',shapeTiles,shapeHelp);
   // Flatten: level at the height where the stroke starts, or one that's typed or picked up from the last start.
   const levelLock=h('input',{type:'checkbox',onchange:updateBrush}),levelValue=h('input',{type:'number',step:.5,min:-100,max:800,value:0,'aria-label':'Height to flatten to',onchange:()=>{levelLock.checked=true;updateBrush();}});
   const levelRow=h('div',{class:'level-row'},h('label',{class:'check'},levelLock,'Always flatten to'),levelValue,h('span',{},'m'));
@@ -414,18 +420,13 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
   }
   color.oninput=textureTiles;
-  const fine=btn('Fine',()=>{sizeControl.value=sizeControl.min;updateBrush()});
-  const single=btn('Single',()=>{sizeControl.value=1;updateBrush()});
-  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,shapeShelf,h('label',{},sizeText,sizeControl),powerRow,edgeRow,levelRow,waterRow,
-    h('div',{class:'btns'},single,fine,btn('Small',()=>{sizeControl.value=8;updateBrush()}),btn('Wide',()=>{sizeControl.value=30;updateBrush()})));
+  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,shapeShelf,h('label',{},sizeText,sizeControl),powerRow,edgeRow,levelRow,waterRow);
   const lastBrush={},powers={},sizes=[12,32];
   let kept='';
   const powerKind=type=>mode==='shape'?tall.includes(type)?'height':type==='terrace'?'step':type==='roughen'?'bumps':'force':'';
   const brushGroup=()=>mode==='paint'||mode==='fence'?'surface':mode;
   const toolButtons=Object.entries({surface:'Paint',shape:'Terrain',erase:'Delete'}).map(([key,text])=>btn(text,()=>{
     if(key==='erase' && deleteSelection())return;
-    if(key==='surface')paintShelf.open=true;
-    if(key==='shape')shapeShelf.open=true;
     const body=brushPanel.closest?.('.body');if(body)body.scrollTop=0;
     if(key===brushGroup())return;
     idle();mode=key;
@@ -447,8 +448,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     paintShelf.hidden=['shape','erase'].includes(mode);shapeShelf.hidden=mode!=='shape';
     const type=brushSelect.value,shaping=mode==='shape',high=shaping&&tall.includes(type);
     if(shaping){
-      const [,name,help]=tools.shape.find(([id])=>id===type);
-      shapeTitle.textContent='Terrain · '+name;shapeHelp.textContent=help;shapeShelfTiles();
+      const [,,help]=tools.shape.find(([id])=>id===type);
+      shapeHelp.textContent=help;shapeShelfTiles();
     }
     levelRow.hidden=!shaping||type!=='flatten';levelRow.classList.toggle('on',levelLock.checked);
     if(kept!==powerKind(type)){   // the slider is a height for some tools and a strength for the rest: each keeps its own setting
@@ -459,7 +460,6 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     sizeControl.max=shaping&&type!=='restore'?150:60;
     if(!paintShelf.hidden){
-      paintTitle.textContent='Paint · '+paintList.find(([id])=>id===brushSelect.value)?.[1];
       textureTiles();
     }
     if(mode==='fence'){say('Click points · Enter to finish · Esc to cancel');return;}
@@ -468,9 +468,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
     strengthText.textContent=high?(['valley','crater'].includes(type)?'Depth · ':'Height · ')+strength.value+' m':shaping&&type==='terrace'?'Step height · '+strength.value+' m':shaping&&type==='roughen'?'Bump height · '+strength.value+' m':brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter||brushSelect.value==='tufts'?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
     powerRow.hidden=!(scatter&&radius>1||lake||mode==='surface'&&brushSelect.value==='tufts'||mode==='shape'&&!['restore','flatten','ramp'].includes(type));
-    single.hidden=!scatter;fine.hidden=+sizeControl.min>=1;
-    if(shaping){say('Scroll to resize.');return;}
-    say((scatter?'Click or drag to scatter random variations.':brushSelect.value==='stream'?'Drag downstream to set the current.':mode==='erase'?'Drag to erase objects, rocks, fences and water.':lake?'Drag from a low point to fill a lake.':'Drag on the ground to paint.')+' Scroll to resize.');
+    if(shaping){say('');return;}
+    say(scatter?'Click or drag to scatter random variations.':brushSelect.value==='stream'?'Drag downstream to set the current.':mode==='erase'?'Drag to erase objects, rocks, fences and water.':lake?'Drag from a low point to fill a lake.':'');
   }
   function outline([x,z]){
     const a=ring.geometry.attributes.position;
@@ -1332,8 +1331,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         }
       }else{
         outline(target);
-        const [x,z]=target,gx=land.surfaceY(x+2,z)-land.surfaceY(x-2,z),gz=land.surfaceY(x,z+2)-land.surfaceY(x,z-2);
-        coords.textContent='Height '+land.surfaceY(x,z).toFixed(1)+' m   Slope '+Math.round(Math.atan(Math.hypot(gx,gz)/4)*180/Math.PI)+'°';
+        readGround(...target);
         if(stroke?.tool==='ramp'){stroke.to=target;rampLine(stroke.from,target);}
         if(stroke&&stroke.moved){stroke.moved=false;paintTo(target);}
       }
@@ -1351,6 +1349,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!target)return;
     const [x,z]=target;
     marker.position.set(x,land.surfaceY(x,z)+.04,z);
+    if(mode==='fence')readGround(x,z);
     if(ghost){
       Object.assign(working,{x,z});pose(ghost,working);positionText(working);
       if(working.lock)controls.y.refresh();

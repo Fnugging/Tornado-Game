@@ -95,6 +95,9 @@ body.editing-map .map-inspect canvas:active{cursor:grabbing}
 .map-editor .map-shelf{background:#1d1929;border:1px solid #625776;border-radius:5px}
 .map-editor .map-shelf summary{padding:7px 9px;cursor:pointer;color:#ffdf83;background:#352f47}
 .map-shelf summary small{float:right;color:#a1edd2}
+.map-editor .body>div:empty,.map-editor .note:empty,.map-coords:empty{display:none}
+.map-editor .shelf-head{display:flex;justify-content:space-between;gap:10px;padding:7px 9px;color:#ffdf83;background:#352f47;font-weight:bold}
+.map-editor .shelf-head small{color:#a1edd2;font-weight:normal;white-space:pre}
 .map-editor .map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:5px;padding:6px;}
 .map-editor .body>.sec{display:flex;flex-direction:column;height:100%;box-sizing:border-box}
 .map-editor .body>.sec>*{flex:none}
