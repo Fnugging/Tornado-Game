@@ -1044,7 +1044,7 @@ export function createDestruction(ctx) {
       active.push(pc);
     }
     if (list.length >= 3) creak(big ? 1 : 0.6, true);
-    if (big) events.push({ at: t + first + 0.25, fn: () => collapse(S) });
+    if (big && !S.units) events.push({ at: t + first + 0.25, fn: () => collapse(S) });   // (not a fence: a few posts and their wires going is no building coming down)
   }
   function collapse(S) {
     crash();
