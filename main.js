@@ -7618,17 +7618,28 @@ function stripBranch(g, t) {
   gather('branch', at);
   return true;
 }
+// Before a thing starts to rock: note how it stands, so rocking it never turns it. (A thing turned by a quaternion, as the
+// saved map's are, can have its heading stored mirrored: x and z half a turn round, y the rest. Setting x and z back near
+// 0 would then swing it to another heading, so it's rewritten the plain way first; it's the same pose.)
+function steady(g) {
+  const u = g.userData, r = g.rotation;
+  if (u.shaking) return;
+  if (Math.abs(r.x) > Math.PI / 2) r.set(r.x - Math.sign(r.x) * Math.PI, Math.PI - r.y, r.z - (Math.sign(r.z) || 1) * Math.PI);
+  u.rx = r.x; u.rz = r.z;
+}
+const ANCHORED = new Set(['mobilehome']);   // these rock where they stand; the rest creep toward the funnel
 // Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
 // and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
 function strain(g, t, dt, need, dx, dz) {
   const u = g.userData, d = Math.hypot(dx, dz) + 1e-6, k = clamp(1 - (need - st.lvl) / 2, 0.15, 1);
   const amp = 0.02 + 0.04 * k;
+  steady(g);
   g.rotation.x = u.rx + Math.sin(t * 9 + u.ph) * amp;
   g.rotation.z = u.rz + Math.cos(t * 7.3 + u.ph) * amp;
   g.position.y = u.y0 + Math.abs(Math.sin(t * 11 + u.ph)) * 0.07 * k;
   u.shaking = true;
   if (!started) return;
-  if (d > funnelR(0) + u.r) { const s = 0.5 * k * dt; g.position.x -= (dx / d) * s; g.position.z -= (dz / d) * s; }
+  if (d > funnelR(0) + u.r && !ANCHORED.has(u.type)) { const s = 0.5 * k * dt; g.position.x -= (dx / d) * s; g.position.z -= (dz / d) * s; }
   u.shedT = (u.shedT ?? rr(0.3, 1)) - dt * k;
   if (u.shedT <= 0) { u.shedT = rr(0.7, 1.5); shedPart(g); }
   if (st.lvl < need) tooHeavy(t);   // (not when it's only that Hurl is full)
@@ -7694,6 +7705,7 @@ function tearScrap(g, t, i) {
 }
 function shakeThing(g, t) {
   const u = g.userData, amp = 0.035 + 0.02 * Math.sin(t * 3);
+  steady(g);
   g.rotation.x = u.rx + Math.sin(t * 31) * amp;
   g.rotation.z = u.rz + Math.cos(t * 27) * amp;
   u.shaking = true;
@@ -8396,6 +8408,7 @@ function step(dt, t) {
     }
     if (u.req > st.lvl) {
       const amp = 0.035 + 0.02 * Math.sin(t * 3);
+      steady(g);
       g.rotation.x = u.rx + Math.sin(t * 31 + i) * amp;
       g.rotation.z = u.rz + Math.cos(t * 27 + i) * amp;
       u.shaking = true;
