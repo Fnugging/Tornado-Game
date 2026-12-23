@@ -72,7 +72,7 @@ export const PIECES = {
   // farmhouses: clapboard siding (its weight counts the sheathing behind it) and asphalt shingles
   siding:    { str: 7, dens: 2.5, face: 'wall', role: 'wall' },
   shake:     { str: 0.5, dens: 0.4, face: 'roof', role: 'roof' },
-  roofing:   { str: 2.2, dens: 0.77, face: 'roof', role: 'roof' },   // a segment of house, barn or cabin roof: sheathing boards and the shingles on them, one piece
+  roofing:   { str: 2.2, dens: 0.77, face: 'roof', role: 'roof', loose: 0.12, looseStr: 0.2 },   // a segment of house, barn or cabin roof: sheathing boards and the shingles on them, one piece (loose: the share of them with rusted nails, that a dust devil can pull off, and their strength)
   crate:     { str: 3.5, dens: 0.6 },
   barrow:    { str: 3, dens: 1.2, snd: 'metal', mat: 'metal' },
   // fences

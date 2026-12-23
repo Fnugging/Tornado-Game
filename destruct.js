@@ -672,10 +672,11 @@ export function createDestruction(ctx) {
       const K = KINDS[d.kind];
       if (!K) throw new Error('unknown piece kind ' + d.kind);
       const g = shapeIndex(d.geo), size = arr3(d.size).clone();
+      const slack = K.loose && Math.abs(Math.sin(i * 12.9898 + d.pos.x * 7.13 + d.pos.z * 3.77) * 43758.5453) % 1 < K.loose;   // a few of them are barely nailed down
       const pc = newPiece({
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
-        p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? K.str,
+        p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? (slack ? K.looseStr : K.str),
         unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
