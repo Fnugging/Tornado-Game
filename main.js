@@ -31,11 +31,11 @@ const CATS = [
   { name: 'EF4', lo: 166, hi: 200 },
   { name: 'EF5', lo: 201, hi: 260 },
 ];
-const MASS = [0, 140, 340, 430, 870, 1570, 2670, 4070];   // mass where each category starts (EF0 at 140, EF1 200 after that)
+const MASS = [0, 140, 540, 720, 1600, 3000, 5200, 8000];   // mass where each category starts (EF0 at 140, EF1 400 after that): every step twice what it first was
 const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level
 // Top speed (m/s) at each level: dust devil, EF0 … EF5. Each is 35% faster than the one before; the dust devil is 8%
-// faster than it used to start (10.09). Change any number here to tune a level.
-const SPEED_BY_LVL = [10.90, 14.72, 19.87, 26.82, 36.21, 48.88, 65.99];
+// faster than it used to start (10.09), and the whole table is 1.5 times what that gave. Change any number here to tune a level.
+const SPEED_BY_LVL = [16.35, 22.08, 29.81, 40.23, 54.32, 73.32, 98.99];
 const WIDTH = [0.35, 0.9, 2.0, 3.2, 4.4, 5.8, 7.5, 9];   // funnel width factor at each level
 const MAX_LVL = 6.999;
 const tbl = (arr, l) => { l = clamp(l, 0, arr.length - 1.0001); const i = Math.floor(l); return arr[i] + (arr[i + 1] - arr[i]) * (l - i); };
@@ -6995,6 +6995,7 @@ function updateBar() {
   $('special').classList.toggle('armed', armed === 'special');
   hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
   document.body.classList.toggle('aiming', !!armed);
+  document.body.classList.toggle('aimfling', armed === 'fling'); document.body.classList.toggle('aimhurl', armed === 'hurl');   // (the crosshair in the ability's colour, index.html)
   updateInventory();
 }
 const nameOf = (type) => NAMES[type] || type;
