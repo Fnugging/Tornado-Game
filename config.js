@@ -102,11 +102,10 @@ export const PIECES = {
 export const HOUSE = { planks: 24, roofShare: 3, cabinRoof: 8 };
 
 // Dust as a structure comes down, by its name (`other`: all the rest). cloud: how many big puffs burst out when a large part
-// of it gives way; piece: the size of the small puffs where each piece breaks off or lands (1 = full size).
+// of it gives way (it was 34; none now, so you can see it come apart); piece: the size of the small puffs where each piece breaks off or lands (1 = full size).
 export const COLLAPSE_DUST = {
-  farmhouse: { cloud: 0, piece: 0.6 },
-  cabin:     { cloud: 0, piece: 0.6 },
-  other:     { cloud: 34, piece: 1 }
+  fence: { cloud: 0, piece: 1 },
+  other: { cloud: 0, piece: 0.6 }
 };
 
 // ---------- The edges of the world (world.js has where they are) ----------
