@@ -65,7 +65,7 @@ export const MODELS = [
   { id: 'struct:dock', name: 'Dock', cat: 'Beach', ...DECAY },
   { id: 'thing:buoy', name: 'Buoy', cat: 'Beach', seeds: 2 },
   // Mountains
-  { id:'thing:pine',name:'Forest trees',cat:'Mountains',variants:12,labels:['Ponderosa','Open pine','Fir','Cedar','Scots pine','Blue spruce','Black spruce','High crown','Lodgepole','Aspen','Green aspen','Golden aspen'] },
+  { id:'thing:pine',name:'Evergreens',cat:'Mountains',variants:12,labels:['Ponderosa','Open pine','Fir','Cedar','Scots pine','Blue spruce','Black spruce','High crown','Lodgepole','Aspen','Green aspen','Golden aspen'] },
   { id:'thing:berrybush',name:'Berry bush',cat:'Nature',sub:'Brush',variants:3,labels:['Red','Blue','Crimson'] },
   { id:'thing:fieldstone',name:'Fieldstone',cat:'Mountains',seeds:5 },
   { id: 'thing:mountainrock', name: 'Giant outcrop', cat: 'Mountains', seeds: 4 },
