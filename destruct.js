@@ -639,7 +639,7 @@ export function createDestruction(ctx) {
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? K.str,
-        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, scrap: !!d.scrap,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
       pc.need = Math.min(d.need || 1, pc.sup.length);
@@ -965,6 +965,7 @@ export function createDestruction(ctx) {
     if (pc.unit) pc.unitType = S.unitType;
     // salvage: boards and timbers torn loose move the barn along toward its planks
     if (pc.salvage) giveSalvage(S, pc.p);
+    if (pc.scrap && ctx.loose) ctx.loose('scrap', pc.p);   // a sheet off a metal barn roof is a piece of scrap metal
     // a hay bale stored inside comes out as a real hay bale (main.js: into the storm if it's there, else onto the ground)
     if (pc.kind.name === 'hay' && ctx.loose) { ctx.loose('hay', pc.p); remove(pc); }
     // it looks wrecked once three quarters of its pieces (or of its weight) are gone: announce it then, while the heavy

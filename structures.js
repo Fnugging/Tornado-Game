@@ -217,7 +217,7 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
             const hex = tin ? pick([0x725043,0x655b50,0x865235,0x716e64,0x73523e,0x675b50]) : W();
             add('shingle', hex, at(Z*(i+.5)*2.1,.044), [len+.045,.088,2.095], {
               geo:(tin?'barnTin':'barnPlanks')+Math.floor(rng()*2), name:'cover'+id+k+i,
-              grp:['sh'+id,'roof','roof'+s], rot, sup:[name], n, barnShakes:true});
+              grp:['sh'+id,'roof','roof'+s], rot, sup:[name], n, barnShakes:true, scrap:tin});
           }
           add('trim',EDGE,at(Z*6.31,-.058),[len,.18,.105],{rot,sup:[name]});
         }
