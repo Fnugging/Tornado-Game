@@ -1,6 +1,6 @@
 import { Builder, tube } from './models.js';
 import * as THREE from 'three';
-import { PIECES, PHYS } from './config.js';
+import { PIECES, PHYS, COLLAPSE_DUST } from './config.js';
 
 // ---------- Destructible structures ----------
 // Things made of separate pieces (structures.js). Attached pieces sit frozen
@@ -706,6 +706,7 @@ export function createDestruction(ctx) {
     S.salvSrc = 0; S.salvN = 0; S.planks = 0; S.plankMax = defs.planks ?? opt.planks ?? PLANKS_MAX;
     S.roof = defs.roofPlanks ? { src: 0, n: 0, out: 0, max: defs.roofPlanks } : null;   // a log cabin's roof gives planks, apart from its logs
     S.salvType = opt.salvType || 'plank';   // what its wood comes away as (log cabins give logs)
+    S.dust = COLLAPSE_DUST[S.name] || COLLAPSE_DUST.other;   // how dusty it is as it comes down
     S.wreckAt = opt.wreckAt || 0.75;   // how much of it must be gone before it's announced as wrecked
     S.top = 0;
     for (const pc of S.pieces) S.top = Math.max(S.top, pc.p.y + pc.bigDim / 2);
@@ -847,7 +848,7 @@ export function createDestruction(ctx) {
       M.instanceColor.needsUpdate = true;
       active.push(pc);
       draw(pc);
-      burst(K.mat, pc.p, pc.mass, pc.color);
+      burst(K.mat, pc.p, pc.mass, pc.color, pc.S?.dust.piece);
       sound(K.snd, 0.6);
       n++;
     }
@@ -1021,17 +1022,17 @@ export function createDestruction(ctx) {
     pc.v.copy(U).multiplyScalar(0.35).add(_v.set(rr(-1, 1), rr(1, 3), rr(-1, 1)));
     pc.w.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(5 / (1 + pc.mass));
     active.push(pc);
-    burst(pc.kind.mat, pc.p, pc.mass, pc.color);
+    burst(pc.kind.mat, pc.p, pc.mass, pc.color, pc.S?.dust.piece);
     sound(pc.kind.snd, clamp(0.4 + pc.mass * 0.2, 0.3, 1));
     if (pc.mass > 2.5) ctx.shake(Math.min(0.35, pc.mass * 0.05));
   }
   // what flies off where something breaks: splinters from wood, sparks from metal, grey chunks and dust from concrete
-  function burst(mat, pos, mass, color) {
+  function burst(mat, pos, mass, color, dust = 1) {   // dust: how big its puffs are
     const n = clamp(Math.round(mass * 8), 3, 14);
     if (mat === 'metal') { sparks(pos, n + 4); splinters(pos, Math.ceil(n / 3), color); }
-    else if (mat === 'concrete') { splinters(pos, n, _c2.setHex(0x8a8478)); puff(pos, 4, 0.9, 0.8); return; }
+    else if (mat === 'concrete') { splinters(pos, n, _c2.setHex(0x8a8478)); puff(pos, 4, 0.9 * dust, 0.8); return; }
     else splinters(pos, n, color);
-    puff(pos, 2, 0.5 + Math.min(1, mass * 0.2), 0.6);
+    puff(pos, 2, (0.5 + Math.min(1, mass * 0.2)) * dust, 0.6);
   }
 
   // ---------- support ----------
@@ -1088,7 +1089,7 @@ export function createDestruction(ctx) {
   function collapse(S) {
     crash();
     ctx.shake(0.7);
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < S.dust.cloud; i++) {
       const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * S.radius * 0.8;
       _v.set(S.center.x + Math.cos(a) * r, rr(0.3, 2.5), S.center.z + Math.sin(a) * r);
       puffOne(_v, rr(1.4, 3), rr(2, 3.5), Math.cos(a) * rr(1, 3.5), rr(0.3, 1.5), Math.sin(a) * rr(1, 3.5));
@@ -1240,7 +1241,7 @@ export function createDestruction(ctx) {
   function impact(pc, speed) {
     if (gate('thud', 0.07)) thud(Math.min(1, speed / 14 * (0.4 + pc.mass * 0.2)));
     _v.set(pc.p.x, 0.2, pc.p.z);
-    puff(_v, pc.mass > 1 ? 3 : 1, 0.6 + Math.min(1.2, pc.mass * 0.2), 0.8);
+    puff(_v, pc.mass > 1 ? 3 : 1, (0.6 + Math.min(1.2, pc.mass * 0.2)) * (pc.S?.dust.piece ?? 1), 0.8);
     if (crumble(pc)) return;
     if (speed > 9) split(pc);
   }
