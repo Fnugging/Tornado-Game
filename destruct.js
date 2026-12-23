@@ -586,6 +586,114 @@ for (const tin of [false,true]) for (let i = 0; i < 2; i++) {
   const geo = (tin ? 'barnTin' : 'barnPlanks') + i, panel = barnRoofStrip(tin,i);
   SHAPES.push({geo,base:geo,fill: .86,make: () => panel});
 }
+// Fracture a block along oblique planes. Intersecting the same planes for
+// every face keeps chipped corners closed, even on a loose tumbling rock.
+function chimneyStone(seed) {
+  let state = 19317 + 7103*seed;
+  const rand = () => (state = state*16807 % 2147483647)/2147483647;
+  const jitter = width => (rand()-.5)*width;
+  const planes = [], pos = [], color = [];
+  const plane = (v,d) => {
+    const normal = new THREE.Vector3(...v);
+    planes.push({d:d/normal.length(), n:normal.normalize()});
+  };
+  // Six uneven bedding and split faces, with independent edge fractures.
+  for(let i=0;i<3;i++)for(const sign of [-1,1]){
+    const v = [jitter(.18),jitter(.12),jitter(.18)];
+    v[i] = sign;
+    plane(v,.49+jitter(.024));
+    for(let j=i+1;j<3;j++)for(const other of [-1,1]){
+      const edge = [0,0,0], slope = .54+rand()*.89;
+      edge[i] = sign;
+      edge[j] = other*slope;
+      edge[3-i-j] = jitter(.31);
+      plane(edge,.5*(1+slope)-(.061+rand()*(seed%2?.256:.153))*Math.min(1,slope));
+    }
+  }
+  for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
+    if(rand()<.8)plane([x,y,z],.99+rand()*.29);
+  }
+  for(const face of planes){
+    const {n,d} = face;
+    const u = new THREE.Vector3(Math.abs(n.x)<.8?1:0,Math.abs(n.x)<.8?0:1,0).cross(n).normalize();
+    const v = n.clone().cross(u);
+    let poly = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>
+      n.clone().multiplyScalar(d).addScaledVector(u,a).addScaledVector(v,b));
+    for(const cut of planes){
+      if(cut===face || !poly.length)continue;
+      const next = [];
+      for(let i=0;i<poly.length;i++){
+        const a=poly[i], b=poly[(i+1)%poly.length];
+        const da=cut.n.dot(a)-cut.d, db=cut.n.dot(b)-cut.d;
+        if(da<=0)next.push(a);
+        if((da>0)!==(db>0))next.push(a.clone().lerp(b,da/(da-db)));
+      }
+      poly=next;
+    }
+    // Muted mineral variation across the flat faces, darker at the bed joint.
+    const tone = .98+jitter(.22), warm = jitter(.066);
+    for(let i=2;i<poly.length;i++)for(const p of [poly[0],poly[i-1],poly[i]]){
+      const t = tone*(.92+.17*p.y+.046*Math.sin(p.x*12+p.z*6+seed));
+      pos.push(p.x,p.y,p.z);
+      color.push(t+warm,t,t-warm);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  g.computeVertexNormals();
+  return g;
+}
+export const FIELDSTONES = Array.from({length:7},(_,i)=>{
+  const geo='fieldstone'+i, stone=chimneyStone(i);
+  SHAPES.push({geo,base:geo,fill:.86,make:()=>stone});
+  return geo;
+});
+
+// Cabin timbers have a peeled outer surface and lighter end grain. Keep
+// the rings on the actual log so they stay attached when a course lifts.
+function peeledLog(style){
+  const pos=[], color=[];
+  function tri(a,b,c,t){
+    for(const [x,y,z] of [a,b,c]){
+      pos.push(x,y,z);
+      color.push(t,t,t);
+    }
+  }
+  const point=(i,y,r=1)=>{
+    const angle=i*Math.PI/4;
+    return [Math.sin(angle)*r,y,Math.cos(angle)*r];
+  };
+  for(let i=0;i<8;i++){
+    const t = .97+.11*Math.sin(4*i+style*7);
+    const a=point(i,-.5), b=point(i+1,-.5), c=point(i+1,.5), d=point(i,.5);
+    tri(a,b,c,t);
+    tri(a,c,d,t*.955);
+    const strip=(u,y)=>[1.005*(a[0]+u*(b[0]-a[0])),y,1.005*(a[2]+u*(b[2]-a[2]))];
+    const u=.36+.22*Math.cos(11*i+style), v=.22*Math.sin(7*i+style);
+    tri(strip(u,v-.24),strip(u+.08,v),strip(u-.012,v+.23),t*.56);
+    tri(strip(.74,-.5),strip(.89,-.5),strip(.68,v+.15),t*1.25);
+    for(const s of [-1,1]){
+      const y=.5*s, j=s===1?i:i+1, k=s===1?i+1:i;
+      let r=1;
+      for(const [inner,tone] of [[.82,.77],[.56,1.83],[.45,1.23]]){
+        tri(point(j,y,r),point(k,y,r),point(k,y,inner),tone);
+        tri(point(k,y,inner),point(j,y,inner),point(j,y,r),tone);
+        r=inner;
+      }
+      tri(point(j,y,r),point(k,y,r),[0,y,0],1.6);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  g.computeVertexNormals();
+  return g;
+}
+for(let i=0;i<3;i++){
+  const geo='peeledLog'+i, log=peeledLog(i);
+  SHAPES.push({geo,base:geo,fill:.785,round:true,make:()=>log});
+}
 const arr3 = (v) => (v.isVector3 ? v : new THREE.Vector3(...v));
 const _e = new THREE.Euler();
 // Move piece definitions into world space with a matrix (position + rotation).

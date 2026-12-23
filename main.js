@@ -980,8 +980,8 @@ function rangeRibs(v){
 }
 
 function roundStockTank(){
-  const radius=pick([1.55,1.87,2.12]),water=rr(.4,.62),aged=rand()<.48;
-  const metal=aged?0x89877a:0x9d9f96,edge=aged?0xaba592:0xb6b8ac;
+  const radius=pick([1.55,1.87,2.12]),water=rr(.4,.62),wear=rand(),aged=wear<.48, heavy=wear<.21;
+  const metal=heavy?0x84715d:aged?0x89877a:0x9d9f96,edge=heavy?0x916947:aged?0xaba592:0xb6b8ac;
   const parts=[],ring=(y,t,c)=>{
     const id=shape('tankLip'+t,()=>new THREE.TorusGeometry(1,t,5,32).toNonIndexed());
     parts.push(P(id,c,0,y,0,radius,radius,radius,Math.PI/2));
@@ -997,6 +997,22 @@ function roundStockTank(){
   for(let i=0;i<6;i++){
     const z=rr(-.68,.68)*radius;
     parts.push(P('box',0x708077,rr(-.42,.42)*radius,water+.002,z,rr(.09,.38),.004,.016));
+  }
+  // Build each patch directly on a flat facet of the rolled sheet.
+  if(aged){
+    const step=Math.PI/16, half=radius*Math.sin(step/2);
+    for(let i=0;i<(heavy?16:8);i++){
+      const face=Math.floor(rand()*32), base=heavy&&rand()<.67;
+      const start=base?.052:pick([.3,.44,.58,.677]);
+      const reach=rr(.06,heavy?.36:.22);
+      for(let j=-3;j<=3;j++){
+        const a=(face+.5+Math.floor((j+2)/5))*step;
+        const u=((j+7)%5-2)*half*.4, r=radius*Math.cos(step/2)+.003+i*.00032;
+        const h=Math.min(base?.56:start-.042,reach*rr(.33,1.15)*(1-.2*Math.abs(j)));
+        parts.push(P('box',pick([0x78462e,0x975b37,0x704937,0x996540]),
+          Math.sin(a)*r+Math.cos(a)*u,start+(base?1:-1)*h/2,Math.cos(a)*r-Math.sin(a)*u,half*.41,h,.005,0,a));
+      }
+    }
   }
   // Crimped vertical seam, bolts, and irregular oxide runs beneath the ribs.
   parts.push(P('box',0x716f62,0,.35,radius,.062,.64,.018));
@@ -1669,29 +1685,41 @@ function populateCoyotes(first){
 // A shared rig for the flock. The head, tail, legs and both wing joints move independently.
 const CROW_SCALE=1.3, CROW_HEIGHT=.187*CROW_SCALE;
 function crowParts(){
-  const body=[P('ico',0x242938,0,0,0,.233,.13,.126),
-    P('ico',0x191c24,.076,-.025,0,.14,.113,.117)];
-  const head=[P('ico',0x202431,.026,.031,0,.115,.102,.102),
-    P('ico',0x181b24,.092,.072,0,.116,.105,.101),
-    P('cone6',0x383637,.235,.044,0,.044,.181,.054,0,0,-1.71),
-    P('cone6',0x171719,.225,.025,0,.028,.158,.046,0,0,-1.60)];
+  const plumage=shape('crowPlumage',()=>new THREE.IcosahedronGeometry(1,1));
+  const oval=(c,x,y,z,w,h,d,ry=0,rz=0)=>P(plumage,c,x,y,z,w,h,d,0,ry,rz);
+  const body=[oval(0x1e222d,-.034,.012,0,.235,.121,.115,0,.13),
+    oval(0x191b23,.065,-.016,0,.139,.11,.109),oval(0x242936,.097,.059,0,.096,.087,.096)];
+  const head=[oval(0x202533,.056,.069,0,.111,.095,.091),
+    oval(0x171920,.065,.018,0,.087,.085,.079),
+    oval(0x303745,.064,.124,0,.081,.038,.07),
+    P('cone6',0x33343a,.217,.061,0,.039,.177,.046,0,0,-1.71),
+    P('cone6',0x101115,.213,.036,0,.023,.165,.04,0,0,-1.52),
+    P('cone6',0x242529,.291,.041,0,.012,.042,.014,0,0,-2.05)];
   const legs=[],tail=[];
-  for(let i=-2;i<=2;i++)tail.push(P('ico',i%2?0x171822:0x262a35,-.108,0,i*.032,.155-.009*Math.abs(i),.019,.038,0,i*.09));
+  for(let i=-4;i<=4;i++)tail.push(P('ico',i%2?0x171b25:0x262d39,-.125,.012-.003*Math.abs(i),i*.017,.174-.009*Math.abs(i),.015,.028,0,i*.104));
   for(const s of [-1,1]){
-    head.push(P('ico',0x09090b,.126,.09,s*.084,.023,.023,.018),
-      P('ico',0xd5cdbd,.134,.097,s*.098,.007,.007,.005));
-    legs.push(P('box',0x382f2d,-.01,-.057,s*.052,.022,.122,.019,0,0,-.23),
-      P('box',0x231e1e,.01,-.117,s*.052,.112,.015,.021));
+    head.push(oval(0x10131a,.105,.081,s*.067,.044,.034,.021),
+      oval(0x494238,.112,.083,s*.084,.018,.018,.008),
+      oval(0x060708,.113,.083,s*.09,.014,.014,.006),
+      P('ico',0xded9c7,.117,.089,s*.096,.0045,.0045,.004),
+      P('ico',0x111318,.184,.075,s*.029,.012,.005,.004));
+    legs.push(oval(0x181b22,-.012,-.014,s*.05,.045,.054,.035),
+      P('cyl6',0x343239,-.018,-.061,s*.05,.011,.076,.011,0,0,-.43),
+      P('cyl6',0x25232a,-.022,-.105,s*.05,.009,.047,.009,0,0,.48),
+      P('cone6',0x201e23,-.045,-.122,s*.05,.01,.072,.009,0,0,1.56));
+    for(let j=-1;j<=1;j++)legs.push(P('ico',0x242328,.03,-.122,s*.05+j*.016,.057,.008,.008,0,-j*.39));
   }
   const parts=[body,head,legs,tail];
   for(const s of [-1,1]){
-    const arm=[P('ico',0x303745,.003,0,s*.137,.151,.053,.195)];
-    const tips=[P('ico',0x272c39,-.015,0,s*.076,.127,.034,.152)];
-    for(let j=0;j<6;j++){
-      arm.push(P('ico',j%2?0x232936:0x1b1e29,-.082,-.009,s*(.032+j*.046),.144,.022,.048,0,-s*.22));
-      const length=.31-.02*Math.abs(j-1)-.028*j;
-      tips.push(P('ico',j%2?0x151720:0x202536,.076-j*.041,0,s*(.085+length*.37),
-        .042,.018,length*.62,0,-s*(.06+.099*j)));
+    const arm=[oval(0x252c3b,0,0,s*.132,.14,.041,.179)];
+    const tips=[oval(0x202636,.006,0,s*.067,.115,.026,.131)];
+    for(let j=0;j<8;j++){
+      arm.push(P('ico',j%2?0x171b26:0x1d2331,-.086,-.009,s*(.021+j*.035),.146,.018,.042,0,-s*.19),
+        P('ico',j%2?0x333b4b:0x2a3242,-.031,.023,s*(.02+j*.035),.096,.02,.038,0,-s*.23));
+      const len=[.27,.32,.337,.332,.311,.27,.222,.179][j];
+      tips.push(P('ico',j%2?0x161a23:0x1f2531,.084-j*.031,.002-j*.001,s*(.058+len*.36),
+        .031,.013,len*.64,0,s*(.105-j*.087)),
+        P('ico',0x2a3040,.075-j*.028,.015,s*.088,.028,.013,.108,0,-s*j*.055));
     }
     parts.push(arm,tips);
   }
@@ -1832,7 +1860,7 @@ function updateBirds(dt,t){
       const f=clamp((group.age-b.delay)/group.duration,0,1);
       if(f<1)settled=false;
       if(b.rest || f===0)continue;
-      const a=Math.PI*f, loft=Math.sin(a), w=f*(.32+.68*f*(3-2*f));
+      const a=Math.PI*f, loft=Math.sin(a)*(1-.92*smooth(f,.82,1)), w=f*(.32+f*(2.36-1.68*f));
       const x=b.p.x,z=b.p.z;
       // Bend normal to the route so a short trip never reverses direction mid-flight.
       const bend=group.bend*loft+b.lane*loft*loft;
@@ -1842,8 +1870,8 @@ function updateBirds(dt,t){
       b.p.y+=loft*(group.arc+b.rise)+.13*loft*Math.sin(b.phase+t*3);
       const yaw=Math.atan2(z-b.p.z,b.p.x-x);
       const turn=Math.atan2(Math.sin(yaw-b.yaw),Math.cos(yaw-b.yaw));
-      b.yaw+=clamp(turn,-dt*9,dt*9);
-      b.bank+=(clamp(-turn*.21/dt,-.55,.55)*loft-b.bank)*(1-Math.exp(-7*dt));
+      b.yaw+=turn*(1-Math.exp(-11*dt));
+      b.bank+=(clamp(-turn*1.55,-.55,.55)*loft-b.bank)*(1-Math.exp(-7*dt));
       b.progress=f;
       if(f===1){b.rest=true;b.bank=0;b.landed=t;}
     }
@@ -1855,20 +1883,20 @@ const birdBody=new THREE.Object3D(), birdJoint=new THREE.Object3D(), birdTip=new
 function drawBirds(t,groups=birdGroups,meshes=birdMeshes){
   for(const group of groups)for(const b of group.birds){
     const f=b.progress, rest=b.rest, since=t-b.landed;
-    const cycle=t*b.rate+b.phase;
-    const open=rest ? 1-smooth(since,0,.32) : smooth(group.age-b.delay,0,.16);
+    const cycle=t*b.rate+b.phase+.24*Math.sin(t*3+b.phase);
+    const open=rest ? 1-smooth(since,0,.46) : smooth(group.age-b.delay,0,.24);
     const flare=rest ? open : smooth(f,.78,.99);
     const glide=smooth(Math.sin(2.1*t+b.phase),.18,.7)*smooth(f,.15,.3)*(1-smooth(f,.68,.85));
     const stroke=(1-.92*glide)*open;
-    const beat=Math.sin(cycle)*stroke;
+    const beat=(Math.sin(cycle)+.11*Math.sin(2*cycle))*stroke;
     // Two short taps, then stand upright and scan before the next feeding bout.
     const phase=(t+b.phase)%(2.1+.13*b.phase);
     const tap=Math.max(0,1-Math.min(Math.abs(phase-.26),Math.abs(phase-.65))/.175);
     const peck=rest && !group.pc ? smooth(tap,0,1)*smooth(since,.32,.65) : 0;
-    const scan=rest ? Math.sin(t*2.7+b.phase)*(1-peck) : 0;
+    const scan=rest ? Math.tanh(2*Math.sin(t*1.6+b.phase))*(1-peck)*(1-open) : 0;
     const pitch=.06+.16*open*(1-smooth(f,.02,.23))+.25*flare-.39*peck;
     birdBody.position.copy(b.p);
-    birdBody.position.y+=.031*beat-.009*peck;
+    birdBody.position.y+=-.016*Math.cos(cycle)*stroke-.009*peck;
     birdBody.rotation.set(b.bank,b.yaw,pitch,'YXZ');
     birdBody.scale.setScalar(CROW_SCALE);
     birdBody.updateMatrix();
@@ -1884,14 +1912,14 @@ function drawBirds(t,groups=birdGroups,meshes=birdMeshes){
     joint(1,.095,.047,0,0,.53*scan,-.40*peck-.52*pitch*(1-peck)+.065*scan);
     const tuck=open*(1-flare);
     joint(2,0,-.06+.009*peck,0,0,0,-1.26*tuck-pitch,1,1-.25*tuck,1);
-    joint(3,-.156,.022,0,0,b.bank*.4,.055+flare*.29-.14*peck,1,1,.83+.4*open+.53*flare);
+    joint(3,-.156,.022,0,0,b.bank*.4,.055+.29*(1-open)+flare*.29-.14*peck,1,1,.83+.4*open+.53*flare);
     for(const side of [-1,1]){
-      const idx=side===1?4:6;
+      const idx=side===-1?4:6;
       const fold=1-open, upstroke=.5+.5*Math.cos(cycle);
-      joint(idx,.044,.042,side*.092,-side*(.12*open+.81*beat+.28*flare),
-        -side*(1.43*fold+.12*upstroke*stroke),-.13*fold,1-.4*fold,1,1-.45*fold);
-      joint(idx+1,0,0,side*.269,side*(.37*stroke*Math.cos(cycle)+.17*fold),
-        -side*(.37*upstroke*stroke+.21*fold),0,1,1,1-.36*fold,birdJoint,birdTip);
+      joint(idx,.044,.042-.009*fold,side*(.092+.005*fold),-side*(.11*open+.87*beat+.23*flare-.035*fold),
+        -side*(1.56*fold+.12*upstroke*stroke),1.29*fold,1-.39*fold,1,1-.45*fold);
+      joint(idx+1,0,0,side*.269,side*(.46*stroke*Math.cos(cycle-.28)),
+        -side*(.48*upstroke*stroke+.09*fold),0,1,1,1-.28*fold,birdJoint,birdTip);
     }
   }
   for(const m of meshes)m.instanceMatrix.needsUpdate=true;
