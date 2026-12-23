@@ -1,41 +1,56 @@
-// The Composition window's pictures (main.js: updateInventory): a pixel ring chart of what the storm is made of, and in
-// its hole a short looping clip of a tornado with things flying round it, like an animated GIF.
+// The Composition window's pictures (main.js: updateInventory): a smooth, high-resolution ring chart of what the storm
+// is made of, and in its hole a short looping clip of a tornado with things flying round it, like an animated GIF.
 import * as THREE from 'three';
 
-const INK = [26, 20, 36];
-const SKY = [[150, 158, 168], [173, 174, 172], [196, 189, 172], [214, 203, 174]], SAND = [[201, 154, 69], [184, 136, 58]];
-const HOLE = 0.56;   // the hole's share of the ring's width (index.html sizes #compStorm to it)
+const HOLE = 0.6;        // the hole's share of the ring's width (index.html sizes #compStorm to it)
+const THIN = 0.012;      // the least share of the ring a slice is drawn with, so a trace of something can still be seen
 const rgb = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
+const tone = (c, k) => `rgb(${c.map((v) => Math.round(k > 1 ? v + (255 - v) * (k - 1) : v * k)).join()})`;   // k > 1: toward white
 
 // slices: [{ share: 0..1, color: 'rgb(...)' }], clockwise from the top
 export function drawRing(canvas, slices) {
-  const S = canvas.width, c = S / 2, R = c - 2, r0 = R * HOLE, g = canvas.getContext('2d'), img = g.createImageData(S, S), px = img.data;
-  const ends = [];
-  let sum = 0;
-  for (const s of slices) { sum += s.share; ends.push({ to: sum, col: rgb(s.color) }); }
-  const cuts = slices.length > 1 ? [0, ...ends.slice(0, -1).map((e) => e.to)] : [];
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy);
-    if (d > R) continue;
-    let col;
-    if (d > R - 3 || (d < r0 && d > r0 - 3)) col = INK;
-    else if (d <= r0) {   // the view through the hole: a hazy sky over the plains
-      const v = (dy / r0 + 1) / 2, k = Math.min(3.99, (v / 0.8) * 4) + ((x + y) % 2 ? 0.25 : -0.25);
-      col = v > 0.8 ? SAND[(x * 7 + y * 13) % 11 < 3 ? 1 : 0] : SKY[Math.max(0, Math.min(3, Math.floor(k)))];
-    } else {
-      const a = (Math.atan2(dx, -dy) / (Math.PI * 2) + 1) % 1;
-      const cut = cuts.some((t) => { const w = (a - t) * Math.PI * 2; return Math.cos(w) > 0 && Math.abs(Math.sin(w)) * d < 1.5; });
-      if (cut) col = INK;
-      else {
-        const base = ends.length ? (ends.find((e) => a < e.to) || ends.at(-1)).col : [74, 64, 90];
-        const k = d > R - 7 ? 1.22 : d < r0 + 5 ? 0.7 : 1;   // lit rim, shaded inside
-        col = base.map((v) => Math.min(255, v * k));
-      }
-    }
-    const i = (y * S + x) * 4;
-    px[i] = col[0]; px[i + 1] = col[1]; px[i + 2] = col[2]; px[i + 3] = 255;
+  const S = canvas.width, c = S / 2, R = c - 4, r0 = R * HOLE, TAU = Math.PI * 2, g = canvas.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  // the view through the hole: a hazy sky over the plains
+  const disc = (r) => { g.beginPath(); g.arc(c, c, r, 0, TAU); };
+  const hz = c + r0 * 0.6;
+  g.save();
+  disc(r0 + 1); g.clip();
+  let f = g.createLinearGradient(0, c - r0, 0, hz);
+  f.addColorStop(0, '#7f8b9b'); f.addColorStop(0.55, '#b3b4b0'); f.addColorStop(1, '#ddd0ae');
+  g.fillStyle = f; g.fillRect(0, 0, S, hz + 1);
+  f = g.createLinearGradient(0, hz, 0, c + r0);
+  f.addColorStop(0, '#d0a75a'); f.addColorStop(1, '#9c7030');
+  g.fillStyle = f; g.fillRect(0, hz, S, S);
+  g.restore();
+
+  const band = (a0, a1) => { g.beginPath(); g.arc(c, c, R, a0, a1); g.arc(c, c, r0, a1, a0, true); g.closePath(); };
+  const drawn = slices.map((s) => Math.max(s.share, THIN)), all = drawn.reduce((a, b) => a + b, 0), cuts = [];
+  let a = -Math.PI / 2;
+  for (const [i, s] of (slices.length ? slices : [{ color: 'rgb(74,64,90)' }]).entries()) {
+    const a1 = a + (slices.length ? drawn[i] / all : 1) * TAU, col = rgb(s.color);
+    f = g.createRadialGradient(c, c, r0, c, c, R);   // gently rounded: its true colour, a little darker at the edges
+    f.addColorStop(0, tone(col, 0.72)); f.addColorStop(0.1, tone(col, 0.92)); f.addColorStop(0.3, tone(col, 1)); f.addColorStop(0.9, tone(col, 1)); f.addColorStop(1, tone(col, 0.86));
+    band(a, a1); g.fillStyle = f; g.fill();
+    cuts.push(a);
+    a = a1;
   }
-  g.putImageData(img, 0, 0);
+  // light from the top left over the whole ring
+  f = g.createLinearGradient(S * 0.2, S * 0.05, S * 0.8, S * 0.95);
+  f.addColorStop(0, 'rgba(255,255,255,.1)'); f.addColorStop(0.45, 'rgba(255,255,255,0)'); f.addColorStop(1, 'rgba(20,12,34,.16)');
+  g.beginPath(); g.arc(c, c, R, 0, TAU); g.arc(c, c, r0, 0, TAU, true); g.fillStyle = f; g.fill();
+  // hairlines between the slices
+  if (slices.length > 1) {
+    g.strokeStyle = '#241c30'; g.lineWidth = S / 270;
+    for (const t of cuts) { g.beginPath(); g.moveTo(c + Math.cos(t) * r0, c + Math.sin(t) * r0); g.lineTo(c + Math.cos(t) * R, c + Math.sin(t) * R); g.stroke(); }
+  }
+  // a fine bright rim outside, and a soft shadow the ring casts into the hole
+  g.lineWidth = S / 400;
+  disc(R - S / 800); g.strokeStyle = 'rgba(255,255,255,.4)'; g.stroke();
+  f = g.createRadialGradient(c, c, r0 * 0.86, c, c, r0);
+  f.addColorStop(0, 'rgba(26,20,36,0)'); f.addColorStop(1, 'rgba(26,20,36,.5)');
+  disc(r0); g.fillStyle = f; g.fill();
+  g.strokeStyle = '#241c30'; g.stroke();
 }
 
 // The clip. `models`: [{ geo, size, h, turns, spin }]: a baked model, how big it looks, how high it flies (0..1), and
