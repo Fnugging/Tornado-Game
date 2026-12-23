@@ -7238,7 +7238,7 @@ function setInventory(open) {
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);
-  if (open) { updateInventory(); stormGif.play(); } else stormGif.stop();
+  if (open) { updateInventory(); stormGif.play(); } else { stormGif.stop(); ringMouse.on = false; ringTip(); }
 }
 // the clip in the middle of the ring: things the storm picks up, from the game's own models (gauge.js)
 const stormGif = stormClip($('compStorm'), () => [
@@ -7277,8 +7277,8 @@ function updateInventory() {
   const grid = $('invGrid');
   grid.textContent = '';
   const order = [...cats].sort((a, b) => b[1].w - a[1].w);
-  const ring = order.filter(([, c]) => c.w > 0).map(([cat, c]) => ({ share: c.w / wSum, color: catColor(cat) })), look = JSON.stringify(ring);
-  if (look !== ringShown) { ringShown = look; drawRing($('compRing'), ring); }   // the ring's slices, in the list's order
+  const ring = order.filter(([, c]) => c.w > 0).map(([cat, c]) => ({ cat, pct: pct(c.w), share: c.w / wSum, color: catColor(cat) })), look = JSON.stringify(ring);
+  if (look !== ringShown) { ringShown = look; ringSlices = ring; ringAt = drawRing($('compRing'), ring); ringTip(); }   // the ring's slices, in the list's order
   for (const [cat, c] of order) {
     const shut = compClosed.has(cat);
     const head = document.createElement('button');
@@ -7307,7 +7307,18 @@ function updateStats() {
 }
 let statsShown = '';
 setInterval(updateStats, 250);
-let ringShown = '';
+let ringShown = '', ringSlices = [], ringAt = () => -1;
+// the ring's tooltip: the item type under the cursor, moving with it (and kept right while the slices change under it)
+const ringTipEl = $('ringTip'), ringMouse = { x: 0, y: 0, on: false };
+function ringTip() {
+  const b = $('compRing').getBoundingClientRect(), s = ringMouse.on && invOpen && b.width ? ringSlices[ringAt((ringMouse.x - b.left) / b.width, (ringMouse.y - b.top) / b.height)] : null;
+  ringTipEl.hidden = !s;
+  if (!s) return;
+  ringTipEl.innerHTML = `<b class="cat-${s.cat.toLowerCase()}">${s.cat.toUpperCase()}</b> ${s.pct}`;
+  ringTipEl.style.left = Math.min(ringMouse.x + 16, innerWidth - ringTipEl.offsetWidth - 6) + 'px';
+  ringTipEl.style.top = Math.max(6, ringMouse.y - ringTipEl.offsetHeight - 8) + 'px';
+}
+for (const type of ['pointermove', 'pointerdown', 'pointerleave']) $('compRing').parentElement.addEventListener(type, (e) => { Object.assign(ringMouse, { x: e.clientX, y: e.clientY, on: type !== 'pointerleave' }); ringTip(); });
 const catColors = new Map();
 function catColor(cat) {   // a category's colour, from its header's style (.cat-... in index.html)
   if (!catColors.has(cat)) {

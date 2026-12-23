@@ -7,7 +7,8 @@ const THIN = 0.012;      // the least share of the ring a slice is drawn with, s
 const rgb = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
 const tone = (c, k) => `rgb(${c.map((v) => Math.round(k > 1 ? v + (255 - v) * (k - 1) : v * k)).join()})`;   // k > 1: toward white
 
-// slices: [{ share: 0..1, color: 'rgb(...)' }], clockwise from the top
+// slices: [{ share: 0..1, color: 'rgb(...)' }], clockwise from the top. Returns at(x, y): which slice (its index, or -1)
+// is at a point given as shares of the ring's width and height.
 export function drawRing(canvas, slices) {
   const S = canvas.width, c = S / 2, R = c - 4, r0 = R * HOLE, TAU = Math.PI * 2, g = canvas.getContext('2d');
   g.clearRect(0, 0, S, S);
@@ -51,6 +52,13 @@ export function drawRing(canvas, slices) {
   f.addColorStop(0, 'rgba(26,20,36,0)'); f.addColorStop(1, 'rgba(26,20,36,.5)');
   disc(r0); g.fillStyle = f; g.fill();
   g.strokeStyle = '#241c30'; g.stroke();
+
+  return (x, y) => {
+    const dx = x * S - c, dy = y * S - c, d = Math.hypot(dx, dy);
+    if (d > R || d < r0) return -1;
+    let turn = (Math.atan2(dx, -dy) / TAU + 1) % 1 * all;
+    return drawn.findIndex((w) => (turn -= w) < 0);
+  };
 }
 
 // The clip. `models`: [{ geo, size, h, turns, spin }]: a baked model, how big it looks, how high it flies (0..1), and
