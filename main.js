@@ -7254,7 +7254,7 @@ function fireAt(cx, cy, mode = 'fling') {
   updateBar();
 }
 // One thing out of the storm (an ammo or big entry, already taken out of its pool), thrown along dir to land d metres out
-function launchShot(entry, dir, d, hurl) {
+function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot of the storm, not from up in the swirl (Discharge)
   const type = entry.type, T = TYPES[type];
   let m = entry.mesh;
   if (m) {   // straight out of the swirl, from where it is
@@ -7271,6 +7271,11 @@ function launchShot(entry, dir, d, hurl) {
   }
   m.scale.setScalar(1);
   const land = st.p.clone().addScaledVector(dir, d).setY(0);
+  if (low) {
+    m.position.copy(st.p).addScaledVector(dir, funnelR(0) + 0.6);
+    m.position.y = landTop(m.position.x, m.position.z) + Math.max(1, m.userData.r * 0.6);
+    land.y = landTop(land.x, land.z);
+  }
   const u = m.userData;
   u.hurl = hurl;
   u.arc = weightOf(type) >= PHYS.heavyShot.min;
@@ -7310,7 +7315,7 @@ function discharge() {
     let i = from.length - 1;
     while (from[i].type !== most) i--;   // (the newest of that kind)
     const a = turn + (k / n) * Math.PI * 2;
-    launchShot(from.splice(i, 1)[0], new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), d, false);
+    launchShot(from.splice(i, 1)[0], new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), d, false, true);
   }
   impactBurst(st.p.clone().setY(0), funnelR(0) + DISCHARGE.ring);   // the blast round the storm itself
   dischargeCd = DISCHARGE.cooldown;
