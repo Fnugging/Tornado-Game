@@ -6681,6 +6681,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 // mouse wheel (and trackpad scroll or pinch): zoom in and out; panels on top keep their own scrolling
 addEventListener('wheel', (e) => {
   if (e.target.closest && e.target.closest('.dev, .inv, .flingmenu')) return;
+  for (const R of reels) if (R.btn.contains(e.target)) { e.preventDefault(); R.wheel(e); return; }   // over Fling or Hurl it turns the item picker
   e.preventDefault();   // no page scroll, and no browser zoom on a trackpad pinch
   if (!started || TUNE.freeCam) return;
   const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 4 : 1);
@@ -6896,24 +6897,26 @@ function announceArmed() {
   armedReadyShown = true;
   toast('FLING IS NOW ARMED. FLING SOMETHING!', 'arm-fling', 'toast', ARMED_SHOW * 1000);
 }
-// The hover lists over the Fling and Hurl buttons: what each holds, with the kind it throws next in its own
-// "Chambered" slot on top. A click on a kind in the list chambers it. Until something is picked it's the newest thing
-// collected; when the chambered kind runs out, the next kind in the (alphabetical) list below it moves up, wrapping.
+// Where in `pool` the thing to throw next is. Until something is picked it's the newest thing collected; when that kind
+// runs out, the next kind in alphabetical order takes over, wrapping.
+function chamberIdx(C, pool) {
+  if (!pool.length) return -1;
+  const last = (t) => { for (let i = pool.length - 1; i >= 0; i--) if (pool[i].type === t) return i; return -1; };
+  if (!C.kind) C.kind = pool[pool.length - 1].type;
+  let i = last(C.kind);
+  if (i < 0) {
+    const kinds = [...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    C.kind = kinds.find((t) => nameOf(t).localeCompare(nameOf(C.kind)) > 0) || kinds[0];
+    i = last(C.kind);
+  }
+  return i;
+}
+// The hover list over the Special button: what it holds, with the kind it uses next in its own "Chambered" slot on
+// top. A click on a kind in the list chambers it. (Fling and Hurl have an item picker instead: itemReel().)
 function chamberMenu(btn, menu, pool, emptyText) {
   const list = menu.querySelector('.fmlist'), slot = menu.querySelector('.fmchamber');
   const C = { kind: '', open: false, hide: 0 };
-  C.idx = () => {
-    if (!pool.length) return -1;
-    const last = (t) => { for (let i = pool.length - 1; i >= 0; i--) if (pool[i].type === t) return i; return -1; };
-    if (!C.kind) C.kind = pool[pool.length - 1].type;
-    let i = last(C.kind);
-    if (i < 0) {
-      const kinds = [...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
-      C.kind = kinds.find((t) => nameOf(t).localeCompare(nameOf(C.kind)) > 0) || kinds[0];
-      i = last(C.kind);
-    }
-    return i;
-  };
+  C.idx = () => chamberIdx(C, pool);
   const row = (type, n, on) => {
     const b = document.createElement(on ? 'div' : 'button');
     if (!on) b.type = 'button';
@@ -6942,7 +6945,7 @@ function chamberMenu(btn, menu, pool, emptyText) {
     clearTimeout(C.hide);
     if (!open) { C.hide = setTimeout(() => { C.open = false; menu.hidden = true; }, 180); return; }
     if (!started) return;
-    for (const other of chamberMenus) if (other !== C && other.open) other.close();   // one list at a time
+    for (const other of [...chamberMenus, ...reels]) if (other !== C && other.open) other.close();   // one list at a time
     C.open = true;
     menu.hidden = false;
     menu.style.left = (btn.offsetLeft + btn.offsetWidth / 2) + 'px';
@@ -6962,18 +6965,124 @@ function chamberMenu(btn, menu, pool, emptyText) {
   });
   return C;
 }
+// The item picker over Fling and Hurl: hovering the button raises a column of tiles, one for each kind it holds, each
+// the size of the button, in the kind's Composition colour with its name on it. The mouse wheel turns the column, and the
+// tile that slots into the button is what gets thrown next (a click on a tile brings it down). The button's own icon is
+// one stop on the column: with it in the slot nothing is picked and the game chooses (chamberIdx).
+const REEL = { size: 62, gap: 10, pitch: 68, most: 4, notch: 60, wait: 90, ms: 170 };   // px; notch: wheel travel for a step; wait: ms between steps
+const reels = [];
+const reelInk = document.createElement('canvas').getContext('2d');
+function itemReel(btn, pool, title, emptyText) {
+  const R = { btn, kind: '', picked: false, open: false, hide: 0 };
+  const icon = btn.querySelector('svg'), el = document.createElement('span'), bar = document.createElement('span');
+  el.className = 'reel'; bar.className = 'reelbar';
+  bar.innerHTML = `<span class="reeltip">${title}<small></small></span>`;
+  const note = bar.querySelector('small');
+  icon.after(bar, el);
+  R.idx = () => chamberIdx(R, pool);
+  const y = (k) => (k <= 0 ? k * (REEL.size + REEL.gap) : REEL.size + REEL.gap + (k - 1) * REEL.pitch);   // a tile's height above the slot
+  const tile = (type, k, count) => {
+    const t = document.createElement('span');
+    t.className = 'rtile' + (k === 0 ? ' slotted' : '');
+    t.dataset.k = k;
+    t.style.bottom = y(k) + 'px';
+    if (!type) { t.append(icon.cloneNode(true)); t.style.background = getComputedStyle(btn).backgroundColor; return t; }
+    t.style.background = SWATCH[type] || '#fff';
+    // the name in plain letters, one word a line, as large as its longest word allows
+    const words = nameOf(type).split(' '), name = document.createElement('span');
+    reelInk.font = '700 100px Arial, sans-serif';
+    name.style.fontSize = Math.min(12, 5400 / Math.max(...words.map((w) => reelInk.measureText(w).width))).toFixed(1) + 'px';
+    name.className = 'rname';
+    name.textContent = words.join('\n');
+    t.append(name);
+    if (k !== 0) { const b = document.createElement('b'); b.textContent = 'x' + count; t.append(b); }   // (the button shows its own count)
+    return t;
+  };
+  let shown = '';
+  // draw the column; `step` tiles have just gone down into the slot (up out of it if negative)
+  R.update = (step = 0) => {
+    if (!pool.length) R.picked = false;
+    const counts = new Map();
+    if (R.open) for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+    const now = R.picked ? pool[R.idx()].type : '';
+    const kinds = ['', ...[...counts.keys()].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))], n = kinds.length;
+    const room = clamp(Math.floor((btn.getBoundingClientRect().top - REEL.gap - 44) / REEL.pitch), 1, REEL.most);
+    const up = R.open ? Math.min(n - 1, room) : 0;
+    const key = `${R.open}|${now}|${up}|` + [...counts].flat().join();
+    if (key === shown && !step) return;
+    shown = key;
+    el.style.height = (up ? y(up) + REEL.size : REEL.size) + 'px';
+    bar.style.height = (up ? (up - 1) * REEL.pitch + REEL.size : 0) + 'px';
+    bar.classList.toggle('none', !up);
+    bar.classList.toggle('more', n - 1 > up);
+    note.textContent = pool.length ? '' : emptyText;
+    el.textContent = '';
+    if (!R.open) { if (now) el.append(tile(now, 0)); return; }
+    if (n < 2) return;
+    const at = Math.max(0, kinds.indexOf(now));
+    for (let k = step ? -1 : 0; k <= Math.min(n, up + 1); k++) {
+      const type = kinds[(((at + k) % n) + n) % n], t = tile(type, k, counts.get(type)), gone = k < 0 || k > up;
+      if (gone && !step) continue;
+      el.append(t);
+      if (!step) continue;
+      const from = clamp(k + step, -1, up + 1);
+      t.animate([{ transform: `translateY(${y(k) - y(from)}px)`, opacity: from > up ? 0 : 1 }, { transform: 'none', opacity: k > up ? 0 : 1 }],
+        { duration: REEL.ms, easing: 'cubic-bezier(.2,.9,.3,1.15)', fill: gone ? 'forwards' : 'none' });
+      if (gone) setTimeout(() => t.remove(), REEL.ms);
+    }
+  };
+  R.turn = (step) => {
+    if (!pool.length || !step) return;
+    const kinds = ['', ...[...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))], n = kinds.length;
+    const at = R.picked ? kinds.indexOf(pool[R.idx()].type) : 0, to = kinds[(((at + step) % n) + n) % n];
+    R.picked = !!to;
+    R.kind = to;
+    R.update(step);
+  };
+  let roll = 0, last = 0;
+  R.wheel = (e) => {
+    if (!R.open) return;
+    const now = performance.now();
+    if (now - last > 400) roll = 0;
+    roll += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+    if (Math.abs(roll) < REEL.notch || now - last < REEL.wait) { if (!last) last = now; return; }
+    R.turn(Math.sign(roll));   // scrolling down brings the next tile down into the button
+    roll = 0; last = now;
+  };
+  R.close = () => { clearTimeout(R.hide); R.open = false; btn.classList.remove('reeling'); R.update(); };
+  R.reset = () => { R.kind = ''; R.picked = false; R.update(); };
+  btn.addEventListener('pointerenter', (e) => {
+    if (e.pointerType !== 'mouse' || !started) return;
+    clearTimeout(R.hide);
+    for (const other of [...chamberMenus, ...reels]) if (other !== R && other.open) other.close();   // one at a time
+    R.open = true;
+    btn.classList.add('reeling');
+    R.update();
+  });
+  btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { clearTimeout(R.hide); R.hide = setTimeout(R.close, 180); } });
+  // the tiles above the button pick; only the button itself engages the ability
+  for (const box of [el, bar]) box.addEventListener('pointerdown', (e) => {
+    const t = e.target.closest('.rtile');
+    if (t && t.dataset.k === '0') return;
+    e.stopPropagation();
+    if (t && e.button === 0) R.turn(+t.dataset.k);
+  });
+  reels.push(R);
+  return R;
+}
 const chamberMenus = [];
-const flingMenu = chamberMenu(flingBtn, document.getElementById('flingMenu'), ammo, 'Nothing to fling yet');
-const hurlMenu = chamberMenu(hurlBtn, document.getElementById('hurlMenu'), big, 'Nothing to hurl yet');
+const flingMenu = itemReel(flingBtn, ammo, '<em>Fling:</em> Fire small objects at a target', 'Nothing to fling yet');
+const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at a target', 'Nothing to hurl yet');
+
 // Special: the same kind of list; it holds nothing until special abilities are added
 const specials = [], specialBtn = $('special');
 const specialMenu = chamberMenu(specialBtn, document.getElementById('specialMenu'), specials, 'No special abilities yet');
 function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'cooldown'); }
 specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
 specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
-chamberMenus.push(flingMenu, hurlMenu, specialMenu);
+chamberMenus.push(specialMenu);
 // a Discharge or Surge tooltip shuts any open list at once (instead of after the usual short pause), so they never overlap
-for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of chamberMenus) if (c.open) c.close(); });
+for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of [...chamberMenus, ...reels]) if (c.open) c.close(); });
 // Discharge (key 3, or a click): throws at once, no aiming (discharge())
 function kickSlot(id) { const b = $(id); b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); }
 $('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { e.stopPropagation(); start(); discharge(); } });
@@ -6994,7 +7103,7 @@ function updateBar() {
   $('discharge').classList.toggle('empty', !(ammo.length + big.length + kept.length));
   hurlBtn.classList.toggle('armed', armed === 'hurl');
   $('special').classList.toggle('armed', armed === 'special');
-  hurlBtn.title = big.length ? `Hurl (2): next up is ${nameOf(big.at(-1).type)}` : 'Hurl (2): collect a large object first (a tractor, mobile home or water tower, from EF1)';
+  hurlBtn.title = '';
   document.body.classList.toggle('aiming', !!armed);
   document.body.classList.toggle('aimfling', armed === 'fling'); document.body.classList.toggle('aimhurl', armed === 'hurl');   // (the crosshair in the ability's colour, index.html)
   updateInventory();
@@ -8451,7 +8560,7 @@ function resetAll() {
   st.destroyed = 0;
   ammo.length = 0;
   kept.length = 0;
-  flingMenu.kind = hurlMenu.kind = '';
+  flingMenu.reset(); hurlMenu.reset();
   armedReadyShown = false; bigWas = 0;
   stats.clear(); updateStats();
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
