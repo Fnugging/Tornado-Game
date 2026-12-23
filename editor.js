@@ -1166,7 +1166,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(e.code==='Escape'&&stroke){
       const prev=stroke.before,tool=mode;stroke=null;rebuild(JSON.parse(prev));mode=tool;updateBrush();sync();e.preventDefault();e.stopImmediatePropagation();return;
     }
-    if(['Digit1','Digit2','Digit3','KeyR','KeyC','KeyK','KeyI','KeyM','KeyO'].includes(e.code) && !e.ctrlKey && !e.metaKey){
+    if(['Digit1','Digit2','Digit3','KeyR','KeyC','KeyI','KeyM','KeyO'].includes(e.code) && !e.ctrlKey && !e.metaKey){
       e.stopImmediatePropagation();return;
     }
     if(stroke)return;

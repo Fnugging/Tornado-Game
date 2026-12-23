@@ -157,14 +157,6 @@ body:not(.playing) .zonebar{display:none}
 .inv[hidden]{display:none}
 .invhead{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 6px 12px;border-bottom:3px solid rgba(255,255,255,.25)}
 .invhead b{font-weight:400;font-size:12px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
-/* the Composition window's two tabs, in its header: smaller than the old title so both fit beside the close button */
-.invtabs{display:flex;gap:4px;min-width:0}
-.invtab{padding:5px 7px 4px;background:none;border:2px solid rgba(255,255,255,.35);color:#fff;opacity:.7;font:inherit;font-size:8px;cursor:var(--cur-hand)}
-.invtab:hover{opacity:1;background:rgba(255,255,255,.08)}
-.invtab.on{opacity:1;border-color:#fff;color:#ffe27a;text-shadow:1px 1px 0 #8a3a2a;background:rgba(255,255,255,.08)}
-.invtab:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
-.invpanel{display:flex;flex-direction:column;min-height:0;flex:1}
-.invpanel[hidden]{display:none}
 .invclose{width:26px;height:26px;padding:0;background:none;border:2px solid #fff;color:#fff;font:inherit;font-size:10px;cursor:var(--cur-hand)}
 .invclose:hover{background:rgba(255,255,255,.15)}
 .invclose:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
@@ -266,6 +258,24 @@ body:not(.playing) .mapbtn{display:none}
 .fmchamber .fmitem{cursor:var(--cur)}
 .fmchamber .fmitem:hover{background:none}
 /* Composition: colour-coded category headers that fold their lists, and plain rows (no boxes) under them */
+/* the Composition window: a square in the middle of the screen, centred like the map between the growth bar and the
+   action buttons. Left: the ring chart (gauge.js) and, under it, the stats; right: the list, the window's full height */
+.compwin{--side:max(280px,min(calc(100vh - 200px),calc(100vw - 200px),680px));right:auto;left:50%;top:56px;bottom:124px;margin:auto 0;transform:translateX(-50%);z-index:4;width:var(--side);height:var(--side);max-height:none;flex-direction:row;background:rgba(42,34,56,.94);font-size:clamp(6px,calc(var(--side)*.0135),9px)}
+.compmain{flex:0 0 64%;min-width:0;display:flex;flex-direction:column;border-right:3px solid #fff}
+.complist{flex:1;min-width:0;display:flex;flex-direction:column}
+.compwin .invhead{flex:none;height:46px;padding:0 10px 0 12px}
+.complist .invhead{justify-content:flex-end}
+.compwin .invgrid{flex:1;min-height:0;align-content:start}
+.compwin .compsec{font-size:1.15em}
+.compring{flex:1;min-height:0;display:grid;place-items:center;container-type:size}
+.compring>div{position:relative;width:min(92cqw,92cqh);aspect-ratio:1;filter:drop-shadow(4px 4px 0 #1a1424)}
+.compring canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#compStorm{inset:25%;width:50%;height:50%}
+.compfoot{flex:none;padding:10px 12px 12px;border-top:3px solid #fff}
+.compfoot>b{display:block;margin-bottom:8px;font-weight:400;font-size:1.35em;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
+#compStats div{display:flex;justify-content:space-between;gap:8px;padding:1px 0}
+#compStats b{font-weight:400;color:#ffe27a}
+@media (max-height:760px),(max-width:760px){.compmain{flex-basis:58%}.compwin .invgrid{padding:8px}.compwin .compitem{gap:5px;padding-left:4px}}
 #invGrid{gap:2px}
 .compsec{display:flex;align-items:center;gap:6px;width:100%;margin-top:8px;padding:4px 0;background:none;border:0;border-bottom:2px solid currentColor;
   font:inherit;font-size:11px;text-align:left;cursor:var(--cur-hand);text-shadow:2px 2px 0 #1a1424}
@@ -619,7 +629,6 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><kbd>R</kbd><span><em class="p">Special</em>: Rare and temporary abilities.</span></div>
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: Shows what your storm is made of and the effect each item type has on gameplay.</span></div>
-    <div class="invitem"><kbd>K</kbd><span>Achievements</span></div>
     <div class="invitem"><kbd>O</kbd><span>Options</span></div>
     <div class="invitem"><kbd>M</kbd><span>Map: A top-down view of the current zone and your place in it.</span></div>
     <div class="invitem"><kbd>I</kbd><span>Info: this window</span></div>
@@ -629,14 +638,17 @@ body:not(.playing) .mapbtn{display:none}
     <div class="invitem"><span><b class="p">Pink</b> special items</span></div>
   </div>
 </div>
-<div class="inv" id="inv" role="dialog" aria-label="Composition and achievements" hidden>
-  <div class="invhead"><div class="invtabs" role="tablist"><button class="invtab on" type="button" role="tab" data-tab="comp" aria-selected="true" aria-controls="compPanel">COMPOSITION</button><button class="invtab" type="button" role="tab" data-tab="ach" aria-selected="false" aria-controls="achPanel">ACHIEVEMENTS</button></div><button class="invclose" id="invClose" type="button" aria-label="Close composition">X</button></div>
-  <div class="invpanel" id="compPanel" role="tabpanel">
-    <div class="invsub" id="invSub"></div>
+<div class="inv compwin" id="inv" role="dialog" aria-label="Composition" hidden>
+  <div class="compmain">
+    <div class="invhead"><b>COMPOSITION</b></div>
+    <div class="compring"><div><canvas id="compRing" width="220" height="220" role="img" aria-label="What the storm is made of: the shares are in the list"></canvas><canvas id="compStorm" width="128" height="128" aria-hidden="true"></canvas></div></div>
+    <div class="compfoot"><b>STATS</b><div id="compStats"></div></div>
+  </div>
+  <div class="complist">
+    <div class="invhead"><button class="invclose" id="invClose" type="button" aria-label="Close composition">X</button></div>
     <div class="invempty" id="invEmpty">Nothing collected yet.<br>Pass over things to suck them in.</div>
     <div class="invgrid" id="invGrid"></div>
   </div>
-  <div class="invpanel" id="achPanel" role="tabpanel" hidden></div>   <!-- achievements: empty until they're decided -->
 </div>
 <div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span><ul id="annStats"></ul><p class="blink anncont">PRESS SPACE TO CONTINUE</p></div>
 <div class="start" id="start"><div><div class="startband"><h1>TORNADO GAME</h1></div><p class="blink startgo">PRESS ANY KEY TO START</p></div></div>

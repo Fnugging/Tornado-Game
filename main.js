@@ -6,6 +6,7 @@ import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES, HOUSE } from './config.js';
+import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
@@ -3787,8 +3788,8 @@ const D = createDestruction({
   mph: (l) => mph(l) * (1 - 0.5 * st.weak),   // a weakened storm's wind is softer
   base: () => st.base, groundY: heightAt, slope: slopeAt, seaDepth, waterY: WATER_Y,
   started: () => started, audio: () => actx,
-  grow, destroyed: (type) => collected(type),
-  wrecked: (type) => { if (WRECK_MSG[type] && started) wrecked(WRECK_MSG[type]); },   // at 75% gone (destruct.js)
+  grow, destroyed: (type) => { if (!WRECK_MSG[type] && type !== 'post') tally.razed++; collected(type); },   // (those with a WRECKED message count when it shows; a fence post isn't a structure)
+  wrecked: (type) => { if (WRECK_MSG[type] && started) { wrecked(WRECK_MSG[type]); tally.razed++; } },   // at 75% gone (destruct.js)
   // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
   // (by a throw) they land on the ground by the building, to be picked up by going there
   salvage: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
@@ -6515,6 +6516,7 @@ const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'w
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
 const kept = [];
 function collected(type, entry) {
+  if (entry && NOT_HELD.has(type)) tally.razed++;   // (swallowed whole; what's built of pieces is counted when it's wrecked)
   if (STRUCTURES.has(type)) stat(type);   // (everything else is counted by pickup())
   st.destroyed++;
   if (NOT_HELD.has(type) || (!entry && (type === 'silo' || type === 'watertower' || type === 'outhouse'))) return;   // (torn down by the wind: counted, not kept; carried off whole, it's for Hurl)
@@ -6654,9 +6656,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit2' && !e.repeat && !annHold) { setArmed('hurl'); relock('hurl'); }
   if (e.code === 'Digit3' && !e.repeat) discharge();
   if (e.code === 'KeyR' && !e.repeat && !annHold) { setArmed('special'); relock('special'); }
-  // the Composition window: C opens its Composition tab, K its Achievements tab; the same key again closes it
-  if (e.code === 'KeyC' && !e.repeat) setInventory(!(invOpen && invTab === 'comp'), 'comp');
-  if (e.code === 'KeyK' && !e.repeat) setInventory(!(invOpen && invTab === 'ach'), 'ach');
+  if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
   if (e.code === 'KeyO' && !e.repeat) setOptions(!optsOpen);
@@ -6790,6 +6790,7 @@ function dropPick(type) {
 // pickup list colours: green can be flung, blue can be hurled, red is scrap that only feeds the storm
 function pickup(type, large = false) {
   if (!STRUCTURES.has(type)) stat(type);
+  tally.collected++;
   const use = large ? 'hurl' : NO_AMMO.has(type) ? 'feed' : 'fling';
   let e = picks.get(type);
   if (e) {
@@ -7168,10 +7169,10 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
-// (no longer shown anywhere; kept so achievements can be built on them)
+// (per kind, for achievements later on; `tally` holds the totals the Composition window's Stats show)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
   'dock', 'gasstore', 'gascanopy', 'gassign']);   // counted when wrecked rather than when picked up
-const stats = new Map();
+const stats = new Map(), tally = { collected: 0, thrown: 0, razed: 0 };   // razed: structures destroyed
 function stat(type) {
   stats.set(type, (stats.get(type) || 0) + 1);
 }
@@ -7228,34 +7229,22 @@ $('zoneMapClose').addEventListener('click', () => { setMap(false); mapBtn.focus(
 zoneMapEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
 const invEl = $('inv'), invBtn = $('invBtn');
-let invOpen = false, invTab = 'comp';   // which tab shows: 'comp' (what the storm is made of) or 'ach' (achievements, empty for now)
-function setInventory(open, tab) {
+let invOpen = false;
+function setInventory(open) {
   if (open && mapOpen) setMap(false);
   invOpen = open;
-  if (tab) invTab = tab;
   if (open && infoOpen) setInfo(false);
   if (open && optsOpen) setOptions(false);
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);
-  for (const b of invEl.querySelectorAll('.invtab')) {
-    const on = b.dataset.tab === invTab;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-selected', String(on));
-  }
-  // the window keeps the Composition tab's size on every tab: lay out the Composition tab, measure it, then hold
-  // that height while another tab shows
-  invEl.style.height = '';
-  $('compPanel').hidden = false;
-  $('achPanel').hidden = true;
-  updateInventory();
-  if (open && invTab !== 'comp') {
-    invEl.style.height = invEl.offsetHeight + 'px';
-    $('compPanel').hidden = true;
-    $('achPanel').hidden = invTab !== 'ach';
-  }
+  if (open) { updateInventory(); stormGif.play(); } else stormGif.stop();
 }
-for (const b of invEl.querySelectorAll('.invtab')) b.addEventListener('click', () => setInventory(true, b.dataset.tab));
+// the clip in the middle of the ring: things the storm picks up, from the game's own models (gauge.js)
+const stormGif = stormClip($('compStorm'), () => [
+  ['cow', 1.25, 0.6, 1, 1], ['crate', 0.62, 0.3, 2, 2], ['tire', 0.55, 0.16, 2, 3], ['hay', 0.7, 0.86, 1, 2], ['wheel', 0.65, 0.46, 2, 1],
+  ['junkcar', 1.15, 0.78, 1, 1], ['plank', 0.7, 0.08, 2, 2], ['fridge', 0.65, 0.7, 2, 1]
+].map(([type, size, h, turns, spin]) => ({ geo: bake(modelBuild('type:' + type, { variant: 0 }).parts), size, h, turns, spin })));
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
@@ -7272,8 +7261,8 @@ const MAKEUP = [
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
 function updateInventory() {
   const all = [...ammo, ...big, ...kept], total = all.length;
-  // (the total is still tracked and shown in the window; the button itself shows no count)
   if (!invOpen) return;
+  updateStats();
   // every category is listed from the start (at 0% until something of it is caught)
   const cats = new Map(MAKEUP.map(([cat]) => [cat, { w: 0, items: new Map() }]));   // category -> { w: its weight, items: Map(type -> count) }
   let wSum = 0;
@@ -7283,12 +7272,14 @@ function updateInventory() {
     c.w += w; wSum += w;
     c.items.set(e.type, (c.items.get(e.type) || 0) + 1);
   }
-  $('invSub').textContent = total ? `${total} ITEM${total > 1 ? 'S' : ''}` : '';
   $('invEmpty').hidden = total > 0;
   const pct = (w) => { if (!wSum) return '0%'; const v = w / wSum * 100; return v > 0 && v < 1 ? '<1%' : Math.round(v) + '%'; };
   const grid = $('invGrid');
   grid.textContent = '';
-  for (const [cat, c] of [...cats].sort((a, b) => b[1].w - a[1].w)) {
+  const order = [...cats].sort((a, b) => b[1].w - a[1].w);
+  const ring = order.filter(([, c]) => c.w > 0).map(([cat, c]) => ({ share: c.w / wSum, color: catColor(cat) })), look = JSON.stringify(ring);
+  if (look !== ringShown) { ringShown = look; drawRing($('compRing'), ring); }   // the ring's slices, in the list's order
+  for (const [cat, c] of order) {
     const shut = compClosed.has(cat);
     const head = document.createElement('button');
     head.type = 'button';
@@ -7305,6 +7296,28 @@ function updateInventory() {
       grid.append(row);
     }
   }
+}
+// the Stats under the ring (the storm's size and wind change by themselves, so they're refreshed while the window is open)
+function updateStats() {
+  if (!invOpen) return;
+  const l = Math.min(st.vis, MAX_LVL), rows = [['ITEMS HELD', ammo.length + big.length + kept.length], ['ITEMS COLLECTED', tally.collected], ['ITEMS THROWN', tally.thrown],
+    ['STRUCTURES DESTROYED', tally.razed], ['STORM SIZE', CATS[Math.floor(l)].name], ['WIND SPEED', Math.round(mph(l)) + ' MPH']];
+  const html = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  if (html !== statsShown) { statsShown = html; $('compStats').innerHTML = html; }
+}
+let statsShown = '';
+setInterval(updateStats, 250);
+let ringShown = '';
+const catColors = new Map();
+function catColor(cat) {   // a category's colour, from its header's style (.cat-... in index.html)
+  if (!catColors.has(cat)) {
+    const e = document.createElement('i');
+    e.className = 'cat-' + cat.toLowerCase();
+    invEl.append(e);
+    catColors.set(cat, getComputedStyle(e).color);
+    e.remove();
+  }
+  return catColors.get(cat);
 }
 // category headers fold and unfold their lists (and stay that way while the window is rebuilt)
 const compClosed = new Set();
@@ -7372,6 +7385,7 @@ function fireAt(cx, cy, mode = 'fling') {
 }
 // One thing out of the storm (an ammo or big entry, already taken out of its pool), thrown along dir to land d metres out
 function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot of the storm, not from up in the swirl (Discharge)
+  tally.thrown++;
   const type = entry.type, T = TYPES[type];
   let m = entry.mesh;
   if (m) {   // straight out of the swirl, from where it is
@@ -7563,6 +7577,7 @@ const BREAKS = {
   derrick: { hp: 3, contents: Array(8).fill('scrap'), msg: 'OIL DERRICK WRECKED!' },
 };
 function breakOpen(o) {
+  if (STRUCTURES.has(o.userData.type)) tally.razed++;
   stat(o.userData.type);   // a trailer broken open or a tractor wrecked
   const c = o.position.clone();
   shatter(o, c.clone().setY(-1), 6);
@@ -8569,7 +8584,7 @@ function resetAll() {
   kept.length = 0;
   flingMenu.reset(); hurlMenu.reset();
   armedReadyShown = false; bigWas = 0;
-  stats.clear(); updateStats();
+  stats.clear(); Object.assign(tally, { collected: 0, thrown: 0, razed: 0 });
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
   big.length = 0;
