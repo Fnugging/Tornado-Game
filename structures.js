@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VCAP, ARC, STAVE, HOOP } from './destruct.js';
+import { VCAP, ARC, STAVE, HOOP, FIELDSTONES } from './destruct.js';
 import { HOUSE } from './config.js';
 
 // ---------- Destructible structure definitions ----------
@@ -1433,42 +1433,211 @@ export function farmhouse5(rng, decay = .4) {
   return finishFarm(H,rng,decay);
 }
 
-export function cabin(rng, decay = 0.3) {
-  const out = hut(rng, decay, { w: 4.4, d: 5.2, h: 2.6, logs: true, WOOD: [0x7a5a3e, 0x6e5236, 0x84603e], roofHex: 0x5e4c42 });
-  // a river-rock chimney up the west wall: three tapering courses of mortar, each resting on the one below, faced with
-  // rounded stones of mixed greys and browns, and a flat capstone on top (main.js puffs smoke from 'chimTop')
-  const ROCK = [0x8a8478, 0x9a9282, 0x7a7468, 0xa8a090, 0x6e6a62, 0x8e7e6a, 0x9a8a74];
-  const CX = -2.75, CZ = -1;
-  const courses = [[1.0, 1.8, 1.2, 1.0], [0.85, 1.7, 1.0, 2.75], [0.7, 1.7, 0.8, 4.45]];   // width, height, depth, centre y
-  courses.forEach(([cw, ch, cd, cy], k) => {
-    out.push({ kind: 'crate', hex: 0x6a6458, pos: [CX, cy, CZ], size: [cw, ch, cd], name: `chim${k}`, sup: [k ? `chim${k - 1}` : 'base'], n: [-1, 0, 0], str: 6 });
-    // stones on the three faces that show: the outer (west) face, and the front and back
-    const rows = Math.round(ch / 0.32);
-    for (let r = 0; r < rows; r++) {
-      const y = cy - ch / 2 + (r + 0.5) * (ch / rows);
-      const across = (span, n, place) => { for (let i = 0; i < n; i++) {
-        const u = -span / 2 + (i + 0.5 + (r % 2 ? 0.35 : -0.15)) * (span / n);
-        if (Math.abs(u) > span / 2 - 0.1) continue;
-        const t0 = 0.22 + rng() * 0.14, t = 0.2 + rng() * 0.1, s = Math.min(t0, 2 * (span / 2 - 0.02 - Math.abs(u)));   // (never flush with the course's edge)
-        const pl = place(u, y + (rng() - 0.5) * 0.06, s, t), o = ((i + 2 * r) % 4) * 0.006;   // (neighbours stand out by different amounts)
-        const ax = pl.n[0] ? 0 : 2; pl.pos[ax] += (pl.n[ax]) * o;
-        out.push({ kind: 'trim', hex: ROCK[Math.floor(rng() * ROCK.length)], ...pl, sup: [`chim${k}`] });
-      } };
-      across(cd, Math.max(2, Math.round(cd / 0.34)), (u, yy, s, t) => ({ pos: [CX - cw / 2 - 0.03, yy, CZ + u], size: [0.1, t, s], n: [-1, 0, 0] }));
-      for (const sz of [1, -1]) across(cw, Math.max(2, Math.round(cw / 0.36)), (u, yy, s, t) => ({ pos: [CX + u, yy, CZ + sz * (cd / 2 + 0.03)], size: [s, t, 0.1], n: [0, 0, sz] }));
-    }
-  });
-  chimneyTop((kind, hex, pos, size, o) => out.push({ kind, hex, pos, size, ...o }), CX, CZ, 0.8, 0.9, 5.66, 0x6a6458, ['chim2'], { name: 'chimTop' });
-  // a stack of firewood against the east wall: rows of split logs, each row resting on the one below, and a chopping block
-  const LOG = [0x8a6a48, 0x7a5a3e, 0x94744e];
-  for (let row = 0; row < 4; row++) for (let i = 0; i < 4 - row; i++) {
-    const x = 2.75 + (i - (3 - row) / 2) * 0.34;
-    out.push({ kind: 'plank', hex: LOG[(row + i) % 3], pos: [x, 0.17 + row * 0.3, 0.8], size: [0.16, 1.5, 0.16], geo: 'cyl', rot: [Math.PI / 2, 0, 0],
-      name: `fw${row}_${i}`, sup: row ? [`fw${row - 1}_${i}`, `fw${row - 1}_${i + 1}`] : ['base'], str: 2.5, n: [1, 0, 0] });
+export function cabin(rng, decay = .3) {
+  const out = [], variant = Math.floor(rng()*3);
+  // Half spans, porch depth and gable rise. Keep the porch inside the cabin footprint.
+  const [w,d,depth,rise] = [[2.72,2.04,1.48,1.38],[2.42,2.3,1.29,1.64],[2.84,1.94,1.56,1.24]][variant];
+  const front = d-depth/2, back = front-2*d, deck = front+depth;
+  const floor = .58, pitch = .261, eave = floor+9*pitch+.227, peak = eave+rise;
+  const timber = age([0x805338,0x705442,0x855c40][variant],decay);
+  const wood = () => shade(timber,.69+rng()*.58);
+  const bark = age(0x513727,decay), honey = age(0xb77d49,decay), cut = age(0xa77951,decay);
+  const add = (kind,hex,pos,size,opt={}) => out.push({kind,hex,pos,size,sup:['base'],...opt});
+  const round = (kind,hex,pos,r,len,axis,opts) =>
+    add(kind,hex,pos,[r,len,r],{...opts,geo:'peeledLog'+(out.length%3),rot:axis==='x'?[0,0,2*Q]:axis==='z'?[2*Q,0,0]:[0,0,0]});
+
+  // A recessed crawlspace with heavy sill timbers and exposed porch piers.
+  add('base',0x392d24,[0,floor/2,-depth/2],[2*w-.3,floor,2*d-.3],{ground:true,name:'base'});
+  for(const s of [-1,1]){
+    add('beam',bark,[s*(w-.08),floor-.102,0],[.23,.2,2*d+depth+.16]);
+    for(const z of [back+.12,front-.12,deck-.12])
+      add('post',wood(),[s*(w-.1),.203,z],[.21,.406,.22]);
   }
-  out.push({ kind: 'crate', hex: 0x6e5236, pos: [2.9, 0.3, 2.3], size: [0.28, 0.6, 0.28], geo: 'cyl', sup: ['base'], str: 3 });
-  for (const d of out) if (BOARDS.has(d.kind)) { d.salvage = 1; d.planked = d.kind === 'roofing'; }   // its walls, frame and firewood come away as logs, its roof as planks
-  out.roofPlanks = HOUSE.cabinRoof;
+  for(const z of [front,back,deck-.08])add('beam',bark,[0,floor-.136,z],[2*w+.34,.175,.21]);
+  for(let j=0;j<8;j++)add('plank',wood(),[0,floor-.043,front+(j+.5)*depth/8],[2*w+.36,.086,depth/8-.007]);
+
+  // Cut the openings out of each log before fitting the jambs. Side logs
+  // sit half a course higher so the cut ends alternate at the corners.
+  for(const s of [-1,1])for(const face of [true,false]){
+    const door = face && s===1, span = face?w:d;
+    const at = (u,y,v=0) => face?[u,y,(s===1?front:back)+s*v]:[s*(w+v),y,u-depth/2];
+    const dims = (a,b,c) => face?[a,b,c]:[c,b,a];
+    const n = face?[0,0,s]:[s,0,0], axis = face?'x':'z';
+    const sill = floor+(face?0:pitch/2);
+    const posts = [-1,1].map(k => face?'corner'+k+':'+s:'corner'+s+':'+k);
+    if(!face)for(const [i,z] of [back,front].entries()){
+      add('post',bark,[s*w,(floor+eave)/2,z],[.18,eave-floor,.18],{name:posts[i],cov:['walls']});
+    }
+    const wall = {sup:posts,n,grp:['walls']}, plate = 'plate'+axis+s;
+    const centers = door?[-w*.58,w*.58]:face?[0]:[.67];
+    const half = door?.54:.49;
+    for(let j=0;j<9;j++){
+      const y = sill+pitch*(j+.5), a = span+.24+rng()*.087;
+      let start = -a;
+      const run = end => round('plank',wood(),at((start+end)/2,y),.15,end-start,axis,wall);
+      if(door&&j<8){
+        if(j>=3){run(centers[0]-half);start=centers[0]+half;}
+        run(-.466); start=.466;
+        if(j>=3){run(centers[1]-half);start=centers[1]+half;}
+      }else if(j>=3&&j<8){run(centers[0]-half);start=centers[0]+half;}
+      run(a);
+    }
+    const wy = sill+5.5*pitch, height = 5*pitch;
+    for(const u of centers){
+      add('glass',0x252a29,at(u,wy,.049),dims(2*half+.02,height,.055),wall);
+      for(const k of [-1,1]){
+        add('trim',honey,at(u+k*half,wy,.14),dims(.093,height+.08,.138),wall);
+        add('trim',k<0?cut:honey,at(u,wy+k*height/2,.14),dims(2*half+.24,.098,k<0?.258:.19),wall);
+        add('trim',cut,at(u+k*half/3,wy,.096),dims(.032,height,.045),wall);
+        add('trim',cut,at(u,wy+k*height/6,.098),dims(2*half,.032,.045),wall);
+      }
+    }
+    round('beam',bark,at(0,eave-.192),.157,2*span+.33,axis,{name:plate,sup:posts,cov:['roof']});
+    if(face){
+      const rows = Math.ceil(rise/pitch);
+      for(let j=0;j<rows;j++){
+        const f = (j+.5)/rows;
+        round('plank',wood(),at(0,eave-.088+rise*f),rise/rows*.59,2*w*(1-f)+.04,'x',{n,sup:[plate]});
+      }
+    }
+  }
+  const entry = {sup:['entry'],n:[0,0,1]};
+  add('door',shade(timber,.83),[0,floor+4*pitch,front+.064],[.934,8*pitch,.115],{name:'entry',n:[0,0,1]});
+  for(const s of [-1,1]) add('post',honey,[s*.465,floor+4*pitch,front+.143],[.107,8*pitch,.163]);
+  add('trim',honey,[0,floor+8*pitch,front+.148],[1.19,.123,.2],entry);
+  add('glass',0x282d2e,[0,floor+1.38,front+.133],[.64,1.087,.026],entry);
+  add('trim',cut,[0,floor+1.38,front+.157],[.036,1.09,.024],entry);
+  for(let j=0;j<=3;j++)add('trim',cut,[0,floor+.84+j*.36,front+.158],[.68,.036,.027],entry);
+  add('trim',0xd4a15d,[.34,floor+.88,front+.185],[.074,.074,.085],entry);
+
+  // Wraparound log balustrade, open in the middle for the steps.
+  const gap = .85, porchX = w-.14, postZ = deck-.18;
+  for(const s of [-1,1]){
+    const x = s*porchX, post = 'porch'+s;
+    round('post',wood(),[x,(floor+eave-.131)/2,postZ],.139,eave-floor-.131,'y',{name:post});
+    add('post',cut,[s*gap,.196,postZ],[.19,.392,.2]);
+    const support = {sup:[post,'platex1']};
+    for(let j=0;j<3;j++){
+      const y = floor+.136+j*.247, r = j===2?.132:.117;
+      round('plank',wood(),[s*(gap+porchX)/2,y,postZ],r,porchX-gap+.39,'x',support);
+      round('plank',wood(),[x,y+.089,front+depth*.53],r,depth+.12,'z',support);
+      round('plank',wood(),[s*gap,y+.089,postZ],r,.56,'z',support);
+    }
+    round('beam',bark,[x,eave-.178,front+depth/2],.146,depth+.52,'z',support);
+    add('beam',wood(),[s*(porchX-.21),eave-.309,postZ],[.13,.75,.14],{rot:[0,0,s*Q],sup:[post]});
+    add('beam',bark,[s*.64,.245,deck+.412],[.117,.119,1.036],{rot:[.474,0,0]});
+  }
+  for(let i=0;i<3;i++)add('plank',wood(),[0,(3-i)*floor/4-.045,deck+.16+i*.29],[1.51,.091,.326]);
+
+  // A single continuous roof shelters the entire porch. Exposed purlins
+  // project past the gable; the fascia follows the same pitch as the shakes.
+  const start = back-.44, end = deck+.32, length = end-start, mid = (start+end)/2;
+  round('ridge',bark,[0,peak-.155,mid],.16,length+.12,'z',{name:'spine',sup:['platex1','platex-1']});
+  const angle = Math.atan2(rise,w), c = Math.cos(angle), sn = Math.sin(angle), len = (w+.48)/c;
+  for(const s of [-1,1]){
+    const pt = (u,z,b) => [s*(u*c+b*sn),peak-u*sn+b*c,z];
+    const name = 'slope'+s, rot = [0,0,-s*angle], n = [s*sn,c,0];
+    const supports = ['spine','platez'+s,'porch'+s];
+    const opts = {rot,n,sup:supports,need:2};
+    for(let j=0;j<4;j++){
+      const z = start+(j+.5)*length/4, raf = name+'raf'+j;
+      add('rafter',bark,pt(len/2,z,-.105),[len,.103,.09],
+        {...opts,name:raf,cov:['seg'+raf]});
+      if(variant===2)add('roofing',bark,pt(len/2,z,0),[len,.116,length/4],
+        {rot,n,name:name+j,sup:[raf],grp:['roof','seg'+raf]});
+    }
+    for(const z of [start,end,postZ])add('beam',wood(),pt(len/2,z,-.056),[len,.21,.135],opts);
+    for(const f of [.38,.7])round('beam',wood(),pt(len*f,(front+end)/2-.07,-.163),.094,end-front-.032,'z',{sup:supports,need:2});
+    add('beam',bark,pt(len,mid,-.028),[.115,.207,length+.16],opts);
+    if(variant===2){
+      for(let j=0;j<12;j++){
+        const sheet = {rot,n,sup:[name+Math.floor(j/3)]};
+        add('roofsheet',shade(j===3||j===9?0x83563d:0x676459,.84+rng()*.29),pt(len/2,start+(j+.5)*length/12,.07),[len,.039,length/12],sheet);
+        add('trim',0x52483d,pt(len/2,start+j*length/12,.104),[len,.05,.03],sheet);
+      }
+    }else{
+      // Each detachable strip carries three courses of split shakes.
+      for(let row=0;row<4;row++)for(let j=0;j<4;j++){
+        const z=start+(j+.5)*length/4;
+        const color=shade(variant?0x59564e:0x5d4e40,.88+.22*rng());
+        const raf = name+'raf'+j;
+        add('roofing',color,pt((row+.5)*len/4,z,.022),[len/4,.156,length/4],
+          {n,sup:[raf],grp:['roof','seg'+raf],geo:'barnShake'+((row+j)%2),rot:[0,s<0?Math.PI:0,-angle]});
+      }
+    }
+  }
+  add('cap',bark,[0,peak+.103,mid],[.235,.165,length+.17],{sup:['spine']});
+
+  // Set the stones around a recessed mortar core. Alternate the long corner
+  // stones through the front and side faces to tie the courses together.
+  const cx = -w-.46, cz = back+d*.58;
+  const palette = [0x8d8171,0x82786a,0xa09684,0x787773,0x8f8b80,0x74675b,0xa18a71,0x968d7b];
+  const choose = a => a[Math.floor(rng()*a.length)];
+  const rock = (pos,size,yaw,hex,opts) => add('trim',hex,pos,size,{
+    ...opts,geo:choose(FIELDSTONES),rot:[0,yaw+(rng()-.5)*.046,(rng()-.5)*.072]
+  });
+  const sections = [
+    // top height, core width and depth, courses, shoulder setback per face
+    [1.69,1.015,1.224,6,0],
+    [2.88,.779,.962,5,.121],
+    [peak,.628,.756,7,.034]
+  ];
+  let bottom = 0, course = 0;
+  sections.forEach(([top,width,depth,rows,setback],section)=>{
+    const name = 'stack'+section;
+    add('crate',0x554e44,[cx,(top+bottom)/2,cz],[width,top-bottom,depth],
+      {name,sup:[section?'stack'+(section-1):'base'],str:6});
+    let lo = bottom;
+    for(let row=0;row<rows;row++,course++){
+      const hi = row===rows-1?top:bottom+(top-bottom)*(row+1+(rng()-.5)*.41)/rows;
+      const offset = .083+setback*(1-row/(rows-1));
+      const hw = width/2+offset, hd = depth/2+offset;
+      const bed = .194+rng()*.025;
+      for(const face of [0,1,2,3]){
+        const yaw = face*2*Q, nx = Math.round(Math.sin(yaw)), nz = Math.round(Math.cos(yaw));
+        const againstWall = hi<eave-.32;
+        if(nx===1&&againstWall)continue;
+        const through = (face+course)%2===0;
+        const half = (nx?hd:hw)-(through?0:bed), edge = nx?hw:hd;
+        // Let end stones run all the way into the log wall when the
+        // inner face is buried. The exposed corners still alternate.
+        const inset = againstWall && !nx && !through ? bed : 0;
+        const left = -half-(nz<0?inset:0), right = half+(nz>0?inset:0);
+        const count = Math.max(1,Math.round((right-left)/(.32+rng()*.154)));
+        const lay = (a,b,low,high) => {
+          const u = (a+b)/2, v = edge-bed/2+(rng()-.5)*.04;
+          const hue = choose(palette), stain = low<.32?.73:high>peak-.26?.7:1;
+          rock([cx+u*nz+v*nx,(low+high)/2,cz-u*nx+v*nz],
+            [b-a-.004,high-low-.004,bed],yaw,shade(hue,stain),{sup:[name],n:[nx,0,nz]});
+        };
+        let a = left;
+        for(let k=0;k<count;k++){
+          const b = k===count-1?right:left+(right-left)*(k+1+(rng()-.5)*.54)/count;
+          if(hi-lo>.24 && b-a>.29 && rng()<.27){
+            const joint = lo+(hi-lo)*(.32+rng()*.33);
+            lay(a,b,lo,joint);
+            lay(a,b,joint,hi);
+          }else lay(a,b,lo,hi);
+          a=b;
+        }
+      }
+      lo = hi;
+    }
+    bottom=top;
+  });
+  // Overhanging stone coping and a soot-darkened flue, open around the smoke source.
+  const cap = {sup:['stack2'],n:[0,1,0]};
+  rock([cx,peak+.068,cz],[1.015,.15,1.13],0,0x817971,cap);
+  for(const s of [-1,1]){
+    rock([cx+s*.292,peak+.244,cz],[.141,.218,.734],0,0x514940,cap);
+    rock([cx,peak+.244,cz+s*.298],[.461,.218,.14],0,0x5e554a,cap);
+  }
+  add('trim',0x191817,[cx,peak+.18,cz],[.49,.044,.51],{...cap,name:'chimTop'});
+  for(const piece of out)if(BOARDS.has(piece.kind)){
+    piece.salvage=1;
+    piece.planked=piece.kind==='roofing';
+  }
+  out.roofPlanks=HOUSE.cabinRoof;
   return out;
 }
 // A round timber pole from A to B (a cylinder piece: radius r): its position, turn and length.
