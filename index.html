@@ -87,9 +87,8 @@ body:not(.playing) .wrecks{display:none}
 .modes div.fading{opacity:0;transition:opacity 1s linear}
 @keyframes modein{0%{opacity:0;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
 /* Surge: a small label above the button on hover, styled like the side buttons' labels */
-#surge .tipup,#discharge .tipup{position:absolute;right:-3px;bottom:100%;margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:left;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
+#surge .tipup,#discharge .tipup{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:left;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
 #surge:hover .tipup,#discharge:hover .tipup{opacity:1}
-#discharge .tipup{right:auto;left:50%;transform:translateX(-50%)}   /* (centred over its button) */
 .tipup .tipname{font-weight:normal;color:#2ee8ff}   /* Surge Blue */
 #discharge .tipup .tipname{color:#ff7a3a}   /* Discharge orange, as in the Info window */
 #surge .dur{position:absolute;left:0;bottom:0;height:4px;width:0;border-radius:0 0 0 8px;background:#ffe27a;pointer-events:none}
