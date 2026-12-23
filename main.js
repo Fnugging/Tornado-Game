@@ -7293,7 +7293,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   pine: '#3e5a3a', boulder: '#8a8278', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
-// (per kind, for achievements later on; `tally` holds the totals the Composition window's Stats show)
+// (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
   'dock', 'gasstore', 'gascanopy', 'gassign']);   // counted when wrecked rather than when picked up
 const stats = new Map(), tally = { collected: 0, thrown: 0, razed: 0 };   // razed: structures destroyed
@@ -7386,7 +7386,6 @@ const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat
 function updateInventory() {
   const all = [...ammo, ...big, ...kept], total = all.length;
   if (!invOpen) return;
-  updateStats();
   // every category is listed from the start (at 0% until something of it is caught)
   const cats = new Map(MAKEUP.map(([cat]) => [cat, { w: 0, items: new Map() }]));   // category -> { w: its weight, items: Map(type -> count) }
   let wSum = 0;
@@ -7421,16 +7420,6 @@ function updateInventory() {
     }
   }
 }
-// the Stats under the ring (the storm's size and wind change by themselves, so they're refreshed while the window is open)
-function updateStats() {
-  if (!invOpen) return;
-  const l = Math.min(st.vis, MAX_LVL), rows = [['ITEMS HELD', ammo.length + big.length + kept.length], ['ITEMS COLLECTED', tally.collected], ['ITEMS THROWN', tally.thrown],
-    ['STRUCTURES DESTROYED', tally.razed], ['STORM SIZE', CATS[Math.floor(l)].name], ['WIND SPEED', Math.round(mph(l)) + ' MPH']];
-  const html = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
-  if (html !== statsShown) { statsShown = html; $('compStats').innerHTML = html; }
-}
-let statsShown = '';
-setInterval(updateStats, 250);
 let ringShown = '', ringSlices = [], ringAt = () => -1;
 // the ring's tooltip: the item type under the cursor, moving with it (and kept right while the slices change under it)
 const ringTipEl = $('ringTip'), ringMouse = { x: 0, y: 0, on: false };
