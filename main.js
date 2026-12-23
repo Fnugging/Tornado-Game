@@ -6965,11 +6965,11 @@ function chamberMenu(btn, menu, pool, emptyText) {
   });
   return C;
 }
-// The item picker on Fling and Hurl: over the button, the mouse wheel turns the button's own face like a drum, up or
-// down from its icon, through one tile for each kind it holds (in the kind's Composition colour, with its name on it).
-// The tile left facing is what gets thrown next, and it stays there. On the icon nothing is picked and the game chooses
-// (chamberIdx).
-const REEL = { half: 31, notch: 60, wait: 90, ms: 190 };   // half: the drum's depth, half a button (px); notch: wheel travel for a step; wait: ms between steps; ms: a step's turn
+// The item picker on Fling and Hurl: hovering shows a wheel of tiles with the button at its middle, the next kind it
+// holds above and the one before below, a little smaller (each in the kind's Composition colour, with its name on it).
+// The mouse wheel turns it up or down through the button, starting from the button's own icon; the tile in the button
+// is what gets thrown next, and it stays there. On the icon nothing is picked and the game chooses (chamberIdx).
+const REEL = { off: 65, small: 0.84, notch: 60, wait: 90, ms: 190 };   // off: a neighbour's distance from the middle (px), small: its size; notch: wheel travel for a step; wait: ms between steps; ms: a step's turn
 const reels = [];
 const reelInk = document.createElement('canvas').getContext('2d');
 function itemReel(btn, pool, title, emptyText) {
@@ -6995,50 +6995,80 @@ function itemReel(btn, pool, title, emptyText) {
     t.append(name);
     return t;
   };
-  let shown = '', spin = 0;
-  const settle = () => { clearTimeout(spin); spin = 0; el.classList.remove('turning'); el.replaceChildren(...(shown ? [face(shown)] : [])); };   // (on the icon: the button's own)
-  // show what's picked; `step` turns the drum to it: 1 down, -1 up
-  R.update = (step = 0) => {
+  const kindsOf = () => ['', ...[...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))];
+  // a tile k places above the middle (below if negative); two places off is round the back of the wheel
+  const pose = (k) => {
+    const a = Math.abs(k), y = Math.sign(k) * (a > 1 ? REEL.off + 26 * (a - 1) : REEL.off * a), s = a > 1 ? REEL.small - 0.3 * (a - 1) : 1 - (1 - REEL.small) * a;
+    return { transform: `translateY(${-y}px) scale(${s})`, opacity: a > 1 ? 2 - a : 1 };
+  };
+  let shown = '', key = '', spin = 0;
+  // show what's picked and its neighbours; `step` turns the wheel to it: 1 down, -1 up
+  R.update = (step = 0, opening = false) => {
     if (!pool.length) R.picked = false;
     note.textContent = pool.length ? '' : emptyText;
-    const now = R.picked ? pool[R.idx()].type : '', was = shown;
-    if (now === was) return;
-    shown = now;
+    const now = R.picked ? pool[R.idx()].type : '', kinds = R.open ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
+    const kind = (k) => kinds[(((at + k) % n) + n) % n], wheel = R.open && n > 1;
+    btn.classList.toggle('wheeling', wheel);
+    const k2 = wheel ? [kind(-1), now, kind(1)].join('|') : now;
+    if (k2 === key && !step) return;
+    const was = shown;
+    if (!step && now !== shown) step = 1;   // (the picked kind ran out: the next one rolls in)
+    key = k2; shown = now;
     clearTimeout(spin);
-    const turn = (t, a, b) => { const at = (d) => ({ transform: `translateZ(${-REEL.half}px) rotateX(${d}deg) translateZ(${REEL.half}px)` }); t.animate([at(a), at(b)], { duration: REEL.ms, easing: 'ease-out', fill: 'forwards' }); };
-    const dir = step || 1, off = face(was), on = face(now);
-    el.classList.add('turning');
-    el.replaceChildren(off, on);
-    turn(off, 0, -90 * dir); turn(on, 90 * dir, 0);
-    spin = setTimeout(settle, REEL.ms);
+    const settle = () => { el.classList.remove('turning'); for (const t of [...el.children]) { const k = +t.dataset.k; if (Math.abs(k) > (wheel ? 1 : 0) || (!k && !t.dataset.type)) t.remove(); } };   // (the icon in the middle: the button's own)
+    const reach = wheel ? 2 : step ? 1 : 0;
+    el.replaceChildren();
+    for (let k = -reach; k <= reach; k++) {
+      if (!wheel && k && k !== -step) continue;   // (closed: only the old face going out)
+      const t = face(wheel || !k ? kind(k) : was), to = pose(k);
+      t.dataset.k = k;
+      t.style.zIndex = 3 - Math.abs(k);
+      if (!wheel && k) to.opacity = 0;
+      Object.assign(t.style, to);
+      el.append(t);
+      if (step) t.animate([pose(clamp(k + step, -2, 2)), to], { duration: REEL.ms, easing: 'ease-out' });
+      else if (opening && k) t.animate([{ ...pose(k * 0.4), opacity: 0 }, to], { duration: 120, easing: 'ease-out' });
+    }
+    if (step) { el.classList.add('turning'); spin = setTimeout(settle, REEL.ms); } else settle();
   };
   R.turn = (step) => {
     if (!pool.length || !step) return;
-    const kinds = ['', ...[...new Set(pool.map((e) => e.type))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))], n = kinds.length;
+    const kinds = kindsOf(), n = kinds.length;
     const at = R.picked ? kinds.indexOf(pool[R.idx()].type) : 0, to = kinds[(at + step + n) % n];
     R.picked = !!to;
     R.kind = to;
     R.update(step);
   };
-  let roll = 0, last = 0;
+  let roll = 0, last = 0, hide = 0;
   R.wheel = (e) => {
     if (!started) return;
+    open();
     const now = performance.now();
     if (now - last > 400) roll = 0;
     roll += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
     if (Math.abs(roll) < REEL.notch || now - last < REEL.wait) { if (Math.abs(roll) < REEL.notch) last = Math.max(last, now - REEL.wait); return; }
-    R.turn(Math.sign(roll));   // scrolling down turns the face down, bringing the next kind in from the top
+    R.turn(Math.sign(roll));   // scrolling down turns the wheel down, bringing the next kind in from the top
     roll = 0; last = now;
   };
-  R.close = () => { R.open = false; btn.classList.remove('reeling'); };
+  R.close = () => { clearTimeout(hide); R.open = false; btn.classList.remove('reeling'); R.update(); };
   R.reset = () => { R.kind = ''; R.picked = false; R.update(); };
-  btn.addEventListener('pointerenter', (e) => {
-    if (e.pointerType !== 'mouse' || !started) return;
-    for (const other of [...chamberMenus, ...reels]) if (other !== R && other.open) other.close();   // one tooltip at a time
+  const open = () => {
+    clearTimeout(hide);
+    for (const other of [...chamberMenus, ...reels]) if (other !== R && other.open) other.close();   // one at a time
+    if (R.open) return;
     R.open = true;
     btn.classList.add('reeling');
+    R.update(0, true);
+  };
+  btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && started) open(); });
+  btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { clearTimeout(hide); hide = setTimeout(R.close, 140); } });   // (time to cross the gap to a tile)
+  // a click on the tile above or below turns to it; only the button itself engages the ability
+  el.addEventListener('pointerdown', (e) => {
+    const k = +(e.target.closest('.rtile')?.dataset.k || 0);
+    if (!k) return;
+    e.stopPropagation();
+    if (e.button === 0) R.turn(Math.sign(k));
   });
-  btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') R.close(); });
   reels.push(R);
   return R;
 }
