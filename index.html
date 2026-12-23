@@ -115,10 +115,11 @@ body:not(.playing) .wrecks{display:none}
    thick as the button's border, snap in from out across the gap between buttons to sit just clear of its border */
 .actionbar .slot.armed,.actionbar #surge.active{border-color:#fff;box-shadow:3px 3px 0 #2a2238}
 .actionbar .slot::after{content:"";position:absolute;inset:-6px;pointer-events:none;opacity:0;filter:drop-shadow(2px 2px 0 #2a2238);
-  background:linear-gradient(#fff,#fff) 0 0/11px 2px,linear-gradient(#fff,#fff) 0 0/2px 11px,
-    linear-gradient(#fff,#fff) 100% 0/11px 2px,linear-gradient(#fff,#fff) 100% 0/2px 11px,
-    linear-gradient(#fff,#fff) 0 100%/11px 2px,linear-gradient(#fff,#fff) 0 100%/2px 11px,
-    linear-gradient(#fff,#fff) 100% 100%/11px 2px,linear-gradient(#fff,#fff) 100% 100%/2px 11px;background-repeat:no-repeat}
+  /* each corner: a quarter ring on the same centre as the button's own rounded corner (its 10px radius + the 4px further out), with a short straight tip at either end */
+  background:radial-gradient(circle at 100% 100%,#0000 11.7px,#fff 12.2px,#fff 13.7px,#0000 14.2px) 0 0/14px 14px,radial-gradient(circle at 0 100%,#0000 11.7px,#fff 12.2px,#fff 13.7px,#0000 14.2px) 100% 0/14px 14px,
+    radial-gradient(circle at 100% 0,#0000 11.7px,#fff 12.2px,#fff 13.7px,#0000 14.2px) 0 100%/14px 14px,radial-gradient(circle at 0 0,#0000 11.7px,#fff 12.2px,#fff 13.7px,#0000 14.2px) 100% 100%/14px 14px,
+    linear-gradient(#fff,#fff) 14px 0/3px 2px,linear-gradient(#fff,#fff) calc(100% - 14px) 0/3px 2px,linear-gradient(#fff,#fff) 14px 100%/3px 2px,linear-gradient(#fff,#fff) calc(100% - 14px) 100%/3px 2px,
+    linear-gradient(#fff,#fff) 0 14px/2px 3px,linear-gradient(#fff,#fff) 0 calc(100% - 14px)/2px 3px,linear-gradient(#fff,#fff) 100% 14px/2px 3px,linear-gradient(#fff,#fff) 100% calc(100% - 14px)/2px 3px;background-repeat:no-repeat}
 .actionbar .slot.armed::after{opacity:1;animation:lockon .15s ease-out}
 @keyframes lockon{0%{inset:-18px;opacity:.5}70%{inset:-5px;opacity:1}100%{inset:-6px;opacity:1}}
 /* Discharge and Surge aren't held: each press (cooldown or not) plays the lock-on once: the same snap in, a short hold, a fade */
