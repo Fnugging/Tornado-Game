@@ -6872,7 +6872,7 @@ let hurlCd = 0;
 // Discharge (key 3): it throws anything the storm holds; recharges like Hurl, with the same draining shade
 const DISCHARGE = {
   count: 16,          // things thrown at once, evenly round the circle (fewer if the storm holds fewer)
-  range: [10.5, 1.125],   // how far out they land: metres, plus this much per metre of funnel height
+  range: 13.4,         // how far out they land (metres from the middle of the storm), the same at every size: it is for clearing what crowds the storm
   ring: 4,            // the blast ring round the storm: this far past the funnel's foot (it spreads to twice that)
   cooldown: 5,        // seconds
 };
@@ -7300,7 +7300,7 @@ function discharge() {
   if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
   const pools = [ammo, big, kept], total = ammo.length + big.length + kept.length;
   if (!total) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
-  const n = Math.min(DISCHARGE.count, total), d = DISCHARGE.range[0] + H * DISCHARGE.range[1], turn = Math.random() * Math.PI * 2;
+  const n = Math.min(DISCHARGE.count, total), d = DISCHARGE.range, turn = Math.random() * Math.PI * 2;
   for (let k = 0; k < n; k++) {
     const counts = new Map();
     for (const pool of pools) for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
