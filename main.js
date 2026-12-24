@@ -2076,10 +2076,22 @@ function moveRoughneck(g, u, dt, t) {
   const up = (o) => o.userData.job.until > t;
   const leash = home.r + ROUGHNECK.chase * CELL;
   if (N.back && r < home.r + ROUGHNECK.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
+  // the crew's shout as the storm comes into range, from whoever it's nearest to. If it left only moments ago, another man
+  // shouts that it's back, and any who had turned for home go after it again
+  if (started && here[0] === g) {
+    const d = storm(home);
+    if (home.near && d > ROUGHNECK.alert + 2 * CELL) { home.near = false; home.gone = t; }   // (well clear, so skirting the edge isn't leaving)
+    else if (!home.near && d < ROUGHNECK.alert) {
+      const again = t - (home.gone ?? -99) < ROUGHNECK.again, line = [...here].sort((a, b) => storm(a.position) - storm(b.position));
+      const who = again && line.find((o) => o !== home.spoke) || line[0];
+      home.near = true; home.spoke = who;
+      shout(who, again ? "It's coming back!" : 'Storm approaching! Protect the drill!');
+      if (again) for (const o of here) { o.userData.job.back = false; o.userData.job.until = t + 3; }
+    }
+  }
   const notices = started && !N.back && (up(g) || storm(home) < ROUGHNECK.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < ROUGHNECK.alert - home.r);
   if (notices) {
     const mates = things.filter((o) => o !== g && o.userData.type === 'roughneck' && o.userData.job && !o.userData.job.back && Math.hypot(o.position.x - p.x, o.position.z - p.z) < ROUGHNECK.call * CELL + 2 * u.r);
-    if (!up(g) && !mates.some(up) && !here.some(up)) shout(g, 'Storm approaching! Protect the drill!');
     if ((!up(g) || !N.called) && storm(home) < ROUGHNECK.alert) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
     N.until = t + 3;
   }

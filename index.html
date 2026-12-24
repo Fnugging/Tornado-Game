@@ -90,8 +90,8 @@ body:not(.playing) .wrecks{display:none}
 /* what someone in the world says: over his head, in the tooltips' type, colours and border, with a tail (shout in main.js) */
 .bubble{position:fixed;left:0;top:0;z-index:1;padding:7px 9px 6px;font-size:8px;line-height:1.6;white-space:nowrap;color:#ff2a2a;pointer-events:none}
 /* the box leaves a gap in its bottom line where the tail joins, as the see-through background would show the line */
-.bubble::before{content:"";position:absolute;inset:0;z-index:-1;border:1px solid #ff2a2a;border-radius:8px;background:rgba(42,34,56,.85);clip-path:polygon(0 0,100% 0,100% 100%,calc(50% + 6px) 100%,calc(50% + 6px) calc(100% - 1px),calc(50% - 6px) calc(100% - 1px),calc(50% - 6px) 100%,0 100%)}
-.bubble::after{content:"";position:absolute;left:calc(50% - 6px);top:calc(100% - 1px);width:12px;height:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M0 0L6 7L12 0' fill='%232a2238' fill-opacity='.85' stroke='%23ff2a2a'/%3E%3C/svg%3E")}
+.bubble::before{content:"";position:absolute;inset:0;z-index:-1;border:1px solid #ff2a2a;border-radius:8px;background:rgba(26,20,36,.85);clip-path:polygon(0 0,100% 0,100% 100%,calc(50% + 6px) 100%,calc(50% + 6px) calc(100% - 1px),calc(50% - 6px) calc(100% - 1px),calc(50% - 6px) 100%,0 100%)}
+.bubble::after{content:"";position:absolute;left:calc(50% - 6px);top:calc(100% - 1px);width:12px;height:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M0 0L6 7L12 0' fill='%231a1424' fill-opacity='.85' stroke='%23ff2a2a'/%3E%3C/svg%3E")}
 #surge:hover .tipup,#discharge:hover .tipup{opacity:1}
 .tipup .tipname{font-weight:normal;color:#2ee8ff}   /* Surge Blue */
 #discharge .tipup .tipname{color:#ff7a3a}   /* Discharge orange, as in the Info window */
