@@ -2,11 +2,30 @@
 // nothing behind them (transparent), so a portrait always matches the enemy as he is now. Shown by meet() in main.js.
 import * as THREE from 'three';
 
-const SIZE = 480;
+const SIZE = 480, EDGE = 72;   // (EDGE: room round the picture for its outline)
 // where each is seen from: degrees round from his front, and the moment of his idle that suits him
 const SITTING = { roughneck: { turn: 24, t: 1 }, hayseed: { turn: 30, t: 8 }, trailertrash: { turn: 26, t: 8 }, bumpkin: { turn: 24, t: 1 } };
 
-// `sitters`: { type: { geometry, pose } }. Gives { type: canvas }.
+// the picture over a red outline of its shape, solid against it and fading outward (.glow in index.html makes it flash)
+function outlined(pic) {
+  const red = document.createElement('canvas'), glow = document.createElement('canvas'), W = SIZE + EDGE * 2;
+  red.width = red.height = SIZE; glow.width = glow.height = W;
+  const a = red.getContext('2d'), g = glow.getContext('2d');
+  a.drawImage(pic, 0, 0);
+  a.globalCompositeOperation = 'source-in'; a.fillStyle = '#ff2a2a'; a.fillRect(0, 0, SIZE, SIZE);
+  g.shadowColor = '#ff2a2a';
+  for (const blur of [60, 34, 18]) { g.shadowBlur = blur; g.drawImage(red, EDGE, EDGE); }
+  g.shadowBlur = 0;
+  for (let k = 0; k < 32; k++) g.drawImage(red, EDGE + Math.cos(k * Math.PI / 16) * 7, EDGE + Math.sin(k * Math.PI / 16) * 7);
+  glow.className = 'glow';
+  glow.style.cssText = `left:${-EDGE / SIZE * 100}%;top:${-EDGE / SIZE * 100}%;width:${W / SIZE * 100}%;height:${W / SIZE * 100}%`;
+  const box = document.createElement('div');
+  box.className = 'face';
+  box.append(glow, pic);
+  return box;
+}
+
+// `sitters`: { type: { geometry, pose } }. Gives { type: element }.
 export function takePortraits(sitters) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(SIZE, SIZE, false);
@@ -25,6 +44,7 @@ export function takePortraits(sitters) {
     const c = out[type] = document.createElement('canvas');
     c.width = c.height = SIZE;
     c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    out[type] = outlined(c);
     scene.remove(m); m.geometry.dispose();
   }
   mat.dispose(); renderer.dispose(); renderer.forceContextLoss();

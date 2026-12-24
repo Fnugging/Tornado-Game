@@ -53,8 +53,13 @@ body:not(.playing) .wrecks{display:none}
 #modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;color:#2ee8ff}   /* electric blue */
 #meet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:1;pointer-events:none;text-align:center;opacity:0;transition:opacity 2s ease-in}   /* a new enemy's portrait, between the storm and the action bar (meet() in main.js): pops in, fades slowly */
 #meet.on{opacity:1;transition:none;animation:meetpop .24s ease-out}
-#meet div{font-size:14px;line-height:1.3;margin-bottom:4px;color:#ff2a2a;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
-#meet canvas{position:static;image-rendering:auto;display:block;margin:0 auto;filter:drop-shadow(3px 3px 0 rgba(42,34,56,.55))}
+#meet .name{font-size:15.4px;line-height:1.3;margin-bottom:8px;color:#ff2a2a;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
+#meet .face{position:relative;margin:0 auto}
+#meet canvas{position:relative;image-rendering:auto;display:block;width:100%;height:100%}
+#meet .glow{position:absolute;animation:meetglow .9s ease-in-out infinite}   /* the red outline, flashing about once a second */
+@keyframes meetglow{0%,100%{opacity:1}50%{opacity:.2}}
+#hurt{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;box-shadow:inset 0 0 min(5vmin,44px) min(.9vmin,8px) #ff1e1e}   /* the flash round the edge of the screen when the storm is hit (struck() in main.js) */
+@media (prefers-reduced-motion:reduce){#meet .glow{animation:none}}
 @keyframes meetpop{0%{opacity:0;transform:translateX(-50%) scale(.55)}65%{opacity:1;transform:translateX(-50%) scale(1.08)}100%{transform:translateX(-50%) scale(1)}}
 #modeSlow{width:fit-content;margin:0 auto;line-height:1.15;color:#a8c832}   /* sickly green: slowed by Trailer Trash's gas */
 #modeSlow .surgebar i{background:#a8c832}
@@ -461,6 +466,7 @@ body:not(.playing) .mapbtn{display:none}
 <div id="zonetoast"></div>
 <div class="pickups" id="pickups"></div>
 <div class="wrecks" id="wrecks" aria-live="polite"></div>
+<div id="hurt"></div>
 <div id="meet" role="status"></div>
 <div class="actionbar" id="actionbar">
   <button class="slot empty" id="fling" type="button" aria-label="Fling: throw what you have collected toward the mouse (key 1)" title="Fling (1): throw what you've collected toward the mouse">

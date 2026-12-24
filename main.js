@@ -5,7 +5,7 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT, HURT_FLASH } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -2345,6 +2345,19 @@ function shoot(guard, from) {
   D.fx('shot', at, clamp(1.1 - at.distanceTo(camera.position) / 130, .15, 1));
   for (let i = 0; i < 9 && gasPuffs.length < GAS_MAX; i++) { const s = 1 + Math.random() * 4; gasPuffs.push({ x: at.x, y: at.y, z: at.z, vx: v.x * s + Math.random() - .5, vz: v.z * s + Math.random() - .5, vy: .2 + Math.random() * .5, size: .14 + Math.random() * .2, life: .5 + Math.random() * .6, t: 0, a: Math.random() * 6, tone: i % 2 ? 0xc9c5bb : 0xa9a59c }); }
 }
+// Something hit the storm: it loses that share of its level's growth, and the edge of the screen flashes red to match (HURT_FLASH)
+let hurting = 0;
+function struck(share) {
+  const i = Math.min(MASS.length - 2, Math.floor(st.lvl));
+  shrink(share * (MASS[i + 1] - MASS[i]));
+  hurting = Math.min(1, hurting + Math.max(HURT_FLASH.least, share * 100 * HURT_FLASH.per));
+}
+function updateHurt(dt) {
+  if (!hurting) return;
+  $('hurt').style.opacity = hurting.toFixed(3);
+  hurting = Math.max(0, hurting - dt / HURT_FLASH.fade);
+  if (!hurting) $('hurt').style.opacity = 0;
+}
 const _po = new THREE.Object3D();
 function updateBlasts(dt) {
   if (!blasts.length && !pelletMesh.count) return;
@@ -2357,8 +2370,7 @@ function updateBlasts(dt) {
     const gone = p.distanceTo(B.at), R = S.wide + S.grow * gone, hf = clamp((p.y - st.base) / H, 0, 1);
     if (!B.spent && p.y - R < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + R) {
       B.spent = true;
-      const i0 = Math.min(MASS.length - 2, Math.floor(st.lvl));
-      shrink(K.damage * (MASS[i0 + 1] - MASS[i0]));
+      struck(K.damage);
       st.shake = Math.max(st.shake, .55);
       D.fx('sparks', p, 5); D.fx('dust', p, 2);
       toast(B.guard.hit, 'hurt');
@@ -2384,8 +2396,7 @@ function updateWrenches(dt) {
     const hf = clamp((p.y - st.base) / H, 0, 1);
     if (!u.spent && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
       u.spent = true;
-      const i0 = Math.min(MASS.length - 2, Math.floor(st.lvl));
-      shrink(K.damage * (MASS[i0 + 1] - MASS[i0]));
+      struck(K.damage);
       st.shake = Math.max(st.shake, .55);
       D.fx('clang', p, .8); D.fx('sparks', p, 1);
       toast(hit, 'hurt');
@@ -2476,7 +2487,7 @@ function updateMeet(dt) {
   if (!meeting) {
     meeting = { type: meetQueue.shift(), t: 0 };
     const name = document.createElement('div');
-    name.textContent = NAMES[meeting.type];
+    name.className = 'name'; name.textContent = NAMES[meeting.type];
     el.replaceChildren(name, portraits[meeting.type]);
     el.classList.add('on');
   }
@@ -2484,7 +2495,7 @@ function updateMeet(dt) {
   if (meeting.t > PORTRAIT.hold) el.classList.remove('on');
   if (meeting.t > PORTRAIT.hold + FADE_OUT) { meeting = null; el.replaceChildren(); return; }
   // as big as fits between the two
-  const bar = $('actionbar').getBoundingClientRect().top, foot = (1 - _bv.set(st.p.x, st.base, st.p.z).project(camera).y) / 2 * innerHeight, size = Math.round(clamp(bar - foot - 62, 110, 230));
+  const bar = $('actionbar').getBoundingClientRect().top, foot = (1 - _bv.set(st.p.x, st.base, st.p.z).project(camera).y) / 2 * innerHeight, size = Math.round(clamp(bar - foot - 62, 110, 230) * .9);
   el.style.bottom = Math.round(innerHeight - bar + 14) + 'px';
   el.lastChild.style.width = el.lastChild.style.height = size + 'px';
 }
@@ -9172,6 +9183,7 @@ renderer.setAnimationLoop(() => {
   if (impactNums.list.length) placeImpacts(real);
   if (bubbles.length) placeBubbles();
   updateMeet(real);
+  updateHurt(real);
   lookFx.render(camD);
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
