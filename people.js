@@ -164,7 +164,7 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
   if (pose.hold) takeHold(pose.hold);
   for (let i = 0; i < JOINTS.length; i++) {
     const p = JOINTS[i][1];
-    if (pose.hold && grabs[i]) { world[i].multiplyMatrices(world[B.chest], grabs[i]); bones[i].copy(world[i]).multiply(_m.makeTranslation(-JOINTS[i][2][0], -JOINTS[i][2][1], -JOINTS[i][2][2])); continue; }
+    if (pose.hold && grabs[i]) { world[i].multiplyMatrices(world[B.chest], grabs[i]); if (i === B.tool && u.armed === false) world[i].scale(_s.set(1e-4, 1e-4, 1e-4)); bones[i].copy(world[i]).multiply(_m.makeTranslation(-JOINTS[i][2][0], -JOINTS[i][2][1], -JOINTS[i][2][2])); continue; }
     _m.makeRotationFromEuler(turn[i]).setPosition(OFFSET[i]);
     if (i === B.tool && u.armed === false) _m.scale(_s.set(1e-4, 1e-4, 1e-4));
     if (i === B.tool && pose.aim !== undefined) {   // (held at this angle whatever the arm does)

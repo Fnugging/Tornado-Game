@@ -5,12 +5,13 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
 import * as trailertrash from './trailertrash.js';
 import * as bumpkin from './bumpkin.js';
+import { takePortraits } from './portraits.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -2197,6 +2198,7 @@ function moveGuard(g, u, dt, t) {
   // the storm has outrun them (or he can't get any nearer): he turns back
   if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
   const alert = up(g);
+  if (alert) meet(u.type);
   if (!alert) N.called = false;
   N.cd -= dt; N.gasCd -= dt;
   // the storm's right on top of him: he leaves off throwing and belches at it, then goes back to his cans till he's got another in him
@@ -2460,6 +2462,33 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
   }
 }
+// The first time each kind of enemy comes for you, his portrait and name pop up between the storm's foot and the action bar, stay
+// PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
+const met = new Set(), meetQueue = [], FADE_OUT = 2;   // (seconds; #meet in index.html)
+let portraits = {}, meeting = null;
+function makePortraits() {
+  try { portraits = takePortraits(Object.fromEntries(Object.keys(GUARDS).map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k].pose }]))); } catch (e) { console.warn('No enemy portraits:', e); }
+}
+function meet(type) { if (!met.has(type)) { met.add(type); if (portraits[type]) meetQueue.push(type); } }
+function updateMeet(dt) {
+  if (!meeting && !meetQueue.length) return;
+  const el = $('meet');
+  if (!meeting) {
+    meeting = { type: meetQueue.shift(), t: 0 };
+    const name = document.createElement('div');
+    name.textContent = NAMES[meeting.type];
+    el.replaceChildren(name, portraits[meeting.type]);
+    el.classList.add('on');
+  }
+  meeting.t += dt;
+  if (meeting.t > PORTRAIT.hold) el.classList.remove('on');
+  if (meeting.t > PORTRAIT.hold + FADE_OUT) { meeting = null; el.replaceChildren(); return; }
+  // as big as fits between the two
+  const bar = $('actionbar').getBoundingClientRect().top, foot = (1 - _bv.set(st.p.x, st.base, st.p.z).project(camera).y) / 2 * innerHeight, size = Math.round(clamp(bar - foot - 62, 110, 230));
+  el.style.bottom = Math.round(innerHeight - bar + 14) + 'px';
+  el.lastChild.style.width = el.lastChild.style.height = size + 'px';
+}
+function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
 function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
@@ -2480,10 +2509,10 @@ function placeRoughneck() {
 }
 
 const TYPES = {
-  roughneck: { req:PHYS.lift.roughneck, gain:5, r:.45, large:true, build:()=>[P(shape('roughneck',roughneck.roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
-  hayseed: { req:PHYS.lift.hayseed, gain:5, r:.48, large:true, build:()=>[P(shape('hayseed',hayseed.hayseedGeometry),0xffffff,0,0,0,1,1,1)] },
-  trailertrash: { req:PHYS.lift.trailertrash, gain:5, r:.48, large:true, build:()=>[P(shape('trailertrash',trailertrash.trailertrashGeometry),0xffffff,0,0,0,1,1,1)] },
-  bumpkin: { req:PHYS.lift.bumpkin, gain:5, r:.48, large:true, build:()=>[P(shape('bumpkin',bumpkin.bumpkinGeometry),0xffffff,0,0,0,1,1,1)] },
+  roughneck: { req:PHYS.lift.roughneck, gain:5, r:.45, large:true, shape:roughneck.roughneckGeometry, build:()=>[P(shape('roughneck',roughneck.roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
+  hayseed: { req:PHYS.lift.hayseed, gain:5, r:.48, large:true, shape:hayseed.hayseedGeometry, build:()=>[P(shape('hayseed',hayseed.hayseedGeometry),0xffffff,0,0,0,1,1,1)] },
+  trailertrash: { req:PHYS.lift.trailertrash, gain:5, r:.48, large:true, shape:trailertrash.trailertrashGeometry, build:()=>[P(shape('trailertrash',trailertrash.trailertrashGeometry),0xffffff,0,0,0,1,1,1)] },
+  bumpkin: { req:PHYS.lift.bumpkin, gain:5, r:.48, large:true, shape:bumpkin.bumpkinGeometry, build:()=>[P(shape('bumpkin',bumpkin.bumpkinGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -9142,10 +9171,11 @@ renderer.setAnimationLoop(() => {
   drawZoneMap(real);
   if (impactNums.list.length) placeImpacts(real);
   if (bubbles.length) placeBubbles();
+  updateMeet(real);
   lookFx.render(camD);
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
-  if (framesDrawn < 4 && ++framesDrawn === 4) startEl?.classList.add('ready');
+  if (framesDrawn < 4 && ++framesDrawn === 4) { makePortraits(); startEl?.classList.add('ready'); }
 });
 
 // ---------- Dev menu hooks ----------
@@ -9181,6 +9211,7 @@ function resetAll() {
   resetEnvironment();
   st.p.set(hooks.mapSpawn?.[0]??0, 0, hooks.mapSpawn?.[1]??0); st.v.set(0, 0, 0); st.shake = 0;
   setLevel(0);
+  forgetMet();
   st.destroyed = 0;
   ammo.length = 0;
   kept.length = 0;

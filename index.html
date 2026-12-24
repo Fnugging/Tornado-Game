@@ -51,6 +51,11 @@ body:not(.playing) .wrecks{display:none}
 /* the Fling / Hurl "now armed" notes: one line in the middle stack, 25% larger than the warning messages */
 /* under SURGE!: an electric-blue bar exactly as wide as the word, running down over the boost */
 #modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;color:#2ee8ff}   /* electric blue */
+#meet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:1;pointer-events:none;text-align:center;opacity:0;transition:opacity 2s ease-in}   /* a new enemy's portrait, between the storm and the action bar (meet() in main.js): pops in, fades slowly */
+#meet.on{opacity:1;transition:none;animation:meetpop .24s ease-out}
+#meet div{font-size:14px;line-height:1.3;margin-bottom:4px;color:#ff2a2a;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
+#meet canvas{position:static;image-rendering:auto;display:block;margin:0 auto;filter:drop-shadow(3px 3px 0 rgba(42,34,56,.55))}
+@keyframes meetpop{0%{opacity:0;transform:translateX(-50%) scale(.55)}65%{opacity:1;transform:translateX(-50%) scale(1.08)}100%{transform:translateX(-50%) scale(1)}}
 #modeSlow{width:fit-content;margin:0 auto;line-height:1.15;color:#a8c832}   /* sickly green: slowed by Trailer Trash's gas */
 #modeSlow .surgebar i{background:#a8c832}
 #modeSlow:not([hidden])+#modeSurge:not([hidden]){margin-top:9px}
@@ -456,6 +461,7 @@ body:not(.playing) .mapbtn{display:none}
 <div id="zonetoast"></div>
 <div class="pickups" id="pickups"></div>
 <div class="wrecks" id="wrecks" aria-live="polite"></div>
+<div id="meet" role="status"></div>
 <div class="actionbar" id="actionbar">
   <button class="slot empty" id="fling" type="button" aria-label="Fling: throw what you have collected toward the mouse (key 1)" title="Fling (1): throw what you've collected toward the mouse">
     <span class="key">1</span>

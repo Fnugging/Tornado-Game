@@ -173,3 +173,6 @@ export const BUMPKIN = {
 
 // Any of them, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
 export const KNOCKED_OUT = { back: 300 };
+
+// The portrait shown the first time you meet each kind of enemy: seconds it stays up before it starts to fade.
+export const PORTRAIT = { hold: 5 };
