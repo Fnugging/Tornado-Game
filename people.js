@@ -94,7 +94,7 @@ export const sculptor = (b) => {
 
 // Both hands on one long thing (a gun). `hold`, all in the chest's own space, standing: g where the right fist grips it, yaw and
 // pitch the way it points, fore how far along it the left fist goes and left how much that hand is on it (0..1; off it, the wrist
-// is at `free`), and poleR, poleL the way each elbow points. Works out arms, hands and the gun, whatever the chest is doing.
+// is at `free`), and poleR, poleL the way each elbow points. `wrist`, if given, is the way from the right fist to its wrist. Works out arms, hands and the gun, whatever the chest is doing.
 const grabs = {};
 { for (const n of ['armR', 'foreR', 'handR', 'armL', 'foreL', 'handL', 'tool']) grabs[B[n]] = new THREE.Matrix4(); }
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _b1 = new THREE.Matrix4(), _b2 = new THREE.Matrix4();
@@ -105,7 +105,7 @@ function takeHold(h) {
   for (const [S, s] of [['R', 1], ['L', -1]]) {
     const joint = (n) => V(...JOINTS[B[n + S]][2]), A = joint('arm'), E = joint('fore').sub(A), F = joint('hand').sub(joint('fore')), pole = V(...h['pole' + S]).normalize(), on = s > 0 ? 1 : h.left;
     const fist = V(...h.g).addScaledVector(along, s > 0 ? 0 : h.fore), palm = V(GRIP[0], GRIP[1], s * GRIP[2]).sub(joint('hand'));
-    const up = across(A.clone().addScaledVector(pole, .27).sub(fist), along);   // from fist to wrist
+    const up = across(s > 0 && h.wrist ? V(...h.wrist) : A.clone().addScaledVector(pole, .27).sub(fist), along);   // from fist to wrist
     const grip = _q.setFromRotationMatrix(_b1.makeBasis(along, up, along.clone().cross(up))), wrist = fist.sub(palm.applyQuaternion(grip));
     if (on < 1) wrist.lerp(V(...h.free), 1 - on);
     // two bones from the shoulder to the wrist: how far the elbow folds, then which way the whole arm turns

@@ -158,7 +158,7 @@ export function vanGeometry() {
   box(2.248, .815, 0, .06, .23, .98, BLACK, .012);
   for (let i = 0; i < 6; i++) box(2.28, .727 + i * .035, 0, .02, .011, .94, i % 2 ? CHROME2 : CHROME, .003);
   for (const z of [-.24, .24]) box(2.276, .815, z, .018, .19, .014, CHROME2, .003);
-  box(2.294, .815, 0, .016, .036, .13, GOLD, .006); box(2.296, .815, 0, .018, .062, .05, GOLD, .006);   // the badge
+  turtle(b);   // the badge
   for (const s of [1, -1]) {
     box(2.225, .815, s * .635, .08, .225, .27, CHROME2, .014);
     box(2.262, .815, s * .63, .02, .175, .225, s > 0 ? LAMP : LAMP2, .008); for (let i = 0; i < 4; i++) box(2.274, .815, s * (.555 + i * .05), .004, .16, .006, LAMP2, .001);
@@ -270,6 +270,15 @@ export function vanGeometry() {
   rod([[-1.3, top + .06, -.2], [-1.45, top + .03, -.05], [-1.62, top + .04, .02]], .009, b.s, () => CABLE, 5); rod([[-.8, top + .06, -.28], [-.6, top + .02, -.2], [-.46, top + .03, -.08]], .009, b.s, () => CABLE, 5); rod([[-1.1, top + .07, .5], [-.8, top + .01, .42], [-.5, top + .02, .16]], .007, b.s, () => CABLE, 5);
   return b.geometry();
 }
+// a gold turtle, seen from above, on a black oval in the middle of the grille
+function turtle(b) {
+  const { lathe } = kitTools(b), H = [[0, 1], [.13, .96], [.2, .84], [.17, .7], [.3, .62], [.42, .5], [.6, .62], [.84, .62], [1.02, .44], [1.08, .2], [.92, .23], [.74, .32], [.57, .24], [.61, 0], [.57, -.25], [.49, -.43], [.64, -.55], [.74, -.76], [.63, -.88], [.47, -.75], [.34, -.62], [.17, -.73], [.06, -.8], [0, -1]];
+  b.through(put(2.292, .815, 0, 0, Math.PI / 2, 0).multiply(new THREE.Matrix4().makeScale(1.12, 1, 1)), () => { lathe([[.108, -.012], [.108, .004], [.101, .008], [.099, .005]], 28, () => CHROME); lathe([[.099, .005], [0, .005]], 28, () => BLACK); });
+  const line = [...H, ...H.slice(1, -1).reverse().map(([z, y]) => [-z, y])].map(([z, y]) => new THREE.Vector2(z * .083, y * .088)), P = (v, x) => V(x, .815 + v.y, v.x);
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(line, [])) b.tri(P(line[i], 2.304), P(line[j], 2.304), P(line[k], 2.304), GOLD, V(1, 0, 0));
+  const cw = THREE.ShapeUtils.area(line) < 0 ? 1 : -1; line.forEach((v, i) => { const w = line[(i + 1) % line.length]; b.quad(P(v, 2.304), P(w, 2.304), P(w, 2.297), P(v, 2.297), GOLD, V(0, (w.x - v.x) * cw, -(w.y - v.y) * cw)); });
+}
+
 const sculptorRing = (x, y, r, n = 14) => ({ c: V(x, y, 0), pts: Array.from({ length: n }, (_, k) => V(x + Math.cos(k / n * TAU) * r, y, Math.sin(k / n * TAU) * r)) });
 const lathe2 = (b, x, y, z, r, h, tone) => b.through(put(x, y, z, -Math.PI / 2, 0, 0), () => kitTools(b).lathe([[0, h], [r * .7, h * .92], [r * .95, h * .7], [r, 0]].reverse(), 12, (i, k) => k % 3 ? tone : lerp3(tone, LAMP, .35)));
 
@@ -354,19 +363,19 @@ export function manGeometry(who) {
     if (drives) {   // a tee shirt's short sleeve, and a bare forearm with a watch on the left
       loft([1.34, 1.3, 1.25, 1.2, 1.15, 1.1, 1.045, .99, .962].map((y) => sleeve(y, 0)), flesh, [false, false]);
       loft([[1.531, .003], [1.517, .005], [1.482, .007], [1.432, .009], [1.39, .012], [1.352, .014], [1.31, .017], [1.272, .018], [1.268, .018], [1.268, .006], [1.31, .003]].map(([y, o]) => sleeve(y, o)), (p, i, k) => i > 8 ? TEE[3] : i > 6 ? TEE[1] : tee(p, i, k), [true, false]);
-      if (s < 0) { loft([1.004, 1.004, .978, .978].map((y, i) => sleeve(y, i % 3 ? .005 : 0)), () => INK, [false, false]); blob(.014, .99, s * .322, .014, .014, .005, one(fore), CHROME2, 10, 3); }
+      if (s < 0) watch(b, sleeve);
     } else {   // a shiny blue sleeve, creased at the elbow and gathered into an elastic cuff
       loft([[1.531, .006], [1.517, .01], [1.482, .014], [1.432, .016], [1.392, .02], [1.352, .017], [1.31, .022], [1.27, .015], [1.24, .021], [1.215, .013], [1.19, .021], [1.16, .014], [1.12, .021], [1.07, .018], [1.03, .021], [1.0, .017], [.985, .009]].map(([y, o]) => sleeve(y, o)), (p, i, k) => wind(p, i, k), [true, false]);
       loft([[.987, .008], [.987, .013], [.967, .012], [.967, .002]].map(([y, o]) => sleeve(y, o)), (p, i, k) => k % 2 ? COAT[3] : COAT[1], [false, false]);
     }
-    fist(b, s, flesh);
+    if (drives || s < 0) fist(b, s, flesh); else camHand(b, flesh);
   }
 
   // ---- what he wears on top ----
   if (drives) {
     loft([[1.0, .012], [1.004, .016], [1.05, .012], [1.14, .009], [1.22, .008], [1.3, .008], [1.37, .008], [1.43, .008], [1.485, .007], [1.527, .006], [1.55, .005]].map(([y, o]) => shell(y, o)), (p, i, k) => tee(p, i, k), [false, false]);
     loft([ring(1.536, .002, 0, .079, .083, .088, one('chest'), 18), ring(1.556, .003, 0, .074, .076, .079, one('chest'), 18), ring(1.56, .003, 0, .067, .069, .071, one('chest'), 18), ring(1.545, .003, 0, .06, .063, .063, one('chest'), 18)], (p, i) => i === 1 ? TEE[3] : TEE[1], [false, false]);
-    vest(b, TR, on, panel, shell, at);
+    vest(b, row);
   } else {
     // the jacket: thin crackly nylon, blown out a little and drawn in at the hem, creased all over
     loft([[.872, .008], [.866, .016], [.89, .026], [.92, .034], [.96, .033], [1.0, .037], [1.04, .031], [1.08, .038], [1.13, .033], [1.18, .038], [1.23, .03], [1.28, .033], [1.33, .026], [1.38, .026], [1.43, .02], [1.485, .016], [1.527, .012], [1.55, .01]].map(([y, o]) => shell(y, o, 26)), (p, i, k) => i < 3 ? COAT[3] : wind(p, i, k), [false, false]);
@@ -400,7 +409,9 @@ export function manGeometry(who) {
     blob(.0965, 1.6955, s * .0125 * wide, .011, .0075, .0065, hd, lerp3(SKIN2, FLUSH, .25), 8, 4);
     blob(-.002, 1.708, s * .0805, .02, .03, .011, hd, (p) => p.x > 0 ? SKIN2 : SKIN, 10, 5); blob(.004, 1.708, s * .0895, .009, .016, .004, hd, lerp3(SKIN2, FLUSH, .3), 8, 3);
     // eyes wide with excitement, brows up
+    if (!drives && s < 0) { blob(.0905, 1.7345, s * .0325, .0135, .0118, .0165, hd, SKIN2, 10, 5); loft([[.017, 1.7325, .1005], [.0325, 1.7285, .1035], [.049, 1.7325, .092]].map(([z, y, x]) => box(s * z, y, x, .003, .0014)), () => INK); } else {   // (the passenger's left eye is screwed shut)
     blob(.0905, 1.7355, s * .0325, .0125, .0112, .0155, hd, EYE, 10, 5); blob(.1018, 1.7355, s * .0315, .0032, .0074, .007, hd, drives ? hue(0x4a6f8a) : hue(0x4f3119), 9, 3); blob(.1046, 1.7358, s * .0315, .0016, .004, .0038, hd, INK, 8, 3);
+    }
     loft([box(s * .0165, 1.7445, .0985, .007, .0033), box(s * .0325, 1.7495, .1, .0075, .0034), box(s * .049, 1.7435, .0905, .007, .0033)], () => SKIN2);
     loft([[.0135, 1.7635, .1065, .003], [.027, 1.7695, .108, .0042], [.043, 1.769, .1025, .004], [.057, 1.7605, .0885, .0025]].map(([z, y, x, h]) => box(s * z, y, x, .006, h)), () => HAIR[1]);
   }
@@ -462,28 +473,74 @@ function fist(b, s, flesh) {
   rod([[.044, .922, .283], [.064, .917, .276], [.078, .908, .267], [.082, .897, .259], [.077, .888, .2525], [.068, .882, .2495], [.062, .88, .2485]].map(([x, y, z]) => [x, y, s * z]), [.0128, .0132, .0118, .0122, .0118, .0098, .005], hand, flesh, 10);
 }
 
-// a khaki fishing vest, hanging open: four flapped pockets, zips, a fleece patch stuck with flies, a ring with his snips on it
-function vest(b, TR, on, panel, shell, at) {
-  const { rod, blob } = kitTools(b), T = [0xb59c6c, 0xa88f60, 0xc2aa7b, 0x7d6a45].map(hue), stuff = cloth(T, hue(0x6b5a3b), .7), N = 34;
-  const ROWS = [[.985, .03], [1.0, .034], [1.05, .032], [1.1, .031], [1.16, .029], [1.22, .027], [1.29, .025], [1.36, .024], [1.42, .022], [1.47, .02], [1.505, .017], [1.53, .014]], gap = (i) => i > 9 ? 4 : i > 7 ? 3 : 2;
-  const O = ROWS.map(([y, o]) => shell(y, o, N)), I = ROWS.map(([y, o]) => shell(y, o - .008, N));
-  for (let i = 1; i < O.length; i++) for (let k = 0; k < N; k++) {
-    const g = front(k, N), j = (k + 1) % N, m = O[i].pts[k].clone().add(O[i].pts[j]).setY(0);
-    if (g < gap(i)) continue;
-    b.quad(O[i - 1].pts[k], O[i - 1].pts[j], O[i].pts[j], O[i].pts[k], i === 1 ? T[3] : stuff(m, i, k), m); b.quad(I[i - 1].pts[k], I[i - 1].pts[j], I[i].pts[j], I[i].pts[k], T[3], m.clone().negate());
-    if (i === 1) b.quad(O[0].pts[k], O[0].pts[j], I[0].pts[j], I[0].pts[k], T[3], V(0, -1, 0)); if (i === O.length - 1) b.quad(O[i].pts[k], O[i].pts[j], I[i].pts[j], I[i].pts[k], T[3], V(0, 1, 0));
-    if (g === gap(i)) { const q = k < N / 2 ? k : j; b.quad(O[i - 1].pts[q], O[i].pts[q], I[i].pts[q], I[i - 1].pts[q], T[3], V(.4, 0, k < N / 2 ? -1 : 1)); }
-  }
+// a khaki fishing vest hanging open over the blue shirt: cut with proper armholes, bound in dark brown all round, four bellows
+// pockets with flaps, a zip, a fleece patch stuck with flies, his snips on a cord, and a big pouch behind
+function vest(b, row) {
+  const { rod, blob, box } = kitTools(b), [CLOTH, SHADE, POCKET, FLAP, BIND, THREAD] = [0x9c8149, 0x77602f, 0xab9058, 0xb79c63, 0x46351b, 0xdcc894].map(hue);
+  const soft = (tone) => (p) => lerp3(tone, SHADE, clamp((patch(V(p.x * .8, p.y * .9, p.z * .8), 4) - .5) * .9 + (1.05 - p.y) * .8, 0, .5));
+  // a point on it: height, distance out from the middle, front (1) or back (-1), and how far off his body
+  const on = (y, z, side, off) => { const [, cx, f, bk, w, sq] = row(y), W = w + off, si = Math.min(1, Math.abs(z) / W) ** (1 / sq), co = Math.sqrt(Math.max(0, 1 - si * si)) ** sq, v = V(cx + side * co * ((side > 0 ? f : bk) + off), y, z); v.s = seatAt(y, z); return v; };
+  const YS = [.975, 1.0, 1.04, 1.08, 1.12, 1.16, 1.2, 1.24, 1.275, 1.3, 1.325, 1.35, 1.38, 1.41, 1.44, 1.47, 1.5, 1.522, 1.538];
+  const off = (y) => .036 - .016 * ease((y - 1.3) / .24), edge = (y) => .058 + .012 * Math.sin((y - .97) * 5) + .034 * ease((y - 1.34) / .17);   // (edge: how far the front hangs open)
+  const hole = (y) => { const w = row(y)[4] + off(y); return y <= 1.275 ? w : w * (1 - .3 * ease((y - 1.275) / .11) + .12 * ease((y - 1.47) / .07)); };   // how far out the cloth goes: less, round the arms
+  const lerp = (a, c, k) => a + (c - a) * k, Q = 12;
   for (const s of [1, -1]) {
-    const sew = (p, i, j) => (i + j) % 4 ? T[0] : T[1];
-    panel([[1.03, s * .075, s * .165], [1.045, s * .07, s * .17], [1.09, s * .07, s * .17], [1.13, s * .07, s * .17]], 1, .05, sew); panel([[1.112, s * .066, s * .174], [1.12, s * .066, s * .174], [1.152, s * .066, s * .174]], 1, .057, () => T[2]);
-    panel([[1.225, s * .07, s * .152], [1.235, s * .066, s * .156], [1.27, s * .066, s * .156], [1.305, s * .066, s * .156]], 1, .043, sew); panel([[1.29, s * .062, s * .16], [1.298, s * .062, s * .16], [1.322, s * .062, s * .16]], 1, .049, () => T[2]);
-    for (const [y, z, o] of [[1.128, .12, .0595], [1.305, .111, .0515]]) { const p = on(y, s * z, 1, o); blob(p.x, y, p.z, .003, .006, .006, p.s, GOLD, 8, 3); }
-    { const p = [1.19, 1.19].map((y, i) => on(y, s * (.075 + i * .08), 1, .034)); rod([p[0].toArray(), on(1.19, s * .115, 1, .035).toArray(), p[1].toArray()], .0032, p[0].s, () => GOLD, 4); }
+    const line = (y, side, d) => Array.from({ length: Q + 1 }, (_, i) => { const a = side > 0 ? edge(y) : 0, k = Math.sin(i / Q * Math.PI / 2); return on(y, s * lerp(a, hole(y), k), side, off(y) + d); });
+    for (const side of [1, -1]) {
+      const O = YS.map((y) => line(y, side, 0)), I = YS.map((y) => line(y, side, -.008));
+      for (let i = 1; i < YS.length; i++) for (let k = 1; k <= Q; k++) {
+        const m = O[i][k].clone().add(O[i - 1][k - 1]).multiplyScalar(.5).setY(0), n = V(m.x || side * .01, .05, m.z);
+        b.quad(O[i - 1][k - 1], O[i - 1][k], O[i][k], O[i][k - 1], soft(CLOTH), n); b.quad(I[i - 1][k - 1], I[i - 1][k], I[i][k], I[i][k - 1], SHADE, n.clone().negate());
+      }
+      if (side < 0) continue;
+      // over the shoulder, front to back
+      const B = line(1.538, -1, 0), F = O[O.length - 1], ks = [0, .25, .5, .75, 1], arch = (k, q) => { const f = F[k], z = f.z, g = on(1.538, z, -1, off(1.538)), v = f.clone().lerp(g, q); v.y += .02 * Math.sin(Math.PI * q); v.s = one('chest'); return v; };
+      for (let q = 1; q < ks.length; q++) for (let k = 1; k <= Q; k++) { b.quad(arch(k - 1, ks[q - 1]), arch(k, ks[q - 1]), arch(k, ks[q]), arch(k - 1, ks[q]), soft(CLOTH), V(0, 1, 0)); }
+      // the binding: up the front edge, over and round the neck; round the armhole; along the hem
+      const cord = (pts, r = .0062) => { for (let i = 1; i < pts.length; i++) { const [p, q] = [pts[i - 1], pts[i]], d = q.clone().sub(p).normalize(), u = d.clone().cross(V(0, 0, 1)).lengthSq() < .05 ? V(0, 1, 0) : d.clone().cross(V(0, 0, 1)).normalize(), w = d.clone().cross(u), n = 6, at = (o, a) => { const v = o.clone().addScaledVector(u, Math.cos(a) * r).addScaledVector(w, Math.sin(a) * r); v.s = o.s; return v; }; for (let k = 0; k < n; k++) { const a = k / n * TAU, c = (k + 1) / n * TAU, o = u.clone().multiplyScalar(Math.cos((a + c) / 2)).addScaledVector(w, Math.sin((a + c) / 2)); b.quad(at(p, a), at(p, c), at(q, c), at(q, a), BIND, o); } } };
+      cord([...O.map((r) => r[0]), ...ks.slice(1).map((q) => arch(0, q)), ...Array.from({ length: 5 }, (_, i) => on(1.538, F[0].z * (1 - (i + 1) / 5), -1, off(1.538)))]);
+      const from = YS.indexOf(1.275); cord([...O.slice(from).map((r) => r[Q]), ...ks.slice(1).map((q) => arch(Q, q)), ...YS.slice(from).reverse().slice(1).map((y) => on(y, s * hole(y), -1, off(y)))]);
+      cord([...O[0], ...line(.975, -1, 0).reverse()]);
+      for (let i = 2; i < YS.length - 1; i++) { const P = (j, d) => on(YS[j], s * (edge(YS[j]) + .011 + d), 1, off(YS[j]) + .0015); b.quad(P(i - 1, 0), P(i - 1, .0022), P(i, .0022), P(i, 0), THREAD, V(1, 0, 0)); }   // stitching beside it
+    }
+    // a pocket: a pouch that stands out from the cloth, its flap over the top with a snap, sewn round in pale thread
+    const pocket = (y0, y1, z0, z1, deep, side = 1, snaps = 1) => {
+      const N = 7, M = 5, P = (i, j, d) => { const u = i / N, v = j / M; return on(y0 + (y1 - y0) * v, s * (z0 + (z1 - z0) * u), side, off(y0) + d); }, puff = (i, j) => i === 0 || i === N || j === 0 || j === M ? deep * .72 : deep * (1 + .12 * Math.sin(i / N * Math.PI));
+      const face = V(side, 0, .35 * s);
+      for (let i = 1; i <= N; i++) for (let j = 1; j <= M; j++) b.quad(P(i - 1, j - 1, puff(i - 1, j - 1)), P(i, j - 1, puff(i, j - 1)), P(i, j, puff(i, j)), P(i - 1, j, puff(i - 1, j)), soft(POCKET), face);
+      for (let j = 1; j <= M; j++) for (const [i, q] of [[0, -1], [N, 1]]) b.quad(P(i, j - 1, deep * .72), P(i, j, deep * .72), P(i, j, -.002), P(i, j - 1, -.002), BIND, V(0, 0, q * s));
+      for (let i = 1; i <= N; i++) b.quad(P(i - 1, 0, deep * .72), P(i, 0, deep * .72), P(i, 0, -.002), P(i - 1, 0, -.002), BIND, V(0, -1, 0));
+      const FL = (i, k, d) => { const u = -.05 + 1.1 * i / N, dip = k === 0 ? .006 * Math.sin(clamp(u, 0, 1) * Math.PI) : 0; return on([y1 - .4 * (y1 - y0) - dip, y1 - .2 * (y1 - y0), y1 + .005, y1 + .014][k], s * (z0 + (z1 - z0) * u), side, off(y0) + d); }, D = [deep + .0085, deep + .008, deep * .8 + .005, .001];
+      for (let i = 1; i <= N; i++) { for (let k = 1; k < 4; k++) b.quad(FL(i - 1, k - 1, D[k - 1]), FL(i, k - 1, D[k - 1]), FL(i, k, D[k]), FL(i - 1, k, D[k]), soft(FLAP), V(side, k === 3 ? 1.5 : 0, .3 * s)); b.quad(FL(i - 1, 0, D[0]), FL(i, 0, D[0]), FL(i, 0, deep * .5), FL(i - 1, 0, deep * .5), BIND, V(0, -1, 0)); const T = (q, d) => { const v = FL(q, 0, D[0] + .0012); v.y += .006 + d; return v; }; b.quad(T(i - 1, 0), T(i, 0), T(i, .0018), T(i - 1, .0018), THREAD, V(side, 0, 0)); }
+      for (const [i, q] of [[0, -1], [N, 1]]) for (let k = 1; k < 4; k++) b.quad(FL(i, k - 1, D[k - 1]), FL(i, k, D[k]), FL(i, k, -.002), FL(i, k - 1, -.002), BIND, V(0, 0, q * s));
+      for (let k = 0; k < snaps; k++) { const p = FL((k + .5) * N / snaps, 0, D[0]); blob(p.x + side * .001, p.y + .018, p.z, .0035, .0058, .0058, p.s, GOLD, 10, 3); }
+    };
+    pocket(1.015, 1.135, .082, .172, .022, 1, 2); pocket(1.215, 1.3, .082, .158, .017);
+    { const y = 1.175, pts = [0, .25, .5, .75, 1].map((k) => on(y, s * (.085 + .08 * k), 1, off(y) + .004)); for (let i = 1; i < 5; i++) for (const [d, h, t] of [[0, .0065, BIND], [.0016, .0026, GOLD]]) { const P = (p, q) => { const v = p.clone(); v.y += q; v.x += d; return v; }; b.quad(P(pts[i - 1], -h), P(pts[i], -h), P(pts[i], h), P(pts[i - 1], h), t, V(1, 0, 0)); } rod([pts[0].toArray(), [pts[0].x + .006, y - .016, pts[0].z]], .0028, pts[0].s, () => GOLD, 5); }   // a zip and its pull
   }
-  panel([[1.352, -.142, -.088], [1.36, -.145, -.085], [1.395, -.145, -.085], [1.402, -.142, -.088]], 1, .033, (p, i, j) => (i + j) % 2 ? hue(0xf1ecdd) : hue(0xe0d9c4));   // the fleece, and flies hooked in it
-  for (const [y, z, t] of [[1.368, -.132, 0xc8322a], [1.386, -.118, 0x2f8a4a], [1.37, -.101, 0xe0a82a]]) { const p = on(y, z, 1, .036); rod([[p.x, y, z], [p.x + .006, y + .003, z + .006], [p.x + .002, y + .012, z + .01]], [.004, .0035, .0008], p.s, () => hue(t), 5); rod([[p.x, y, z], [p.x + .003, y - .008, z - .001]], .0012, p.s, () => STEEL, 3); }
-  { const p = on(1.355, .115, 1, .032), c = [p.x + .004, 1.352, p.z]; rod(Array.from({ length: 9 }, (_, i) => { const a = i / 8 * TAU; return [c[0], c[1] - .012 + Math.cos(a) * .011, c[2] + Math.sin(a) * .011]; }), .0018, p.s, () => CHROME, 4); rod([[c[0], c[1] - .024, c[2]], [c[0] + .004, c[1] - .06, c[2] + .002]], [.0035, .0022], p.s, () => CHROME2, 5); }
+  // the pouch across his back, with a ring above it
+  { const P = (i, j, d) => on(1.02 + .17 * j / 4, -.14 + .28 * i / 10, -1, off(1.1) + d), h = (i, j) => i % 10 && j % 4 ? .02 : .014; for (let i = 1; i <= 10; i++) { for (let j = 1; j <= 4; j++) b.quad(P(i - 1, j - 1, h(i - 1, j - 1)), P(i, j - 1, h(i, j - 1)), P(i, j, h(i, j)), P(i - 1, j, h(i - 1, j)), soft(POCKET), V(-1, 0, 0)); b.quad(P(i - 1, 4, .014), P(i, 4, .014), P(i, 4, -.002), P(i - 1, 4, -.002), BIND, V(0, 1, 0)); b.quad(P(i - 1, 0, .014), P(i, 0, .014), P(i, 0, -.002), P(i - 1, 0, -.002), BIND, V(0, -1, 0)); } for (let j = 1; j <= 4; j++) for (const i of [0, 10]) b.quad(P(i, j - 1, .014), P(i, j, .014), P(i, j, -.002), P(i, j - 1, -.002), BIND, V(0, 0, i ? 1 : -1)); const r = on(1.46, 0, -1, off(1.46) + .004); rod(Array.from({ length: 11 }, (_, i) => { const a = i / 10 * TAU; return [r.x, r.y + Math.cos(a) * .014, Math.sin(a) * .014]; }), .0022, r.s, () => CHROME, 5); }
+  // on his left chest: a fleece patch with three flies in it; on his right: snips hanging from a ring
+  { const F = (i, j, d) => on(1.335 + .048 * j / 4, -.093 - .052 * i / 5, 1, off(1.36) + d + .003 * ((i * 3 + j * 5) % 3) * (i % 5 && j % 4 ? 1 : 0)); for (let i = 1; i <= 5; i++) for (let j = 1; j <= 4; j++) b.quad(F(i - 1, j - 1, .007), F(i, j - 1, .007), F(i, j, .007), F(i - 1, j, .007), (i + j) % 2 ? TEETH : WHITE2, V(1, 0, 0)); for (let i = 1; i <= 5; i++) for (const j of [0, 4]) b.quad(F(i - 1, j, .007), F(i, j, .007), F(i, j, -.001), F(i - 1, j, -.001), WHITE2, V(0, j ? 1 : -1, 0)); }
+  for (const [y, z, t] of [[1.35, -.133, 0xc8322a], [1.368, -.118, 0x2f8a4a], [1.351, -.103, 0xe0762a]]) { const p = on(y, z, 1, off(y) + .014); rod([[p.x, y, z], [p.x + .006, y + .003, z + .005], [p.x + .002, y + .013, z + .009]], [.0042, .0036, .0008], p.s, () => hue(t), 6); rod([[p.x, y, z], [p.x + .004, y - .008, z - .001], [p.x + .001, y - .011, z - .004]], .0012, p.s, () => STEEL, 4); }
+  { const p = on(1.365, .118, 1, off(1.365) + .003); rod(Array.from({ length: 11 }, (_, i) => { const a = i / 10 * TAU; return [p.x + .001, 1.355 + Math.cos(a) * .011, p.z + Math.sin(a) * .011]; }), .002, p.s, () => CHROME, 5); rod([[p.x + .002, 1.344, p.z], [p.x + .004, 1.325, p.z + .001]], .0014, p.s, () => INK, 4); for (const d of [1, -1]) rod([[p.x + .005, 1.327, p.z], [p.x + .006, 1.31, p.z + d * .006], [p.x + .006, 1.292, p.z + d * .0015]], [.003, .0028, .001], p.s, () => CHROME2, 5); }
+}
+
+// a steel diver's watch on a ribbed rubber strap, on the back of his left wrist
+function watch(b, sleeve) {
+  const { loft, lathe, disc, box, blob } = kitTools(b), fore = one('foreL');
+  loft([[1.004, .0005], [1.003, .0045], [.999, .0058], [.995, .0045], [.991, .0058], [.987, .0045], [.983, .0058], [.979, .0045], [.978, .0005]].map(([y, o]) => sleeve(y, o, 20)), (p, i, k) => i % 2 ? INK : TRIM, [false, false]);
+  b.s = fore;
+  b.through(put(.0145, .991, -.3155, 0, Math.PI, 0), () => {
+    lathe([[.017, -.006], [.0195, 0], [.0205, .004], [.0195, .0072], [.0165, .0078], [.0158, .0068]], 24, (i, k) => i === 4 ? (k % 2 ? BLACK : TRIM) : i === 5 ? CHROME : i < 3 ? CHROME2 : CHROME);   // case and turning bezel
+    disc(0, 0, .0068, .0158, 24, NAVY); const flat = (x0, y0, x1, y1, w, z, t) => { const d = V(x1 - x0, y1 - y0, 0).normalize(), n = V(-d.y, d.x, 0).multiplyScalar(w); b.quad(V(x0, y0, z).add(n), V(x1, y1, z).add(n), V(x1, y1, z).sub(n), V(x0, y0, z).sub(n), t, V(0, 0, 1)); };
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, c = Math.cos(a), q = Math.sin(a), l = k % 3 ? .0125 : .0108; flat(c * l, q * l, c * .0145, q * .0145, k % 3 ? .0006 : .0011, .0072, TEETH); }
+    flat(-.001, -.001, .005, .0052, .001, .0076, CHROME); flat(.0008, -.0015, -.0055, .0095, .0007, .008, CHROME); flat(0, .003, .001, -.0115, .0003, .0084, REDL); disc(0, 0, .0088, .0013, 8, CHROME);
+    lathe([[.003, 0], [.003, .003], [0, .0035]].map(([r, z]) => [r * .4, z + .0066]), 8, () => ECHO); for (const [x, y, w, h] of [[.0215, 0, .005, .0055], [.02, .0085, .004, .003], [.02, -.0085, .004, .003]]) box(x, y, .002, w, h, .005, CHROME2, .0008);   // crown and its guards
+    for (const y of [.0195, -.0195]) for (const x of [-.009, .009]) box(x, y * .82, .001, .004, .008, .006, CHROME2, .001);
+  });
+  b.through(put(.0145, .991, -.249, 0, 0, 0), () => { box(0, 0, 0, .012, .026, .003, CHROME, .001); box(0, 0, .002, .006, .017, .002, INK, .0005); });   // the buckle, inside his wrist
+  b.s = [0, 0, 0];
 }
 
 // thick black square-ish frames, mended with tape on the bridge, and a glint in each lens
@@ -518,31 +575,74 @@ function cap(b, at, slab, ring) {
   for (const [i, s] of [[0, -1], [Q, 1]]) for (let j = 1; j <= M; j++) b.quad(up[i][j - 1], up[i][j], dn[i][j], dn[i][j - 1], C1, V(0, 0, s));
 }
 
-// a floppy bucket hat, stitched round and round the brim
+// a floppy cotton bucket hat, washed soft: a tall crown sewn from a side and a top, brass eyelets, a wide wavy brim stitched
+// round and round, turned up in front out of the camera's way, its bound edge worn pale, and a cord with a toggle under his chin
 function bucket(b, ring) {
-  const { loft } = kitTools(b), hd = one('head'), T = [0xd9b04a, 0xcda340, 0xe4bf60, 0x8d6e25].map(hue), R = (y, r, wob = 0) => { const q = ring(y, .006, 0, .124 * r, .116 * r, .102 * r, hd, 26, .97); if (wob) for (const p of q.pts) p.y += wob * Math.sin(Math.atan2(p.z, p.x) * 3 + .7) - wob * .8 * (p.z / .13) ** 2; return q; }, soft = cloth(T, hue(0x8a7440), .6);
-  loft([R(1.775, .985), R(1.79, 1), R(1.81, .985), R(1.832, .955), R(1.852, .905), R(1.857, .88), R(1.861, .8), R(1.866, .45), R(1.867, .1)], (p, i, k) => i === 1 ? T[3] : i === 5 ? T[1] : soft(p, i, k), [false, true]);
-  loft([R(1.782, 1.004), R(1.777, 1.08, .001), R(1.769, 1.16, .003), R(1.761, 1.24, .005), R(1.753, 1.32, .007), R(1.746, 1.39, .009), R(1.742, 1.392, .009), R(1.749, 1.32, .007), R(1.765, 1.15, .003), R(1.772, 1.0)], (p, i, k) => i > 6 ? T[3] : i === 6 ? T[3] : i % 2 ? T[0] : T[1], [false, false]);
+  const { loft, rod, box, lathe } = kitTools(b), hd = one('head'), [C, C1, C2, DARK, EDGE, CORD] = [0xa08f6c, 0x93825f, 0xae9e7b, 0x5f5239, 0xcfc3a4, 0xd9d0b8].map(hue), N = 32;
+  const soft = (tone) => (q) => lerp3(lerp3(tone, C2, clamp((patch(V(q.x * 1.3, q.y * 1.1, q.z * 1.3), 3) - .55) * 1.1, 0, .6)), DARK, clamp((patch(V(q.x * 1.7, q.y * 1.6, q.z * 1.5), 6) - .68) * .9, 0, .3));
+  const R = (y, r) => ring(y, .004, 0, .125 * r, .117 * r, .103 * r, hd, N, .97);
+  const crumple = (Q, a) => { for (const p of Q.pts) { const t = Math.atan2(p.z, p.x), k = 1 + a * Math.sin(t * 5 + p.y * 60) + a * .7 * Math.sin(t * 3 - p.y * 90); p.x = .004 + (p.x - .004) * k; p.z *= k; } return Q; };
+  loft([R(1.779, .99), R(1.786, 1.012), R(1.793, 1.012), R(1.796, 1), crumple(R(1.815, .995), .008), crumple(R(1.838, .982), .012), crumple(R(1.858, .965), .012), crumple(R(1.875, .945), .008), R(1.882, .952), R(1.888, .945), R(1.89, .92), crumple(R(1.8945, .72), .02), crumple(R(1.8975, .4), .03), R(1.899, .08)],
+    (p, i, k) => i === 3 || i === 8 || i === 10 ? DARK : i === 2 || i === 9 ? soft(C2) : soft(C), [false, true]);
+  for (const s of [1, -1]) rod([1.797, 1.82, 1.845, 1.868, 1.881].map((y, i) => [.004, y, s * .1035 * [1, .996, .982, .962, .955][i]]), .0018, hd, () => DARK, 4);   // side seams
+  for (const s of [1, -1]) for (const a of [.62, 1.0]) { const c = Math.cos(a), q = Math.sin(a), P = V(.004 + .1215 * c, 1.848, s * .1 * q); b.s = hd; b.through(new THREE.Matrix4().lookAt(V(c * .1, 0, s * q * .121), V(0, 0, 0), V(0, 1, 0)).setPosition(P), () => { lathe([[.0072, -.002], [.0072, .0022], [.0045, .003], [.0036, .001]], 12, (i, k) => k % 5 ? GOLD : hue(0x7d6430)); lathe([[.0036, .001], [0, .001]], 10, () => INK); }); }
+  // the brim
+  const brim = (r, d) => { const Q = R(1.782, r), k = (r - 1) / .62; for (const p of Q.pts) { const a = Math.atan2(p.z, p.x), f = Math.max(0, Math.cos(a)) ** 1.6; p.y = 1.782 + d - .06 * k ** 1.25 * (1 - 1.5 * f) + .011 * k * Math.sin(a * 4 + .8) + .006 * k * Math.sin(a * 7); } Q.c.y = 1.782 + d; return Q; };
+  const rows = [1.0]; for (let i = 1; i <= 16; i++) rows.push(1 + i * .036); rows.push(1.6, 1.62);
+  for (const [d, up] of [[0, 1], [-.0055, -1]]) { const G = rows.map((r) => brim(r, d)); for (let i = 1; i < G.length; i++) for (let k = 0; k < N; k++) { const j = (k + 1) % N; b.quad(G[i - 1].pts[k], G[i - 1].pts[j], G[i].pts[j], G[i].pts[k], i > 17 ? EDGE : up < 0 ? soft(C1) : i % 2 ? soft(C) : soft(C1), V(0, up, 0)); } }
+  { const A = brim(1.62, 0), Z = brim(1.62, -.0055); for (let k = 0; k < N; k++) { const j = (k + 1) % N; b.quad(A.pts[k], A.pts[j], Z.pts[j], Z.pts[k], (k * 7) % 5 ? EDGE : C2, A.pts[k].clone().setY(0)); } }
+  // the cord
+  for (const s of [1, -1]) rod([[.012, 1.776, s * .1], [.018, 1.73, s * .0945], [.03, 1.68, s * .089], [.05, 1.635, s * .078], [.085, 1.6, s * .052], [.118, 1.584, s * .018], [.127, 1.58, s * .004]], .0028, hd, (p, i) => i % 2 ? CORD : EDGE, 6);
+  b.s = hd; box(.128, 1.574, 0, .013, .02, .014, INK, .004); for (const s of [1, -1]) rod([[.129, 1.565, s * .003], [.134, 1.548, s * .007], [.133, 1.53, s * .009]], [.0026, .0026, .0034], hd, () => CORD, 5);
+  b.s = [0, 0, 0];
 }
 
-// a 1990s camcorder: long black body, a big lens hood in front, a tilting eyepiece behind, a stereo microphone on top, a red light
-const CAM = V(.05, .078, -.03);   // its middle, from his fist
+// His right hand on the camcorder, as it's meant to be held: the palm flat to its side under the strap, fingers over the top, thumb
+// behind. The camera is fixed to the hand, so this is all in the hand's own space, where the camera points along -X and up is -Y.
+const CAM = V(.036, .8775, .24), EYEPIECE = V(-.134, .031, 0);   // the camera's middle; and its eyepiece from there, the camera's own way round (forward, up, right)
+function camHand(b, flesh) {
+  const { ring, loft, blob, rod } = kitTools(b), hand = one('handR'), fore = 'foreR', H = (y, x, f, bk, z, w, sk) => ring(y, x, z, f, bk, w, sk, 14, .86);
+  loft([H(.995, .015, .031, .029, .28, .026, one(fore)), H(.965, .017, .029, .027, .284, .0235, mix(fore, 'handR', .35)), H(.945, .02, .032, .029, .29, .022, mix(fore, 'handR', .75)), H(.925, .026, .038, .034, .297, .02, hand), H(.905, .032, .044, .039, .301, .018, hand), H(.886, .036, .0455, .042, .303, .0165, hand), H(.872, .038, .044, .041, .304, .014, hand), H(.862, .038, .037, .035, .304, .009, hand)], flesh, [false, true]);
+  for (let j = 0; j < 4; j++) {
+    const x = GRIP[0] + (1.5 - j) * .0215, L = [.94, 1.05, 1, .82][j], r = [.0102, .0107, .0103, .0092][j], sp = (j - 1.5) * -.0016;
+    rod([[.89, .303], [.87, .3095], [.848, .3105], [.827, .3055], [.8135, .292], [.8115, .276], [.813, .2605], [.8155, .249], [.818, .243]].map(([y, z], i) => [x + sp * i, i > 3 ? y : .87 + (y - .87) * (i ? 1 : 1), i > 4 ? .292 + (z - .292) * L : z]), [.92, 1.12, 1.03, 1.06, 1.1, .98, 1, .92, .55].map((k) => k * r), hand, (p, i, k) => i === 3 || i === 5 ? SKIN2 : flesh(p, i, k + j), 9);
+    blob(x, .886, .3125, .0092, .0085, .005, hand, lerp3(SKIN, FLUSH, .18), 9, 3); blob(x + sp * 7, .8065, .2505, .0066, .0022, .0062, hand, lerp3(SKIN, TEETH, .45), 8, 3);   // knuckles, nails
+  }
+  blob(.056, .915, .291, .027, .0175, .014, hand, flesh, 10, 5);
+  rod([[.05, .92, .29], [.068, .908, .292], [.085, .893, .2935], [.1, .878, .291], [.113, .866, .285], [.121, .86, .278], [.125, .858, .273]], [.0128, .0134, .012, .0126, .0118, .0095, .005], hand, flesh, 10);
+}
 function camcorder(b) {
-  const { box, lathe, rod, blob } = kitTools(b), [BODY, BODY2, GREY, GREY2, LENS, LENS2] = [0x26272a, 0x323438, 0x8b8f93, 0x6d7175, 0x1c2f52, 0x5d86c4].map(hue);
-  b.s = one('tool');
-  b.through(put(GRIP[0] + CAM.x, GRIP[1] + CAM.y, GRIP[2] + CAM.z), () => {
-    box(-.02, 0, 0, .23, .105, .082, (p, i, k) => k % 4 ? BODY : BODY2, .012); box(-.035, -.006, .044, .15, .08, .016, GREY, .005); box(-.035, .014, .053, .11, .022, .004, BODY, .001); box(-.02, -.012, -.044, .16, .07, .012, BODY2, .004);
-    for (let i = 0; i < 5; i++) box(-.075 + i * .022, -.0, -.051, .013, .011, .005, i === 0 ? REDL : GREY2, .002);
-    for (let i = 0; i < 3; i++) box(.02 + i * .012, -.028, .0535, .006, .02, .003, GREY2, .001);
-    b.through(put(.095, .004, 0, 0, Math.PI / 2, 0), () => { lathe([[.041, 0], [.041, .02], [.036, .022], [.036, .03], [.039, .032], [.039, .055], [.035, .057], [.035, .064], [.044, .07], [.046, .098], [.041, .098], [.034, .074]], 20, (i, k) => i === 5 ? (k % 2 ? GREY2 : BODY) : i === 9 ? BODY2 : BODY); lathe([[.034, .074], [.022, .08], [0, .083]], 20, (i, k) => k % 7 === 1 ? LENS2 : LENS); });
-    box(-.075, .066, -.01, .11, .03, .042, BODY2, .008); b.through(put(-.145, .072, -.01, 0, 0, -.18), () => { box(0, 0, 0, .06, .034, .036, BODY, .008); b.through(put(-.03, 0, 0, 0, -Math.PI / 2, 0), () => lathe([[.016, 0], [.021, .006], [.022, .02], [.014, .021]], 14, () => BLACK)); });
-    rod([[-.02, .055, .012], [-.01, .085, .012], [.06, .09, .012], [.085, .055, .012]], .0085, b.s, () => BODY2, 7);
-    rod([[.03, .108, .012], [.05, .108, .012], [.115, .108, .012], [.13, .108, .012]], [.013, .0155, .0155, .011], b.s, (p, i, k) => (i + k) % 2 ? GREY2 : BODY, 10); box(.055, .096, .012, .02, .02, .014, BODY, .003);
-    box(-.143, -.012, .002, .03, .078, .062, GREY2, .007); blob(.092, .04, .028, .005, .005, .005, b.s, hue(0xff2a1a), 8, 4);
-    for (const d of [-.05, .04]) rod([[d, -.045, .044], [d, -.07, .05], [d, -.105, .035]], .006, b.s, () => BLACK, 5);
-    rod([[-.055, -.1, .036], [-.02, -.112, .03], [.04, -.104, .034]], [.008, .012, .008], b.s, () => BLACK, 6);
+  const { box, lathe, rod, blob, loft, disc } = kitTools(b), [BODY, BODY2, GREY, GREY2, LENS, LENS2] = [0x26272a, 0x34363a, 0x8b8f93, 0x5f6367, 0x1c2f52, 0x6d97d6].map(hue);
+  b.s = one('handR');
+  b.through(new THREE.Matrix4().makeRotationZ(Math.PI).setPosition(CAM), () => {   // (from here on: x forward, y up, z to his right)
+    box(-.002, -.006, 0, .166, .092, .07, BODY, .012); box(-.012, .037, 0, .14, .032, .056, BODY2, .01);
+    box(-.004, -.002, .0385, .12, .07, .012, BODY2, .006);   // the bulge his palm rests on
+    // the side you see from his left: the cassette door in silver-grey, its window, a label and buttons
+    box(-.012, -.01, -.0365, .118, .066, .008, GREY, .004); box(-.018, -.006, -.0412, .07, .034, .003, BODY, .001); for (const d of [-.016, .016]) disc(-.018 + d, -.006, -.0432, .0085, 12, GREY2, V(0, 0, -1)); box(-.018, -.034, -.0412, .06, .007, .002, TEETH, .0006); box(.036, .012, -.0412, .014, .008, .003, REDL, .001);
+    for (let i = 0; i < 4; i++) box(-.05 + i * .021, .039, -.0295, .013, .008, .005, i ? GREY2 : SCREEN2, .0015);
+    b.through(put(.081, .012, -.002, 0, Math.PI / 2, 0), () => {   // the lens: a ribbed zoom ring, a deep hood, blue-coated glass
+      lathe([[.034, -.004], [.034, .012], [.031, .014], [.031, .018], [.0355, .02], [.0355, .04], [.031, .042], [.031, .046], [.038, .05], [.0395, .07], [.036, .0705], [.029, .054]], 24, (i, k) => i === 5 ? (k % 2 ? GREY2 : BODY) : i === 9 ? BODY2 : i === 10 ? GREY : BODY);
+      lathe([[.029, .054], [.019, .058], [0, .06]], 24, (i, k) => k % 8 === 1 || k % 8 === 2 ? LENS2 : LENS); lathe([[.011, .0592], [.006, .0615], [0, .0622]], 12, () => INK);
+    });
+    box(.084, -.036, 0, .012, .02, .05, GREY2, .004); for (let i = 0; i < 5; i++) box(.091, -.036, -.018 + i * .009, .003, .014, .004, BODY, .0008);   // stereo microphone, under the lens
+    box(.088, .043, .02, .01, .012, .014, BODY2, .003); blob(.0935, .043, .02, .003, .0045, .0045, b.s, hue(0xff2a1a), 9, 4);   // the red light: recording
+    box(-.092, -.02, 0, .018, .056, .054, GREY2, .005);   // battery
+    // the eyepiece, up at the back, its rubber cup against his eye
+    b.through(put(-.078, EYEPIECE.y, 0, 0, -Math.PI / 2, 0), () => { lathe([[.0185, -.01], [.0185, .022], [.0165, .024], [.0165, .032], [.02, .036], [.0225, .05], [.0215, .056], [.016, .056], [.013, .044]], 18, (i) => i < 3 ? BODY2 : i === 4 ? GREY2 : BLACK); lathe([[.013, .044], [0, .046]], 14, () => LENS); });
+    // the strap, from the front of the camera round the back of his hand
+    const band = [[.066, .036, 0], [.063, .056, .2], [.044, .078, .6], [.018, .0885, 1], [-.01, .0895, 1], [-.034, .08, .6], [-.052, .058, .2], [-.056, .036, 0]].map(([x, z, k], i, all) => { const [A, C] = [all[Math.max(0, i - 1)], all[Math.min(7, i + 1)]], d = V(C[0] - A[0], 0, C[1] - A[1]).normalize(), o = V(-d.z, 0, d.x); return { c: V(x, -.006, z), pts: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => V(x + o.x * u * .002, -.006 + v * (.0105 + .004 * k), z + o.z * u * .002)) }; });
+    loft(band, (p, i, k) => k % 2 ? BODY : BODY2); for (const x of [.064, -.054]) box(x, -.006, .043, .008, .026, .01, GREY2, .002);
+    rod([[-.05, -.02, .05], [-.056, -.05, .06], [-.05, -.082, .058], [-.044, -.1, .054]], .0028, b.s, () => BODY, 5); disc(-.043, -.112, .054, .014, 14, BODY, V(0, 0, 1)); disc(-.043, -.112, .052, .014, 14, BODY, V(0, 0, -1)); disc(-.043, -.112, .0552, .009, 12, GREY, V(0, 0, 1));   // a tag swinging from it
   });
   b.s = [0, 0, 0];
+}
+// how to hold the camera so its eyepiece is at his right eye, whichever way his head is turned: worked out in the chest's own space
+function toEye(head, up) {
+  const R = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...head)), look = R.clone().multiply(new THREE.Matrix4().makeRotationZ(up)), way = (x, y, z) => V(x, y, z).transformDirection(look);
+  const eye = V(.118, 1.736, .034).sub(V(.005, 1.56, 0)).applyMatrix4(R).add(V(.005, 1.56, 0)), f = way(-1, 0, 0);
+  // from the eyepiece forward to the camera's middle, and from there to his grip on it
+  const d = EYEPIECE.clone().negate().add(V(-(GRIP[0] - CAM.x), -(GRIP[1] - CAM.y), GRIP[2] - CAM.z)).applyMatrix4(look), g = eye.add(d);
+  return { g: g.toArray(), yaw: Math.atan2(-f.z, f.x), pitch: Math.asin(f.y), wrist: way(0, -1, 0).toArray() };
 }
 
 // ---------- how they sit and move ----------
@@ -555,9 +655,9 @@ export function poseMan(m, u, who, { t = 0, yaw = 0, up = 0, jolt = 0, steer = 0
     const glance = clamp(yaw, -1.15, 1.15) * clamp(.72 + .5 * Math.sin(t * .7), 0, 1), S = steer * .3;   // eyes on the storm, with looks back at the road
     bend(m, u, { armR: [.54, .9 + S * .5 + nod * .3, 0], foreR: .45 - S * .3, handR: -.1, armL: [-.54, .9 - S * .5 + nod * .3, 0], foreL: .45 + S * .3, handL: -.1, chest: [rock, glance * .15, .1 + .008 * breath], head: [-rock * .8, glance * .8, .02 + up * .5 + nod * .5], tool: 0, hipsY: 0, step: 0, legs: SIT }, still);
   } else {
-    const turn = clamp(yaw, -1.75, .2), sway = .04 * Math.sin(t * 1.3) + rock;   // out of the window from the chest up, swinging round to keep it in the picture
-    bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest: [.72 + sway, turn * .72, .05 + .01 * breath], head: [-.42 - sway * .6, turn * .2, .02 + up * .4], tool: 0, hipsY: turn * .25, step: 0, legs: PERCH,
-      hold: { g: [.26, 1.665 + .004 * breath, .1], yaw: turn * .28, pitch: up * .8 + .03 * Math.sin(t * 1.7) + nod, fore: .1, left: 0, free: [.3, 1.2, -.2], poleR: [.1, -.35, 1], poleL: [.1, -1, -.5] } }, still);
+    const turn = clamp(yaw, -1.75, .2), far = clamp((-turn - .7) / .8, 0, 1), sway = .04 * Math.sin(t * 1.3) + rock, head = [-.42 - (.04 * Math.sin(t * 1.3) + rock) * .6, turn * .28, .02 + up * .4];   // out of the window from the chest up, swinging round to keep it in the picture
+    bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest: [.72 + sway, turn * .72, .05 + .01 * breath], head, tool: 0, hipsY: turn * .25, step: 0, legs: PERCH,
+      hold: { ...toEye(head, up * .5 + .015 * Math.sin(t * 1.7) + nod * .5), fore: .1, left: 0, free: [.3 - .09 * far, 1.2 + .15 * far, -.2 + .1 * far], poleR: [.25, -1, .5], poleL: [.1, -1, -.5] } }, still);
   }
 }
 // each man sitting in the van, for the model as it's built (and until they start to move)
