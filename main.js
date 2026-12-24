@@ -2559,14 +2559,15 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
   }
 }
-// The first time each kind of enemy comes for you (or you come near the Dusty Drifter: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
+// The first time each kind of enemy comes for you (or you come near the Dusty Drifter or the Stormchasers: theirs are blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const chaser = { g: null, wait: STORMCHASER.first, n: 0, warm: 0 };   // the Stormchasers' van, seconds till the next, how many so far, and how much of it is built (updateChasers)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
-  try { portraits = takePortraits(Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }]))); } catch (e) { console.warn('No enemy portraits:', e); }
+  const crew = (who, at, face) => ({ geometry: BASE[shape('vanrest:' + who, () => chase.manGeometry(who))], pose: (m, u) => chase.posePortrait(m, u, who), at, face });
+  try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)] }); } catch (e) { console.warn('No enemy portraits:', e); }
 }
 function meet(type) { if (!met.has(type)) { met.add(type); if (portraits[type]) meetQueue.push(type); } }
 function updateMeet(dt) {
@@ -2585,7 +2586,7 @@ function updateMeet(dt) {
   // as big as fits between the two
   const bar = $('actionbar').getBoundingClientRect().top, foot = (1 - _bv.set(st.p.x, st.base, st.p.z).project(camera).y) / 2 * innerHeight, size = Math.round(clamp(bar - foot - 62, 110, 230) * .9);
   el.style.bottom = Math.round(innerHeight - bar + 14) + 'px';
-  el.lastChild.style.width = el.lastChild.style.height = size + 'px';
+  el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
 function clearWrenches() { hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
@@ -8861,6 +8862,7 @@ const VEER = [0, .22, -.22, .45, -.45, .75, -.75, 1.1, -1.1, 1.5, -1.5, 2, -2, 2
 function moveChaser(g, u, dt, t) {
   const p = g.position, K = STORMCHASER, c = u.run, dx = st.p.x - p.x, dz = st.p.z - p.z, d = Math.hypot(dx, dz) || .01, far = d - W * 1.3;
   let steer = 0;
+  if (c && started && far <= K.portrait * CELL) meet('stormchaser');
   if (c && started && dt > 0 && !u.shaking) {
     if (!c.field) {   // ---- up the highway, behind whatever's ahead, stopping for trains ----
       let want = K.road, limit = Infinity;

@@ -437,8 +437,8 @@ export function manGeometry(who) {
   return g;
 }
 
-const TEE = [0x3b78b8, 0x346ca8, 0x4584c4, 0x28568a].map(hue), COAT = [0x1470e6, 0x1068da, 0x1f7bee, 0x0b4aa3].map(hue), [BAND, BAND2, NAVY] = [0xffb81f, 0xf0641e, 0x14264f].map(hue);
-const tee = cloth(TEE, hue(0x1f4670), .5);
+const TEE = [0xa8544c, 0x9a4a43, 0xb8675d, 0x7b3833].map(hue), COAT = [0x1470e6, 0x1068da, 0x1f7bee, 0x0b4aa3].map(hue), [BAND, BAND2, NAVY] = [0xffb81f, 0xf0641e, 0x14264f].map(hue);
+const tee = cloth(TEE, hue(0x632b28), .5);
 const wind = (p, i, k) => { const c = COAT[[0, 2, 1, 0, 0, 1, 2, 0, 1, 0, 1][fleck(i, k)]]; return (q) => lerp3(lerp3(c, COAT[3], clamp((patch(V(q.x * 1.2, q.y * 2.4, q.z * 1.2), 5) - .68) * 1.5, 0, .5)), GLARE, clamp((patch(V(q.x * .9, q.y * 2.1, q.z * .9), 2) - .8) * 1.6, 0, .3)); };   // (soft creases, and a sheen where it's stretched)
 
 // white leather "dad" trainers, bulky, grey-striped; or black canvas tennis shoes with a pink and a yellow stripe on the slant
@@ -473,7 +473,7 @@ function fist(b, s, flesh) {
   rod([[.044, .922, .283], [.064, .917, .276], [.078, .908, .267], [.082, .897, .259], [.077, .888, .2525], [.068, .882, .2495], [.062, .88, .2485]].map(([x, y, z]) => [x, y, s * z]), [.0128, .0132, .0118, .0122, .0118, .0098, .005], hand, flesh, 10);
 }
 
-// a khaki fishing vest hanging open over the blue shirt: cut with proper armholes, bound in dark brown all round, four bellows
+// a khaki fishing vest hanging open over the faded red shirt: cut with proper armholes, bound in dark brown all round, four bellows
 // pockets with flaps, a zip, a fleece patch stuck with flies, his snips on a cord, and a big pouch behind
 function vest(b, row) {
   const { rod, blob, box } = kitTools(b), [CLOTH, SHADE, POCKET, FLAP, BIND, THREAD] = [0x9c8149, 0x77602f, 0xab9058, 0xb79c63, 0x46351b, 0xdcc894].map(hue);
@@ -659,6 +659,13 @@ export function poseMan(m, u, who, { t = 0, yaw = 0, up = 0, jolt = 0, steer = 0
     bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest: [.72 + sway, turn * .72, .05 + .01 * breath], head, tool: 0, hipsY: turn * .25, step: 0, legs: PERCH,
       hold: { ...toEye(head, up * .5 + .015 * Math.sin(t * 1.7) + nod * .5), fore: .1, left: 0, free: [.3 - .09 * far, 1.2 + .15 * far, -.2 + .1 * far], poleR: [.25, -1, .5], poleL: [.1, -1, -.5] } }, still);
   }
+}
+// how each holds himself for their portrait: the driver as he is, the passenger upright with the camera to his eye
+export function posePortrait(m, u, who) {
+  if (who === 'driver') { poseMan(m, u, who, { t: 0 }); return; }
+  const head = [-.05, 0, 0];
+  bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest: [0, 0, 0], head, tool: 0, hipsY: 0, step: 0, legs: PERCH,
+    hold: { ...toEye(head, 0), fore: .1, left: 0, free: [.2, 1.1, -.2], poleR: [.25, -1, .5], poleL: [.1, -1, -.5] } }, { cycle: 0, w: 0, r: 0, alert: 0, still: 0, moving: 0, stride: { walk: 1.2, run: 2.4 } });
 }
 // each man sitting in the van, for the model as it's built (and until they start to move)
 export function seatedGeometry(who) {

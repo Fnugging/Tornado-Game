@@ -188,8 +188,8 @@ export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stand
 // The Stormchasers (stormchaser.js), no enemies: a van that comes onto the map once the storm is an EF0, from the tunnel or the east edge, drives
 // up the highway till it's near, then leaves the road and follows the storm to film it. first: seconds after the storm reaches EF0 before it comes,
 // and back: seconds after it's lost before another does; road, field: top speed on and off the road, metres a second; leave: metres from the storm at
-// which it leaves the road; film: metres from the storm's edge it films from, and slack: how far off that it lets itself get before it moves again.
-export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 24, slack: 9, drawn: 110 };
+// which it leaves the road; film: metres from the storm's edge it films from, and slack: how far off that it lets itself get before it moves again; portrait: ground squares from the storm at which you're shown their portrait.
+export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 24, slack: 9, portrait: 8, drawn: 110 };
 
 // Any of them, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
 export const KNOCKED_OUT = { back: 300 };
