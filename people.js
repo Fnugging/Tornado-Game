@@ -1,5 +1,5 @@
 // What the game's people share: a skeleton, the tools for sculpting a body on it, and the walking, running and skinning.
-// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js).
+// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js, trailertrash.js).
 // Everyone is one mesh, 6 feet tall without the hat, facing +X, right hand on +Z. Every corner follows one or two
 // bones, so knees and elbows bend without gaps and each person still costs a single draw call.
 import * as THREE from 'three';
@@ -160,3 +160,23 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
 const _s = new THREE.Vector3(), _s2 = new THREE.Vector3(), _e = new THREE.Euler();
 // where what's in the hand is, as last posed, in the person's own space
 export const toolMatrix = (out) => out.copy(world[B.tool]);
+
+// For clothes: points on a trunk given as rows [height, middle, front, back, half width, squareness], and patches and stitching laid on it.
+// `skinOf(y, z)` says which bones a point follows; `edge` is the colour of a patch's turned-in edges.
+export function tailor(b, trunk, skinOf, edge) {
+  // a point on the front (side 1) or back (-1), `off` out from the trunk
+  const on = (y, z, side, off) => {
+    let i = 1; while (i < trunk.length - 1 && trunk[i][0] < y) i++;
+    const A = trunk[i - 1], C = trunk[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1), [, cx, f, bk, w, sq] = A.map((v, j) => v + (C[j] - v) * k);
+    const si = Math.min(.97, (Math.abs(z) / w) ** (1 / sq)), co = Math.sqrt(1 - si * si) ** sq;
+    const v = V(cx + side * (co * (side > 0 ? f : bk) + off), y, z); v.s = skinOf(y, z); return v;
+  };
+  // a patch between two edges: rows of [height, one edge, other edge]
+  const panel = (rows, side, off, paint, n = 4) => {
+    const lay = (d) => rows.map(([y, z0, z1]) => Array.from({ length: n + 1 }, (_, j) => on(y, z0 + (z1 - z0) * j / n, side, d))), P = lay(off), I = lay(Math.max(.001, off - .014)), R = P.length - 1;
+    for (let i = 1; i <= R; i++) for (let j = 1; j <= n; j++) b.quad(P[i - 1][j - 1], P[i - 1][j], P[i][j], P[i][j - 1], paint(P[i][j], i, j), V(side, 0, 0));
+    for (let i = 1; i <= R; i++) for (const [j, s] of [[0, -1], [n, 1]]) b.quad(P[i - 1][j], P[i][j], I[i][j], I[i - 1][j], edge, V(0, 0, s * Math.sign(rows[i][2] - rows[i][1])));
+    for (let j = 1; j <= n; j++) for (const [i, s] of [[0, -1], [R, 1]]) b.quad(P[i][j - 1], P[i][j], I[i][j], I[i][j - 1], edge, V(0, s, 0));
+  };
+  return { on, panel };
+}

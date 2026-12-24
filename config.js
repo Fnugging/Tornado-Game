@@ -6,12 +6,12 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, cow: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, cow: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   liftMult: 1,   // scales every lift threshold above
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
-    roughneck: 2, hayseed: 2.4,
+    roughneck: 2, hayseed: 2.4, trailertrash: 2.3,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
     coal: 0.6, grain: 0.9, crate: 0.8, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
     gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
@@ -151,4 +151,13 @@ export const HAYSEED = {
   gravity: 14,
   walk: 1.1, run: 3.8, jog: 2.5,
   drawn: 190,
+};
+
+// Trailer Trash (trailertrash.js): beer cans from a distance, and when the storm comes close, a cloud of gas that slows it down.
+export const TRAILERTRASH = {
+  damage: 0.04, alert: 36, range: 32, call: 2, speech: 4, again: 10, chase: 6, stand: 13, apart: 2.6, pause: 1.1, speed: 24, gravity: 14,
+  walk: 1.1, run: 3.9, jog: 2.5, drawn: 190,
+  // the belch: `near` how close the storm must be (metres; two ground squares), `again` seconds before he has another in him, the cloud's
+  // speed, how fast it slows, how wide it spreads and how long it hangs; then what it leaves of the storm's speed, and for how many seconds
+  gas: { near: 8, again: 8, speed: 11, drag: 1.1, size: 3.2, lasts: 3.5, slow: 0.5, hold: 3 },
 };

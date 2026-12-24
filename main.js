@@ -5,10 +5,11 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
+import * as trailertrash from './trailertrash.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -2053,15 +2054,16 @@ function poseCoyote(u,t,flee,dt,moving=1) {
   }
 }
 
-// ---------- People who fight back: Raging Roughnecks (oil derricks, pipe wrenches) and Hysterical Hayseeds (farms, pitchforks) ----------
+// ---------- People who fight back: Raging Roughnecks (oil derricks, pipe wrenches), Hysterical Hayseeds (farms, pitchforks) and Trailer Trash (trailers, beer cans and gas) ----------
 // Roughnecks pace a ring round their derrick, evenly spaced, all stopping now and then; a Hayseed walks his yard between the
 // house and the barn. When the storm comes near, the closest Roughneck shouts, and any others within `call` go for it with him,
 // throwing as they run. They follow it as far as `chase` from their round, and once it's got away from them there they jog back
-// to their places. Shapes and animations: roughneck.js, hayseed.js (people.js is what they share). Numbers: ROUGHNECK and HAYSEED in config.js.
+// to their places. Shapes and animations: roughneck.js, hayseed.js, trailertrash.js (people.js is what they share). Numbers: ROUGHNECK, HAYSEED and TRAILERTRASH in config.js.
 const GUARDS = {
   roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!',
     lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
   hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!", 'Be gone!'], loop: true, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
+  trailertrash: { K: TRAILERTRASH, THROW: trailertrash.THROW, BELCH: trailertrash.BELCH, STRIDE: trailertrash.STRIDE, pose: trailertrash.poseTrailertrash, missile: ['beercan', trailertrash.canGeometry], hit: 'HIT BY A BEER CAN!' },
 };
 const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
@@ -2082,8 +2084,8 @@ function yardWalk(p) {
   return [end(house), { x: p.x, z: p.z }, end(barn)];
 }
 function moveGuard(g, u, dt, t) {
-  const guard = GUARDS[u.type], { K, THROW, STRIDE } = guard;
-  const p = g.position, N = u.job ??= { cd: .4 * Math.random(), throwT: -1, move: 0, run: 0, alert: 0, look: 0, until: -1 };
+  const guard = GUARDS[u.type], { K, THROW, STRIDE, BELCH } = guard;
+  const p = g.position, N = u.job ??= { cd: .4 * Math.random(), throwT: -1, belchT: -1, gasCd: 0, move: 0, run: 0, alert: 0, look: 0, until: -1 };
   u.skin ??= BASE[u.type].userData.skin;
   if (!N.home) {   // the nearest derrick is his, shared with whoever else guards it; without one he guards the spot he stands on
     let best = null, bd = 25;
@@ -2112,7 +2114,7 @@ function moveGuard(g, u, dt, t) {
       const who = again && line.find((o) => o !== home.spoke) || line[0];
       home.near = true; home.spoke = who;
       home.line = !again ? 0 : guard.loop ? (home.line + 1) % guard.lines.length : 1;   // (a Hayseed works through his lines and starts over)
-      shout(who, guard.lines[home.line]);
+      if (guard.lines) shout(who, guard.lines[home.line]);
       if (again) for (const o of here) { o.userData.job.back = false; o.userData.job.until = t + 3; }
     }
   }
@@ -2126,7 +2128,9 @@ function moveGuard(g, u, dt, t) {
   if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
   const alert = up(g);
   if (!alert) N.called = false;
-  N.cd -= dt;
+  N.cd -= dt; N.gasCd -= dt;
+  // the storm's right on top of him: he leaves off throwing and belches at it, then goes back to his cans till he's got another in him
+  const gassy = BELCH && alert && N.throwT < 0 && N.belchT < 0 && N.gasCd <= 0 && far < K.gas.near;
   // the crew's round: one shared turn, each man an equal share of the ring ahead of the last, in the order they stand
   if (here.some(up)) home.form = true;
   else if (home.form || home.slots.length !== here.length) {
@@ -2156,8 +2160,10 @@ function moveGuard(g, u, dt, t) {
     const left = toward(to + (line.indexOf(g) - (line.length - 1) / 2) * K.apart / R, R);
     N.running = left > (N.running ? .4 : 1.6);
     const going = N.running && Math.abs(angleTo(Math.atan2(-vz, vx), eye)) < .6;   // (running at the storm, he throws without breaking stride)
+    if (BELCH && !going && N.cd <= 0 && far < K.range) N.running = false;   // (Trailer Trash stops to throw rather than keep backing off)
     if (N.running) speed = K.run * Math.min(1, .3 + left * .35);
-    if (N.throwT >= 0) { face = eye; if (!going) speed = 0; }
+    if (N.belchT >= 0 || gassy) { face = eye; speed = 0; if (gassy && Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.belchT = 0; N.belched = false; } }
+    else if (N.throwT >= 0) { face = eye; if (!going) speed = 0; }
     else {
       if (!N.running) face = eye;
       if (N.cd <= 0 && far < K.range && (going || !N.running)) { if (Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.throwT = 0; N.thrown = false; } }
@@ -2221,9 +2227,14 @@ function moveGuard(g, u, dt, t) {
     if (N.throwT >= THROW.reload) u.armed = true;   // there's always another one behind his belt
     if (N.throwT >= THROW.time) { N.throwT = -1; N.cd = K.pause * (.8 + .4 * Math.random()); }
   }
+  if (N.belchT >= 0) {
+    N.belchT += dt;
+    if (N.belchT >= BELCH.release && !N.belched) { N.belched = true; N.gasCd = K.gas.again; belch(K.gas, g); }
+    if (N.belchT >= BELCH.time) N.belchT = -1;
+  }
   if (!N.let && (away > K.drawn || away > K.drawn * .4 && (N.skip = !N.skip))) return;   // too far off to see him move, or to see every frame of it
   if (N.let) { u.armed = true; }
-  guard.pose(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, alert: N.alert });
+  guard.pose(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, belching: N.belchT, alert: N.alert });
   if (N.let) { N.let = false; g.updateMatrixWorld(); throwAt(guard, _wm.multiplyMatrices(g.matrixWorld, toolMatrix(new THREE.Matrix4()))); u.armed = false; }
 }
 const _sv2 = new THREE.Vector3();
@@ -2268,6 +2279,49 @@ function updateWrenches(dt) {
     }
   }
 }
+// Trailer Trash's belch: a cloud of gas that rolls toward where the storm's heading, spreading and slowing. If it touches the
+// storm, the storm moves at K.gas.slow of its speed for K.gas.hold seconds (st.gassed counts down in step())
+const gasClouds = [], GAS_TONES = [0xb8741c, 0x9a5a18, 0xc98a2c, 0x7a4a1a];
+// its puffs: round, see-through, swelling and rising as they fade
+const gasPuffs = [], GAS_MAX = 160, gasMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: .52, depthWrite: false }), GAS_MAX);
+gasMesh.frustumCulled = false; gasMesh.count = 0; gasMesh.setColorAt(0, new THREE.Color());
+scene.add(gasMesh);
+const _go = new THREE.Object3D(), _gc = new THREE.Color();
+function drawGas(dt) {
+  if (!gasPuffs.length && !gasMesh.count) return;
+  for (let i = gasPuffs.length - 1; i >= 0; i--) if ((gasPuffs[i].t += dt) > gasPuffs[i].life) gasPuffs.splice(i, 1);
+  gasPuffs.forEach((q, i) => {
+    const f = q.t / q.life, drift = Math.exp(-1.5 * dt);
+    q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vx *= drift; q.vz *= drift;
+    _go.position.set(q.x, q.y, q.z); _go.rotation.set(q.a, q.a * 2 + q.t, 0);
+    _go.scale.setScalar(q.size * (.45 + .75 * Math.sqrt(f)) * (1 - f ** 4)); _go.scale.y *= .8; _go.updateMatrix();
+    gasMesh.setMatrixAt(i, _go.matrix); gasMesh.setColorAt(i, _gc.setHex(q.tone));
+  });
+  gasMesh.count = gasPuffs.length;
+  gasMesh.instanceMatrix.needsUpdate = gasMesh.instanceColor.needsUpdate = true;
+}
+function belch(G, g) {
+  const a = g.rotation.y, x = g.position.x + Math.cos(a) * .35, z = g.position.z - Math.sin(a) * .35, T = clamp(Math.hypot(st.p.x - x, st.p.z - z) / G.speed, .2, 1);
+  const dx = st.p.x + st.v.x * T * .85 - x, dz = st.p.z + st.v.z * T * .85 - z, l = Math.hypot(dx, dz) || 1;
+  gasClouds.push({ G, x, z, y: g.position.y + 1.55, vx: dx / l * G.speed, vz: dz / l * G.speed, t: 0, puff: 0 });
+}
+function updateGas(dt) {
+  if (st.gassed > 0) st.gassed -= dt;
+  for (let i = gasClouds.length - 1; i >= 0; i--) {
+    const c = gasClouds[i], { G } = c, k = Math.exp(-G.drag * dt);
+    c.t += dt;
+    if (c.t > G.lasts) { gasClouds.splice(i, 1); continue; }
+    c.x += c.vx * dt; c.z += c.vz * dt; c.vx *= k; c.vz *= k;
+    const R = .5 + (G.size - .5) * (1 - Math.exp(-1.8 * c.t)), ground = Math.max(0, heightAt(c.x, c.z));
+    if (c.t < G.lasts - .6) for (c.puff += 48 * dt; c.puff >= 1; c.puff--) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * R * .8;
+      if (gasPuffs.length < GAS_MAX) gasPuffs.push({ x: c.x + Math.cos(a) * d, y: Math.max(ground + .35, c.y + (Math.random() - .5) * R * .9), z: c.z + Math.sin(a) * d, vx: c.vx * .5, vz: c.vz * .5, vy: .15 + Math.random() * .4,
+        size: .3 + R * .27 * (.7 + .6 * Math.random()), life: .8 + Math.random() * .7, t: 0, a: Math.random() * 6, tone: GAS_TONES[Math.floor(Math.random() * 4)] });
+    }
+    if (!c.hit && Math.hypot(c.x - st.p.x, c.z - st.p.z) < R + W * .6) { c.hit = true; st.gassed = G.hold; toast('GASSED! SLOWED DOWN!', 'hurt'); }
+  }
+  drawGas(dt);
+}
 // a speech bubble over someone's head, following him (.bubble in index.html)
 const bubbles = [], _bv = new THREE.Vector3();
 function shout(g, words) {
@@ -2285,7 +2339,7 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
   }
 }
-function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; }
+function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = 0; st.gassed = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -2307,6 +2361,7 @@ function placeRoughneck() {
 const TYPES = {
   roughneck: { req:PHYS.lift.roughneck, gain:5, r:.45, large:true, build:()=>[P(shape('roughneck',roughneck.roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
   hayseed: { req:PHYS.lift.hayseed, gain:5, r:.48, large:true, build:()=>[P(shape('hayseed',hayseed.hayseedGeometry),0xffffff,0,0,0,1,1,1)] },
+  trailertrash: { req:PHYS.lift.trailertrash, gain:5, r:.48, large:true, build:()=>[P(shape('trailertrash',trailertrash.trailertrashGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -7157,7 +7212,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -7547,7 +7602,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
@@ -7634,7 +7689,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'meat', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'meat', 'grain']],
   ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
@@ -8187,7 +8242,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
@@ -8513,7 +8568,7 @@ function step(dt, t) {
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
-  const top = SPEED_BY_LVL[Math.min(6, Math.floor(st.lvl + 0.002))] * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (1 - 0.45 * st.weak);
+  const top = SPEED_BY_LVL[Math.min(6, Math.floor(st.lvl + 0.002))] * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (st.gassed > 0 ? TRAILERTRASH.gas.slow : 1) * (1 - 0.45 * st.weak);
   updateSurgeUI();
   st.v.addScaledVector(want, top * 3 * dt);
   st.v.multiplyScalar(Math.exp(-2.4 * dt));
@@ -8664,6 +8719,7 @@ function step(dt, t) {
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
   updateWrenches(dt);
+  updateGas(dt);
   updateSmoke(dt);
   updateTrain(dt);
   signal(crossing,train,dt,g=>things.includes(g));
@@ -9032,7 +9088,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
@@ -9129,16 +9185,16 @@ function modelRig(id, opt = {}) {
     return {object:m,what:'Turning wind wheel',tick:dt=>turnMill(u,dt)};
   }
   if (GUARDS[name]) {   // each animation in turn: 4 s idle, 4 s walk, 3 s run, two throws
-    const { K, THROW, STRIDE, pose } = GUARDS[name];
+    const { K, THROW, STRIDE, BELCH, pose } = GUARDS[name], round = BELCH ? 16.5 : 14;
     u.skin = BASE[name].userData.skin;
     let time = 0, moving = 0, run = 0;
-    return { object: m, what: 'Idle, walk, run, throw', tick: (dt) => {
-      time = (time + dt) % 14;
-      const k = 1 - Math.exp(-8 * dt), walks = time > 4 && time < 11, runs = time > 8 && time < 11, th = time > 11.3 ? (time - 11.3) % (THROW.time + .1) : -1;
+    return { object: m, what: BELCH ? 'Idle, walk, run, throw, belch' : 'Idle, walk, run, throw', tick: (dt) => {
+      time = (time + dt) % round;
+      const k = 1 - Math.exp(-8 * dt), walks = time > 4 && time < 11, runs = time > 8 && time < 11, th = time > 11.3 && time < 14 ? (time - 11.3) % (THROW.time + .1) : -1;
       moving += (+walks - moving) * k; run += (+runs - run) * k;
       u.ph += dt * (K.walk + (K.run - K.walk) * run) * moving / (STRIDE.walk + (STRIDE.run - STRIDE.walk) * run);
       u.armed = !(th >= THROW.release && th < THROW.reload);
-      pose(m, u, { t: time, moving, run, throwing: th > THROW.time ? -1 : th, alert: time > 11 ? 1 : 0 });
+      pose(m, u, { t: time, moving, run, throwing: th > THROW.time ? -1 : th, belching: BELCH && time > 14.3 && time < 14.3 + BELCH.time ? time - 14.3 : -1, alert: time > 11 ? 1 : 0 });
     } };
   }
   if (name==='bear') {

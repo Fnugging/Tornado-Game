@@ -19,7 +19,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `structures.js`: what each structure is made of (barn, farmhouses, silo, water tower, fences, dock, cabin…).
 - `models.js`: hand-built shapes (tubes, hulls, animals, vehicle bodies).
 - `people.js`: what the game's people share: the skeleton, the tools for sculpting a body, walking and running.
-  `roughneck.js` and `hayseed.js`: the Raging Roughneck and Hysterical Hayseed enemies, their shapes and moves (what they do is `moveGuard` in `main.js`).
+  `roughneck.js`, `hayseed.js` and `trailertrash.js`: the Raging Roughneck, Hysterical Hayseed and Trailer Trash enemies, their shapes and moves (what they do is `moveGuard` in `main.js`).
 - `sculpt.js`: what each World Builder terrain tool does to the ground (`world.js` digs with it, `editor.js` draws the tool pictures with it).
 - `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).
   `roads.js` and `railway.js`: the highway and the railway.
