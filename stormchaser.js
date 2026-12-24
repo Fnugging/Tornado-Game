@@ -270,13 +270,19 @@ export function vanGeometry() {
   rod([[-1.3, top + .06, -.2], [-1.45, top + .03, -.05], [-1.62, top + .04, .02]], .009, b.s, () => CABLE, 5); rod([[-.8, top + .06, -.28], [-.6, top + .02, -.2], [-.46, top + .03, -.08]], .009, b.s, () => CABLE, 5); rod([[-1.1, top + .07, .5], [-.8, top + .01, .42], [-.5, top + .02, .16]], .007, b.s, () => CABLE, 5);
   return b.geometry();
 }
-// a gold turtle, seen from above, on a black oval in the middle of the grille
+// the badge: a gold turtle walking along the ground, side on, on a black oval in the middle of the grille
 function turtle(b) {
-  const { lathe } = kitTools(b), H = [[0, 1], [.13, .96], [.2, .84], [.17, .7], [.3, .62], [.42, .5], [.6, .62], [.84, .62], [1.02, .44], [1.08, .2], [.92, .23], [.74, .32], [.57, .24], [.61, 0], [.57, -.25], [.49, -.43], [.64, -.55], [.74, -.76], [.63, -.88], [.47, -.75], [.34, -.62], [.17, -.73], [.06, -.8], [0, -1]];
-  b.through(put(2.292, .815, 0, 0, Math.PI / 2, 0).multiply(new THREE.Matrix4().makeScale(1.12, 1, 1)), () => { lathe([[.108, -.012], [.108, .004], [.101, .008], [.099, .005]], 28, () => CHROME); lathe([[.099, .005], [0, .005]], 28, () => BLACK); });
-  const line = [...H, ...H.slice(1, -1).reverse().map(([z, y]) => [-z, y])].map(([z, y]) => new THREE.Vector2(z * .083, y * .088)), P = (v, x) => V(x, .815 + v.y, v.x);
-  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(line, [])) b.tri(P(line[i], 2.304), P(line[j], 2.304), P(line[k], 2.304), GOLD, V(1, 0, 0));
-  const cw = THREE.ShapeUtils.area(line) < 0 ? 1 : -1; line.forEach((v, i) => { const w = line[(i + 1) % line.length]; b.quad(P(v, 2.304), P(w, 2.304), P(w, 2.297), P(v, 2.297), GOLD, V(0, (w.x - v.x) * cw, -(w.y - v.y) * cw)); });
+  const { lathe } = kitTools(b), S = .088;
+  const shell = Array.from({ length: 17 }, (_, i) => { const a = i / 16 * Math.PI; return [-.08 + .72 * Math.cos(a), -.05 + .62 * Math.sin(a) ** .92]; });
+  const body = [[-1.02, -.25], [-.78, -.12], [.6, -.12], [.67, 0], [.74, .17], [.84, .28], [.97, .31], [1.09, .25], [1.14, .14], [1.08, .05], [.95, .01], [.88, -.08], [.8, -.23], [.68, -.33],   // tail, back, neck and head
+    [.75, -.5], [.87, -.62], [.87, -.7], [.62, -.7], [.5, -.52], [.42, -.36], [.36, -.36], [.28, -.52], [.26, -.7], [.03, -.7], [.05, -.52], [.11, -.37],   // front legs, one reaching out
+    [-.18, -.37], [-.14, -.52], [-.05, -.62], [-.05, -.7], [-.3, -.7], [-.37, -.54], [-.43, -.38], [-.5, -.38], [-.58, -.54], [-.72, -.7], [-.97, -.7], [-.93, -.6], [-.8, -.42], [-.8, -.25]];   // hind legs, one pushing off
+  b.through(put(2.292, .815, 0, 0, Math.PI / 2, 0).multiply(new THREE.Matrix4().makeScale(1.3, 1, 1)), () => { lathe([[.108, -.012], [.108, .004], [.101, .008], [.099, .005]], 32, () => CHROME); lathe([[.099, .005], [0, .005]], 32, () => BLACK); });
+  for (const shape of [shell, body, [[-.72, -.77], [.72, -.77], [.72, -.82], [-.72, -.82]]]) {   // (the last: the ground)
+    const line = shape.map(([x, y]) => new THREE.Vector2(-x * S, (y + .1) * S)), P = (v, x) => V(x, .815 + v.y, v.x);
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(line, [])) b.tri(P(line[i], 2.304), P(line[j], 2.304), P(line[k], 2.304), GOLD, V(1, 0, 0));
+    const cw = THREE.ShapeUtils.area(line) < 0 ? 1 : -1; line.forEach((v, i) => { const w = line[(i + 1) % line.length]; b.quad(P(v, 2.304), P(w, 2.304), P(w, 2.297), P(v, 2.297), GOLD, V(0, (w.x - v.x) * cw, -(w.y - v.y) * cw)); });
+  }
 }
 
 const sculptorRing = (x, y, r, n = 14) => ({ c: V(x, y, 0), pts: Array.from({ length: n }, (_, k) => V(x + Math.cos(k / n * TAU) * r, y, Math.sin(k / n * TAU) * r)) });
