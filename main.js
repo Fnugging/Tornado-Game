@@ -2061,7 +2061,7 @@ function poseCoyote(u,t,flee,dt,moving=1) {
 const GUARDS = {
   roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!',
     lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
-  hayseed: { K: HAYSEED, lines: ['Git outta here, you got dang ternader!', "We don't like your type 'round here!"], THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
+  hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!"], THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
 };
 const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
@@ -2101,6 +2101,7 @@ function moveGuard(g, u, dt, t) {
   const up = (o) => o.userData.job.until > t;
   const leash = home.r + K.chase * CELL;
   if (N.back && r < home.r + K.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
+  if (N.back && home.yard && far < K.alert && storm(home) < (N.balked ? K.alert : leash + K.stand - 3)) N.back = false;   // (a Hayseed turns on it the moment it's back within his reach)
   // the crew's shout as the storm comes into range, from whoever it's nearest to. If it left only moments ago, another man
   // shouts that it's back, and any who had turned for home go after it again
   if (started && here[0] === g) {
@@ -2121,7 +2122,7 @@ function moveGuard(g, u, dt, t) {
     N.until = t + 3;
   }
   // the storm has outrun them (or he can't get any nearer): he turns back
-  if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.until = -1; N.stuck = 0; }
+  if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
   const alert = up(g);
   if (!alert) N.called = false;
   N.cd -= dt;

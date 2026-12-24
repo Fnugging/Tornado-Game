@@ -143,7 +143,7 @@ export const HAYSEED = {
   range: 38,        // his pitchfork carries further than a wrench
   call: 0,          // (he works alone)
   again: Infinity,   // (seconds) after his first shout, he uses the second one however long the storm was away
-  chase: 6,         // ground squares he follows the storm from his yard
+  chase: 8,         // ground squares he follows the storm from his yard
   stand: 13,        // and he keeps further back from it
   apart: 2.6,
   pause: 1.2,
