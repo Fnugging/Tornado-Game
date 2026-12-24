@@ -181,9 +181,9 @@ export const BUMPKIN = {
 
 // The Dusty Drifter (drifter.js), no enemy: he walks the highway's shoulder from the tunnel to the east edge, stopping before the gas station
 // to thumb a lift. walk: metres a second; stop: how far short of the station's middle he stands, and for how many seconds; near: metres
-// from the storm's edge at which he stops and asks it for one; portrait: ground squares from it at which you're shown his portrait; again: seconds it must have been gone before he asks again; next: seconds
+// from the storm's edge at which he stops and asks it for one; stands: seconds he stops for it before walking on; portrait: ground squares from it at which you're shown his portrait; again: seconds it must have been gone before he asks again; next: seconds
 // after he's walked off the map before he's back at the tunnel, and back: after the storm has had him, or something's hit him.
-export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, again: 10, next: 20, back: 300, drawn: 190 };
+export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stands: 5, again: 10, next: 20, back: 300, drawn: 190 };
 
 // Any of them, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
 export const KNOCKED_OUT = { back: 300 };

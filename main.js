@@ -8731,7 +8731,8 @@ function updateTraffic(dt) {
 // ---------- The Dusty Drifter: a hitchhiker (his shape and moves: drifter.js; numbers: DRIFTER in config.js) ----------
 // He comes out of the tunnel and walks east along the right-hand shoulder, `way.s` metres up the road and `way.off` out from its
 // middle, waits for trains, stands with his thumb out just before the gas station, then goes on to the edge of the map; a while
-// later he's back at the tunnel. Whenever the storm comes near he turns to it and asks for a lift. One set down anywhere else
+// later he's back at the tunnel. Whenever the storm comes near he turns to it and asks for a lift, and
+// if he hasn't got one a few seconds later he walks on (from the gas station too). One set down anywhere else
 // (World Builder, dev menu) has no `way`: he stands where he is with his thumb out.
 function updateHitcher(dt) {
   if (!started) return;
@@ -8762,14 +8763,15 @@ function moveDrifter(g, u, dt, t) {
   const p = g.position, way = u.way, far = Math.hypot(st.p.x - p.x, st.p.z - p.z) - W * 1.3;
   u.skin ??= BASE.drifter.userData.skin;
   if (started && far < DRIFTER.near) {
-    if (!u.asked && t - (u.left ?? -99) > DRIFTER.again) shout(g, 'Can I catch a lift?', true);
+    if (!u.asked && t - (u.left ?? -99) > DRIFTER.again) { shout(g, 'Can I catch a lift?', true); u.stand = DRIFTER.stands; }
     u.asked = true;
   } else if (u.asked && far > DRIFTER.near + 2 * CELL) { u.asked = false; u.left = t; }   // (well clear, so skirting the edge isn't leaving)
   if (started && far <= DRIFTER.portrait * CELL) meet('drifter');
   let speed = 0, face = null, thumb = !way;
   if (way) {
     const R = roadAt(way.s), ahead = Math.atan2(R.dz, -R.dx);   // (east is down the road's numbers)
-    if (u.asked) { thumb = true; face = Math.atan2(p.z - st.p.z, st.p.x - p.x); }
+    if (u.asked && !(u.stand > 0) && way.s <= HITCH_AT) way.wait = 0;   // (asked, and no lift: no more waiting by the gas station)
+    if (u.stand > 0) { u.stand -= dt; thumb = true; face = Math.atan2(p.z - st.p.z, st.p.x - p.x); }
     else if (way.s <= HITCH_AT && way.wait > 0) { way.wait -= dt; thumb = true; face = ahead + Math.PI; }   // looking back at what's coming, his thumb out over the road
     else if (crossing.blocked && way.s > crossing.road + 8 && way.s < crossing.road + 12) face = ahead;     // a train
     else { speed = DRIFTER.walk; face = ahead; }
