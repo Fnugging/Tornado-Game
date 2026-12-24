@@ -14,7 +14,6 @@ const [YELLOW, YELLOW2, CORD] = [0xf4c531, 0xe0b024, 0xe9e4d4].map(hue);
 const [SHOE, SHOE2, SCUFF, BLACK, SOLE] = [0xd8d1bd, 0xc3baa2, 0x7d6d50, 0x1b1a1c, 0xa79d86].map(hue);
 const [GOLD, GOLD2] = [0xf2c14a, 0xc8922a].map(hue);
 const [SILVER, SILVER2, RED, RED2] = [0xd5dadd, 0xa9b0b5, 0xcf2420, 0xab1a18].map(hue);
-const [FUR, FACE] = [0x5a3318, 0xe3b27c].map(hue);
 const [PINK, PINK2, FRAME] = [0xff3d9a, 0xd92478, 0x1a1a20].map(hue), SHEEN = [0x2a3fd0, 0x1f9fe0, 0x2fd6b0, 0xf5c33a, 0xf0612e].map(hue);
 const [HEART, SHAFT] = [0xd4202a, 0x2a2430].map(hue);
 
@@ -259,7 +258,7 @@ export function trailertrashGeometry() {
 function canInto(b, s, [ox, oy, oz], k) {
   const { rod, bar, blob } = sculptor(b), R = .0325, X = [-.075, -.072, -.062, -.05, -.046, .042, .046, .054, .058, .068, .078, .081], r = [.021, .025, .0315, R, R, R, R, R, R, .0315, .0275, .0275];
   rod(X.map((x) => [ox + x * k, oy, oz]), r.map((v) => v * k), s, (p, i, j) => i === 5 ? (j % 8 === 0 ? RED2 : RED) : i === 7 ? RED : i > 3 && i < 9 ? SILVER : j % 2 ? SILVER : SILVER2, 16);
-  for (const d of [1, -1]) {   // the badge, round each side: a monkey's face
+  for (const d of [1, -1]) {   // the badge, round each side
     const q = (x, a, off) => { const p = V(ox + x * k, oy + Math.sin(a) * (R + off) * k, oz + d * Math.cos(a) * (R + off) * k); p.s = s; return p; };
     const disc = (cx, ca, rx, ra, off, tone, n = 8, rings = 1) => {
       const e = (i, f) => q(cx + Math.cos(i / n * TAU) * rx * f, ca + Math.sin(i / n * TAU) * ra * f, off);
@@ -268,13 +267,26 @@ function canInto(b, s, [ox, oy, oz], k) {
         for (let j = 1; j < rings; j++) b.quad(e(i, j / rings), e(i + 1, j / rings), e(i + 1, (j + 1) / rings), e(i, (j + 1) / rings), tone, V(0, 0, d));
       }
     };
-    disc(-.002, 0, .036, .98, .002, SILVER, 16, 3);
-    for (const s of [1, -1]) { disc(.003, s * .64, .0105, .27, .004, FUR); disc(.003, s * .66, .0065, .16, .006, FACE); }   // ears
-    disc(.001, 0, .026, .62, .006, FUR, 14, 2);
-    for (const s of [1, -1]) disc(.006, s * .2, .0115, .27, .008, FACE, 10);   // round the eyes, and the muzzle
-    disc(-.01, 0, .0125, .44, .0095, FACE, 12, 2);
-    for (const s of [1, -1]) { disc(.006, s * .19, .0045, .1, .011, INK, 6); disc(-.004, s * .07, .0016, .04, .0115, INK, 5); }
-    for (let i = 0; i < 6; i++) { const m = (j, w) => q(-.0125 - .0045 * Math.cos((j / 3 - 1) * 1.45) - w, (j / 3 - 1) * .3, .0115); b.quad(m(i, 0), m(i + 1, 0), m(i + 1, .0022), m(i, .0022), INK, V(0, 0, d)); }   // his grin
+    disc(-.002, 0, .041, 1.16, .002, SILVER, 18, 4);
+    // a sitting monkey, side on, all in red; points are [across, up] in centimetres
+    const solid = (line) => {
+      const flat = line.map(([x, y]) => new THREE.Vector2(x, y));
+      const cutUp = (A, B, C, n) => {
+        const [e, f, g] = [[A, B, C], [B, C, A], [C, A, B]].sort((s, t) => t[0].distanceTo(t[1]) - s[0].distanceTo(s[1]))[0];
+        if (n && e.distanceTo(f) > 1.1) { const m = e.clone().add(f).multiplyScalar(.5); cutUp(e, m, g, n - 1); cutUp(m, f, g, n - 1); } else b.tri(...[e, f, g].map((v) => q(v.y * .0095 - .001, -d * (v.x + .2) * .0095 / R, .0055)), RED, V(0, 0, d));
+      };
+      for (const [h, i, j] of THREE.ShapeUtils.triangulateShape(flat, [])) cutUp(flat[h], flat[i], flat[j], 3);
+    };
+    const oval = (x, y, rx, ry, n = 10) => solid(Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * TAU) * rx, y + Math.sin(i / n * TAU) * ry]));
+    const limb = (pts, w) => {
+      const side = (s) => pts.map(([x, y], i) => { const A = pts[Math.max(0, i - 1)], C = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(C[0] - A[0], C[1] - A[1]); return [x - (C[1] - A[1]) / l * w[i] * s, y + (C[0] - A[0]) / l * w[i] * s]; });
+      const [E, G] = [side(1), side(-1)]; for (let i = 1; i < pts.length; i++) solid([E[i - 1], E[i], G[i], G[i - 1]]);
+    };
+    oval(.8, 2, .92, .85, 12); oval(1.65, 1.65, .55, .42); oval(-.2, 2.2, .42, .46, 8);   // head, muzzle, ear
+    solid([[.2, 1.5], [-.6, 1], [-1.2, .1], [-1.45, -1], [-1.3, -2.1], [-.7, -2.8], [.4, -2.8], [.55, -1.6], [.5, -.4], [.85, .5], [1.1, 1.4]]);   // back and belly
+    limb([[-.3, -1.9], [.6, -1.3], [1.35, -1.05], [1.45, -1.7], [1.25, -2.65]], [.75, .55, .36, .28, .24]); limb([[.95, -2.65], [2.1, -2.65]], [.24, .17]);   // leg, foot
+    limb([[.5, .75], [1.35, .35], [2.05, .75], [2.35, 1.0]], [.36, .27, .22, .3]);   // an arm, held out
+    limb([[-.9, -2.5], [-1.9, -2.65], [-2.65, -2.05], [-2.75, -1.1], [-2.2, -.5], [-1.75, -.85], [-2, -1.3]], [.26, .22, .2, .19, .18, .17, .12]);   // and a curled tail
   }
   const lid = ox + .0825 * k;
   bar([[0, 0, .006 * k, .006 * k], [.003 * k, 0, .006 * k, .006 * k]], s, () => SILVER2, [lid, oy, oz]);
