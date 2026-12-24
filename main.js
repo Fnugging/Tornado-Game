@@ -2474,7 +2474,7 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
   }
 }
-// The first time each kind of enemy comes for you (or the Dusty Drifter asks for a lift: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
+// The first time each kind of enemy comes for you (or you come near the Dusty Drifter: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
@@ -8678,8 +8678,9 @@ function moveDrifter(g, u, dt, t) {
   u.skin ??= BASE.drifter.userData.skin;
   if (started && far < DRIFTER.near) {
     if (!u.asked && t - (u.left ?? -99) > DRIFTER.again) shout(g, 'Can I catch a lift?', true);
-    u.asked = true; meet('drifter');
+    u.asked = true;
   } else if (u.asked && far > DRIFTER.near + 2 * CELL) { u.asked = false; u.left = t; }   // (well clear, so skirting the edge isn't leaving)
+  if (started && far <= DRIFTER.portrait * CELL) meet('drifter');
   let speed = 0, face = null, thumb = !way;
   if (way) {
     const R = roadAt(way.s), ahead = Math.atan2(R.dz, -R.dx);   // (east is down the road's numbers)
