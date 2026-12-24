@@ -89,6 +89,10 @@ body:not(.playing) .wrecks{display:none}
 @keyframes modein{0%{opacity:0;transform:scale(1.4)}100%{opacity:1;transform:scale(1)}}
 /* Surge: a small label above the button on hover, styled like the side buttons' labels */
 #surge .tipup,#discharge .tipup{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:left;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
+/* what someone in the world says: over his head, in the tooltips' type, colours and border, with a tail (shout in main.js) */
+.bubble{position:fixed;left:0;top:0;z-index:1;padding:5px 7px 4px;font-size:8px;line-height:1.6;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none}
+.bubble::before,.bubble::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:7px solid transparent;border-bottom:0;border-top-color:#fff}
+.bubble::after{border-width:4.5px 4.5px 0;border-top-color:#2a2238}
 #surge:hover .tipup,#discharge:hover .tipup{opacity:1}
 .tipup .tipname{font-weight:normal;color:#2ee8ff}   /* Surge Blue */
 #discharge .tipup .tipname{color:#ff7a3a}   /* Discharge orange, as in the Info window */

@@ -2052,39 +2052,67 @@ function poseCoyote(u,t,flee,dt,moving=1) {
 }
 
 // ---------- Raging Roughneck: guards an oil derrick and throws pipe wrenches at the storm ----------
-// He paces a ring round his derrick, stopping now and then. When the storm comes near it he runs round to the side it's
-// on, squares up and throws, again and again. Shape and animation: roughneck.js. Numbers: ROUGHNECK in config.js.
+// They pace a ring round their derrick, evenly spaced, all stopping now and then. When the storm comes near, the closest
+// of them shouts, and any others within ROUGHNECK.call run with him to the side it's on, square up and throw, again and
+// again. Shape and animation: roughneck.js. Numbers: ROUGHNECK in config.js.
 const wrenches = [];   // in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
 const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 function moveRoughneck(g, u, dt, t) {
-  const p = g.position, N = u.job ??= { dir: 1, walk: true, left: 6, cd: .4, throwT: -1, move: 0, run: 0, alert: 0, look: 0 };
+  const p = g.position, N = u.job ??= { cd: .4 * Math.random(), throwT: -1, move: 0, run: 0, alert: 0, look: 0, until: -1 };
   u.skin ??= BASE.roughneck.userData.skin;
-  if (!N.home) {   // the nearest derrick is his; without one he guards the spot he stands on
+  if (!N.home) {   // the nearest derrick is his, shared with whoever else guards it; without one he guards the spot he stands on
     let best = null, bd = 25;
     for (const o of things) if (o.userData.type === 'derrick') { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); if (d < bd) { bd = d; best = o; } }
-    N.home = best ? { x: best.position.x, z: best.position.z, r: best.userData.r + 1.5, rig: best } : { x: p.x, z: p.z, r: 2.5 };
+    const post = (x, z, r, rig) => ({ x, z, r, rig, crew: [], slots: [], dir: 1, walk: true, left: 6, turn: Math.atan2(p.z - z, p.x - x) });
+    N.home = best ? best.userData.post ??= post(best.position.x, best.position.z, best.userData.r + 1.5, best) : post(p.x, p.z, 2.5);
+    N.home.crew.push(g); N.home.form = true;
   }
+  N.seen = t;
   const { home } = N, foot = W * 1.3,   // (measured from as far out as the storm grabs things, so a wide one doesn't take him by surprise)
     hx = p.x - home.x, hz = p.z - home.z, r = Math.hypot(hx, hz) || .01, at = Math.atan2(hz, hx);
-  const sx = st.p.x - p.x, sz = st.p.z - p.z, far = Math.hypot(sx, sz) - foot, near = Math.hypot(st.p.x - home.x, st.p.z - home.z) - foot;
-  const alert = started && near < ROUGHNECK.alert * (N.alarmed ? 1.15 : 1);
-  N.alarmed = alert;
+  const storm = (o) => Math.hypot(st.p.x - o.x, st.p.z - o.z) - foot, sx = st.p.x - p.x, sz = st.p.z - p.z, far = storm(p);
+  const here = home.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5);   // those not carried off or knocked out
+  const up = (o) => o.userData.job.until > t;
+  const notices = started && storm(home) < ROUGHNECK.alert * (up(g) ? 1.15 : 1) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < ROUGHNECK.alert - home.r);
+  if (notices) {
+    const mates = things.filter((o) => o !== g && o.userData.type === 'roughneck' && o.userData.job && Math.hypot(o.position.x - p.x, o.position.z - p.z) < ROUGHNECK.call * CELL + 2 * u.r);
+    if (!up(g) && !mates.some(up)) shout(g, 'Storm approaching! Protect the oil!');
+    if (!up(g) || !N.called) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
+    N.until = t + 3;
+  }
+  const alert = up(g);
+  if (!alert) N.called = false;
   N.cd -= dt;
+  // the crew's round: one shared turn, each man an equal share of the ring ahead of the last, in the order they stand
+  if (here.some(up)) home.form = true;
+  else if (home.form || home.slots.length !== here.length) {
+    const round = (o) => { const a = angleTo(home.turn, Math.atan2(o.position.z - home.z, o.position.x - home.x)); return a < -.01 ? a + Math.PI * 2 : a; };
+    home.form = false; home.turn = at; home.slots = [...here].sort((a, b) => round(a) - round(b));
+  }
+  if (here[0] === g && !here.some(up)) {
+    home.left -= dt;
+    if (home.left <= 0) { home.walk = !home.walk; home.left = home.walk ? 7 + Math.random() * 8 : 2.5 + Math.random() * 3; if (home.walk && Math.random() < .4) home.dir *= -1; }
+    if (home.walk) home.turn += home.dir * ROUGHNECK.walk / home.r * dt;
+  }
   let speed = 0, face = null, way = 0;
   if (N.throwT >= 0) face = Math.atan2(-sz, sx);
-  else if (alert) {
-    const off = angleTo(at, Math.atan2(st.p.z - home.z, st.p.x - home.x));
-    if (Math.abs(off) > (N.running ? .2 : .55) && !N.stuck) { N.running = true; way = Math.sign(off); speed = ROUGHNECK.run; }
+  else if (alert) {   // side by side facing the storm, in the order they stand round the ring
+    const to = Math.atan2(st.p.z - home.z, st.p.x - home.x), side = (o) => angleTo(to, Math.atan2(o.position.z - home.z, o.position.x - home.x));
+    const line = here.filter(up).sort((a, b) => side(a) - side(b)), off = angleTo(at, to + (line.indexOf(g) - (line.length - 1) / 2) * ROUGHNECK.apart / home.r);
+    if (Math.abs(off) > (N.running ? .08 : .3) && !N.stuck) { N.running = true; way = Math.sign(off); speed = ROUGHNECK.run * Math.min(1, .3 + Math.abs(off) * 2); }
     else {
       N.running = false; face = Math.atan2(-sz, sx);
       if (N.cd <= 0 && far < ROUGHNECK.range && Math.abs(angleTo(g.rotation.y, face)) < .35) { N.throwT = 0; N.thrown = false; }
     }
   } else {
     N.running = N.stuck = false;
-    N.left -= dt;
-    if (N.left <= 0) { N.walk = !N.walk; N.left = N.walk ? 7 + Math.random() * 8 : 2.5 + Math.random() * 3; if (N.walk && Math.random() < .4) N.dir *= -1; }
-    if (N.walk) { way = N.dir; speed = ROUGHNECK.walk; }
+    const off = angleTo(at, home.turn + home.slots.indexOf(g) * Math.PI * 2 / home.slots.length);
+    if (Math.abs(off) > (N.pacing ? .02 : .12) || home.walk) {
+      N.pacing = true;
+      const v = (home.walk ? home.dir * ROUGHNECK.walk : 0) + clamp(off * home.r * 1.5, -1, 1);   // keeping his place, or getting back to it
+      way = Math.sign(v) || 1; speed = Math.abs(v);
+    } else N.pacing = false;
   }
   if (way) {   // round the ring, easing back onto it if he's off it
     const cut = clamp((home.r - r) * .8, -1, 1);
@@ -2092,12 +2120,12 @@ function moveRoughneck(g, u, dt, t) {
     face = Math.atan2(-vz, vx);
     if ((N.look -= dt) <= 0) {   // what's in his way: things, and fences and buildings
       N.look = 2;
-      N.near = things.filter((o) => o !== g && o !== home.rig && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - home.x, o.position.z - home.z) < home.r + 3 + o.userData.r);
+      N.near = things.filter((o) => o !== home.rig && o.userData.type !== 'roughneck' && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - home.x, o.position.z - home.z) < home.r + 3 + o.userData.r);
     }
     const l = Math.hypot(vx, vz), nx = p.x + vx / l * .7, nz = p.z + vz / l * .7;
     const hit = N.near.some((o) => o.parent && Math.hypot(o.position.x - nx, o.position.z - nz) < o.userData.r + .3 && Math.hypot(o.position.x - p.x, o.position.z - p.z) > Math.hypot(o.position.x - nx, o.position.z - nz))
       || D.blocks(_sv2.set(nx, p.y + 1, nz), .3);
-    if (hit) { speed = 0; if (alert) N.stuck = true; else N.dir *= -1; }
+    if (hit) { speed = 0; if (alert) N.stuck = true; else home.dir *= -1; }
   }
   if (face !== null) {
     const off = angleTo(g.rotation.y, face), lim = (alert ? 7 : 3.4) * dt;
@@ -2117,7 +2145,7 @@ function moveRoughneck(g, u, dt, t) {
     N.throwT += dt;
     if (N.throwT >= THROW.release && !N.thrown) { N.thrown = true; u.wrench = false; N.let = true; }
     if (N.throwT >= THROW.reload) u.wrench = true;   // there's always another one behind his belt
-    if (N.throwT >= THROW.time) { N.throwT = -1; N.cd = ROUGHNECK.pause; }
+    if (N.throwT >= THROW.time) { N.throwT = -1; N.cd = ROUGHNECK.pause * (.8 + .4 * Math.random()); }
   }
   if (!N.let && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > ROUGHNECK.drawn) return;   // too far off to see him move
   if (N.let) { u.wrench = true; }
@@ -2159,8 +2187,25 @@ function updateWrenches(dt) {
     }
   }
 }
-function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; }
-// One by the derrick nearest the start that has room to walk round. Added after everything else and from numbers of its
+// a speech bubble over someone's head, following him (drawn like the action buttons' tooltips: .bubble in index.html)
+const bubbles = [], _bv = new THREE.Vector3();
+function shout(g, words) {
+  const el = document.createElement('div');
+  el.className = 'bubble'; el.textContent = words; el.style.visibility = 'hidden';
+  document.body.append(el);
+  bubbles.push({ el, g, until: performance.now() + ROUGHNECK.speech * 1000 });
+}
+function placeBubbles() {
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    if (performance.now() > b.until || !b.g.parent) { b.el.remove(); bubbles.splice(i, 1); continue; }
+    _bv.copy(b.g.position); _bv.y += 2.15; _bv.project(camera);
+    b.el.style.visibility = _bv.z > 1 ? 'hidden' : '';
+    b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
+  }
+}
+function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; }
+// Three by the derrick nearest the start that has room to walk round, evenly spaced. Added after everything else and from numbers of its
 // own, so nothing in the world (or in saved maps, which know things by their order) shifts.
 function placeRoughneck() {
   const rigs = things.filter((g) => g.userData.type === 'derrick').sort((a, b) => Math.hypot(a.position.x, a.position.z) - Math.hypot(b.position.x, b.position.z));
@@ -2169,8 +2214,11 @@ function placeRoughneck() {
   if (!rig) return;
   const keep = seed;
   seed = 18590;
-  const g = spawn('roughneck', rig.position.x + rig.userData.r + 1.5, rig.position.z, -Math.PI / 2);
-  g.userData.mapId = 't' + (things.length - 1) + ':roughneck';
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3, r = rig.userData.r + 1.5;
+    const g = spawn('roughneck', rig.position.x + Math.cos(a) * r, rig.position.z + Math.sin(a) * r, -a - Math.PI / 2);
+    g.userData.mapId = 't' + (things.length - 1) + ':roughneck';
+  }
   seed = keep;
 }
 
@@ -8823,6 +8871,7 @@ renderer.setAnimationLoop(() => {
   drawMinimap(real);
   drawZoneMap(real);
   if (impactNums.list.length) placeImpacts(real);
+  if (bubbles.length) placeBubbles();
   lookFx.render(camD);
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)

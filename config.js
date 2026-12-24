@@ -122,8 +122,11 @@ export const EDGES = {
 // The Raging Roughneck (roughneck.js; moveRoughneck in main.js). Metres, seconds and metres a second.
 export const ROUGHNECK = {
   damage: 0.04,     // a wrench that hits takes this share of the current level's growth
-  alert: 30,        // the storm this close to his derrick (measured from the edge of its pull) sets him off
+  alert: 36,        // the storm this close to his derrick (measured from the edge of its pull) sets him off
   range: 32,        // ...and he throws once it's this close to him
+  call: 2,          // the first to notice shouts, and others within this many ground squares of him join in
+  speech: 2.5,      // seconds his speech bubble stays up
+  apart: 2.6,       // between men standing side by side to throw
   pause: 1.1,       // between one throw and the next (the throw itself takes 1.2 s)
   speed: 24,        // how fast a wrench flies
   gravity: 14,
