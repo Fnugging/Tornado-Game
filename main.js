@@ -2079,7 +2079,7 @@ function moveRoughneck(g, u, dt, t) {
   const notices = started && !N.back && (up(g) || storm(home) < ROUGHNECK.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < ROUGHNECK.alert - home.r);
   if (notices) {
     const mates = things.filter((o) => o !== g && o.userData.type === 'roughneck' && o.userData.job && !o.userData.job.back && Math.hypot(o.position.x - p.x, o.position.z - p.z) < ROUGHNECK.call * CELL + 2 * u.r);
-    if (!up(g) && !mates.some(up) && !here.some(up)) shout(g, 'Storm approaching! Protect the oil!');
+    if (!up(g) && !mates.some(up) && !here.some(up)) shout(g, 'Storm approaching! Protect the drill!');
     if ((!up(g) || !N.called) && storm(home) < ROUGHNECK.alert) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
     N.until = t + 3;
   }
@@ -2212,7 +2212,7 @@ function updateWrenches(dt) {
     }
   }
 }
-// a speech bubble over someone's head, following him (drawn like the action buttons' tooltips: .bubble in index.html)
+// a speech bubble over someone's head, following him (.bubble in index.html)
 const bubbles = [], _bv = new THREE.Vector3();
 function shout(g, words) {
   const el = document.createElement('div');
