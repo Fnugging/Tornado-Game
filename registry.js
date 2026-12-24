@@ -10,7 +10,7 @@
 //   seeds: N           a procedural model: N seeds to start with; "Random seed" makes more
 // Anything the game has that isn't listed here shows under "Uncategorised", so add new models here (MODELS.md).
 
-export const CATEGORIES = ['Nature', 'Structures', 'Vehicles', 'Farm props', 'Beach', 'Mountains', 'Oil field', 'Animals & bones', 'Household junk', 'Debris pieces', 'Uncategorised'];
+export const CATEGORIES = ['Nature', 'Structures', 'Vehicles', 'Farm props', 'Beach', 'Mountains', 'Oil field', 'People', 'Animals & bones', 'Household junk', 'Debris pieces', 'Uncategorised'];
 
 const D = 'Debris pieces', H = 'Household junk';
 const DECAY = { variants: 3, labels: ['Sound', 'Weathered', 'Falling apart'] };
@@ -83,6 +83,8 @@ export const MODELS = [
   { id: 'thing:windmill', name: 'Stock windmill', cat: 'Structures', sub: 'Farm', seeds: 3 },
   { id: 'thing:derrick', name: 'Oil derrick', cat: 'Oil field', seeds: 3 },
   { id: 'thing:pumpjack', name: 'Pumpjack', cat: 'Oil field', seeds: 2 },
+  // People
+  { id: 'thing:roughneck', name: 'Raging Roughneck', cat: 'People' },
   // Animals & bones
   { id: 'thing:bear', name: 'Black bear', cat: 'Animals & bones', sub: 'Animals', variants: 2, labels: ['Black', 'Cinnamon'] },
   { id: 'thing:speedlimit', name: 'Speed limit 55', cat: 'Structures', sub: 'Roadside', variants: 3, labels: ['Faded', 'Three holes', 'Two holes'] },

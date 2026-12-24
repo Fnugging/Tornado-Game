@@ -33,6 +33,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 #zonetoast{position:fixed;left:50%;top:calc(24% - 59px);transform:translate(-50%,-100%);pointer-events:none}   /* the zone title: above SURGE! (.modes), with the same 14px gap SURGE! has to the alert list, so the three never overlap */
 #zonetoast .toast{font-size:24.8px;color:#e0b26a;text-shadow:3px 3px 0 #140e1c;transition:opacity 1.2s}   /* twice the alerts' size, sandy brown, a darker shadow to read over the sand */
 .toast{font-size:11px;text-shadow:2px 2px 0 #2a2238;opacity:0;transition:opacity .4s;text-align:center;white-space:nowrap}
+.toast.hurt{color:#ff2a2a;font-size:12.4px}   /* damage to the storm */
 .toast.cooldown{color:#ffe600;font-size:12.4px}   /* the warnings, the same size as the "now armed" notes */
 /* destruction announcements: bright orange, left of the funnel, the same size as the pickup list and pulsing like it */
 .wrecks{position:fixed;left:0;top:0;font-size:11px;line-height:2;color:#ff2a2a;text-shadow:2px 2px 0 #2a2238;white-space:nowrap;pointer-events:none;text-align:right}

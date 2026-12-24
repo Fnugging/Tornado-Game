@@ -5,7 +5,8 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK } from './config.js';
+import { roughneckGeometry, wrenchGeometry, wrenchMatrix, poseRoughneck, THROW, STRIDE } from './roughneck.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -2050,7 +2051,131 @@ function poseCoyote(u,t,flee,dt,moving=1) {
   }
 }
 
+// ---------- Raging Roughneck: guards an oil derrick and throws pipe wrenches at the storm ----------
+// He paces a ring round his derrick, stopping now and then. When the storm comes near it he runs round to the side it's
+// on, squares up and throws, again and again. Shape and animation: roughneck.js. Numbers: ROUGHNECK in config.js.
+const wrenches = [];   // in the air (the storm never picks these up)
+const _wm = new THREE.Matrix4();
+const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+function moveRoughneck(g, u, dt, t) {
+  const p = g.position, N = u.job ??= { dir: 1, walk: true, left: 6, cd: .4, throwT: -1, move: 0, run: 0, alert: 0, look: 0 };
+  u.skin ??= BASE.roughneck.userData.skin;
+  if (!N.home) {   // the nearest derrick is his; without one he guards the spot he stands on
+    let best = null, bd = 25;
+    for (const o of things) if (o.userData.type === 'derrick') { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); if (d < bd) { bd = d; best = o; } }
+    N.home = best ? { x: best.position.x, z: best.position.z, r: best.userData.r + 1.5, rig: best } : { x: p.x, z: p.z, r: 2.5 };
+  }
+  const { home } = N, foot = W * 1.3,   // (measured from as far out as the storm grabs things, so a wide one doesn't take him by surprise)
+    hx = p.x - home.x, hz = p.z - home.z, r = Math.hypot(hx, hz) || .01, at = Math.atan2(hz, hx);
+  const sx = st.p.x - p.x, sz = st.p.z - p.z, far = Math.hypot(sx, sz) - foot, near = Math.hypot(st.p.x - home.x, st.p.z - home.z) - foot;
+  const alert = started && near < ROUGHNECK.alert * (N.alarmed ? 1.15 : 1);
+  N.alarmed = alert;
+  N.cd -= dt;
+  let speed = 0, face = null, way = 0;
+  if (N.throwT >= 0) face = Math.atan2(-sz, sx);
+  else if (alert) {
+    const off = angleTo(at, Math.atan2(st.p.z - home.z, st.p.x - home.x));
+    if (Math.abs(off) > (N.running ? .2 : .55) && !N.stuck) { N.running = true; way = Math.sign(off); speed = ROUGHNECK.run; }
+    else {
+      N.running = false; face = Math.atan2(-sz, sx);
+      if (N.cd <= 0 && far < ROUGHNECK.range && Math.abs(angleTo(g.rotation.y, face)) < .35) { N.throwT = 0; N.thrown = false; }
+    }
+  } else {
+    N.running = N.stuck = false;
+    N.left -= dt;
+    if (N.left <= 0) { N.walk = !N.walk; N.left = N.walk ? 7 + Math.random() * 8 : 2.5 + Math.random() * 3; if (N.walk && Math.random() < .4) N.dir *= -1; }
+    if (N.walk) { way = N.dir; speed = ROUGHNECK.walk; }
+  }
+  if (way) {   // round the ring, easing back onto it if he's off it
+    const cut = clamp((home.r - r) * .8, -1, 1);
+    const vx = -Math.sin(at) * way + Math.cos(at) * cut, vz = Math.cos(at) * way + Math.sin(at) * cut;
+    face = Math.atan2(-vz, vx);
+    if ((N.look -= dt) <= 0) {   // what's in his way: things, and fences and buildings
+      N.look = 2;
+      N.near = things.filter((o) => o !== g && o !== home.rig && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - home.x, o.position.z - home.z) < home.r + 3 + o.userData.r);
+    }
+    const l = Math.hypot(vx, vz), nx = p.x + vx / l * .7, nz = p.z + vz / l * .7;
+    const hit = N.near.some((o) => o.parent && Math.hypot(o.position.x - nx, o.position.z - nz) < o.userData.r + .3 && Math.hypot(o.position.x - p.x, o.position.z - p.z) > Math.hypot(o.position.x - nx, o.position.z - nz))
+      || D.blocks(_sv2.set(nx, p.y + 1, nz), .3);
+    if (hit) { speed = 0; if (alert) N.stuck = true; else N.dir *= -1; }
+  }
+  if (face !== null) {
+    const off = angleTo(g.rotation.y, face), lim = (alert ? 7 : 3.4) * dt;
+    g.rotation.y += clamp(off, -lim, lim);
+    speed *= Math.max(0, Math.cos(off));
+  }
+  u.speed = (u.speed ?? 0) + (speed - (u.speed ?? 0)) * (1 - Math.exp(-9 * dt));
+  if (u.speed < .02) u.speed = 0;
+  const go = u.speed * dt, k = 1 - Math.exp(-8 * dt);
+  p.x += Math.cos(g.rotation.y) * go; p.z -= Math.sin(g.rotation.y) * go;
+  p.y = Math.max(0, heightAt(p.x, p.z));
+  N.move += (Math.min(1, u.speed / ROUGHNECK.walk) - N.move) * k;
+  N.run += (clamp((u.speed - ROUGHNECK.walk) / (ROUGHNECK.run - ROUGHNECK.walk), 0, 1) - N.run) * k;
+  N.alert += ((alert ? 1 : 0) - N.alert) * k;
+  u.ph += go / (STRIDE.walk + (STRIDE.run - STRIDE.walk) * N.run);
+  if (N.throwT >= 0) {
+    N.throwT += dt;
+    if (N.throwT >= THROW.release && !N.thrown) { N.thrown = true; u.wrench = false; N.let = true; }
+    if (N.throwT >= THROW.reload) u.wrench = true;   // there's always another one behind his belt
+    if (N.throwT >= THROW.time) { N.throwT = -1; N.cd = ROUGHNECK.pause; }
+  }
+  if (!N.let && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > ROUGHNECK.drawn) return;   // too far off to see him move
+  if (N.let) { u.wrench = true; }
+  poseRoughneck(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, alert: N.alert });
+  if (N.let) { N.let = false; g.updateMatrixWorld(); throwWrench(_wm.multiplyMatrices(g.matrixWorld, wrenchMatrix(new THREE.Matrix4()))); u.wrench = false; }
+}
+const _sv2 = new THREE.Vector3();
+// a wrench leaves his hand, aimed at where the storm will be: turn hard enough and it misses
+function throwWrench(from) {
+  const m = new THREE.Mesh(BASE[shape('wrench', wrenchGeometry)], objMat);
+  m.castShadow = true;
+  from.decompose(m.position, m.quaternion, m.scale); m.scale.setScalar(1);
+  const dist = Math.hypot(st.p.x - m.position.x, st.p.z - m.position.z), T = clamp(dist / ROUGHNECK.speed, .35, 2.2), G = ROUGHNECK.gravity;
+  const x = st.p.x + st.v.x * T * .85, z = st.p.z + st.v.z * T * .85, y = st.base + Math.min(H * .45, 2 + H * .12);
+  m.userData = { t: 0, v: new THREE.Vector3((x - m.position.x) / T, (y - m.position.y) / T + G * T / 2, (z - m.position.z) / T), spin: -15 };
+  scene.add(m);
+  wrenches.push(m);
+}
+function updateWrenches(dt) {
+  for (let i = wrenches.length - 1; i >= 0; i--) {
+    const m = wrenches[i], u = m.userData, p = m.position;
+    u.t += dt;
+    p.addScaledVector(u.v, dt); p.y -= ROUGHNECK.gravity * dt * dt / 2; u.v.y -= ROUGHNECK.gravity * dt;
+    m.rotateZ(u.spin * dt);
+    const hf = clamp((p.y - st.base) / H, 0, 1);
+    if (!u.spent && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
+      u.spent = true;
+      const i0 = Math.min(MASS.length - 2, Math.floor(st.lvl));
+      shrink(ROUGHNECK.damage * (MASS[i0 + 1] - MASS[i0]));
+      st.shake = Math.max(st.shake, .55);
+      D.fx('clang', p, .8); D.fx('sparks', p, 1);
+      toast('HIT BY A WRENCH!', 'hurt');
+      const a = Math.atan2(p.z - st.p.z, p.x - st.p.x) + (Math.random() - .5);
+      u.v.set(Math.cos(a) * 9, 5, Math.sin(a) * 9); u.spin = 20;
+    }
+    if (p.y <= Math.max(0, heightAt(p.x, p.z)) + .08 || u.t > 6) {   // spent: it bites into the dirt and is gone
+      if (u.t <= 6) D.fx('dust', p, 1);
+      scene.remove(m); wrenches.splice(i, 1);
+    }
+  }
+}
+function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; }
+// One by the derrick nearest the start that has room to walk round. Added after everything else and from numbers of its
+// own, so nothing in the world (or in saved maps, which know things by their order) shifts.
+function placeRoughneck() {
+  const rigs = things.filter((g) => g.userData.type === 'derrick').sort((a, b) => Math.hypot(a.position.x, a.position.z) - Math.hypot(b.position.x, b.position.z));
+  const roomy = (d) => !things.some((o) => o !== d && o.userData.r >= .45 && Math.hypot(o.position.x - d.position.x, o.position.z - d.position.z) < d.userData.r + 2.2 + o.userData.r);
+  const rig = rigs.find(roomy) ?? rigs[0];
+  if (!rig) return;
+  const keep = seed;
+  seed = 18590;
+  const g = spawn('roughneck', rig.position.x + rig.userData.r + 1.5, rig.position.z, -Math.PI / 2);
+  g.userData.mapId = 't' + (things.length - 1) + ':roughneck';
+  seed = keep;
+}
+
 const TYPES = {
+  roughneck: { req:ROUGHNECK.lift, gain:5, r:.45, build:()=>[P(shape('roughneck',roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -5126,6 +5251,7 @@ function buildWorld() {
   D.finalize();
   prepareBirds();
   things.forEach((g,i)=>{g.userData.mapId="t"+i+":"+g.userData.type;});
+  placeRoughneck();
 }
 
 // The old gas station by the highway (gasstation.js has the models and the layout): the store facing the road, the
@@ -6636,7 +6762,7 @@ function pluck(g, reach) {
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set(['tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
+const NO_AMMO = new Set(['roughneck', 'tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
 const kept = [];
 function collected(type, entry) {
   if (entry && NOT_HELD.has(type)) tally.razed++;   // (swallowed whole; what's built of pieces is counted when it's wrecked)
@@ -6900,7 +7026,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -7290,7 +7416,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
@@ -7377,7 +7503,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'meat', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'meat', 'grain']],
   ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
@@ -8340,6 +8466,7 @@ function step(dt, t) {
     const g = things[i], u = g.userData;
     if(u.editorHidden)continue;
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
+    if (u.type === 'roughneck') { moveRoughneck(g, u, dt, t); if (u.req > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
     if (u.pivots && u.type === 'pumpjack') pump(u, dt);
@@ -8404,6 +8531,7 @@ function step(dt, t) {
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
+  updateWrenches(dt);
   updateSmoke(dt);
   updateTrain(dt);
   signal(crossing,train,dt,g=>things.includes(g));
@@ -8718,6 +8846,7 @@ function resetEnvironment() {
   pulled.length = 0;
   for (const m of shots) dropMesh(m);
   shots.length = 0;
+  clearWrenches();
   for (const m of tossed) dropMesh(m);
   tossed.length = 0;
   clearDebris();
@@ -8770,7 +8899,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
@@ -8846,7 +8975,7 @@ function modelRig(id, opt = {}) {
   if (kind !== 'thing' || !T) return null;
   const { parts } = modelBuild(id, opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
-  if (!hasLegs && !hasPivots && name !== 'tumbleweed') return null;
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && name !== 'roughneck') return null;
   const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
   if (name === 'sedan' || name === 'truck') {
     const axles = hinge(m, parts, T.pivots);
@@ -8865,6 +8994,18 @@ function modelRig(id, opt = {}) {
   if (name==='windmill'){
     u.pivots=hinge(m,parts,T.pivots);
     return {object:m,what:'Turning wind wheel',tick:dt=>turnMill(u,dt)};
+  }
+  if (name === 'roughneck') {   // each animation in turn: 4 s idle, 4 s walk, 3 s run, two throws
+    u.skin = BASE.roughneck.userData.skin;
+    let time = 0, moving = 0, run = 0;
+    return { object: m, what: 'Idle, walk, run, throw', tick: (dt) => {
+      time = (time + dt) % 14;
+      const k = 1 - Math.exp(-8 * dt), walks = time > 4 && time < 11, runs = time > 8 && time < 11, th = time > 11.3 ? (time - 11.3) % 1.35 : -1;
+      moving += (+walks - moving) * k; run += (+runs - run) * k;
+      u.ph += dt * (ROUGHNECK.walk + (ROUGHNECK.run - ROUGHNECK.walk) * run) * moving / (STRIDE.walk + (STRIDE.run - STRIDE.walk) * run);
+      u.wrench = !(th >= THROW.release && th < THROW.reload);
+      poseRoughneck(m, u, { t: time, moving, run, throwing: th > THROW.time ? -1 : th, alert: time > 11 ? 1 : 0 });
+    } };
   }
   if (name==='bear') {
     u.pivots=hinge(m,parts,T.pivots);
