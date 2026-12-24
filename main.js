@@ -8743,6 +8743,7 @@ function updateHitcher(dt) {
   seed = keep; placed.pop();
   m.userData.mapId = 'drifter' + (++hitcher.n);
   m.userData.way = { s, off: 3.7, want: 3.7, wait: DRIFTER.stop[1], look: 0 };
+  m.position.set(R.x + R.dz * 3.7, 0, R.z - R.dx * 3.7);   // (there from the first frame: made at the middle of the map, he'd be beside a storm that's just starting)
   m.rotation.y = Math.atan2(R.dz, -R.dx);
 }
 const HITCH_AT = roadNear(...GAS.SITE.at(0, 0)).p.s + DRIFTER.stop[0];
