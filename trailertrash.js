@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, tailor, blendVal, keyed, bend } from './people.js';
 
-const [PALE, PALE2, PALE3] = [0xf0cdb2, 0xe6bd9f, 0xd9ab8c].map(hue);
 const [TAN, TAN2, TAN3, FLUSH] = [0xb9764c, 0xa8683f, 0x955a35, 0xb8503c].map(hue);
-const [HAIR, HAIR2, HAIR3] = [0x5c3a20, 0x4a2d18, 0x704a2b].map(hue);
+const [HAIR, HAIR2, HAIR3, ROOT] = [0xe0b95a, 0xc99d42, 0xf0d282, 0xa67c34].map(hue);
+const [TASH, TASH2, CHEST, CHEST2] = [0xdcb04e, 0xb98b38, 0x7d5426, 0xa87c3a].map(hue);
 const [EYE, INK, TEETH] = [0xf2e9d6, 0x17120f, 0xe2d6b4].map(hue);
 const [TANK, TANK2, HEM, STAIN, MUSTARD] = [0xe2dccb, 0xd2cbb6, 0xb9b098, 0x8f7a50, 0xb98a2e].map(hue);
 const GREEN = [0x2f8048, 0x29733f, 0x236537, 0x1b4f2b].map(hue);
@@ -14,6 +14,8 @@ const [YELLOW, YELLOW2, CORD] = [0xf4c531, 0xe0b024, 0xe9e4d4].map(hue);
 const [SHOE, SHOE2, SCUFF, BLACK, SOLE] = [0xd8d1bd, 0xc3baa2, 0x7d6d50, 0x1b1a1c, 0xa79d86].map(hue);
 const [GOLD, GOLD2] = [0xf2c14a, 0xc8922a].map(hue);
 const [SILVER, SILVER2, RED, RED2] = [0xd5dadd, 0xa9b0b5, 0xcf2420, 0xab1a18].map(hue);
+const [FUR, FACE] = [0x5a3318, 0xe3b27c].map(hue);
+const [PINK, PINK2, FRAME] = [0xff3d9a, 0xd92478, 0x1a1a20].map(hue), SHEEN = [0x2a3fd0, 0x1f9fe0, 0x2fd6b0, 0xf5c33a, 0xf0612e].map(hue);
 const [HEART, SHAFT] = [0xd4202a, 0x2a2430].map(hue);
 
 // his trunk: thin in the chest, with a beer belly hanging over his waistband: [height, middle, front, back, half width, squareness]
@@ -26,9 +28,8 @@ const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? 
 // the seat of his sweatpants goes with each leg, more so lower down and further out
 const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 
-// his arms, shoulder to wrist: [height, middle, front, back, out, half width]. Above the sleeve line he's never seen the sun
-const SLEEVE = 1.352;
-const ARM = [[1.531, 0, .032, .034, .19, .038], [1.517, 0, .049, .051, .2, .051], [1.482, 0, .061, .063, .211, .057], [1.432, 0, .064, .065, .222, .057], [SLEEVE + .001, .003, .06, .061, .236, .055], [SLEEVE, .003, .06, .061, .236, .055], [1.3, .004, .057, .057, .245, .052],
+// his arms, shoulder to wrist: [height, middle, front, back, out, half width]
+const ARM = [[1.531, 0, .032, .034, .19, .038], [1.517, 0, .049, .051, .2, .051], [1.482, 0, .061, .063, .211, .057], [1.432, 0, .064, .065, .222, .057], [1.352, .003, .06, .061, .236, .055], [1.3, .004, .057, .057, .245, .052],
   [1.25, .003, .051, .053, .253, .048], [1.2, .001, .047, .05, .262, .046], [1.15, .004, .051, .049, .266, .047], [1.1, .007, .054, .051, .27, .048], [1.045, .011, .048, .045, .275, .043], [.99, .015, .037, .035, .28, .033], [.955, .018, .033, .031, .283, .028]];
 
 const tank = (p) => {   // sweat, dust and dinner
@@ -37,34 +38,49 @@ const tank = (p) => {   // sweat, dust and dinner
   return lerp3(c, MUSTARD, clamp(1.6 * near(p, .235, 1.21, -.055, .045) + 1.3 * near(p, .2, 1.28, -.035, .03), 0, .8));
 };
 const sweats = (p, i, k) => { const d = .5 * patch(p, 5) + .5 * patch(V(p.x * 1.6, p.y * 1.5, p.z * 1.6), 2); return lerp3(GREEN[fleck(i, k) < 4 ? 1 : 0], GREEN[3], clamp((d - .45) * 1.2 + .5 * near(p, .11, .5, Math.sign(p.z) * .1, .1), 0, .75)); };
-const pale = (p, i, k) => fleck(i, k) < 3 ? PALE2 : PALE;
 const tanned = (p, i, k) => fleck(i, k) < 4 ? TAN2 : TAN;
 const shoe = (p, i, k) => lerp3(fleck(i, k) < 4 ? SHOE2 : SHOE, SCUFF, clamp((patch(V(p.x * 2, p.y * 2, p.z * 2), 6) - .33) * 2 + (.055 - p.y) * 9, 0, .8));
 
 export function trailertrashGeometry() {
-  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on, panel } = tailor(b, TRUNK, seatAt, HEM);
+  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on } = tailor(b, TRUNK, seatAt, HEM);
   const box = (c, u, v, s) => ({ c, pts: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => { const p = c.clone().addScaledVector(u, i).addScaledVector(v, j); p.s = s; return p; }) });
   const at = (x, y, z, s) => { const p = V(x, y, z); p.s = s; return p; };
   const row = (y) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const A = TRUNK[i - 1], C = TRUNK[i], k = (y - A[0]) / (C[0] - A[0]); return A.map((v, j) => v + (C[j] - v) * k); };
   const shell = (y, off, n = 16) => { const [, cx, f, bk, w, sq] = row(y), R = ring(y, cx, 0, f + off, bk + off, w + off, boneAt(y), n, sq); for (const p of R.pts) p.s = seatAt(y, p.z); return R; };
 
-  // ---- bare skin: a strip of belly under the shirt, and the pale chest, shoulders and back above it ----
-  loft([shell(.975, 0), shell(1.04, 0), shell(1.08, 0)], pale, [false, false]);
-  loft([shell(1.32, 0), ...TRUNK.slice(10).map(([y, cx, f, bk, w, sq]) => ring(y, cx, 0, f, bk, w, boneAt(y), 16, sq))], (p, i, k) => p.y > 1.53 ? PALE2 : pale(p, i, k), [false, true]);
+  // ---- bare skin: a strip of belly under the shirt, and the chest, shoulders and back above it ----
+  loft([shell(.975, 0), shell(1.04, 0), shell(1.08, 0)], tanned, [false, false]);
+  loft([shell(1.21, 0), shell(1.25, 0), shell(1.32, 0), ...TRUNK.slice(10).map(([y, cx, f, bk, w, sq]) => ring(y, cx, 0, f, bk, w, boneAt(y), 16, sq))], tanned, [false, true]);
 
   // ---- tank top: stretched over the belly, a low scoop front and back, and two straps ----
-  loft([shell(1.052, .003, 18), shell(1.054, .012, 18), shell(1.072, .012, 18), shell(1.1, .01, 18), shell(1.17, .009, 18), shell(1.235, .009, 18), shell(1.3, .009, 18), shell(1.345, .009, 18), shell(1.347, .001, 18)],
+  const rim = (y, off) => { const R = shell(y, off, 18), w = Math.max(...R.pts.map((p) => p.z)); for (const p of R.pts) p.y -= .075 * clamp((Math.abs(p.z) / w - .84) / .16, 0, 1); return R; };
+  loft([shell(1.052, .003, 18), shell(1.054, .012, 18), shell(1.072, .012, 18), shell(1.1, .01, 18), shell(1.17, .009, 18), shell(1.235, .009, 18), shell(1.3, .009, 18), rim(1.345, .009), rim(1.347, .001)],
     (p, i, k) => i < 3 || i === 8 ? HEM : tank, [false, false]);
-  for (const side of [1, -1]) for (const s of [1, -1]) {
-    panel([[1.34, s * .02, s * .178], [1.362, s * .052, s * .166], [1.39, s * .068, s * .15], [1.42, s * .076, s * .138], [1.455, s * .08, s * .132]], side, .0095, () => tank, 3);
-  }
+  // each strap is one band from the front of the shirt over the shoulder to the back, lying on him all the way, with a sewn edge
+  const inside = (x, y, z) => { if (y > 1.556) return false; const [, cx, f, bk, w, sq] = row(y), n = 2 / sq; return Math.abs((x - cx) / (x > cx ? f : bk)) ** n + Math.abs(z / w) ** n < 1; };
+  const over = (a, z, off) => { let d = .02; const c = Math.cos(a), q = Math.sin(a); while (d < .2 && inside(c * d, 1.46 + q * d, z)) d += .001; return at(c * (d + off), 1.46 + q * (d + off), z, one('chest')); };
+  const UP = [[1.337, .012, .19], [1.352, .036, .18], [1.37, .056, .168], [1.392, .071, .157], [1.418, .081, .149], [1.442, .086, .145]], TURN = 12;
   for (const s of [1, -1]) {
-    const pts = [[1.44, 1], [1.49, 1]].map(([y, d]) => on(y, s * .106, d, .009));
-    pts.push(at(.055, 1.54, s * .111, one('chest')), at(.005, 1.556, s * .113, one('chest')), at(-.05, 1.545, s * .111, one('chest')), ...[1.49, 1.44].map((y) => on(y, s * .106, -1, .009)));
-    loft(pts.map((c, i) => {
-      const a = pts[Math.max(0, i - 1)], d = pts[Math.min(pts.length - 1, i + 1)], dir = d.clone().sub(a).setZ(0).normalize(), n = V(dir.y, -dir.x, 0); if (n.dot(V(c.x, .05, 0)) < 0) n.negate();
-      return box(c, n.multiplyScalar(.004), V(0, 0, .026), c.s);
-    }), () => tank);
+    const lay = (off) => {
+      const across = (z0, z1, f) => [0, .1, .37, .63, .9, 1].map((k) => f(s * (z0 + (z1 - z0) * k), k === 0 || k === 1 ? off - .003 : off));
+      const side = (d) => UP.map(([y, z0, z1]) => across(z0, z1, (z, o) => { const p = on(y, z, d, o); p.s = boneAt(y); return p; }));
+      const top = Array.from({ length: TURN + 1 }, (_, i) => { const a = i / TURN * Math.PI, k = Math.sin(a); return across(.087 + .006 * k, .144 - .008 * k, (z, o) => over(a, z, o)); });
+      return [...side(1), ...top, ...side(-1).reverse()];
+    };
+    const P = lay(.0105), I = lay(.001), R = P.length - 1, mid = V(0, 1.4, 0);
+    for (let i = 1; i <= R; i++) {
+      for (let j = 1; j < 6; j++) { const c = P[i][j].clone().add(P[i - 1][j - 1]).multiplyScalar(.5).sub(mid).setZ(0); b.quad(P[i - 1][j - 1], P[i - 1][j], P[i][j], P[i][j - 1], j === 1 || j === 5 ? HEM : tank(P[i][j]), c); }
+      for (const [j, q] of [[0, -1], [5, 1]]) b.quad(P[i - 1][j], P[i][j], I[i][j], I[i - 1][j], HEM, V(0, 0, q * s));
+    }
+  }
+
+  // ---- a bit of chest hair: short curls in the middle of his chest, thinning out to the sides ----
+  for (let i = 0; i < 74; i++) {
+    const n = (k) => { const v = Math.sin(i * 12.99 + k * 78.2) * 43758.5; return v - Math.floor(v); };
+    const y = 1.352 + .098 * n(1), z = (n(2) + n(3) - 1) * (.03 + .035 * (y - 1.352) / .098), t = (n(4) - .5) * 1.1 - z * 14, l = .02 + .012 * n(5), w = .0016;
+    const c = Math.cos(t), q = Math.sin(t), p = (a, e, o) => on(y - c * a + q * e, z + q * a + c * e, 1, o);
+    b.quad(p(0, -w, .0015), p(0, w, .0015), p(l * .6, w, .006), p(l * .6, -w, .006), i % 3 ? CHEST : CHEST2, V(1, 0, 0));
+    b.tri(p(l * .6, -w, .006), p(l * .6, w, .006), p(l, w * 3.2, .003), i % 3 ? CHEST : CHEST2, V(1, 0, 0));
   }
 
   // ---- the gold chain: loose round the neck, hanging down onto his chest ----
@@ -108,10 +124,10 @@ export function trailertrashGeometry() {
     for (let j = 0; j < 4; j++) tie([[.128 - j * .018, .0005, -.024], [.128 - j * .018, .005, 0], [.128 - j * .018, .0005, .024]]);
     for (const d of [1, -1]) tie([[.066, .005, 0], [.074, .013, d * .02], [.062, .01, d * .034], [.057, .006, d * .018], [.066, .005, 0]]);
 
-    // ---- arm: bare; pale to the sleeve line, tanned below it ----
+    // ---- arm: bare ----
     const bones = (y) => y > 1.27 ? one(arm) : y > 1.24 ? mix(arm, fore, .15) : y > 1.19 ? mix(arm, fore, .5) : y > 1.14 ? mix(arm, fore, .85) : y > .97 ? one(fore) : mix(fore, hand, .5);
     loft([...ARM.map(([y, x, f, bk, z, w]) => ring(y, x, s * z, f, bk, w, bones(y), 12, .95)), ring(.925, .026, s * .293, .042, .038, .026, one(hand), 12, .95), ring(.89, .036, s * .305, .05, .044, .022, one(hand), 12, .95), ring(.866, .038, s * .306, .044, .04, .018, one(hand), 12, .95)],
-      (p, i, k) => p.y > SLEEVE ? pale(p, i, k) : tanned(p, i, k), [true, false]);
+      tanned, [true, false]);
     const finger = (pts, r) => rod(pts.map(([x, y, z]) => [x, y, s * z]), r, one(hand), (p, i, k) => i === 1 ? TAN2 : fleck(i, k) < 3 ? TAN3 : TAN);
     for (let j = 0; j < 4; j++) {
       const x = GRIP[0] + (1.5 - j) * .0215, r = .0105 - (j === 3 ? .0015 : 0);
@@ -157,7 +173,7 @@ export function trailertrashGeometry() {
     H(1.718, .018, .084, .11, .079), H(1.744, .018, .08, .112, .078), H(1.764, .018, .088, .112, .078), H(1.79, .014, .088, .108, .076), H(1.815, .008, .072, .09, .064),
   ], (p, i, k, n) => {
     const m = front(k, n), base = p.y < 1.67 && m < 6 ? TAN3 : fleck(i, k) < 4 ? TAN2 : TAN;
-    if (m >= 5 && p.y > 1.7) return HAIR2;
+    if (m >= 5 && p.y > 1.7) return ROOT;
     return (q) => lerp3(base, FLUSH, clamp(1.1 * near(q, .09, 1.692, Math.sign(q.z) * .05, .042), 0, .6));
   });
   bar([[-.004, .028, .012, .009], [.01, .01, .028, .012], [.022, -.003, .02, .016]], hd, (p, i, k) => fleck(i, k) < 4 ? TAN2 : TAN, [.093, 1.708, 0]);
@@ -168,23 +184,70 @@ export function trailertrashGeometry() {
     blob(.093, 1.735, s * .0355, .0125, .0105, .0175, hd, EYE, 8, 4);
     blob(.1045, 1.734, s * .0325, .0035, .006, .006, hd, INK, 6, 2);
     loft([[.0165, 1.7395, .101], [.036, 1.7445, .101], [.056, 1.7455, .0915]].map(([z, y, x]) => { const c = at(x, y, s * z, hd); return box(c, V(.009, 0, 0), V(0, .0055, 0), hd); }), () => TAN3);
-    loft([[.01, 1.7515, .1095], [.022, 1.7565, .11], [.044, 1.765, .105], [.064, 1.7655, .09]].map(([z, y, x], i) => { const c = at(x + .003, y, s * z, hd); return box(c, V(.0085, 0, 0), V(0, [.006, .008, .0065, .0035][i], 0), hd); }), () => HAIR2);
+    loft([[.01, 1.7515, .1095], [.022, 1.7565, .11], [.044, 1.765, .105], [.064, 1.7655, .09]].map(([z, y, x], i) => { const c = at(x + .003, y, s * z, hd); return box(c, V(.0085, 0, 0), V(0, [.006, .008, .0065, .0035][i], 0), hd); }), () => TASH2);
     // the moustache's half: thick under the nose, drooping past the corner of his mouth
-    loft([[0, 1.6765, .111, .009], [.014, 1.677, .1105, .0115], [.028, 1.6715, .106, .0115], [.039, 1.659, .0985, .01], [.0435, 1.642, .092, .0065], [.0435, 1.631, .088, .002]].map(([z, y, x, h]) => { const c = at(x, y, s * z, hd); return box(c, V(.011, 0, 0), z > .035 ? V(0, h * .5, s * h) : V(0, h, 0), hd); }), (p, i, k) => fleck(i, k) < 5 ? HAIR2 : HAIR);
+    loft([[0, 1.6765, .111, .009], [.014, 1.677, .1105, .0115], [.028, 1.6715, .106, .0115], [.039, 1.659, .0985, .01], [.0435, 1.642, .092, .0065], [.0435, 1.631, .088, .002]].map(([z, y, x, h]) => { const c = at(x, y, s * z, hd); return box(c, V(.011, 0, 0), z > .035 ? V(0, h * .5, s * h) : V(0, h, 0), hd); }), (p, i, k) => fleck(i, k) < 5 ? TASH2 : TASH);
   }
   blob(.0995, 1.65, 0, .0115, .0135, .023, hd, INK, 8, 3);   // his mouth, hanging open under it
   blob(.103, 1.658, 0, .009, .0042, .018, hd, TEETH, 6, 2);
 
-  // ---- the mullet: feathered and short on top, long down the back ----
-  const lock = (p, i, k) => [HAIR, HAIR2, HAIR, HAIR3][(k + (fleck(i, k) < 3 ? 1 : 0)) % 4];
-  loft([[1.742, .012, .078, .118, .0835], [1.77, .012, .1, .12, .0875], [1.803, .008, .101, .119, .088], [1.835, .002, .088, .108, .079], [1.858, -.004, .058, .08, .056], [1.868, -.008, .018, .026, .018]].map(([y, x, f, bk, w], i) => {
-    const R = ring(y, x, 0, f, bk, w, hd, 20, .95); R.pts.forEach((p, k) => { const e = clamp((p.x - .02) / .08, 0, 1); p.y += e * [.056, .042, .02, .008, .002, 0][i]; if (i > 0 && i < 4 && k % 2) { p.x *= 1.045; p.z *= 1.045; } }); return R;
+  // ---- the mullet: one shell of hair from the crown to its ragged ends, drawing back behind his ears on the way down ----
+  const lock = (p, i, k) => [HAIR, HAIR2, HAIR3, HAIR, HAIR2, HAIR][(k * 5 + (k >> 2) + (fleck(i >> 1, k) < 2 ? 1 : 0)) % 6];   // (in long strands)
+  loft([   // [height, middle, front, back, half width, how much it follows his head, how far the front rises to his hairline]
+    [1.868, -.008, .02, .03, .02, 1, 0], [1.862, -.006, .046, .066, .046, 1, 0], [1.848, -.002, .073, .092, .067, 1, .002], [1.828, .003, .089, .107, .08, 1, .008], [1.803, .007, .098, .115, .0865, 1, .018], [1.775, .009, .096, .118, .0885, 1, .034], [1.75, .008, .085, .119, .0885, 1, .052],
+    [1.726, -.03, .05, .083, .0885, 1, .02], [1.7, -.05, .032, .065, .0885, 1, 0], [1.67, -.056, .03, .063, .0895, .95, 0], [1.64, -.061, .028, .063, .0915, .85, 0], [1.605, -.069, .026, .062, .095, .7, 0], [1.57, -.08, .024, .06, .098, .5, 0], [1.535, -.093, .022, .056, .099, .35, 0], [1.5, -.106, .019, .051, .097, .25, 0], [1.468, -.117, .015, .043, .09, .2, 0], [1.44, -.125, .01, .033, .078, .15, 0],
+  ].map(([y, x, f, bk, w, k, rise], i) => {
+    const R = ring(y, x, 0, f, bk, w, k === 1 ? hd : mix('chest', 'head', k), 24, .95);
+    R.pts.forEach((p, j) => {
+      p.y += clamp((p.x - .02) / .075, 0, 1) * rise;
+      const g = j % 2 ? clamp((i - 3) / 7, 0, 1) : 0;   // the locks part more and more toward the ends
+      p.x += .005 * g * (p.x < x ? 1 : 0); p.z *= 1 - .045 * g;
+      if (i > 14) p.y -= [.012, .03][i - 15] * (j % 2 ? 0 : 1 + .5 * Math.sin(j * 2.3));
+    });
+    return R;
   }), lock, [true, true]);
-  for (const [z, y, r] of [[.05, 1.822, .02], [.022, 1.836, .024], [-.012, 1.842, .026], [-.045, 1.828, .022]]) blob(.074 - Math.abs(z) * .3, y, z, .034, .024, r, hd, lock, 7, 4);   // the fringe, swept up
-  for (const s of [1, -1]) loft([[1.762, .013, .02], [1.725, .0125, .017], [1.69, .01, .013], [1.678, .004, .006]].map(([y, w, l]) => { const c = at(.034, y, s * .0775, hd); return box(c, V(l, 0, 0), V(0, 0, w * .6), hd); }), () => HAIR2);   // sideburns
-  loft([[1.79, -.045, .03, .076, .081, 1], [1.735, -.052, .034, .08, .088, 1], [1.67, -.06, .03, .076, .092, 1], [1.61, -.068, .026, .07, .096, .75], [1.56, -.082, .024, .066, .1, .5], [1.515, -.1, .022, .058, .102, .3], [1.475, -.114, .018, .05, .096, .2], [1.445, -.126, .012, .036, .078, .15]].map(([y, x, f, bk, w, k], i) => {
-    const R = ring(y, x, 0, f, bk, w, k === 1 ? hd : mix('chest', 'head', k), 18, .9); R.pts.forEach((p, j) => { if (j % 2 && i > 1) { p.x -= .006; p.y -= i > 5 ? .018 : 0; } }); return R;
-  }), lock, [true, true]);
+  // sideburns, growing out of it in front of each ear and thinning to a point
+  for (const s of [1, -1]) loft([[1.79, .032, .0805, .0055, .03], [1.768, .031, .0815, .0062, .028], [1.745, .031, .0808, .0062, .0235], [1.722, .0325, .0795, .0058, .0185], [1.7, .034, .0785, .005, .014], [1.68, .036, .0772, .0038, .009], [1.665, .038, .076, .0015, .003]]
+    .map(([y, x, z, w, l]) => { const c = at(x, y, s * z, hd); return box(c, V(l, 0, 0), V(0, 0, w), hd); }), (p, i, k) => i > 4 ? HAIR2 : lock(p, i, k + i));
+  // the bangs: one wall of hair standing straight up off his forehead, combed into ridges, sloping back down to the crown behind
+  {
+    const N = 26, A = 1.28;
+    const cols = Array.from({ length: N + 1 }, (_, i) => {
+      const u = i / N * 2 - 1, a = u * A, c = Math.cos(a), q = Math.sin(a), ridge = i % 2 ? .0035 : 0, top = 1.922 - .062 * Math.abs(u) ** 2.6 + (i % 2 ? .009 : -.004);
+      const p = (r, y) => at(.004 + (.1 * r + ridge * (r > .9 ? 1 : 0)) * c, y, (.087 * r + ridge * (r > .9 ? 1 : 0)) * q, hd);
+      return [p(1, 1.79), p(1.01, 1.79 + (top - 1.79) * .4), p(1.01, 1.79 + (top - 1.79) * .75), p(.99, top), p(.84, top - .012), p(.68, 1.858 + (top - 1.858) * .5), p(.5, 1.838)];
+    });
+    const tone = (i, j) => j < 2 ? (i % 4 ? HAIR2 : ROOT) : j === 2 ? (i % 4 ? HAIR : HAIR2) : j === 3 || j === 4 ? HAIR3 : i % 3 ? HAIR : HAIR2;
+    for (let i = 1; i <= N; i++) for (let j = 1; j < 7; j++) {
+      const m = cols[i][j], out = j < 4 ? V(m.x, 0, m.z) : j === 4 ? V(0, 1, 0) : V(-m.x, .06, -m.z);
+      b.quad(cols[i - 1][j - 1], cols[i][j - 1], cols[i][j], cols[i - 1][j], tone(i, j), out);
+    }
+    for (const i of [0, N]) for (const [x, y, z] of [[0, 1, 6], [1, 2, 5], [2, 3, 4]]) {   // its two ends
+      const C = cols[i], out = V(-.3, 0, i ? 1 : -1);
+      b.tri(C[x], C[y], C[z], HAIR, out); if (x < 2) b.tri(C[y], C[z], C[z - 1], HAIR, out); else b.tri(C[2], C[4], C[5], HAIR, out);
+    }
+  }
+
+  // ---- sports sunglasses pushed up onto his hairline: one wraparound mirrored shield, a dark brow bar and pink arms ----
+  {
+    const N = 20, A = 1.22, SH = 4;
+    const spot = (a, h, off) => at(.004 + (.123 + off - h * .3) * Math.cos(a), 1.822 + h, (.1 + off) * Math.sin(a), hd);
+    const hi = (a) => .025 - .009 * (a / A) ** 2, lo = (a) => { const u = Math.abs(a) / A; return -.004 - .023 * Math.sin(Math.min(1, u / .42) * Math.PI / 2) + (u > .42 ? .031 * ((u - .42) / .58) ** 1.6 : 0); };
+    const sheen = (p) => { const k = clamp((p.y - 1.795) / .055 * .55 + (p.z + .1) / .2 * .45, 0, .999) * 4, i = Math.floor(k); return lerp3(SHEEN[i], SHEEN[i + 1], k - i); };
+    const grid = (off) => Array.from({ length: N + 1 }, (_, i) => { const a = (i / N * 2 - 1) * A; return Array.from({ length: SH + 1 }, (_, j) => spot(a, lo(a) + (hi(a) - lo(a)) * j / SH, off)); });
+    const O = grid(.003), I = grid(-.001);
+    for (let i = 1; i <= N; i++) {
+      const out = V(O[i][0].x, .1, O[i][0].z);
+      for (let j = 1; j <= SH; j++) { b.quad(O[i - 1][j - 1], O[i][j - 1], O[i][j], O[i - 1][j], sheen, out); b.quad(I[i - 1][j - 1], I[i][j - 1], I[i][j], I[i - 1][j], FRAME, out.clone().negate()); }
+      b.quad(O[i - 1][0], O[i][0], I[i][0], I[i - 1][0], FRAME, V(0, -1, 0));
+    }
+    for (const i of [0, N]) for (let j = 1; j <= SH; j++) b.quad(O[i][j - 1], O[i][j], I[i][j], I[i][j - 1], FRAME, V(-1, 0, i ? 1 : -1));
+    loft(Array.from({ length: N + 1 }, (_, i) => { const a = (i / N * 2 - 1) * (A + .03), c = spot(a, hi(a) + .001, .001); return box(c, V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(.0045), V(0, .0042, 0), hd); }), () => FRAME);
+    for (const s of [1, -1]) {   // the arms: deep at the hinge, tapering, hooked down behind
+      loft([[.05, 1.829, .0975, .0125, .0045], [.034, 1.829, .0985, .012, .0045], [.006, 1.826, .0985, .009, .0038], [-.03, 1.821, .0935, .007, .0034], [-.064, 1.812, .0805, .0065, .0034], [-.088, 1.799, .062, .006, .0034], [-.1, 1.785, .047, .0045, .003]]
+        .map(([x, y, z, h, w]) => { const c = at(x, y, s * z, hd); return box(c, V(h * .25, h, 0), V(0, 0, w), hd); }), (p, i, k) => i > 4 ? PINK2 : PINK);
+    }
+  }
 
   canInto(b, one('tool'), [.05, .838, .264], 1);
   const g = b.geometry();
@@ -192,14 +255,26 @@ export function trailertrashGeometry() {
   return g;
 }
 
-// A tall beer can along +X: silver, with a red label, a badge on it, and the tab up.
+// A tall beer can along +X: silver, with a red label, a monkey on it, and the tab up.
 function canInto(b, s, [ox, oy, oz], k) {
   const { rod, bar, blob } = sculptor(b), R = .0325, X = [-.075, -.072, -.062, -.05, -.046, .042, .046, .054, .058, .068, .078, .081], r = [.021, .025, .0315, R, R, R, R, R, R, .0315, .0275, .0275];
   rod(X.map((x) => [ox + x * k, oy, oz]), r.map((v) => v * k), s, (p, i, j) => i === 5 ? (j % 8 === 0 ? RED2 : RED) : i === 7 ? RED : i > 3 && i < 9 ? SILVER : j % 2 ? SILVER : SILVER2, 16);
-  for (const d of [1, -1]) {   // the badge, round each side
+  for (const d of [1, -1]) {   // the badge, round each side: a monkey's face
     const q = (x, a, off) => { const p = V(ox + x * k, oy + Math.sin(a) * (R + off) * k, oz + d * Math.cos(a) * (R + off) * k); p.s = s; return p; };
-    const disc = (rx, ra, off, tone) => { for (let i = 0; i < 12; i++) { const [a, c] = [i, i + 1].map((j) => j / 12 * TAU); b.tri(q(-.002, 0, off), q(-.002 + Math.cos(a) * rx, Math.sin(a) * ra, off), q(-.002 + Math.cos(c) * rx, Math.sin(c) * ra, off), tone, V(0, 0, d)); } };
-    disc(.034, .72, .003, SILVER); disc(.021, .42, .006, RED2);
+    const disc = (cx, ca, rx, ra, off, tone, n = 8, rings = 1) => {
+      const e = (i, f) => q(cx + Math.cos(i / n * TAU) * rx * f, ca + Math.sin(i / n * TAU) * ra * f, off);
+      for (let i = 0; i < n; i++) {
+        b.tri(q(cx, ca, off), e(i, 1 / rings), e(i + 1, 1 / rings), tone, V(0, 0, d));
+        for (let j = 1; j < rings; j++) b.quad(e(i, j / rings), e(i + 1, j / rings), e(i + 1, (j + 1) / rings), e(i, (j + 1) / rings), tone, V(0, 0, d));
+      }
+    };
+    disc(-.002, 0, .036, .98, .002, SILVER, 16, 3);
+    for (const s of [1, -1]) { disc(.003, s * .64, .0105, .27, .004, FUR); disc(.003, s * .66, .0065, .16, .006, FACE); }   // ears
+    disc(.001, 0, .026, .62, .006, FUR, 14, 2);
+    for (const s of [1, -1]) disc(.006, s * .2, .0115, .27, .008, FACE, 10);   // round the eyes, and the muzzle
+    disc(-.01, 0, .0125, .44, .0095, FACE, 12, 2);
+    for (const s of [1, -1]) { disc(.006, s * .19, .0045, .1, .011, INK, 6); disc(-.004, s * .07, .0016, .04, .0115, INK, 5); }
+    for (let i = 0; i < 6; i++) { const m = (j, w) => q(-.0125 - .0045 * Math.cos((j / 3 - 1) * 1.45) - w, (j / 3 - 1) * .3, .0115); b.quad(m(i, 0), m(i + 1, 0), m(i + 1, .0022), m(i, .0022), INK, V(0, 0, d)); }   // his grin
   }
   const lid = ox + .0825 * k;
   bar([[0, 0, .006 * k, .006 * k], [.003 * k, 0, .006 * k, .006 * k]], s, () => SILVER2, [lid, oy, oz]);
