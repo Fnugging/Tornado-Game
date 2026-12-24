@@ -86,16 +86,19 @@ export function drifterGeometry() {
   };
   tear(shirt.on, 1.36, .037, .018, .011, SKIN2, FRAY); tear(shirt.on, 1.395, -.043, .012, .01, SKIN2, FRAY, 2);
 
-  // ---- the old army jacket: closed to the ribs, hanging open above ----
-  const gapAt = (y) => lerpRow(OPEN, y)[1], coatRows = COAT.map((r) => [...r, r[0] <= OPEN[0][0] ? 0 : gapAt(r[0]), skirtAt]);
-  const P = wrap(coatRows, 30, (p, i, k) => i === 1 ? OLIVE[3] : cloth(p, i, k));
+  // ---- the old army jacket: closed from the waist to the ribs, hanging open above, and falling open below to rounded corners ----
+  const gapAt = (y) => lerpRow(OPEN, y)[1], HEM = .755, ROUND = .06;
+  const lowGap = (y) => { const t = clamp(1 - (y - HEM) / ROUND, 0, 1); return Math.max(0, .985 - y) * .2 + ROUND * (1 - Math.sqrt(1 - t * t)); };   // half the opening at a height, below the waist
+  const coatRows = [HEM, .759, .768, .782, .8, .82, .85, ...COAT.map((r) => r[0]).filter((y) => y > .86)].map((y) => [...lerpRow(COAT, y), y <= OPEN[0][0] ? lowGap(y) : gapAt(y), skirtAt]);
+  const P = wrap(coatRows, 30, (p, i, k) => i <= 3 ? OLIVE[3] : cloth(p, i, k));
   const Q = coatRows.map(([y, cx, f, bk, w, sq, gap]) => [y, cx, f - .016, bk - .016, w - .016, sq, gap, skirtAt]);
   const inner = (i, k) => { const [y, cx] = Q[i], p = P[i][k], v = V(p.x - cx, 0, p.z), l = v.length(), q = p.clone().addScaledVector(v, -.017 / l); q.s = p.s; return q; };
   for (let k = 1; k <= 30; k++) b.quad(P[0][k - 1], P[0][k], inner(0, k), inner(0, k - 1), SEAM, V(0, -1, 0));   // the hem turned under
-  for (const [k, s] of [[0, -1], [30, 1]]) for (let i = 1; i < P.length; i++) if (coatRows[i][6]) b.quad(P[i - 1][k], P[i][k], inner(i, k), inner(i - 1, k), ZIP, V(0, 0, s));   // zip teeth up each open edge
+  for (const [k, s] of [[0, -1], [30, 1]]) for (let i = 1; i < P.length; i++) if (coatRows[i][6] || coatRows[i - 1][6]) b.quad(P[i - 1][k], P[i][k], inner(i, k), inner(i - 1, k), coatRows[i][0] < 1.1 ? SEAM : ZIP, V(0, 0, s));   // zip teeth up each open edge
+  for (let i = 1; coatRows[i][0] < 1; i++) for (let k = 1; k <= 30; k++) { const q = P[i][k]; b.quad(inner(i - 1, k - 1), inner(i - 1, k), inner(i, k), inner(i, k - 1), SEAM, V(-q.x, 0, -q.z)); }   // the skirt's lining, seen where it falls open
   // the storm flap over the zip, with snaps, and the zip's pull where it stops
-  coat.panel([[.77, -.024, .02], [.86, -.024, .02], [.95, -.024, .02], [1.05, -.024, .02], [1.165, -.024, .02]], 1, .009, cloth, 2);
-  for (const y of [.81, .9, .99, 1.08]) { const c = coat.on(y, -.012, 1, .0105); blob(c.x, c.y, c.z, .004, .0075, .0075, c.s, SNAP, 8, 2); }
+  coat.panel([[.978, -.014, .012], [.99, -.024, .02], [1.05, -.024, .02], [1.165, -.024, .02]], 1, .009, cloth, 2);
+  for (const y of [1.0, 1.08]) { const c = coat.on(y, -.012, 1, .0105); blob(c.x, c.y, c.z, .004, .0075, .0075, c.s, SNAP, 8, 2); }
   { const c = coat.on(1.178, 0, 1, .008); bar([[-.004, 0, .011, .007], [.005, 0, .011, .007]], c.s, () => ZIP, [c.x, c.y, c.z]); bar([[-.002, 0, .015, .004], [.004, 0, .015, .004]], c.s, () => ZIP, [c.x + .004, c.y - .023, c.z]); }
   // four big pockets, bulging, each under a buttoned flap
   for (const s of [1, -1]) for (const [y0, y1, z, w, deep] of [[1.155, 1.27, .096, .038, .017], [.85, 1.0, .118, .06, .022]]) {
@@ -144,17 +147,18 @@ export function drifterGeometry() {
       tear(on, .528, .002, .05, .068, (p) => lerp3(SKIN, SKIN2, patch(p, 5)), WORN, 1);
       for (const [y, w, d] of [[.553, .036, .002], [.541, .047, -.003], [.514, .046, .003], [.503, .035, -.002]]) strap([-1, -.33, .33, 1].map((u) => [on(y + d * u - .003 * (1 - u * u), u * w, 1, .0125), V(1, 0, 0)]), .0016, .0012, mix(thigh, shin, .5), () => THREAD);
     }
-    // ---- brown cowboy boot: a stitched shaft, high and dipping at the sides, a pointed toe and a stacked heel ----
+    // ---- brown cowboy boot: a stitched shaft, its top cut in a V front and back and high at the sides, a pointed toe and a stacked heel ----
     const fz = s * .107, fs = one(foot), hide = (p, i, k) => (q) => lerp3([HIDE, HIDE2, HIDE3][fleck(i, k) % 3], DIRT, clamp((patch(q, 4) - .55) * .8 + (.09 - q.y) * 2, 0, .45));
-    const T = (y, x, f, bk, w, sk) => { const R = ring(y, x, fz, f, bk, w, sk, 16, .96); return R; }, dip = (R) => { for (const p of R.pts) p.y += .02 * ((p.x / .085) ** 2 - .45); return R; };
+    const T = (y, x, f, bk, w, sk) => { const c = at(x, y, fz, sk); return { c, pts: Array.from({ length: 16 }, (_, k) => { const a = k / 16 * TAU, co = Math.cos(a); return at(x + co * (co > 0 ? f : bk), y, fz + Math.sin(a) * w, sk); }) }; };   // a corner dead ahead and one behind, for the V's points
+    const dip = (R) => { R.pts.forEach((p, k) => { const u = Math.min(k, 16 - k, Math.abs(8 - k)) / 3; p.y -= (k > 4 && k < 12 ? .046 : .058) * Math.max(0, 1 - u); }); return R; };
     loft([
-      dip(T(.36, .001, .081, .084, .079, one(shin))), dip(T(.392, .001, .084, .087, .082, one(shin))), dip(T(.388, .001, .089, .092, .087, one(shin))), T(.33, .001, .086, .089, .083, one(shin)), T(.26, .001, .084, .087, .079, one(shin)), T(.205, .001, .08, .083, .073, mix(shin, foot, .15)),
+      dip(T(.37, .001, .081, .084, .079, one(shin))), dip(T(.409, .001, .084, .087, .082, one(shin))), dip(T(.405, .001, .09, .093, .088, one(shin))), dip(T(.395, .001, .0895, .0925, .0875, one(shin))), T(.318, .001, .086, .089, .083, one(shin)), T(.26, .001, .084, .087, .079, one(shin)), T(.205, .001, .08, .083, .073, mix(shin, foot, .15)),
       T(.16, .002, .076, .078, .066, mix(shin, foot, .5)), T(.12, .004, .077, .075, .06, mix(shin, foot, .85)), T(.075, .005, .081, .073, .055, fs), T(.04, .004, .08, .07, .051, fs),
-    ], (p, i, k, n) => i <= 2 ? STITCH : i <= 5 && [3, 4, 11, 12].includes((k + 8) % 16) ? HIDE3 : hide(p, i, k), [false, false]);
+    ], (p, i, k, n) => i <= 3 ? STITCH : i <= 6 && [3, 4, 11, 12].includes((k + 8) % 16) ? HIDE3 : hide(p, i, k), [false, false]);
     for (const d of [1, -1]) {   // stitching curling up each side of the shaft, and the pull straps
       const curl = [[.225, 0], [.26, .03], [.29, .012], [.32, .032], [.35, .006]];
       for (const m of [1, -1]) for (let i = 1; i < curl.length; i++) { const q = ([y, x]) => { const k = clamp((y - .205) / .125, 0, 1), w = .073 + .01 * k + (y > .33 ? (y - .33) * .07 : 0); return at(.001 + m * x, y, fz + d * (w * Math.sqrt(Math.max(.2, 1 - (x / .087) ** 2)) + .004), one(shin)); }, A = q(curl[i - 1]), C = q(curl[i]); rod([A.toArray(), C.toArray()], .0024, one(shin), () => STITCH, 4); }
-      strap([[.345, .0885], [.39, .093], [.41, .0865], [.39, .0795]].map(([y, z], i) => [at(.001, y, fz + d * z, one(shin)), i === 2 ? V(0, 1, 0) : V(0, 0, i === 3 ? -d : d)]), .011, .002, one(shin), () => HIDE2);
+      strap([[.36, .0895], [.407, .0945], [.426, .087], [.405, .079]].map(([y, z], i) => [at(.001, y, fz + d * z, one(shin)), i === 2 ? V(0, 1, 0) : V(0, 0, i === 3 ? -d : d)]), .011, .002, one(shin), () => HIDE2);
     }
     bar([[.02, .078, .046, .044], [.07, .066, .042, .0475], [.115, .056, .034, .0475], [.16, .046, .0255, .041], [.2, .04, .019, .029], [.235, .036, .013, .0145], [.25, .034, .008, .006]], fs, (p, i, k) => i === 4 && k < 4 ? HIDE3 : hide(p, i, k), [0, 0, fz]);
     for (const d of [1, -1]) rod([[.1, .0915, d * .012], [.135, .0795, d * .023], [.165, .0715, d * .012], [.19, .0615, 0]].map(([x, y, z]) => [x, y, fz + z]), .0026, fs, () => STITCH, 4);   // toe stitching
