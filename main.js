@@ -5,7 +5,7 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -6945,7 +6945,7 @@ const _o = { x: 0, z: 0 };
 PHYS.weight.frog ??= 0.1; PHYS.weight.turtle ??= 0.4;   // (pond animals: light, like the fish)
 const weightOf = (type) => PHYS.weight[type] ?? 1;
 const classOf = (type) => { const w = weightOf(type); return PHYS.classes.find((c) => w < c.max) || PHYS.classes.at(-1); };
-const liftLevel = (type) => (PHYS.lift[type] ?? 0) * PHYS.liftMult;
+const liftLevel = (type) => Math.max((PHYS.lift[type] ?? 0) * PHYS.liftMult, type === 'drifter' ? 1 : 0);   // (nothing smaller than an EF0 ever takes the Dusty Drifter)
 const pulled = [];                    // being dragged along the ground toward the funnel
 const CATCH_AFTER = 0.5, DRAG_MAX = 2;   // s after lift-off it counts; most s a heavy thing is dragged before it lifts
 const held = [], HELD_SHOWN = 60;     // swirling; past this many light ones, the oldest fade out (they stay in the inventory)
@@ -8803,7 +8803,10 @@ function step(dt, t) {
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
-  const top = SPEED_BY_LVL[Math.min(6, Math.floor(st.lvl + 0.002))] * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (st.gassed > 0 ? TRAILERTRASH.gas.slow : 1) * (1 - 0.45 * st.weak);
+  const wading = ponds.some((o) => inPond(o, st.p.x, st.p.z));   // the middle of its foot is over a pond
+  if (st.wading && !wading) st.v.divideScalar(POND_SPEED);   // off the water: straight back to full speed
+  st.wading = wading;
+  const top = SPEED_BY_LVL[Math.min(6, Math.floor(st.lvl + 0.002))] * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (st.gassed > 0 ? TRAILERTRASH.gas.slow : 1) * (wading ? POND_SPEED : 1) * (1 - 0.45 * st.weak);
   updateSurgeUI();
   st.v.addScaledVector(want, top * 3 * dt);
   st.v.multiplyScalar(Math.exp(-2.4 * dt));

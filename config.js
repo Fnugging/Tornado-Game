@@ -123,6 +123,9 @@ export const EDGES = {
   water: { weaken: 1, push: 1 },
 };
 
+// Over a pond the storm moves at this much of its speed, until its foot is off the water.
+export const POND_SPEED = 0.8;
+
 // ---------- Enemies ----------
 // The Raging Roughneck (roughneck.js; moveGuard in main.js). Metres, seconds and metres a second.
 export const ROUGHNECK = {
