@@ -85,6 +85,7 @@ export const MODELS = [
   { id: 'thing:pumpjack', name: 'Pumpjack', cat: 'Oil field', seeds: 2 },
   // People
   { id: 'thing:roughneck', name: 'Raging Roughneck', cat: 'People' },
+  { id: 'thing:hayseed', name: 'Hysterical Hayseed', cat: 'People' },
   // Animals & bones
   { id: 'thing:bear', name: 'Black bear', cat: 'Animals & bones', sub: 'Animals', variants: 2, labels: ['Black', 'Cinnamon'] },
   { id: 'thing:speedlimit', name: 'Speed limit 55', cat: 'Structures', sub: 'Roadside', variants: 3, labels: ['Faded', 'Three holes', 'Two holes'] },

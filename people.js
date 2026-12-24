@@ -1,0 +1,162 @@
+// What the game's people share: a skeleton, the tools for sculpting a body on it, and the walking, running and skinning.
+// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js).
+// Everyone is one mesh, 6 feet tall without the hat, facing +X, right hand on +Z. Every corner follows one or two
+// bones, so knees and elbows bend without gaps and each person still costs a single draw call.
+import * as THREE from 'three';
+import { Builder } from './models.js';
+
+export const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+export const hue = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+export const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+export const near = (p, x, y, z, r) => Math.max(0, 1 - Math.hypot(p.x - x, p.y - y, p.z - z) / r);
+// soft patches of dirt, the same every time: 0..1 at a point, bigger numbers dirtier
+export const patch = (p, k) => .5 + .5 * Math.sin(p.x * 21 + k * 2.1 + 2 * Math.sin(p.y * 13 + k)) * Math.cos(p.z * 19 - p.y * 9 + k * 1.7);
+export const front = (k, n) => Math.min((k + 1) % n, n - 1 - k);   // how far round from the front a ring's face is
+export const fleck = (i, k) => (i * 17 + k * 13 + i * k * 7) % 11;
+
+// ---- skeleton: [name, parent, joint] in the rest pose (standing, arms hanging) ----
+export const GRIP = [.04, .884, .286];   // the middle of the right fist, where the handle of what he holds runs through
+export const JOINTS = [
+  ['hips', -1, [0, .95, 0]], ['chest', 0, [0, 1.07, 0]], ['head', 1, [.005, 1.56, 0]],
+  ['armR', 1, [0, 1.465, .205]], ['foreR', 3, [-.004, 1.2, .262]], ['handR', 4, [.018, .955, .282]],
+  ['armL', 1, [0, 1.465, -.205]], ['foreL', 6, [-.004, 1.2, -.262]], ['handL', 7, [.018, .955, -.282]],
+  ['thighR', 0, [0, .93, .1]], ['shinR', 9, [0, .52, .104]], ['footR', 10, [0, .1, .108]],
+  ['thighL', 0, [0, .93, -.1]], ['shinL', 12, [0, .52, -.104]], ['footL', 13, [0, .1, -.108]],
+  ['tool', 5, GRIP],
+];
+export const B = Object.fromEntries(JOINTS.map(([n], i) => [n, i]));
+const THIGH = .41, SHIN = .42;
+
+// A Builder that also notes which bones each corner follows: points carry .s = [bone, other bone, the other's share].
+export class Skinned extends Builder {
+  constructor() { super(); this.skin = []; }
+  tri(a, b, c, tone, out) {
+    if (out && b.clone().sub(a).cross(c.clone().sub(a)).dot(out) < 0) [b, c] = [c, b];
+    if (typeof tone === 'function') { super.tri(a, b, c, 1); this.col.splice(-9, 9, ...tone(a), ...tone(b), ...tone(c)); }   // (dirt that spreads across faces: coloured corner by corner)
+    else super.tri(a, b, c, tone);
+    for (const v of [a, b, c]) this.skin.push(...v.s);
+  }
+}
+export const one = (bone) => [B[bone], B[bone], 0];
+export const mix = (a, b, w) => [B[a], B[b], w];
+
+// the shapes a body is built from, added to `b`
+export const sculptor = (b) => {
+  // a level ring of n corners: x from cx-back to cx+front, z half-width w; sq < 1 squares it off
+  const ring = (y, cx, cz, front, back, w, s, n = 12, sq = 1) => {
+    const c = V(cx, y, cz); c.s = s;
+    return { c, pts: Array.from({ length: n }, (_, k) => {
+      const a = (k + .5) / n * TAU, co = Math.cos(a), si = Math.sin(a), f = (v) => Math.sign(v) * Math.abs(v) ** sq;
+      const v = V(cx + f(co) * (co > 0 ? front : back), y, cz + f(si) * w); v.s = s; return v;
+    }) };
+  };
+  const loft = (rings, paint, caps = [true, true]) => {
+    for (let i = 1; i < rings.length; i++) {
+      const A = rings[i - 1], C = rings[i], n = A.pts.length, mid = A.c.clone().lerp(C.c, .5);
+      for (let k = 0; k < n; k++) {
+        const j = (k + 1) % n, p = A.pts[k].clone().add(A.pts[j]).add(C.pts[j]).add(C.pts[k]).multiplyScalar(.25);
+        b.quad(A.pts[k], A.pts[j], C.pts[j], C.pts[k], paint(p, i, k, n), p.clone().sub(mid));
+      }
+    }
+    for (const [on, i, o] of [[caps[0], 0, 1], [caps[1], rings.length - 1, rings.length - 2]]) if (on) {
+      const R = rings[i], out = R.c.clone().sub(rings[o].c), n = R.pts.length;
+      for (let k = 0; k < n; k++) b.tri(R.c, R.pts[k], R.pts[(k + 1) % n], paint(R.c, i, k, n), out);
+    }
+  };
+  // a rounded lump, n sides by m bands
+  const blob = (x, y, z, rx, ry, rz, s, paint, n = 8, m = 5) => {
+    const rings = [];
+    for (let i = 0; i <= m; i++) { const a = -Math.PI / 2 + Math.PI * clamp(i / m, .06, .94), r = Math.cos(a); rings.push(ring(y + ry * Math.sin(a), x, z, rx * r, rx * r, rz * r, s, n)); }
+    loft(rings, typeof paint === 'function' ? paint : () => paint);
+  };
+  // a run of cross-sections along x: [x, cy, half height, half width], eight-sided with cut corners
+  const bar = (rows, s, paint, [ox, oy, oz] = [0, 0, 0]) => {
+    const rings = rows.map(([x, cy, h, w]) => {
+      const c = V(ox + x, oy + cy, oz); c.s = s;
+      return { c, pts: [[1, .55], [.55, 1], [-.55, 1], [-1, .55], [-1, -.55], [-.55, -1], [.55, -1], [1, -.55]].map(([u, v]) => { const p = V(ox + x, oy + cy + u * h, oz + v * w); p.s = s; return p; }) };
+    });
+    loft(rings, paint);
+  };
+
+  // a round rod through points [x, y, z], r its radius at each
+  const rod = (pts, r, s, paint, n = 5) => {
+    const rings = pts.map((q, i) => {
+      const a = V(...pts[Math.max(0, i - 1)]), dir = V(...pts[Math.min(pts.length - 1, i + 1)]).sub(a).normalize(), o = V(...q); o.s = s;
+      const up = Math.abs(dir.x) < .9 ? V(1, 0, 0) : V(0, 1, 0), u = up.addScaledVector(dir, -up.dot(dir)).normalize(), w = dir.clone().cross(u), R = Array.isArray(r) ? r[i] : r;
+      return { c: o, pts: Array.from({ length: n }, (_, k) => { const t = (k + .5) / n * TAU, v = o.clone().addScaledVector(u, Math.cos(t) * R).addScaledVector(w, Math.sin(t) * R); v.s = s; return v; }) };
+    });
+    loft(rings, paint);
+  };
+  return { ring, loft, blob, bar, rod };
+};
+
+// ---- animation ----
+export const blendVal = (a, b, k) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k;
+// a move set out as poses at moments in time (.t), eased from one to the next
+export function keyed(keys, t) {
+  let i = 1; while (i < keys.length - 1 && keys[i].t < t) i++;
+  const a = keys[i - 1], b = keys[i], k = ease((t - a.t) / (b.t - a.t)), out = {};
+  for (const n in a) out[n] = blendVal(a[n], b[n], k);
+  return out;
+}
+
+const bones = JOINTS.map(() => new THREE.Matrix4()), world = JOINTS.map(() => new THREE.Matrix4());
+const turn = JOINTS.map(() => new THREE.Euler()), _m = new THREE.Matrix4();
+const OFFSET = JOINTS.map(([, p, j]) => p < 0 ? V(...j) : V(...j).sub(V(...JOINTS[p][2])));
+
+// One foot over a stride: planted and sliding back exactly as fast as he moves, heel off, swung through, heel down.
+export function footAt(phase, stance, length, height) {
+  const p = phase / stance, sw = Math.max(0, (phase - stance) / (1 - stance));
+  const x = sw === 0 ? length * (stance / 2 - phase) : length * (stance * (sw - .5) - Math.sin(TAU * sw) / TAU);
+  const tilt = sw === 0 ? .28 * (1 - ease(p / .2)) - .72 * ease((p - .6) / .4) : -.72 + ease(sw * 1.15) * 1.0;
+  return { x, tilt, y: height * Math.sin(Math.PI * sw) ** 2 + .19 * Math.sin(Math.max(0, -tilt)) + .085 * Math.sin(Math.max(0, tilt)) };
+}
+// Put mesh m in a pose: arms [out, forward], chest and head [tip, turn, lean], hipsY, step (feet apart), and what he holds:
+// `tool`, its tilt in the hand, or `aim`, its angle up from straight ahead (aimY turns that). The legs come from the stride.
+export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) {
+  // legs: solved from where each foot is, so nothing slides
+  const step = pose.step * still, dip = -.005 - .02 * alert * still - .035 * step - w * (.03 - .016 * Math.cos(2 * TAU * (cycle - .29))) - r * (.075 - .05 * Math.cos(2 * TAU * (cycle - .52)));
+  for (const e of turn) e.set(0, 0, 0);
+  turn[B.hips].set(0, pose.hipsY, 0);
+  turn[B.chest].set(...pose.chest); turn[B.chest].y -= pose.hipsY;
+  turn[B.head].set(...pose.head);
+  turn[B.armR].set(pose.armR[0], 0, pose.armR[1]); turn[B.foreR].z = pose.foreR; turn[B.handR].z = pose.handR;
+  turn[B.armL].set(pose.armL[0], 0, pose.armL[1]); turn[B.foreL].z = pose.foreL;
+  turn[B.tool].z = pose.tool ?? 0;
+  for (const [S, off, side] of [['R', 0, -1], ['L', .5, 1]]) {
+    const ph = (cycle + off) % 1, a = footAt(ph, .6, stride.walk, .085), g = footAt(ph, .34, stride.run, .3);
+    const x = w * a.x + r * g.x + side * (.2 * step + .025 * still), y = w * a.y + r * g.y, tilt = w * a.tilt + r * g.tilt;
+    const dy = .93 + dip - .1 - y, d = Math.min(Math.hypot(x, dy), THIGH + SHIN - .002);
+    const lift = Math.atan2(x, dy) + Math.acos(clamp((THIGH ** 2 + d * d - SHIN ** 2) / (2 * THIGH * d), -1, 1));
+    const knee = Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN), -1, 1)) - Math.PI;
+    turn[B['thigh' + S]].set(0, -pose.hipsY, lift); turn[B['shin' + S]].z = knee; turn[B['foot' + S]].z = tilt - lift - knee;
+  }
+  for (let i = 0; i < JOINTS.length; i++) {
+    const p = JOINTS[i][1];
+    _m.makeRotationFromEuler(turn[i]).setPosition(OFFSET[i]);
+    if (i === B.tool && u.armed === false) _m.scale(_s.set(1e-4, 1e-4, 1e-4));
+    if (i === B.tool && pose.aim !== undefined) {   // (held at this angle whatever the arm does)
+      _s.setFromMatrixPosition(_m).applyMatrix4(world[p]); const q = u.armed === false ? 1e-4 : 1;
+      world[i].makeRotationFromEuler(_e.set(0, pose.aimY ?? 0, pose.aim, 'YXZ')).scale(_s2.set(q, q, q)).setPosition(_s);
+    } else if (p < 0) { world[i].copy(_m); world[i].elements[13] += dip; } else world[i].multiplyMatrices(world[p], _m);
+    bones[i].copy(world[i]).multiply(_m.makeTranslation(-JOINTS[i][2][0], -JOINTS[i][2][1], -JOINTS[i][2][2]));
+  }
+  const at = m.geometry.attributes.position, P = at.array, skin = u.skin;
+  if (!u.rest) { u.rest = P.slice(); m.geometry.boundingSphere.radius += .9; }   // (room for a raised arm)
+  const R = u.rest;
+  for (let i = 0; i < P.length; i += 3) {
+    const x = R[i], y = R[i + 1], z = R[i + 2], a = bones[skin[i]].elements, k = skin[i + 2];
+    let X = a[0] * x + a[4] * y + a[8] * z + a[12], Y = a[1] * x + a[5] * y + a[9] * z + a[13], Z = a[2] * x + a[6] * y + a[10] * z + a[14];
+    if (k) {
+      const q = bones[skin[i + 1]].elements;
+      X += (q[0] * x + q[4] * y + q[8] * z + q[12] - X) * k; Y += (q[1] * x + q[5] * y + q[9] * z + q[13] - Y) * k; Z += (q[2] * x + q[6] * y + q[10] * z + q[14] - Z) * k;
+    }
+    P[i] = X; P[i + 1] = Y; P[i + 2] = Z;
+  }
+  at.needsUpdate = true;
+}
+const _s = new THREE.Vector3(), _s2 = new THREE.Vector3(), _e = new THREE.Euler();
+// where what's in the hand is, as last posed, in the person's own space
+export const toolMatrix = (out) => out.copy(world[B.tool]);

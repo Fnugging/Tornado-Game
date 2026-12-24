@@ -5,8 +5,10 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK } from './config.js';
-import { roughneckGeometry, wrenchGeometry, wrenchMatrix, poseRoughneck, THROW, STRIDE } from './roughneck.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED } from './config.js';
+import { toolMatrix } from './people.js';
+import * as roughneck from './roughneck.js';
+import * as hayseed from './hayseed.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -2051,21 +2053,44 @@ function poseCoyote(u,t,flee,dt,moving=1) {
   }
 }
 
-// ---------- Raging Roughneck: guards an oil derrick and throws pipe wrenches at the storm ----------
-// They pace a ring round their derrick, evenly spaced, all stopping now and then. When the storm comes near, the closest
-// of them shouts, and any others within ROUGHNECK.call go for it with him, throwing as they run. They follow it as far as
-// ROUGHNECK.chase from their round, and once it's got away from them there they jog back to their places. Shape and animation: roughneck.js. Numbers: ROUGHNECK in config.js.
-const wrenches = [];   // in the air (the storm never picks these up)
+// ---------- People who fight back: Raging Roughnecks (oil derricks, pipe wrenches) and Hysterical Hayseeds (farms, pitchforks) ----------
+// Roughnecks pace a ring round their derrick, evenly spaced, all stopping now and then; a Hayseed walks his yard between the
+// house and the barn. When the storm comes near, the closest Roughneck shouts, and any others within `call` go for it with him,
+// throwing as they run. They follow it as far as `chase` from their round, and once it's got away from them there they jog back
+// to their places. Shapes and animations: roughneck.js, hayseed.js (people.js is what they share). Numbers: ROUGHNECK and HAYSEED in config.js.
+const GUARDS = {
+  roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!',
+    lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
+  hayseed: { K: HAYSEED, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
+};
+const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
 const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-function moveRoughneck(g, u, dt, t) {
+// a Hayseed's beat: from where he's put, toward the nearest farmhouse and the nearest barn, as far as the way is clear
+function yardWalk(p) {
+  const nearest = (is) => D.structures.filter((S) => is(S.name) && !S.done && Math.hypot(S.center.x - p.x, S.center.z - p.z) < 45).sort((a, b) => Math.hypot(a.center.x - p.x, a.center.z - p.z) - Math.hypot(b.center.x - p.x, b.center.z - p.z))[0];
+  const house = nearest((n) => n.startsWith('farmhouse')), barn = nearest((n) => n === 'barn');
+  if (!house || !barn) return null;
+  const solid = things.filter((o) => !GUARDS[o.userData.type] && !o.userData.pivots && o.userData.type !== 'cow' && o.userData.r >= .45 && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 25);
+  const end = ({ center: c }) => {
+    const l = Math.hypot(c.x - p.x, c.z - p.z) || 1, ux = (c.x - p.x) / l, uz = (c.z - p.z) / l;
+    let s = 0;
+    for (; s < l && s < 16; s += .4) { const x = p.x + ux * s, z = p.z + uz * s; if (D.blocks(_sv2.set(x, p.y + 1, z), .5) || solid.some((o) => Math.hypot(o.position.x - x, o.position.z - z) < o.userData.r + .5)) break; }
+    s = Math.max(0, s - 1.2);
+    return { x: p.x + ux * s, z: p.z + uz * s };
+  };
+  return [end(house), { x: p.x, z: p.z }, end(barn)];
+}
+function moveGuard(g, u, dt, t) {
+  const guard = GUARDS[u.type], { K, THROW, STRIDE } = guard;
   const p = g.position, N = u.job ??= { cd: .4 * Math.random(), throwT: -1, move: 0, run: 0, alert: 0, look: 0, until: -1 };
-  u.skin ??= BASE.roughneck.userData.skin;
+  u.skin ??= BASE[u.type].userData.skin;
   if (!N.home) {   // the nearest derrick is his, shared with whoever else guards it; without one he guards the spot he stands on
     let best = null, bd = 25;
-    for (const o of things) if (o.userData.type === 'derrick') { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); if (d < bd) { bd = d; best = o; } }
+    if (u.type === 'roughneck') for (const o of things) if (o.userData.type === 'derrick') { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); if (d < bd) { bd = d; best = o; } }
     const post = (x, z, r, rig) => ({ x, z, r, rig, crew: [], slots: [], dir: 1, walk: true, left: 6, turn: Math.atan2(p.z - z, p.x - x) });
     N.home = best ? best.userData.post ??= post(best.position.x, best.position.z, best.userData.r + 1.5, best) : post(p.x, p.z, 2.5);
+    if (u.type === 'hayseed') { N.home.yard = yardWalk(p); N.home.i = 0; }
     N.home.crew.push(g); N.home.form = true;
   }
   N.seen = t;
@@ -2074,29 +2099,29 @@ function moveRoughneck(g, u, dt, t) {
   const storm = (o) => Math.hypot(st.p.x - o.x, st.p.z - o.z) - foot, sx = st.p.x - p.x, sz = st.p.z - p.z, far = storm(p);
   const here = home.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5);   // those not carried off or knocked out
   const up = (o) => o.userData.job.until > t;
-  const leash = home.r + ROUGHNECK.chase * CELL;
-  if (N.back && r < home.r + ROUGHNECK.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
+  const leash = home.r + K.chase * CELL;
+  if (N.back && r < home.r + K.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
   // the crew's shout as the storm comes into range, from whoever it's nearest to. If it left only moments ago, another man
   // shouts that it's back, and any who had turned for home go after it again
   if (started && here[0] === g) {
     const d = storm(home);
-    if (home.near && d > ROUGHNECK.alert + 2 * CELL) { home.near = false; home.gone = t; }   // (well clear, so skirting the edge isn't leaving)
-    else if (!home.near && d < ROUGHNECK.alert) {
-      const again = t - (home.gone ?? -99) < ROUGHNECK.again, line = [...here].sort((a, b) => storm(a.position) - storm(b.position));
+    if (home.near && d > K.alert + 2 * CELL) { home.near = false; home.gone = t; }   // (well clear, so skirting the edge isn't leaving)
+    else if (!home.near && d < K.alert) {
+      const again = t - (home.gone ?? -99) < K.again, line = [...here].sort((a, b) => storm(a.position) - storm(b.position));
       const who = again && line.find((o) => o !== home.spoke) || line[0];
       home.near = true; home.spoke = who;
-      shout(who, again ? "It's coming back!" : 'Storm approaching! Protect the drill!');
+      if (guard.lines) shout(who, guard.lines[+again]);
       if (again) for (const o of here) { o.userData.job.back = false; o.userData.job.until = t + 3; }
     }
   }
-  const notices = started && !N.back && (up(g) || storm(home) < ROUGHNECK.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < ROUGHNECK.alert - home.r);
+  const notices = started && !N.back && (up(g) || storm(home) < K.alert || home.yard && far < K.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < K.alert - home.r);
   if (notices) {
-    const mates = things.filter((o) => o !== g && o.userData.type === 'roughneck' && o.userData.job && !o.userData.job.back && Math.hypot(o.position.x - p.x, o.position.z - p.z) < ROUGHNECK.call * CELL + 2 * u.r);
-    if ((!up(g) || !N.called) && storm(home) < ROUGHNECK.alert) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
+    const mates = things.filter((o) => o !== g && o.userData.type === u.type && o.userData.job && !o.userData.job.back && Math.hypot(o.position.x - p.x, o.position.z - p.z) < K.call * CELL + 2 * u.r);
+    if ((!up(g) || !N.called) && storm(home) < K.alert) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
     N.until = t + 3;
   }
   // the storm has outrun them (or he can't get any nearer): he turns back
-  if (up(g) && (storm(home) > leash + ROUGHNECK.stand && r > leash - 1 || N.stuck > 3 && storm(home) > ROUGHNECK.alert)) { N.back = true; N.until = -1; N.stuck = 0; }
+  if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.until = -1; N.stuck = 0; }
   const alert = up(g);
   if (!alert) N.called = false;
   N.cd -= dt;
@@ -2109,7 +2134,7 @@ function moveRoughneck(g, u, dt, t) {
   if (here[0] === g && !here.some(up) && here.every((o) => Math.hypot(o.position.x - home.x, o.position.z - home.z) < home.r + 1.5)) {
     home.left -= dt;
     if (home.left <= 0) { home.walk = !home.walk; home.left = home.walk ? 7 + Math.random() * 8 : 2.5 + Math.random() * 3; if (home.walk && Math.random() < .4) home.dir *= -1; }
-    if (home.walk) home.turn += home.dir * ROUGHNECK.walk / home.r * dt;
+    if (home.walk) home.turn += home.dir * K.walk / home.r * dt;
   }
   let speed = 0, vx = 0, vz = 0, face = null;
   // round the ring one way or the other, easing back onto it if he's off it
@@ -2125,30 +2150,40 @@ function moveRoughneck(g, u, dt, t) {
   const eye = Math.atan2(-sz, sx);   // the way to the storm
   if (alert) {   // after it, side by side in the order they stand, up to throwing distance and no further than the leash
     const to = Math.atan2(st.p.z - home.z, st.p.x - home.x), side = (o) => angleTo(to, Math.atan2(o.position.z - home.z, o.position.x - home.x));
-    const line = here.filter(up).sort((a, b) => side(a) - side(b)), R = clamp(storm(home) - ROUGHNECK.stand, home.r, leash);
-    const left = toward(to + (line.indexOf(g) - (line.length - 1) / 2) * ROUGHNECK.apart / R, R);
+    const line = here.filter(up).sort((a, b) => side(a) - side(b)), R = clamp(storm(home) - K.stand, home.r, leash);
+    const left = toward(to + (line.indexOf(g) - (line.length - 1) / 2) * K.apart / R, R);
     N.running = left > (N.running ? .4 : 1.6);
     const going = N.running && Math.abs(angleTo(Math.atan2(-vz, vx), eye)) < .6;   // (running at the storm, he throws without breaking stride)
-    if (N.running) speed = ROUGHNECK.run * Math.min(1, .3 + left * .35);
+    if (N.running) speed = K.run * Math.min(1, .3 + left * .35);
     if (N.throwT >= 0) { face = eye; if (!going) speed = 0; }
     else {
       if (!N.running) face = eye;
-      if (N.cd <= 0 && far < ROUGHNECK.range && (going || !N.running)) { if (Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.throwT = 0; N.thrown = false; } }
+      if (N.cd <= 0 && far < K.range && (going || !N.running)) { if (Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.throwT = 0; N.thrown = false; } }
     }
+  } else if (N.throwT < 0 && home.yard) {   // up and down the yard, stopping a while at either end
+    N.running = false;
+    const to = home.yard[home.i], dx = to.x - p.x, dz = to.z - p.z, l = Math.hypot(dx, dz);
+    if (home.wait > 0) home.wait -= dt;
+    else if (l < .3) {
+      if (home.i !== 1) { home.wait = 2.5 + Math.random() * 4; home.dir = home.i ? -1 : 1; }
+      home.i += home.dir;
+    } else { vx = dx / l; vz = dz / l; speed = l > 20 ? K.jog : Math.min(K.walk, .35 + l); }
   } else if (N.throwT < 0) {
     N.running = false;
     const slot = home.turn + home.slots.indexOf(g) * Math.PI * 2 / (home.slots.length || 1), off = angleTo(at, slot);
-    if (r > home.r + 1) { toward(slot, home.r); speed = ROUGHNECK.jog; }   // back to his place
+    if (r > home.r + 1) { toward(slot, home.r); speed = K.jog; }   // back to his place
     else if (Math.abs(off) > (N.pacing ? .02 : .12) || home.walk) {
       N.pacing = true;
-      const v = (home.walk ? home.dir * ROUGHNECK.walk : 0) + clamp(off * home.r * 1.5, -1, 1);   // keeping his place, or getting back to it
+      const v = (home.walk ? home.dir * K.walk : 0) + clamp(off * home.r * 1.5, -1, 1);   // keeping his place, or getting back to it
       ring(Math.sign(v) || 1); speed = Math.abs(v);
     } else N.pacing = false;
   } else face = eye;
-  if (speed && face === null || speed && N.throwT >= 0) {
+  const away = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+  if (speed && !alert && home.yard && away > K.drawn) face = Math.atan2(-vz, vx);   // (his beat was picked to be clear: out of sight, he needn't look)
+  else if (speed && face === null || speed && N.throwT >= 0) {
     if ((N.look -= dt) <= 0) {   // what's in his way: things, fences and buildings, and ponds
       N.look = 1;
-      N.near = things.filter((o) => o !== home.rig && o.userData.type !== 'roughneck' && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 7 + o.userData.r);
+      N.near = things.filter((o) => o !== home.rig && !GUARDS[o.userData.type] && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 7 + o.userData.r);
       N.water = ponds.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.R + 8);
     }
     const l = Math.hypot(vx, vz) || 1, off = (a, b, o) => Math.hypot(o.position.x - a, o.position.z - b);
@@ -2158,9 +2193,9 @@ function moveRoughneck(g, u, dt, t) {
         || N.water.some((o) => inPond(o, nx, nz, .3) && !inPond(o, p.x, p.z, .3))) return false;
       vx = ux; vz = uz; return true;
     };
-    const s = N.side || 1, pacing = !alert && r <= home.r + 1;
+    const s = N.side || 1, pacing = !alert && !home.yard && r <= home.r + 1;
     const way = (pacing ? [0] : [0, .6 * s, 1.2 * s, 1.7 * s, -.6 * s, -1.2 * s, -1.7 * s]).find(clear);   // round it, keeping to the side he started on
-    if (way === undefined) { speed = 0; N.stuck = (N.stuck || 0) + dt; if (pacing) home.dir *= -1; }
+    if (way === undefined) { speed = 0; N.stuck = (N.stuck || 0) + dt; if (pacing) home.dir *= -1; else if (!alert && home.yard && N.stuck > 1.5) { N.stuck = 0; home.dir *= -1; home.i = clamp(home.i + home.dir, 0, 2); } }
     else { N.stuck = 0; if (way) N.side = Math.sign(way); }
     if (N.throwT < 0) face = Math.atan2(-vz, vx);
   }
@@ -2174,49 +2209,56 @@ function moveRoughneck(g, u, dt, t) {
   const go = u.speed * dt, k = 1 - Math.exp(-8 * dt);
   p.x += Math.cos(g.rotation.y) * go; p.z -= Math.sin(g.rotation.y) * go;
   p.y = Math.max(0, heightAt(p.x, p.z));
-  N.move += (Math.min(1, u.speed / ROUGHNECK.walk) - N.move) * k;
-  N.run += (clamp((u.speed - ROUGHNECK.walk) / (ROUGHNECK.run - ROUGHNECK.walk), 0, 1) - N.run) * k;
+  N.move += (Math.min(1, u.speed / K.walk) - N.move) * k;
+  N.run += (clamp((u.speed - K.walk) / (K.run - K.walk), 0, 1) - N.run) * k;
   N.alert += ((alert ? 1 : 0) - N.alert) * k;
   u.ph += go / (STRIDE.walk + (STRIDE.run - STRIDE.walk) * N.run);
   if (N.throwT >= 0) {
     N.throwT += dt;
-    if (N.throwT >= THROW.release && !N.thrown) { N.thrown = true; u.wrench = false; N.let = true; }
-    if (N.throwT >= THROW.reload) u.wrench = true;   // there's always another one behind his belt
-    if (N.throwT >= THROW.time) { N.throwT = -1; N.cd = ROUGHNECK.pause * (.8 + .4 * Math.random()); }
+    if (N.throwT >= THROW.release && !N.thrown) { N.thrown = true; u.armed = false; N.let = true; }
+    if (N.throwT >= THROW.reload) u.armed = true;   // there's always another one behind his belt
+    if (N.throwT >= THROW.time) { N.throwT = -1; N.cd = K.pause * (.8 + .4 * Math.random()); }
   }
-  if (!N.let && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > ROUGHNECK.drawn) return;   // too far off to see him move
-  if (N.let) { u.wrench = true; }
-  poseRoughneck(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, alert: N.alert });
-  if (N.let) { N.let = false; g.updateMatrixWorld(); throwWrench(_wm.multiplyMatrices(g.matrixWorld, wrenchMatrix(new THREE.Matrix4()))); u.wrench = false; }
+  if (!N.let && (away > K.drawn || away > K.drawn * .4 && (N.skip = !N.skip))) return;   // too far off to see him move, or to see every frame of it
+  if (N.let) { u.armed = true; }
+  guard.pose(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, alert: N.alert });
+  if (N.let) { N.let = false; g.updateMatrixWorld(); throwAt(guard, _wm.multiplyMatrices(g.matrixWorld, toolMatrix(new THREE.Matrix4()))); u.armed = false; }
 }
 const _sv2 = new THREE.Vector3();
-// a wrench leaves his hand, aimed at where the storm will be: turn hard enough and it misses
-function throwWrench(from) {
-  const m = new THREE.Mesh(BASE[shape('wrench', wrenchGeometry)], objMat);
+// a wrench or a pitchfork leaves his hand, aimed at where the storm will be: turn hard enough and it misses
+function throwAt(guard, from) {
+  const { K } = guard, m = new THREE.Mesh(BASE[shape(...guard.missile)], objMat);
   m.castShadow = true;
   from.decompose(m.position, m.quaternion, m.scale); m.scale.setScalar(1);
-  const dist = Math.hypot(st.p.x - m.position.x, st.p.z - m.position.z), T = clamp(dist / ROUGHNECK.speed, .35, 2.2), G = ROUGHNECK.gravity;
+  const dist = Math.hypot(st.p.x - m.position.x, st.p.z - m.position.z), T = clamp(dist / K.speed, .35, 2.2), G = K.gravity;
   const x = st.p.x + st.v.x * T * .85, z = st.p.z + st.v.z * T * .85, y = st.base + Math.min(H * .45, 2 + H * .12);
-  m.userData = { t: 0, v: new THREE.Vector3((x - m.position.x) / T, (y - m.position.y) / T + G * T / 2, (z - m.position.z) / T), spin: -15 };
+  m.userData = { guard, t: 0, v: new THREE.Vector3((x - m.position.x) / T, (y - m.position.y) / T + G * T / 2, (z - m.position.z) / T), spin: -15 };
+  if (guard.tip) m.quaternion.setFromUnitVectors(_X1, _sv2.copy(m.userData.v).normalize());   // (a fork flies points first)
   scene.add(m);
   wrenches.push(m);
 }
+const _X1 = new THREE.Vector3(1, 0, 0);
 function updateWrenches(dt) {
   for (let i = wrenches.length - 1; i >= 0; i--) {
-    const m = wrenches[i], u = m.userData, p = m.position;
+    const m = wrenches[i], u = m.userData, p = m.position, { K, tip = 0, hit } = u.guard;
     u.t += dt;
-    p.addScaledVector(u.v, dt); p.y -= ROUGHNECK.gravity * dt * dt / 2; u.v.y -= ROUGHNECK.gravity * dt;
-    m.rotateZ(u.spin * dt);
+    if (u.stands) { if ((u.stands -= dt) <= 0) { D.fx('dust', p, .6); scene.remove(m); wrenches.splice(i, 1); } continue; }   // a fork stuck in the ground
+    p.addScaledVector(u.v, dt); p.y -= K.gravity * dt * dt / 2; u.v.y -= K.gravity * dt;
+    if (tip && !u.spent) m.quaternion.setFromUnitVectors(_X1, _sv2.copy(u.v).normalize()); else m.rotateZ(u.spin * dt);
     const hf = clamp((p.y - st.base) / H, 0, 1);
     if (!u.spent && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
       u.spent = true;
       const i0 = Math.min(MASS.length - 2, Math.floor(st.lvl));
-      shrink(ROUGHNECK.damage * (MASS[i0 + 1] - MASS[i0]));
+      shrink(K.damage * (MASS[i0 + 1] - MASS[i0]));
       st.shake = Math.max(st.shake, .55);
       D.fx('clang', p, .8); D.fx('sparks', p, 1);
-      toast('HIT BY A WRENCH!', 'hurt');
+      toast(hit, 'hurt');
       const a = Math.atan2(p.z - st.p.z, p.x - st.p.x) + (Math.random() - .5);
       u.v.set(Math.cos(a) * 9, 5, Math.sin(a) * 9); u.spin = 20;
+    }
+    if (tip && !u.spent) {
+      _sv2.copy(u.v).normalize().multiplyScalar(tip).add(p);
+      if (_sv2.y < Math.max(0, heightAt(_sv2.x, _sv2.z)) - .12) { D.fx('dust', _sv2, .8); u.stands = 2.5; continue; }
     }
     if (p.y <= Math.max(0, heightAt(p.x, p.z)) + .08 || u.t > 6) {   // spent: it bites into the dirt and is gone
       if (u.t <= 6) D.fx('dust', p, 1);
@@ -2261,7 +2303,8 @@ function placeRoughneck() {
 }
 
 const TYPES = {
-  roughneck: { req:PHYS.lift.roughneck, gain:5, r:.45, large:true, build:()=>[P(shape('roughneck',roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
+  roughneck: { req:PHYS.lift.roughneck, gain:5, r:.45, large:true, build:()=>[P(shape('roughneck',roughneck.roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
+  hayseed: { req:PHYS.lift.hayseed, gain:5, r:.48, large:true, build:()=>[P(shape('hayseed',hayseed.hayseedGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -7112,7 +7155,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  roughneck: 'Raging Roughneck', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -7502,7 +7545,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
@@ -7589,7 +7632,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'meat', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'meat', 'grain']],
   ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
@@ -8142,7 +8185,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'roughneck']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
@@ -8552,7 +8595,7 @@ function step(dt, t) {
     const g = things[i], u = g.userData;
     if(u.editorHidden)continue;
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
-    if (u.type === 'roughneck') { moveRoughneck(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
+    if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
     if (u.pivots && u.type === 'pumpjack') pump(u, dt);
@@ -8580,7 +8623,7 @@ function step(dt, t) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
         storageFull(t);
       }
-      if (u.type === 'roughneck') continue;   // (no room for him: he stands his ground)
+      if (GUARDS[u.type]) continue;   // (no room for him: he stands his ground)
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
         if (stripBranch(g, t)) continue;
@@ -8987,7 +9030,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
@@ -9063,7 +9106,7 @@ function modelRig(id, opt = {}) {
   if (kind !== 'thing' || !T) return null;
   const { parts } = modelBuild(id, opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
-  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && name !== 'roughneck') return null;
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name]) return null;
   const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
   if (name === 'sedan' || name === 'truck') {
     const axles = hinge(m, parts, T.pivots);
@@ -9083,16 +9126,17 @@ function modelRig(id, opt = {}) {
     u.pivots=hinge(m,parts,T.pivots);
     return {object:m,what:'Turning wind wheel',tick:dt=>turnMill(u,dt)};
   }
-  if (name === 'roughneck') {   // each animation in turn: 4 s idle, 4 s walk, 3 s run, two throws
-    u.skin = BASE.roughneck.userData.skin;
+  if (GUARDS[name]) {   // each animation in turn: 4 s idle, 4 s walk, 3 s run, two throws
+    const { K, THROW, STRIDE, pose } = GUARDS[name];
+    u.skin = BASE[name].userData.skin;
     let time = 0, moving = 0, run = 0;
     return { object: m, what: 'Idle, walk, run, throw', tick: (dt) => {
       time = (time + dt) % 14;
-      const k = 1 - Math.exp(-8 * dt), walks = time > 4 && time < 11, runs = time > 8 && time < 11, th = time > 11.3 ? (time - 11.3) % 1.35 : -1;
+      const k = 1 - Math.exp(-8 * dt), walks = time > 4 && time < 11, runs = time > 8 && time < 11, th = time > 11.3 ? (time - 11.3) % (THROW.time + .1) : -1;
       moving += (+walks - moving) * k; run += (+runs - run) * k;
-      u.ph += dt * (ROUGHNECK.walk + (ROUGHNECK.run - ROUGHNECK.walk) * run) * moving / (STRIDE.walk + (STRIDE.run - STRIDE.walk) * run);
-      u.wrench = !(th >= THROW.release && th < THROW.reload);
-      poseRoughneck(m, u, { t: time, moving, run, throwing: th > THROW.time ? -1 : th, alert: time > 11 ? 1 : 0 });
+      u.ph += dt * (K.walk + (K.run - K.walk) * run) * moving / (STRIDE.walk + (STRIDE.run - STRIDE.walk) * run);
+      u.armed = !(th >= THROW.release && th < THROW.reload);
+      pose(m, u, { t: time, moving, run, throwing: th > THROW.time ? -1 : th, alert: time > 11 ? 1 : 0 });
     } };
   }
   if (name==='bear') {
