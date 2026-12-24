@@ -2474,13 +2474,13 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
   }
 }
-// The first time each kind of enemy comes for you, his portrait and name pop up between the storm's foot and the action bar, stay
+// The first time each kind of enemy comes for you (or the Dusty Drifter asks for a lift: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
-  try { portraits = takePortraits(Object.fromEntries(Object.keys(GUARDS).map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k].pose }]))); } catch (e) { console.warn('No enemy portraits:', e); }
+  try { portraits = takePortraits(Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }]))); } catch (e) { console.warn('No enemy portraits:', e); }
 }
 function meet(type) { if (!met.has(type)) { met.add(type); if (portraits[type]) meetQueue.push(type); } }
 function updateMeet(dt) {
@@ -2491,7 +2491,7 @@ function updateMeet(dt) {
     const name = document.createElement('div');
     name.className = 'name'; name.textContent = NAMES[meeting.type];
     el.replaceChildren(name, portraits[meeting.type]);
-    el.classList.add('on');
+    el.classList.toggle('friend', !GUARDS[meeting.type]); el.classList.add('on');
   }
   meeting.t += dt;
   if (meeting.t > PORTRAIT.hold) el.classList.remove('on');
@@ -8678,7 +8678,7 @@ function moveDrifter(g, u, dt, t) {
   u.skin ??= BASE.drifter.userData.skin;
   if (started && far < DRIFTER.near) {
     if (!u.asked && t - (u.left ?? -99) > DRIFTER.again) shout(g, 'Can I catch a lift?', true);
-    u.asked = true;
+    u.asked = true; meet('drifter');
   } else if (u.asked && far > DRIFTER.near + 2 * CELL) { u.asked = false; u.left = t; }   // (well clear, so skirting the edge isn't leaving)
   let speed = 0, face = null, thumb = !way;
   if (way) {
