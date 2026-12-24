@@ -5,7 +5,7 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, KNOCKED_OUT } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -2060,10 +2060,10 @@ function poseCoyote(u,t,flee,dt,moving=1) {
 // throwing as they run. They follow it as far as `chase` from their round, and once it's got away from them there they jog back
 // to their places. Shapes and animations: roughneck.js, hayseed.js, trailertrash.js (people.js is what they share). Numbers: ROUGHNECK, HAYSEED and TRAILERTRASH in config.js.
 const GUARDS = {
-  roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!',
+  roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!', out: 'Roughneck Knocked Out',
     lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
-  hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!", 'Be gone!'], loop: true, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
-  trailertrash: { K: TRAILERTRASH, THROW: trailertrash.THROW, BELCH: trailertrash.BELCH, STRIDE: trailertrash.STRIDE, pose: trailertrash.poseTrailertrash, missile: ['beercan', trailertrash.canGeometry], hit: 'HIT BY A BEER CAN!' },
+  hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!", 'Be gone!'], loop: true, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', out: 'Hayseed Knocked Out', tip: hayseed.FORK_TIP },
+  trailertrash: { K: TRAILERTRASH, THROW: trailertrash.THROW, BELCH: trailertrash.BELCH, STRIDE: trailertrash.STRIDE, pose: trailertrash.poseTrailertrash, missile: ['beercan', trailertrash.canGeometry], hit: 'HIT BY A BEER CAN!', out: 'Trailer Trash Knocked Out' },
 };
 const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
@@ -2083,10 +2083,42 @@ function yardWalk(p) {
   };
   return [end(house), { x: p.x, z: p.z }, end(barn)];
 }
+// What he looks after: a Roughneck's derrick (or oil pump), a Hayseed's house, Trailer Trash's trailer. Null if there's none by him.
+function guards(type, p) {
+  const nearest = (list, at, reach) => { let best = null; for (const o of list) { const q = at(o), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < reach) { reach = d; best = o; } } return best; };
+  const thing = (kind) => nearest(things.filter((o) => o.userData.type === kind), (o) => o.position, 25);
+  if (type === 'hayseed') return nearest(D.structures.filter((S) => S.name.startsWith('farmhouse') && !S.done && !S.wreckSaid), (S) => S.center, 45);
+  return type === 'roughneck' ? thing('derrick') || thing('pumpjack') : thing('mobilehome');
+}
+const stillUp = (tie) => !tie || (tie.userData ? things.includes(tie) || pulled.includes(tie) : !tie.done && !tie.wreckSaid);
+// Knocked out (carried off by the storm, or hit by something thrown): it's announced with what's been wrecked, and KNOCKED_OUT.back
+// seconds later he's back where he started, unless what he looks after has been wrecked meanwhile
+const knocked = [];
+function knockOut(g, say = true) {
+  const u = g.userData;
+  if (!u.after || u.out) return;
+  u.out = true;
+  if (say) wrecked(GUARDS[u.type].out);
+  knocked.push({ type: u.type, after: u.after, id: u.mapId, left: KNOCKED_OUT.back });
+}
+function updateKnocked(dt) {
+  for (let i = knocked.length - 1; i >= 0; i--) {
+    const k = knocked[i], { after } = k;
+    if ((k.left -= dt) > 0) continue;
+    if (!stillUp(after.tie)) { knocked.splice(i, 1); continue; }
+    if (Math.hypot(st.p.x - after.x, st.p.z - after.z) < W * 1.3 + 2 * CELL) continue;   // (not right under the storm: once it has moved off)
+    knocked.splice(i, 1);
+    const keep = seed, g = spawn(k.type, after.x, after.z, after.ry);
+    seed = keep; placed.pop();
+    g.userData.after = after;
+    if (k.id) { const [id, n = 0] = k.id.split(':back'); g.userData.mapId = id + ':back' + (+n + 1); }
+  }
+}
 function moveGuard(g, u, dt, t) {
   const guard = GUARDS[u.type], { K, THROW, STRIDE, BELCH } = guard;
   const p = g.position, N = u.job ??= { cd: .4 * Math.random(), throwT: -1, belchT: -1, gasCd: 0, move: 0, run: 0, alert: 0, look: 0, until: -1 };
   u.skin ??= BASE[u.type].userData.skin;
+  u.after ??= { x: p.x, z: p.z, ry: g.rotation.y, tie: guards(u.type, p) };   // where he belongs, for coming back after a knockout
   if (!N.home) {   // the nearest derrick is his, shared with whoever else guards it; without one he guards the spot he stands on
     let best = null, bd = 25;
     if (u.type === 'roughneck') for (const o of things) if (o.userData.type === 'derrick') { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); if (d < bd) { bd = d; best = o; } }
@@ -2339,7 +2371,7 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
   }
 }
-function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = 0; st.gassed = 0; }
+function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -6848,6 +6880,7 @@ function hold(g, count) {
   u.caught = false;
   u.fading = 0;
   held.push(g);
+  knockOut(g);
   // cattails are whisked straight in and out of sight: never left swirling
   if (QUICK.has(u.type)) { Object.assign(u.held, { rise: QUICK_TIME, top: 0.35, quick: true }); u.fading = QUICK_TIME; return; }
   // only so many of each kind swirl in view (dust devil 1, EF0 2, EF1 and up 3): the oldest of its kind fades out
@@ -8293,6 +8326,7 @@ function smash(m, u) {
     }
     if ((ou.large && !FRAGILE.has(ou.type)) || (!u.hurl && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
     things.splice(k, 1);
+    knockOut(o);
     shatter(o, m.position, 7);
     hits++;
   }
@@ -8724,6 +8758,7 @@ function step(dt, t) {
   updateShots(dt);
   updateWrenches(dt);
   updateGas(dt);
+  updateKnocked(dt);
   updateSmoke(dt);
   updateTrain(dt);
   signal(crossing,train,dt,g=>things.includes(g));
@@ -9459,7 +9494,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
         if(train?.off2){const d=train.off2*f;train.pos+=d;train.off2-=d;}
       },
       dimensions:l=>[tbl(WIDTH,l),tbl(HEIGHT,l)],
-      remove(g){const i=things.indexOf(g);if(i<0)return;if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
+      remove(g){const i=things.indexOf(g);if(i<0)return;knockOut(g,false);if(g.userData.standing)releaseTree(g);things.splice(i,1);dropMesh(g);},
       spawnModel(id,v,at,s){const prev=seed,n=things.length;seed=s;try{modelSpawn(id,v,at);}finally{seed=prev;}for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);},
       modelSpot:()=>[st.p.x-Math.sin(camYaw)*14,st.p.z-Math.cos(camYaw)*14,camYaw],
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}

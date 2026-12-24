@@ -162,3 +162,6 @@ export const TRAILERTRASH = {
   // from the moment it's hit, in the cloud or out of it
   gas: { near: 8, again: 8, speed: 11, drag: 1.1, size: 3.2, lasts: 3.5, slow: 0.5, hold: 5 },
 };
+
+// Any of the three, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
+export const KNOCKED_OUT = { back: 300 };
