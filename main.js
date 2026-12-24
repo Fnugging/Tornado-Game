@@ -2053,8 +2053,8 @@ function poseCoyote(u,t,flee,dt,moving=1) {
 
 // ---------- Raging Roughneck: guards an oil derrick and throws pipe wrenches at the storm ----------
 // They pace a ring round their derrick, evenly spaced, all stopping now and then. When the storm comes near, the closest
-// of them shouts, and any others within ROUGHNECK.call run with him to the side it's on, square up and throw, again and
-// again. Shape and animation: roughneck.js. Numbers: ROUGHNECK in config.js.
+// of them shouts, and any others within ROUGHNECK.call go for it with him, throwing as they run. They follow it as far as
+// ROUGHNECK.chase from their round, and once it's got away from them there they jog back to their places. Shape and animation: roughneck.js. Numbers: ROUGHNECK in config.js.
 const wrenches = [];   // in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
 const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -2074,13 +2074,17 @@ function moveRoughneck(g, u, dt, t) {
   const storm = (o) => Math.hypot(st.p.x - o.x, st.p.z - o.z) - foot, sx = st.p.x - p.x, sz = st.p.z - p.z, far = storm(p);
   const here = home.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5);   // those not carried off or knocked out
   const up = (o) => o.userData.job.until > t;
-  const notices = started && storm(home) < ROUGHNECK.alert * (up(g) ? 1.15 : 1) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < ROUGHNECK.alert - home.r);
+  const leash = home.r + ROUGHNECK.chase * CELL;
+  if (N.back && r < home.r + ROUGHNECK.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
+  const notices = started && !N.back && (up(g) || storm(home) < ROUGHNECK.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < ROUGHNECK.alert - home.r);
   if (notices) {
-    const mates = things.filter((o) => o !== g && o.userData.type === 'roughneck' && o.userData.job && Math.hypot(o.position.x - p.x, o.position.z - p.z) < ROUGHNECK.call * CELL + 2 * u.r);
-    if (!up(g) && !mates.some(up)) shout(g, 'Storm approaching! Protect the oil!');
-    if (!up(g) || !N.called) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
+    const mates = things.filter((o) => o !== g && o.userData.type === 'roughneck' && o.userData.job && !o.userData.job.back && Math.hypot(o.position.x - p.x, o.position.z - p.z) < ROUGHNECK.call * CELL + 2 * u.r);
+    if (!up(g) && !mates.some(up) && !here.some(up)) shout(g, 'Storm approaching! Protect the oil!');
+    if ((!up(g) || !N.called) && storm(home) < ROUGHNECK.alert) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
     N.until = t + 3;
   }
+  // the storm has outrun them (or he can't get any nearer): he turns back
+  if (up(g) && (storm(home) > leash + ROUGHNECK.stand && r > leash - 1 || N.stuck > 3 && storm(home) > ROUGHNECK.alert)) { N.back = true; N.until = -1; N.stuck = 0; }
   const alert = up(g);
   if (!alert) N.called = false;
   N.cd -= dt;
@@ -2090,42 +2094,63 @@ function moveRoughneck(g, u, dt, t) {
     const round = (o) => { const a = angleTo(home.turn, Math.atan2(o.position.z - home.z, o.position.x - home.x)); return a < -.01 ? a + Math.PI * 2 : a; };
     home.form = false; home.turn = at; home.slots = [...here].sort((a, b) => round(a) - round(b));
   }
-  if (here[0] === g && !here.some(up)) {
+  if (here[0] === g && !here.some(up) && here.every((o) => Math.hypot(o.position.x - home.x, o.position.z - home.z) < home.r + 1.5)) {
     home.left -= dt;
     if (home.left <= 0) { home.walk = !home.walk; home.left = home.walk ? 7 + Math.random() * 8 : 2.5 + Math.random() * 3; if (home.walk && Math.random() < .4) home.dir *= -1; }
     if (home.walk) home.turn += home.dir * ROUGHNECK.walk / home.r * dt;
   }
-  let speed = 0, face = null, way = 0;
-  if (N.throwT >= 0) face = Math.atan2(-sz, sx);
-  else if (alert) {   // side by side facing the storm, in the order they stand round the ring
+  let speed = 0, vx = 0, vz = 0, face = null;
+  // round the ring one way or the other, easing back onto it if he's off it
+  const ring = (way) => { const cut = clamp((home.r - r) * .8, -1, 1); vx = -Math.sin(at) * way + Math.cos(at) * cut; vz = Math.cos(at) * way + Math.sin(at) * cut; };
+  // toward the point at angle `a`, `R` from the derrick: straight there, or round the derrick if it's in between
+  const toward = (a, R) => {
+    const dx = home.x + Math.cos(a) * R - p.x, dz = home.z + Math.sin(a) * R - p.z, l = Math.hypot(dx, dz) || .01, k = clamp(-(hx * dx + hz * dz) / (l * l), 0, 1);
+    if (Math.hypot(hx + dx * k, hz + dz * k) > home.r - .6) { vx = dx / l; vz = dz / l; }
+    else if (r < home.r + 1) ring(Math.sign(angleTo(at, a)) || 1);
+    else { const c = at + Math.PI - (Math.sign(angleTo(at, a)) || 1) * Math.asin(home.r / r); vx = Math.cos(c); vz = Math.sin(c); }
+    return l;
+  };
+  const eye = Math.atan2(-sz, sx);   // the way to the storm
+  if (alert) {   // after it, side by side in the order they stand, up to throwing distance and no further than the leash
     const to = Math.atan2(st.p.z - home.z, st.p.x - home.x), side = (o) => angleTo(to, Math.atan2(o.position.z - home.z, o.position.x - home.x));
-    const line = here.filter(up).sort((a, b) => side(a) - side(b)), off = angleTo(at, to + (line.indexOf(g) - (line.length - 1) / 2) * ROUGHNECK.apart / home.r);
-    if (Math.abs(off) > (N.running ? .08 : .3) && !N.stuck) { N.running = true; way = Math.sign(off); speed = ROUGHNECK.run * Math.min(1, .3 + Math.abs(off) * 2); }
+    const line = here.filter(up).sort((a, b) => side(a) - side(b)), R = clamp(storm(home) - ROUGHNECK.stand, home.r, leash);
+    const left = toward(to + (line.indexOf(g) - (line.length - 1) / 2) * ROUGHNECK.apart / R, R);
+    N.running = left > (N.running ? .4 : 1.6);
+    const going = N.running && Math.abs(angleTo(Math.atan2(-vz, vx), eye)) < .6;   // (running at the storm, he throws without breaking stride)
+    if (N.running) speed = ROUGHNECK.run * Math.min(1, .3 + left * .35);
+    if (N.throwT >= 0) { face = eye; if (!going) speed = 0; }
     else {
-      N.running = false; face = Math.atan2(-sz, sx);
-      if (N.cd <= 0 && far < ROUGHNECK.range && Math.abs(angleTo(g.rotation.y, face)) < .35) { N.throwT = 0; N.thrown = false; }
+      if (!N.running) face = eye;
+      if (N.cd <= 0 && far < ROUGHNECK.range && (going || !N.running)) { if (Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.throwT = 0; N.thrown = false; } }
     }
-  } else {
-    N.running = N.stuck = false;
-    const off = angleTo(at, home.turn + home.slots.indexOf(g) * Math.PI * 2 / home.slots.length);
-    if (Math.abs(off) > (N.pacing ? .02 : .12) || home.walk) {
+  } else if (N.throwT < 0) {
+    N.running = false;
+    const slot = home.turn + home.slots.indexOf(g) * Math.PI * 2 / (home.slots.length || 1), off = angleTo(at, slot);
+    if (r > home.r + 1) { toward(slot, home.r); speed = ROUGHNECK.jog; }   // back to his place
+    else if (Math.abs(off) > (N.pacing ? .02 : .12) || home.walk) {
       N.pacing = true;
       const v = (home.walk ? home.dir * ROUGHNECK.walk : 0) + clamp(off * home.r * 1.5, -1, 1);   // keeping his place, or getting back to it
-      way = Math.sign(v) || 1; speed = Math.abs(v);
+      ring(Math.sign(v) || 1); speed = Math.abs(v);
     } else N.pacing = false;
-  }
-  if (way) {   // round the ring, easing back onto it if he's off it
-    const cut = clamp((home.r - r) * .8, -1, 1);
-    const vx = -Math.sin(at) * way + Math.cos(at) * cut, vz = Math.cos(at) * way + Math.sin(at) * cut;
-    face = Math.atan2(-vz, vx);
-    if ((N.look -= dt) <= 0) {   // what's in his way: things, and fences and buildings
-      N.look = 2;
-      N.near = things.filter((o) => o !== home.rig && o.userData.type !== 'roughneck' && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - home.x, o.position.z - home.z) < home.r + 3 + o.userData.r);
+  } else face = eye;
+  if (speed && face === null || speed && N.throwT >= 0) {
+    if ((N.look -= dt) <= 0) {   // what's in his way: things, fences and buildings, and ponds
+      N.look = 1;
+      N.near = things.filter((o) => o !== home.rig && o.userData.type !== 'roughneck' && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 7 + o.userData.r);
+      N.water = ponds.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.R + 8);
     }
-    const l = Math.hypot(vx, vz), nx = p.x + vx / l * .7, nz = p.z + vz / l * .7;
-    const hit = N.near.some((o) => o.parent && Math.hypot(o.position.x - nx, o.position.z - nz) < o.userData.r + .3 && Math.hypot(o.position.x - p.x, o.position.z - p.z) > Math.hypot(o.position.x - nx, o.position.z - nz))
-      || D.blocks(_sv2.set(nx, p.y + 1, nz), .3);
-    if (hit) { speed = 0; if (alert) N.stuck = true; else home.dir *= -1; }
+    const l = Math.hypot(vx, vz) || 1, off = (a, b, o) => Math.hypot(o.position.x - a, o.position.z - b);
+    const clear = (a) => {
+      const c = Math.cos(a), s = Math.sin(a), ux = (vx * c - vz * s) / l, uz = (vx * s + vz * c) / l, nx = p.x + ux * .8, nz = p.z + uz * .8;
+      if (N.near.some((o) => o.parent && off(nx, nz, o) < o.userData.r + .3 && off(p.x, p.z, o) > off(nx, nz, o)) || D.blocks(_sv2.set(nx, p.y + 1, nz), .3)
+        || N.water.some((o) => inPond(o, nx, nz, .3) && !inPond(o, p.x, p.z, .3))) return false;
+      vx = ux; vz = uz; return true;
+    };
+    const s = N.side || 1, pacing = !alert && r <= home.r + 1;
+    const way = (pacing ? [0] : [0, .6 * s, 1.2 * s, 1.7 * s, -.6 * s, -1.2 * s, -1.7 * s]).find(clear);   // round it, keeping to the side he started on
+    if (way === undefined) { speed = 0; N.stuck = (N.stuck || 0) + dt; if (pacing) home.dir *= -1; }
+    else { N.stuck = 0; if (way) N.side = Math.sign(way); }
+    if (N.throwT < 0) face = Math.atan2(-vz, vx);
   }
   if (face !== null) {
     const off = angleTo(g.rotation.y, face), lim = (alert ? 7 : 3.4) * dt;
@@ -2223,7 +2248,7 @@ function placeRoughneck() {
 }
 
 const TYPES = {
-  roughneck: { req:ROUGHNECK.lift, gain:5, r:.45, build:()=>[P(shape('roughneck',roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
+  roughneck: { req:PHYS.lift.roughneck, gain:5, r:.45, large:true, build:()=>[P(shape('roughneck',roughneckGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -6810,7 +6835,7 @@ function pluck(g, reach) {
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
-const NO_AMMO = new Set(['roughneck', 'tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
+const NO_AMMO = new Set(['tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
 const kept = [];
 function collected(type, entry) {
   if (entry && NOT_HELD.has(type)) tally.razed++;   // (swallowed whole; what's built of pieces is counted when it's wrecked)
@@ -8104,7 +8129,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'roughneck']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
@@ -8514,7 +8539,7 @@ function step(dt, t) {
     const g = things[i], u = g.userData;
     if(u.editorHidden)continue;
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
-    if (u.type === 'roughneck') { moveRoughneck(g, u, dt, t); if (u.req > st.lvl) continue; }   // (too small a storm doesn't budge him)
+    if (u.type === 'roughneck') { moveRoughneck(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
     if (u.pivots && u.type === 'pumpjack') pump(u, dt);
@@ -8542,6 +8567,7 @@ function step(dt, t) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
         storageFull(t);
       }
+      if (u.type === 'roughneck') continue;   // (no room for him: he stands his ground)
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
         if (stripBranch(g, t)) continue;

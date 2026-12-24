@@ -6,12 +6,12 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, cow: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, roughneck: 1.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, cow: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   liftMult: 1,   // scales every lift threshold above
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
-    roughneck: 1.2,
+    roughneck: 2,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
     coal: 0.6, grain: 0.9, crate: 0.8, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
     gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
@@ -125,12 +125,13 @@ export const ROUGHNECK = {
   alert: 36,        // the storm this close to his derrick (measured from the edge of its pull) sets him off
   range: 32,        // ...and he throws once it's this close to him
   call: 2,          // the first to notice shouts, and others within this many ground squares of him join in
-  speech: 2.5,      // seconds his speech bubble stays up
+  speech: 3.5,      // seconds his speech bubble stays up
+  chase: 6,         // ground squares they follow the storm from their round before turning back
+  stand: 8,         // they stop this far from the edge of its pull, and throw from there
   apart: 2.6,       // between men standing side by side to throw
   pause: 1.1,       // between one throw and the next (the throw itself takes 1.2 s)
   speed: 24,        // how fast a wrench flies
   gravity: 14,
-  walk: 1.25, run: 4.4,
-  lift: 1,          // the level that can carry him off (1 = EF0)
+  walk: 1.25, run: 4.4, jog: 2.8,   // (jog: going back)
   drawn: 190,       // past this far from the camera he isn't animated
 };

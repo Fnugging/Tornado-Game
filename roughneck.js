@@ -332,7 +332,7 @@ export function poseRoughneck(m, u, how) {
     for (const n in T) if (n !== 't') pose[n] = blendVal(pose[n], T[n], k);
   }
   // legs: solved from where each foot is, so nothing slides
-  const step = pose.step, dip = -.005 - .02 * alert * still - .035 * step - w * (.03 - .016 * Math.cos(2 * TAU * (cycle - .29))) - r * (.075 - .05 * Math.cos(2 * TAU * (cycle - .52)));
+  const step = pose.step * still, dip = -.005 - .02 * alert * still - .035 * step - w * (.03 - .016 * Math.cos(2 * TAU * (cycle - .29))) - r * (.075 - .05 * Math.cos(2 * TAU * (cycle - .52)));
   for (const e of turn) e.set(0, 0, 0);
   turn[B.hips].set(0, pose.hipsY, 0);
   turn[B.chest].set(...pose.chest); turn[B.chest].y -= pose.hipsY;
