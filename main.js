@@ -2101,7 +2101,7 @@ function moveGuard(g, u, dt, t) {
   const up = (o) => o.userData.job.until > t;
   const leash = home.r + K.chase * CELL;
   if (N.back && r < home.r + K.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
-  if (N.back && home.yard && far < K.alert && storm(home) < (N.balked ? K.alert : leash + K.stand - 3)) N.back = false;   // (a Hayseed turns on it the moment it's back within his reach)
+  if (N.back && far < K.alert && storm(home) < (N.balked ? K.alert : leash + K.stand - 3)) N.back = false;   // (he turns on it the moment it's back within his reach)
   // the crew's shout as the storm comes into range, from whoever it's nearest to. If it left only moments ago, another man
   // shouts that it's back, and any who had turned for home go after it again
   if (started && here[0] === g) {
