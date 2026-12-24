@@ -3068,7 +3068,7 @@ const TYPES = {
     return parts;
   } },
   // Cabless row-crop tractors, nose along +x. Keep the original single map draw.
-  tractor: { req: 0.8, gain: 9, r: 1.9, large: true, build: ({ variant } = {}) => {
+  tractor: { req: 2, gain: 9, r: 1.9, large: true, build: ({ variant } = {}) => {
     const roll = pick([0, 1, 2]), v = variant ?? roll, stripped = v === 2;
     const paint = [0x8b4030, 0x686747, 0x905938][v], rim = [0xae9c7b, 0xa78954, 0x907557][v];
     const iron = 0x474038, soot = 0x28251f, rust = v ? 0x884927 : 0x703c25, oxide = 0x563426, tyre = 0x302e29;
@@ -3618,14 +3618,14 @@ const TYPES = {
   // a broken-down car left by a trailer: no wheels, up on cinder blocks, faded paint, rust, the hood sprung. Front is +x.
   // The body and cabin are each one shape (a side outline pushed through the car's width), the glass laid on the
   // cabin's slopes, the empty wheel arches dark half-discs. Three looks, taken in turn: a sedan, a wagon, a fastback.
-  junkcar: { req: .8, gain: 8, r: 2.1, large: true, build: ({variant}={})=>salvageCar(variant ?? LOOKS.junkcar++ % 3) },
-  pickup: { req: .8, gain: 8, r: 2.1, large: true, build: ({tone,variant}={})=>farmTruck(tone,variant) },
+  junkcar: { req: 2, gain: 8, r: 2.1, large: true, build: ({variant}={})=>salvageCar(variant ?? LOOKS.junkcar++ % 3) },
+  pickup: { req: 2, gain: 8, r: 2.1, large: true, build: ({tone,variant}={})=>farmTruck(tone,variant) },
   // Axle centres are shared by the rolling rig and both vehicle builds.
-  sedan: { pivots: { front: [1.405,.325,0], rear: [-1.405,.325,0] }, req: .8, gain: 8, r: 2.1, large: true,
+  sedan: { pivots: { front: [1.405,.325,0], rear: [-1.405,.325,0] }, req: 2, gain: 8, r: 2.1, large: true,
     build: ({variant} = {}) => highwaySedan(variant ?? LOOKS.sedan++ % 5) },
   // the Stormchasers' van: body, wheels, turning radar and the two men, each on a joint of its own
   stormchaser: { pivots: chase.PIVOTS, req: 2, gain: 10, r: 2.2, large: true, build: () => VAN_PARTS.map(([key, make, pivot]) => { const at = pivot ? chase.PIVOTS[pivot] : [0, 0, 0], p = P(shape(key, make), 0xffffff, ...(key.startsWith('vanman') ? [0, 0, 0] : at), 1, 1, 1); if (pivot) p.pivot = pivot; return p; }) },
-  truck: { pivots: { front: [1.77,.395,0], rear: [-2.07,.395,0] }, req: .8, gain: 8, r: 2.4, large: true,
+  truck: { pivots: { front: [1.77,.395,0], rear: [-2.07,.395,0] }, req: 2, gain: 8, r: 2.4, large: true,
     build: highwayTruck },
 };
 
@@ -7054,6 +7054,7 @@ function pullIn(g) {
   u.rot0 = g.quaternion.clone();
   u.yaw = g.rotation.y;   // (which way it faced, for fences while it is dragged)
   delete u.car;   // (a car taken off the road stays off it)
+  delete u.from;
   u.y0 = u.y0 ?? g.position.y;
   u.roll = 0;
   u.shaking = false;
@@ -8183,18 +8184,22 @@ function steady(g) {
   u.rx = r.x; u.rz = r.z;
 }
 const ANCHORED = new Set(['mobilehome']);   // these rock where they stand; the rest creep toward the funnel
+const VEHICLES = new Set(['tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'semi', 'stormchaser']);   // these creep only a little way (PHYS.nudge)
 // Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
 // and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
 function strain(g, t, dt, need, dx, dz) {
   const u = g.userData, d = Math.hypot(dx, dz) + 1e-6, k = clamp(1 - (need - st.lvl) / 2, 0.15, 1);
   const amp = 0.02 + 0.04 * k;
+  if (!u.from || (u.run && !u.shaking)) u.from = { x: g.position.x, z: g.position.z };   // where it stood
   steady(g);
   g.rotation.x = u.rx + Math.sin(t * 9 + u.ph) * amp;
   g.rotation.z = u.rz + Math.cos(t * 7.3 + u.ph) * amp;
   g.position.y = u.y0 + Math.abs(Math.sin(t * 11 + u.ph)) * 0.07 * k;
   u.shaking = true;
   if (!started) return;
-  if (d > funnelR(0) + u.r && !ANCHORED.has(u.type)) { const s = 0.5 * k * dt; g.position.x -= (dx / d) * s; g.position.z -= (dz / d) * s; }
+  if (d > funnelR(0) + u.r && !ANCHORED.has(u.type)) { const s = (VEHICLES.has(u.type) ? 0.9 : 0.5) * k * dt; g.position.x -= (dx / d) * s; g.position.z -= (dz / d) * s;
+    if (VEHICLES.has(u.type)) { const ox = g.position.x - u.from.x, oz = g.position.z - u.from.z, o = Math.hypot(ox, oz); if (o > PHYS.nudge) { g.position.x = u.from.x + ox * PHYS.nudge / o; g.position.z = u.from.z + oz * PHYS.nudge / o; } }
+  }
   u.shedT = (u.shedT ?? rr(0.3, 1)) - dt * k;
   if (u.shedT <= 0) { u.shedT = rr(0.7, 1.5); shedPart(g); }
   if (st.lvl < need) tooHeavy(t);   // (not when it's only that Hurl is full)
@@ -8639,8 +8644,8 @@ function hud() {
 // Sedans (blue and red) and dark green pickups come out of the tunnel at the road's west end and in off the east
 // edge, drive the right-hand lane to the far end and are gone (into the dark of the tunnel, or off the map). Each
 // end sends one now and then, on its own uneven timer, and never more than MAX on the road at once. They keep their
-// distance from the car ahead, and stop dead when the storm takes hold of them (anything stopped holds up the cars
-// behind it). Once the storm has one it's an ordinary heavy thing: strained, lifted whole from EF0, hurled.
+// distance from the car ahead. A storm too small to lift them tugs them off their line toward it as they pass, and they
+// steer back to their lane (tugCar). From EF1 it takes them: then each is an ordinary heavy thing, hurled.
 // Its own random numbers, never the map's.
 const TRAFFIC = {
   max: 4,                     // cars on the road at once
@@ -8649,6 +8654,7 @@ const TRAFFIC = {
   mix: [['sedan', 0, .12], ['sedan', 1, .09], ['sedan', 2, .22], ['sedan', 3, .18], ['sedan', 4, .14], ['truck', 0, .14], ['truck', 1, .11]],   // type, look, share
   lane: 1.8,                  // the middle of the lane from the road's middle line
   gap: 9,                     // metres a driver keeps behind the car ahead
+  tug: { reach: 14, force: 11, off: 4, back: 3.2, small: .35 },   // the storm's pull on a passing car: metres from its edge it's felt, how hard (m/s2), the furthest it takes a car off its line, how fast the driver steers back (m/s), and the share of it a dust devil has
 };
 const trng = seeded(732101);
 const cars = [];
@@ -8670,10 +8676,45 @@ function roadAt(s) {
 // put a car at its place on the road: in its lane, facing the way it drives, on the blacktop
 function placeCar(g) {
   const c = g.userData.car, R = roadAt(c.s), tx = R.dx * c.dir, tz = R.dz * c.dir;
-  const x = R.x - tz * TRAFFIC.lane, z = R.z + tx * TRAFFIC.lane;   // (the right of the way it's going)
-  g.position.set(x, Math.max(heightAt(x, z), 0) + 0.07 + (Math.abs(c.s-crossing.road)<10 ? crossing.height(x,z) : 0), z);
-  g.rotation.y = Math.atan2(-tz, tx);
+  const off = TRAFFIC.lane + (c.side ?? 0), x = R.x - tz * off, z = R.z + tx * off;   // (the right of the way it's going)
+  g.position.set(x, Math.max(heightAt(x, z), 0) + 0.07 * clamp(ROAD_HALF + 1 - Math.abs(off), 0, 1) + (Math.abs(c.s-crossing.road)<10 ? crossing.height(x,z) : 0), z);
+  const slip = clamp((c.sideV ?? 0) / Math.max(c.v, 4), -.5, .5), sway = c.sway ?? 0;   // (nose turned the way it's being drawn, or steered)
+  g.rotation.set(sway * .035 * Math.sin(c.s * 1.9), Math.atan2(-tz, tx) - Math.atan(slip), sway * .02 * Math.sin(c.s * 1.3 + 1));
   g.userData.y0 = g.position.y;
+}
+// The storm's pull on a car going by: drawn sideways toward it, and slowed, while it's near; then the driver steers back into lane.
+// c.side: metres off its line (+ to its right), c.sideV: how fast that's changing, c.sway: how much it's being shaken, 0-1.
+function tugCar(g, c, dt) {
+  const K = TRAFFIC.tug, p = g.position, dx = st.p.x - p.x, dz = st.p.z - p.z, d = Math.hypot(dx, dz);
+  const open = c.s > 8 && c.s < ROAD_LEN - 18 && Math.abs(c.s - crossing.road) > 18;   // (not in the tunnel, nor on the rails)
+  const k = open ? smooth(1 - (d - W * 1.3) / K.reach, 0, .8) * (st.lvl >= 1 ? 1 : K.small) : 0;
+  c.side ??= 0; c.sideV ??= 0; c.sway = (c.sway ?? 0) + (k - (c.sway ?? 0)) * Math.min(1, dt * 4);
+  if (!k && Math.abs(c.side) < .02 && Math.abs(c.sideV) < .05) { c.side = c.sideV = 0; c.room = null; return k; }
+  const R = roadAt(c.s), tx = R.dx * c.dir, tz = R.dz * c.dir, near = Math.max(d, 3);
+  if ((c.look = (c.look ?? 0) - dt) <= 0 || !c.room) { c.look = .15; c.room = roomBeside(g, c); }
+  const home = clamp(-c.side * 1.3, -K.back, K.back);
+  c.sideV += ((dz * tx - dx * tz) / near * K.force * k + clamp((home - c.sideV) * 4, -8, 8) * (1 - .75 * k)) * dt;
+  c.sideV = clamp(c.sideV, -4.5, 4.5);
+  c.v = Math.max(0, c.v + (dx * tx + dz * tz) / near * K.force * .25 * k * dt);
+  const [lo, hi] = c.room, was = c.side;
+  c.side += c.sideV * dt;
+  if (c.side < lo || c.side > hi) { const to = clamp(c.side, lo, hi); c.side = was + clamp(to - was, -5 * dt, 5 * dt); c.sideV = (c.side - was) / dt; }   // (something in the way there: held off it)
+  return k;
+}
+// how far a car can go to its left (-) and right (+) from here and for the next few metres, clear of whatever stands by the road
+function roomBeside(g, c) {
+  const max = TRAFFIC.tug.off, ahead = [0, 4, 8, 12, 16].map((k) => roadAt(c.s + k * c.dir)), mid = ahead[2];
+  const solid = things.filter((o) => o !== g && !o.userData.car && o.userData.r >= .3 && Math.hypot(o.position.x - mid.x, o.position.z - mid.z) < 16 + o.userData.r), room = [0, 0];
+  for (const [i, way] of [[0, -1], [1, 1]]) for (let o = .5; o <= max; o += .5) {
+    const off = TRAFFIC.lane + o * way;
+    if (!ahead.every((A) => {
+      const x = A.x - A.dz * c.dir * off, z = A.z + A.dx * c.dir * off, y = heightAt(x, z);
+      return Math.abs(y - heightAt(A.x, A.z)) < 1.2 && !solid.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < q.userData.r * .8 + 1.1) && !D.blocks(_sv2.set(x, Math.max(0, y) + 1, z), 1.1) && !ponds.some((q) => inPond(q, x, z, 1.2));
+    })) break;
+    room[i] = o * way;
+  }
+  if (cars.some((o) => { const q = o.userData.car, gap = q ? (q.s - c.s) * c.dir : -99; return q && q.dir !== c.dir && gap > -6 && gap < 50; })) room[0] = Math.max(room[0], -.6);   // (one coming the other way)
+  return room;
 }
 function sendCar(from) {
   const dir = from === 'east' ? 1 : -1, s = dir > 0 ? ROAD_OFF : ROAD_IN;
@@ -8717,13 +8758,8 @@ function updateTraffic(dt) {
       limit=Math.min(limit,toLine);
       want=Math.min(want,Math.sqrt(12*toLine));
     }
-    if (u.shaking) want = 0;   // the storm has hold of it: it stops where it is
+    if (dt > 0) want *= 1 - .35 * tugCar(g, c, dt);
     c.v += clamp(want - c.v, -9 * dt, 3 * dt);   // brakes hard, pulls away gently
-    if (u.shaking) {   // (the strain moves it) dragged right out of its lane, it's left there, abandoned
-      const R = roadAt(c.s), tx = R.dx * c.dir, tz = R.dz * c.dir;
-      if (Math.hypot(g.position.x - (R.x - tz * TRAFFIC.lane), g.position.z - (R.z + tx * TRAFFIC.lane)) > 1.5) { delete u.car; cars.splice(i, 1); }
-      continue;
-    }
     if(dt>0) c.v=Math.min(c.v,limit/dt);
     rollAxles(u.pivots, TYPES[u.type].pivots.front[1], c.v * dt);
     c.s += c.v * c.dir * dt;
@@ -9131,6 +9167,7 @@ function step(dt, t) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
         storageFull(t);
       }
+      if (u.car) { if (st.lvl < need) tooHeavy(t); continue; }   // (one on the move is only tugged off its line: tugCar)
       if (GUARDS[u.type] || u.type === 'drifter') continue;   // (no room for him: he stands his ground)
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
