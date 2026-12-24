@@ -6,7 +6,7 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, drifter: 1.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, cow: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, drifter: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 1.0, junkcar: 1.0, cow: 1.0, pickup: 1.0, sedan: 1.0, truck: 1.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   liftMult: 1,   // scales every lift threshold above
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
@@ -14,10 +14,10 @@ export const PHYS = {
     roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, drifter: 2.4,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4,
     coal: 0.6, grain: 0.9, crate: 0.8, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
-    gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
+    gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, stormchaser: 12, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
   },
   // What things are made of, for sparks, splinters and sounds when they hit (anything not listed is wood).
-  metal: ['semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy', 'scrap', 'derrick', 'windmill', 'pumpjack', 'locomotive', 'freightcar', 'gaspump', 'icebox', 'gascanopy', 'gassign'],
+  metal: ['semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'stormchaser', 'truck', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy', 'scrap', 'derrick', 'windmill', 'pumpjack', 'locomotive', 'freightcar', 'gaspump', 'icebox', 'gascanopy', 'gassign'],
 
   // Weight classes, lightest first (a thing belongs to the first class whose max it is under):
   //   drag   how fast it's dragged along the ground toward the funnel (1 = light and quick)
@@ -184,6 +184,12 @@ export const BUMPKIN = {
 // from the storm's edge at which he stops and asks it for one; stands: seconds he stops for it before walking on; portrait: ground squares from it at which you're shown his portrait; again: seconds it must have been gone before he asks again; next: seconds
 // after he's walked off the map before he's back at the tunnel, and back: after the storm has had him, or something's hit him.
 export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stands: 5, again: 10, next: 20, back: 300, drawn: 190 };
+
+// The Stormchasers (stormchaser.js), no enemies: a van that comes onto the map once the storm is an EF0, from the tunnel or the east edge, drives
+// up the highway till it's near, then leaves the road and follows the storm to film it. first: seconds after the storm reaches EF0 before it comes,
+// and back: seconds after it's lost before another does; road, field: top speed on and off the road, metres a second; leave: metres from the storm at
+// which it leaves the road; film: metres from the storm's edge it films from, and slack: how far off that it lets itself get before it moves again.
+export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 24, slack: 9, drawn: 110 };
 
 // Any of them, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
 export const KNOCKED_OUT = { back: 300 };

@@ -89,6 +89,7 @@ export const MODELS = [
   { id: 'thing:trailertrash', name: 'Trailer Trash', cat: 'People' },
   { id: 'thing:bumpkin', name: 'Backwoods Bumpkin', cat: 'People' },
   { id: 'thing:drifter', name: 'Dusty Drifter', cat: 'People' },
+  { id: 'thing:stormchaser', name: 'Stormchaser', cat: 'People' },
   // Animals & bones
   { id: 'thing:bear', name: 'Black bear', cat: 'Animals & bones', sub: 'Animals', variants: 2, labels: ['Black', 'Cinnamon'] },
   { id: 'thing:speedlimit', name: 'Speed limit 55', cat: 'Structures', sub: 'Roadside', variants: 3, labels: ['Faded', 'Three holes', 'Two holes'] },
