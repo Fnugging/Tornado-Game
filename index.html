@@ -51,6 +51,10 @@ body:not(.playing) .wrecks{display:none}
 /* the Fling / Hurl "now armed" notes: one line in the middle stack, 25% larger than the warning messages */
 /* under SURGE!: an electric-blue bar exactly as wide as the word, running down over the boost */
 #modeSurge{width:fit-content;margin-left:auto;margin-right:auto;line-height:1.15;color:#2ee8ff}   /* electric blue */
+#modeSlow{width:fit-content;margin:0 auto;line-height:1.15;color:#a8c832}   /* sickly green: slowed by Trailer Trash's gas */
+#modeSlow .surgebar i{background:#a8c832}
+#modeSlow:not([hidden])+#modeSurge:not([hidden]){margin-top:9px}
+body:has(#modeSlow:not([hidden])+#modeSurge:not([hidden])) #zonetoast{top:calc(24% - 100px)}   /* (both on: the zone title makes room) */
 .surgebar{height:5px;margin-top:1px;background:rgba(42,34,56,.75);box-shadow:2px 2px 0 #2a2238;line-height:0}
 .surgebar i{display:block;height:100%;width:100%;background:#2ee8ff}
 @keyframes pp{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
@@ -447,7 +451,7 @@ body:not(.playing) .mapbtn{display:none}
   <b class="n">N</b><b class="e">E</b><b class="s">S</b><b class="w">W</b>
 </div>
 <div class="zonebar" id="zonebar" role="status" aria-label="Current zone"></div>
-<div class="modes" id="modes" aria-live="polite"><div id="modeSurge" hidden>SURGE!<div class="surgebar"><i id="surgeBar"></i></div></div></div>
+<div class="modes" id="modes" aria-live="polite"><div id="modeSlow" hidden>Slowed<div class="surgebar"><i id="slowBar"></i></div></div><div id="modeSurge" hidden>SURGE!<div class="surgebar"><i id="surgeBar"></i></div></div></div>
 <div id="toast"></div>
 <div id="zonetoast"></div>
 <div class="pickups" id="pickups"></div>

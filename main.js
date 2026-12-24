@@ -2318,7 +2318,7 @@ function updateGas(dt) {
       if (gasPuffs.length < GAS_MAX) gasPuffs.push({ x: c.x + Math.cos(a) * d, y: Math.max(ground + .35, c.y + (Math.random() - .5) * R * .9), z: c.z + Math.sin(a) * d, vx: c.vx * .5, vz: c.vz * .5, vy: .15 + Math.random() * .4,
         size: .3 + R * .27 * (.7 + .6 * Math.random()), life: .8 + Math.random() * .7, t: 0, a: Math.random() * 6, tone: GAS_TONES[Math.floor(Math.random() * 4)] });
     }
-    if (!c.hit && Math.hypot(c.x - st.p.x, c.z - st.p.z) < R + W * .6) { c.hit = true; st.gassed = G.hold; toast('GASSED! SLOWED DOWN!', 'hurt'); }
+    if (!c.hit && Math.hypot(c.x - st.p.x, c.z - st.p.z) < R + W * .6) { c.hit = true; st.gassed = G.hold; }   // (the Slowed alert: updateModes)
   }
   drawGas(dt);
 }
@@ -7583,15 +7583,19 @@ function updateSurgeUI() {
   updateModes(on);
 }
 // SURGE! keeps its own fixed place, just above the alert list, with its draining bar for as long as it runs;
-// neither moves the other (.modes and #toast in index.html)
-const modeSurge = $('modeSurge'), surgeBar = $('surgeBar');
+// neither moves the other (.modes and #toast in index.html). Slowed, from Trailer Trash's gas, counts down the same way: in that
+// place, or just above SURGE! if both are on
+const modeSurge = $('modeSurge'), surgeBar = $('surgeBar'), modeSlow = $('modeSlow'), slowBar = $('slowBar');
 const ARM_SHOW = 3;   // seconds an ENGAGED note stays
 let modesKey = '';
 function updateModes(surgeOn) {
-  const key = surgeOn ? 'S' : '';
+  const slow = st.gassed > 0;
+  if (slow) slowBar.style.width = (st.gassed / TRAILERTRASH.gas.hold * 100).toFixed(1) + '%';
+  const key = (surgeOn ? 'S' : '') + (slow ? 'G' : '');
   if (key === modesKey) return;
   modesKey = key;
   modeSurge.hidden = !surgeOn;
+  modeSlow.hidden = !slow;
 }
 
 // ---------- Inventory window (I): everything the storm is holding ----------

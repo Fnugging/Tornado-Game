@@ -159,5 +159,6 @@ export const TRAILERTRASH = {
   walk: 1.1, run: 3.9, jog: 2.5, drawn: 190,
   // the belch: `near` how close the storm must be (metres; two ground squares), `again` seconds before he has another in him, the cloud's
   // speed, how fast it slows, how wide it spreads and how long it hangs; then what it leaves of the storm's speed, and for how many seconds
-  gas: { near: 8, again: 8, speed: 11, drag: 1.1, size: 3.2, lasts: 3.5, slow: 0.5, hold: 3 },
+  // from the moment it's hit, in the cloud or out of it
+  gas: { near: 8, again: 8, speed: 11, drag: 1.1, size: 3.2, lasts: 3.5, slow: 0.5, hold: 5 },
 };
