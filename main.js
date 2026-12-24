@@ -12,6 +12,7 @@ import * as hayseed from './hayseed.js';
 import * as trailertrash from './trailertrash.js';
 import * as bumpkin from './bumpkin.js';
 import * as drifter from './drifter.js';
+import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
@@ -2137,6 +2138,7 @@ function knockOut(g, say = true) {
   if (say) wrecked(GUARDS[u.type].out);
   knocked.push({ type: u.type, after: u.after, id: u.mapId, left: KNOCKED_OUT.back });
 }
+let warmed = 0;
 function updateKnocked(dt) {
   for (let i = knocked.length - 1; i >= 0; i--) {
     const k = knocked[i], { after } = k;
@@ -2149,6 +2151,27 @@ function updateKnocked(dt) {
     g.userData.after = after;
     if (k.id) { const [id, n = 0] = k.id.split(':back'); g.userData.mapId = id + ':back' + (+n + 1); }
   }
+}
+// Walls: they can't walk, see or throw through a building or a trailer (cover.js). When one's in the way of the storm they
+// take the shortest way round to where they can see it; one way is worked out a frame, so a whole crew doesn't cost a stutter
+let cover = null, plannedAt = -1;
+const walls = () => cover ??= makeCover({ THREE, structures: D.structures, things, ground: (x, z) => Math.max(0, heightAt(x, z)),
+  skip: (o) => { const u = o.userData; return GUARDS[u.type] || u.type === 'drifter' || u.car || u.roll || u.cow || u.type === 'coyote' || u.type === 'bear' || u.editorHidden; },
+  pond: (x, z) => ponds.some((o) => inPond(o, x, z, .3)) });
+const aimY = () => st.base + Math.min(H * .45, 2 + H * .12);
+// a thrown thing (or a shot, or the gas) has met a wall between where it was and where it is
+function metWall(p, v, dt, r) {
+  const at = _sv2.copy(p);
+  if (D.blocks(at, r) || walls().inside(walls().near(p.x, p.z, 2).filter((C) => C.g), p.x, p.y, p.z)) return true;
+  return !!D.blocks(at.addScaledVector(v, -dt / 2), r);
+}
+// takes him along his way round; gives the direction to go, or null at the end of it
+function follow(N, p) {
+  const P = N.route?.path;
+  while (P?.length && Math.hypot(P[0].x - p.x, P[0].z - p.z) < .45) P.shift();
+  if (!P?.length) { N.route = null; return null; }
+  const dx = P[0].x - p.x, dz = P[0].z - p.z, l = Math.hypot(dx, dz);
+  return { x: dx / l, z: dz / l };
 }
 function moveGuard(g, u, dt, t) {
   const guard = GUARDS[u.type], { K, THROW, STRIDE, BELCH } = guard;
@@ -2203,7 +2226,11 @@ function moveGuard(g, u, dt, t) {
   if (!alert) N.called = false;
   N.cd -= dt; N.gasCd -= dt;
   // the storm's right on top of him: he leaves off throwing and belches at it, then goes back to his cans till he's got another in him
-  const gassy = BELCH && alert && N.throwT < 0 && N.belchT < 0 && N.gasCd <= 0 && far < K.gas.near;
+  if (alert && (N.peek = (N.peek ?? 0) - dt) <= 0) {   // can he see it from here?
+    N.peek = .15 + Math.random() * .1;
+    N.sees = walls().sees(walls().near(p.x, p.z, far + foot), p.x, p.y + 1.45, p.z, st.p.x, aimY(), st.p.z, far);
+  }
+  const gassy = BELCH && alert && N.sees && N.throwT < 0 && N.belchT < 0 && N.gasCd <= 0 && far < K.gas.near;
   // the crew's round: one shared turn, each man an equal share of the ring ahead of the last, in the order they stand
   if (here.some(up)) home.form = true;
   else if (home.form || home.slots.length !== here.length) {
@@ -2232,15 +2259,40 @@ function moveGuard(g, u, dt, t) {
     const to = Math.atan2(st.p.z - home.z, st.p.x - home.x), side = (o) => angleTo(to, Math.atan2(o.position.z - home.z, o.position.x - home.x));
     const line = here.filter(up).sort((a, b) => side(a) - side(b)), R = clamp(storm(home) - K.stand, home.r, leash);
     const left = toward(to + (line.indexOf(g) - (line.length - 1) / 2) * K.apart / R, R);
-    N.running = left > (N.running ? .4 : 1.6);
-    const going = N.running && Math.abs(angleTo(Math.atan2(-vz, vx), eye)) < .6;   // (running at the storm, he throws without breaking stride)
-    if (BELCH && !going && N.cd <= 0 && far < K.range) N.running = false;   // (Trailer Trash stops to throw rather than keep backing off)
-    if (N.running) speed = K.run * Math.min(1, .3 + left * .35);
+    // his place in the line is no good if there's a wall in the way of it, or of the storm from there: if he has a clear throw from
+    // where he is he stays put, and if not he goes round
+    const px = home.x + Math.cos(to + (line.indexOf(g) - (line.length - 1) / 2) * K.apart / R) * R, pz = home.z + Math.sin(to + (line.indexOf(g) - (line.length - 1) / 2) * K.apart / R) * R;
+    if ((N.think = (N.think ?? 0) - dt) <= 0 && plannedAt !== t) {
+      plannedAt = t; N.think = .45 + Math.random() * .2;
+      const C = walls(), land = C.survey(p.x, p.z, 48), ay = aimY();
+      const clearAt = (x, z) => { const d = Math.hypot(st.p.x - x, st.p.z - z) - foot; return C.sees(land.list, x, Math.max(0, heightAt(x, z)) + 1.45, z, st.p.x, ay, st.p.z, d); };
+      const straight = land.walk(p.x, p.z, px, pz);
+      const P = N.route?.path, end = P?.at(-1), kept = N.route?.found && end && land.walk(p.x, p.z, P[0].x, P[0].z) && clearAt(end.x, end.z) && N.route;   // (the way he's on, while it's still good: no dithering between two)
+      N.route = null; N.hold = false;
+      if (!(straight && clearAt(px, pz))) {
+        if (N.sees && far < K.range) N.hold = true;
+        else if (kept) N.route = kept;
+        else {
+          const way = C.route(land, p.x, p.z, { x: px, z: pz },
+            (x, z) => { const d = Math.hypot(st.p.x - x, st.p.z - z) - foot; return d > 5 && d < K.range * .85 && clearAt(x, z); },
+            (x, z) => Math.hypot(x - home.x, z - home.z) < leash + 3 && Math.hypot(st.p.x - x, st.p.z - z) - foot > 3);
+          if (!way?.found) N.think = 1.2;   // (nowhere to see it from: he looks again in a while)
+          if (way && (way.found || !straight)) N.route = way; else if (!straight) N.hold = true;
+        }
+      }
+    }
+    const round = N.throwT < 0 && N.belchT < 0 && follow(N, p);
+    N.running = !!round || !N.hold && left > (N.running ? .4 : 1.6);
+    if (round) { vx = round.x; vz = round.z; }
+    const going = N.running && N.sees && Math.abs(angleTo(Math.atan2(-vz, vx), eye)) < .6;   // (running at the storm, he throws without breaking stride)
+    if (BELCH && !going && N.sees && N.cd <= 0 && far < K.range) N.running = false;   // (Trailer Trash stops to throw rather than keep backing off)
+    if (N.running) speed = round ? K.run : K.run * Math.min(1, .3 + left * .35);
     if (N.belchT >= 0 || gassy) { face = eye; speed = 0; if (gassy && Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.belchT = 0; N.belched = false; } }
     else if (N.throwT >= 0) { face = eye; if (!going) speed = 0; }
     else {
       if (!N.running) face = eye;
-      if (N.cd <= 0 && far < K.range && (going || !N.running)) { if (Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.throwT = 0; N.thrown = false; } }
+      if (round && N.running) face = Math.atan2(-vz, vx);   // (his way round is picked to be clear)
+      if (N.sees && N.cd <= 0 && far < K.range && (going || !N.running)) { if (Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.throwT = 0; N.thrown = false; } }
     }
   } else if (N.throwT < 0 && home.yard) {   // up and down the yard, stopping a while at either end
     N.running = false;
@@ -2264,6 +2316,21 @@ function moveGuard(g, u, dt, t) {
     } else N.pacing = false;
   } else face = eye;
   const away = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+  if (!alert) {   // on his way back with a building between him and his place: round it
+    const slot = home.turn + home.slots.indexOf(g) * Math.PI * 2 / (home.slots.length || 1), back = home.yard ? home.yard[home.i] : { x: home.x + Math.cos(slot) * home.r, z: home.z + Math.sin(slot) * home.r };
+    const gone = Math.hypot(back.x - p.x, back.z - p.z);
+    if (!speed || away > K.drawn || gone < 3 || !home.yard && r < home.r + 1.5) N.route = null;
+    else {
+      if ((N.think = (N.think ?? 0) - dt) <= 0 && plannedAt !== t) {
+        plannedAt = t; N.think = 1.2 + Math.random() * .4;
+        const land = walls().survey(p.x, p.z, 48);
+        N.route = land.walk(p.x, p.z, back.x, back.z) ? null : walls().route(land, p.x, p.z, back, (x, z) => Math.hypot(back.x - x, back.z - z) < 1.2, () => true);
+      }
+      const round = follow(N, p);
+      if (round) { vx = round.x; vz = round.z; face = Math.atan2(-vz, vx); }
+    }
+  }
+  if ((alert || away < K.drawn) && (!N.walls || (N.wallsIn = (N.wallsIn ?? 0) - dt) <= 0)) { N.walls = walls().near(p.x, p.z, 8); N.wallsIn = .8 + Math.random() * .4; }
   if (speed && !alert && home.yard && away > K.drawn) face = Math.atan2(-vz, vx);   // (his beat was picked to be clear: out of sight, he needn't look)
   else if (speed && face === null || speed && N.throwT >= 0) {
     if ((N.look -= dt) <= 0) {   // what's in his way: things, fences and buildings, and ponds
@@ -2274,7 +2341,7 @@ function moveGuard(g, u, dt, t) {
     const l = Math.hypot(vx, vz) || 1, off = (a, b, o) => Math.hypot(o.position.x - a, o.position.z - b);
     const clear = (a) => {
       const c = Math.cos(a), s = Math.sin(a), ux = (vx * c - vz * s) / l, uz = (vx * s + vz * c) / l, nx = p.x + ux * .8, nz = p.z + uz * .8;
-      if (N.near.some((o) => o.parent && off(nx, nz, o) < o.userData.r + .3 && off(p.x, p.z, o) > off(nx, nz, o)) || D.blocks(_sv2.set(nx, p.y + 1, nz), .3)
+      if (N.near.some((o) => o.parent && off(nx, nz, o) < o.userData.r + .3 && off(p.x, p.z, o) > off(nx, nz, o)) || D.blocks(_sv2.set(nx, p.y + 1, nz), .3) || N.walls && !walls().open(N.walls, nx, nz) && walls().open(N.walls, p.x, p.z)
         || N.water.some((o) => inPond(o, nx, nz, .3) && !inPond(o, p.x, p.z, .3))) return false;
       vx = ux; vz = uz; return true;
     };
@@ -2292,7 +2359,12 @@ function moveGuard(g, u, dt, t) {
   u.speed = (u.speed ?? 0) + (speed - (u.speed ?? 0)) * (1 - Math.exp(-9 * dt));
   if (u.speed < .02) u.speed = 0;
   const go = u.speed * dt, k = 1 - Math.exp(-8 * dt);
-  p.x += Math.cos(g.rotation.y) * go; p.z -= Math.sin(g.rotation.y) * go;
+  let nx = p.x + Math.cos(g.rotation.y) * go, nz = p.z - Math.sin(g.rotation.y) * go;
+  if (go && N.walls?.length && (alert || away < K.drawn)) {   // walls stop him, or he slides along them (if he's somehow in one already, he can get out)
+    const C = walls(), shut = (x, z) => !C.open(N.walls, x, z), free = !shut(p.x, p.z), no = free ? shut : (x, z) => C.open(N.walls, p.x, p.z, 0) && !C.open(N.walls, x, z, 0);
+    if (no(nx, nz)) { if (!no(nx, p.z)) nz = p.z; else if (!no(p.x, nz)) nx = p.x; else { nx = p.x; nz = p.z; u.speed = 0; } }
+  }
+  p.x = nx; p.z = nz;
   p.y = Math.max(0, heightAt(p.x, p.z));
   N.move += (Math.min(1, u.speed / K.walk) - N.move) * k;
   N.run += (clamp((u.speed - K.walk) / (K.run - K.walk), 0, 1) - N.run) * k;
@@ -2376,6 +2448,7 @@ function updateBlasts(dt) {
       D.fx('sparks', p, 5); D.fx('dust', p, 2);
       toast(B.guard.hit, 'hurt');
     }
+    if (!B.spent && B.t > .03 && metWall(p, B.v, dt * S.speed, .3)) { B.spent = true; D.fx('sparks', p, 3); D.fx('dust', p, 2); }   // it peppers a wall
     if (B.spent || gone > S.reach) { if (B.flash) scene.remove(B.flash); blasts.splice(i, 1); continue; }
     for (const q of B.pellets) {
       if (q.down || n >= PELLETS) continue;
@@ -2387,6 +2460,7 @@ function updateBlasts(dt) {
   }
   pelletMesh.count = n; pelletMesh.instanceMatrix.needsUpdate = true;
 }
+const _wh = new THREE.Vector3();
 function updateWrenches(dt) {
   for (let i = wrenches.length - 1; i >= 0; i--) {
     const m = wrenches[i], u = m.userData, p = m.position, { K, tip = 0, hit } = u.guard;
@@ -2394,6 +2468,14 @@ function updateWrenches(dt) {
     if (u.stands) { if ((u.stands -= dt) <= 0) { D.fx('dust', p, .6); scene.remove(m); wrenches.splice(i, 1); } continue; }   // a fork stuck in the ground
     p.addScaledVector(u.v, dt); p.y -= K.gravity * dt * dt / 2; u.v.y -= K.gravity * dt;
     if (tip && !u.spent) m.quaternion.setFromUnitVectors(_X1, _sv2.copy(u.v).normalize()); else m.rotateZ(u.spin * dt);
+    if (!u.spent && u.t > .06) {   // a wall stops it: a fork sticks in, anything else bounces off
+      const head = _wh.copy(p); if (tip) head.addScaledVector(_sv2.copy(u.v).normalize(), tip);
+      if (metWall(head, u.v, dt, .2)) {
+        D.fx('clang', head, .5); D.fx('dust', head, .8);
+        if (tip) { u.stands = 2.5; continue; }
+        u.spent = true; u.v.multiplyScalar(-.25); u.spin = 12;
+      }
+    }
     const hf = clamp((p.y - st.base) / H, 0, 1);
     if (!u.spent && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
       u.spent = true;
@@ -2447,13 +2529,15 @@ function updateGas(dt) {
     c.t += dt;
     if (c.t > G.lasts) { gasClouds.splice(i, 1); continue; }
     c.x += c.vx * dt; c.z += c.vz * dt; c.vx *= k; c.vz *= k;
+    if (walls().inside(walls().near(c.x, c.z, 2), c.x, c.y, c.z)) { c.x -= c.vx * dt / k; c.z -= c.vz * dt / k; c.vx = c.vz = 0; }   // it stops against a wall
     const R = .5 + (G.size - .5) * (1 - Math.exp(-1.8 * c.t)), ground = Math.max(0, heightAt(c.x, c.z));
     if (c.t < G.lasts - .6) for (c.puff += 48 * dt; c.puff >= 1; c.puff--) {
       const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * R * .8;
       if (gasPuffs.length < GAS_MAX) gasPuffs.push({ x: c.x + Math.cos(a) * d, y: Math.max(ground + .35, c.y + (Math.random() - .5) * R * .9), z: c.z + Math.sin(a) * d, vx: c.vx * .5, vz: c.vz * .5, vy: .15 + Math.random() * .4,
         size: .3 + R * .27 * (.7 + .6 * Math.random()), life: .8 + Math.random() * .7, t: 0, a: Math.random() * 6, tone: GAS_TONES[Math.floor(Math.random() * 4)] });
     }
-    if (!c.hit && Math.hypot(c.x - st.p.x, c.z - st.p.z) < R + W * .6) { c.hit = true; st.gassed = G.hold; }   // (the Slowed alert: updateModes)
+    const gap = Math.hypot(c.x - st.p.x, c.z - st.p.z);
+    if (!c.hit && gap < R + W * .6 && walls().sees(walls().near(c.x, c.z, R + W), c.x, c.y, c.z, st.p.x, c.y, st.p.z, gap - W * .6)) { c.hit = true; st.gassed = G.hold; }   // (the Slowed alert: updateModes)
   }
   drawGas(dt);
 }
@@ -8962,6 +9046,7 @@ function step(dt, t) {
   updateGas(dt);
   updateBlasts(dt);
   updateKnocked(dt);
+  if (!(++warmed % 6)) walls().warm();
   updateSmoke(dt);
   updateTrain(dt);
   signal(crossing,train,dt,g=>things.includes(g));

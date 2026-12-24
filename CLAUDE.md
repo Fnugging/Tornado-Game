@@ -21,6 +21,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `people.js`: what the game's people share: the skeleton, the tools for sculpting a body, walking and running.
   `roughneck.js`, `hayseed.js`, `trailertrash.js` and `bumpkin.js`: the Raging Roughneck, Hysterical Hayseed, Trailer Trash and Backwoods Bumpkin enemies, their shapes and moves (what they do is `moveGuard` in `main.js`).
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
+- `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.
 - `portraits.js`: head-and-shoulders pictures of those enemies, taken from their models at load, for `meet()` in `main.js` (the first time you meet one).
 - `sculpt.js`: what each World Builder terrain tool does to the ground (`world.js` digs with it, `editor.js` draws the tool pictures with it).
 - `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).
