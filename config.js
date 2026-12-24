@@ -54,7 +54,7 @@ export const PIECES = {
   base:      { str: Infinity, dens: 2.4, mat: 'concrete', snd: 'concrete' },
   footing:   { str: Infinity, dens: 2.4, mat: 'concrete', snd: 'concrete' },
   // barns
-  shingle:   { str: 0.22, face: 'roof', snd: 'metal', mat: 'metal', role: 'roof' },
+  shingle:   { str: 0.22, face: 'roof', snd: 'metal', mat: 'metal', role: 'roof', holds: 1 },   // a metal barn's roof sheets (holds: below this level, 1 = EF0, no wind or throw takes them off; the ridge cap over them too)
   cap:       { str: 1.2, dens: 2, face: 'roof', snd: 'metal', mat: 'metal', role: 'roof' },
   loose:     { str: 0.2 },
   door:      { str: 2.4, face: 'wall' },
@@ -96,6 +96,11 @@ export const PIECES = {
   // bits shaken off vehicles (exhausts, fenders, steering wheels, doors)
   vpart:     { str: 1, dens: 2, snd: 'metal', mat: 'metal' },
 };
+
+// Barns and farmhouses against something hurled at them: it knocks off the boards nearest to where it hits (`boards` for each point
+// of load, up to `most`; as many again of trim, glass and other bits), and the rest, frame and all, is only weakened: it takes
+// `share` of the load, those hits add up, and no one hit does more than `limit` of what it takes to break a piece.
+export const STURDY = { names: ['barn', 'farmhouse'], boards: 1, most: 20, share: 0.4, limit: 0.3 };
 
 // Farmhouses, and barns with a wooden roof: the most planks one gives as it comes apart, and how many boards' worth of
 // them a segment of its roof counts for (at 3, a bit over half the planks come off the roof). cabinRoof: the planks a log

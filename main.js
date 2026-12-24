@@ -2062,11 +2062,11 @@ function poseCoyote(u,t,flee,dt,moving=1) {
 // throwing as they run. They follow it as far as `chase` from their round, and once it's got away from them there they jog back
 // to their places. Shapes and animations: roughneck.js, hayseed.js, trailertrash.js, bumpkin.js (people.js is what they share). Numbers: ROUGHNECK, HAYSEED, TRAILERTRASH and BUMPKIN in config.js.
 const GUARDS = {
-  roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!', out: 'Roughneck Knocked Out',
+  roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!', out: 'Roughneck Knocked Out!',
     lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
-  hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!", 'Be gone!'], loop: true, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', out: 'Hayseed Knocked Out', tip: hayseed.FORK_TIP },
-  trailertrash: { K: TRAILERTRASH, THROW: trailertrash.THROW, BELCH: trailertrash.BELCH, STRIDE: trailertrash.STRIDE, pose: trailertrash.poseTrailertrash, missile: ['beercan', trailertrash.canGeometry], hit: 'HIT BY A BEER CAN!', out: 'Trailer Trash Knocked Out' },
-  bumpkin: { K: BUMPKIN, THROW: bumpkin.THROW, STRIDE: bumpkin.STRIDE, pose: bumpkin.poseBumpkin, gun: bumpkin.MUZZLE, hit: 'HIT BY BUCKSHOT!', out: 'Bumpkin Knocked Out' },
+  hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!", 'Be gone!'], loop: true, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', out: 'Hayseed Knocked Out!', tip: hayseed.FORK_TIP },
+  trailertrash: { K: TRAILERTRASH, THROW: trailertrash.THROW, BELCH: trailertrash.BELCH, STRIDE: trailertrash.STRIDE, pose: trailertrash.poseTrailertrash, missile: ['beercan', trailertrash.canGeometry], hit: 'HIT BY A BEER CAN!', out: 'Trailer Trash Knocked Out!' },
+  bumpkin: { K: BUMPKIN, THROW: bumpkin.THROW, STRIDE: bumpkin.STRIDE, pose: bumpkin.poseBumpkin, gun: bumpkin.MUZZLE, hit: 'HIT BY BUCKSHOT!', out: 'Bumpkin Knocked Out!' },
 };
 const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
@@ -8408,7 +8408,7 @@ function smash(m, u) {
   const load = PHYS.impactK * PHYS.impactMult * weightOf(u.type) * speed;
   // a hurled thing hits everything within HURL_BLAST of where it lands: full force in the middle, less further out
   const R = u.hurl ? HURL_BLAST / PHYS.near : 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
-  const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood');
+  const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood', null, u.hurl);
   // a log cabin comes down once its Fling hits add up to CABIN_HP, the same damage a tractor or trailer takes
   if (!u.hurl) for (const S of D.structures) {
     if (S.name !== 'cabin' || !S.attached || S.done) continue;

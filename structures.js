@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { VCAP, ARC, STAVE, HOOP, FIELDSTONES } from './destruct.js';
-import { HOUSE } from './config.js';
+import { HOUSE, PIECES } from './config.js';
 
 // ---------- Destructible structure definitions ----------
 // Each builder returns a list of piece definitions in the object's own space
@@ -200,7 +200,7 @@ export function barn(rng, decay = 0, { form = Math.floor(rng()*3) } = {}) {
     // Double-pitch gambrel or low gable. The two runs meet at the knee.
     const tin = form === 1, ridge = roofY(0);
     add('ridge', FRAME, [0,ridge-.19,0], [.24,.31,12.3], {name:'ridge',sup:['tieN','tieS'],cov:['roof']});
-    add('cap', tin ? 0x644535 : FRAME, [0,ridge+.077,0], [.35,.17,12.74], {name:'cap',sup:['ridge']});
+    add('cap', tin ? 0x644535 : FRAME, [0,ridge+.077,0], [.35,.17,12.74], {name:'cap',sup:['ridge'],holds:tin?PIECES.shingle.holds:0});
     for (const [s,X] of SIDES) {
       for (let k = 0; k < 2; k++) {
         const a = 2*k, b = k ? 4.25 : 2, y = roofY(a), drop = y - roofY(b);

@@ -1,6 +1,6 @@
 import { Builder, tube } from './models.js';
 import * as THREE from 'three';
-import { PIECES, PHYS, COLLAPSE_DUST } from './config.js';
+import { PIECES, PHYS, COLLAPSE_DUST, STURDY } from './config.js';
 
 // ---------- Destructible structures ----------
 // Things made of separate pieces (structures.js). Attached pieces sit frozen
@@ -785,7 +785,7 @@ export function createDestruction(ctx) {
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? (slack ? K.looseStr : K.str),
-        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap, holds: d.holds ?? K.holds ?? 0,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
       pc.need = Math.min(d.need || 1, pc.sup.length);
@@ -896,17 +896,20 @@ export function createDestruction(ctx) {
   // Something hit at `pos` going along `dir` with `load` (impactK x weight x speed): pieces within radius R take it all,
   // pieces a bit further a share. A piece breaks if the load beats its strength; a near miss loosens it.
   // Lost supports bring the rest down through the usual support check. Returns { n broken, load they took, hit load }.
-  function hit(pos, dir, load, R, mat = 'wood', skip = null) {
+  // hurled: a barn or a farmhouse sheds some boards and stands (STURDY in config.js).
+  function hit(pos, dir, load, R, mat = 'wood', skip = null, hurled = false) {
     let n = 0, sum = 0;
     const far = R * PHYS.near;
     for (const S of structures) {
       if (!S.attached || S === skip) continue;
       const dx = S.center.x - pos.x, dz = S.center.z - pos.z, RR = S.radius + far;
       if (dx * dx + dz * dz > RR * RR) continue;
+      const sturdy = hurled && STURDY.names.includes(S.name), near = [];
       for (const pc of S.pieces) {
-        if (pc.state !== 0 || pc.str === Infinity) continue;
+        if (pc.state !== 0 || pc.str === Infinity || ctx.level() < pc.holds) continue;
         const d = Math.max(0, pc.p.distanceTo(pos) - pc.bigDim * 0.35);
         if (d > far) continue;
+        if (sturdy) { near.push([d, pc]); continue; }
         const L = load * (d <= R ? 1 : PHYS.nearShare * (1 - (d - R) / (far - R)));
         const s = pc.str * tune.strength;
         if (L > s) {
@@ -920,6 +923,24 @@ export function createDestruction(ctx) {
           pc.dmg += 0.5 * L / s;
           pc.rat = Math.max(pc.rat, Math.min(1, pc.dmg));
           if (pc.dmg >= 1) { snap(pc, now); S.check = true; n++; sum += L; }
+        }
+      }
+      if (near.length) {
+        const most = Math.min(STURDY.most, Math.round(load * STURDY.boards));
+        let boards = most, bits = most;
+        for (const [d, pc] of near.sort((a, b) => a[0] - b[0])) {
+          if (pc.state !== 0) continue;
+          const L = load * (d <= R ? 1 : PHYS.nearShare * (1 - (d - R) / (far - R))), s = pc.str * tune.strength;
+          const frame = pc.kind.role === 'frame' || pc.kind.name === 'rafter' || pc.kind.name === 'ridge';
+          let off = L > s && !frame && (pc.salvage ? boards-- > 0 : bits-- > 0);
+          if (!off) { pc.worn = (pc.worn || 0) + Math.min(STURDY.limit, STURDY.share * L / s); off = pc.worn >= 1; }
+          if (!off) continue;
+          snap(pc, now);
+          const push = Math.min(14, 2 + L / (0.6 + pc.mass));
+          pc.v.addScaledVector(dir, push).add(_v.set(0, Math.min(6, push * 0.4), 0));
+          pc.w.add(_v.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(push * 0.5));
+          S.check = true;
+          n++; sum += L;
         }
       }
     }
@@ -1084,7 +1105,8 @@ export function createDestruction(ctx) {
       if (pc.n && pc.kind.face === 'wall') face = 0.4 + 0.6 * Math.max(0, pc.n.x * IN.x + pc.n.z * IN.z);
       else if (pc.n && pc.kind.face === 'roof') face = 0.6 + 0.4 * Math.max(0, (pc.n.x * IN.x + pc.n.z * IN.z) / Math.max(0.3, Math.hypot(pc.n.x, pc.n.z)));
       if (D < Rin) face = Math.max(face, 0.9);   // inside the funnel the wind comes from every side
-      const ratio = PQ * expo * face / (pc.str * tune.strength);
+      let ratio = PQ * expo * face / (pc.str * tune.strength);
+      if (ctx.level() < pc.holds) ratio = Math.min(ratio, 0.9);   // (it rattles, but it's fast)
       pc.ratio = ratio;
       if (go && ratio > 1) {
         pc.dmg += dt * (0.6 + 2 * (ratio - 1)) * 1.2 / (1 + 0.3 * pc.mass);
