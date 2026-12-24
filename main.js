@@ -2242,16 +2242,17 @@ function placeBubbles() {
   }
 }
 function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; }
-// Three by the derrick nearest the start that has room to walk round, evenly spaced. Added after everything else and from numbers of its
-// own, so nothing in the world (or in saved maps, which know things by their order) shifts.
+// Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
+// start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
+// by their order) shifts.
+const DERRICK_CLUSTER = { x: -88, z: 314 };   // map.js stands two more derricks beside this one, after this runs
 function placeRoughneck() {
   const rigs = things.filter((g) => g.userData.type === 'derrick').sort((a, b) => Math.hypot(a.position.x, a.position.z) - Math.hypot(b.position.x, b.position.z));
-  const roomy = (d) => !things.some((o) => o !== d && o.userData.r >= .45 && Math.hypot(o.position.x - d.position.x, o.position.z - d.position.z) < d.userData.r + 2.2 + o.userData.r);
-  const rig = rigs.find(roomy) ?? rigs[0];
-  if (!rig) return;
+  const gap = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+  const alone = rigs.filter((d) => gap(d.position, DERRICK_CLUSTER) > 40 && rigs.every((o) => o === d || gap(o.position, d.position) > 40));
   const keep = seed;
   seed = 18590;
-  for (let i = 0; i < 3; i++) {
+  for (const rig of alone) for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3, r = rig.userData.r + 1.5;
     const g = spawn('roughneck', rig.position.x + Math.cos(a) * r, rig.position.z + Math.sin(a) * r, -a - Math.PI / 2);
     g.userData.mapId = 't' + (things.length - 1) + ':roughneck';
