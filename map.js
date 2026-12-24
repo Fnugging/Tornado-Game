@@ -208,7 +208,12 @@ export default {
 {"type":"trailertrash","seed":71019,"uid":"3b7f1908-4869-4646-a41b-382b0f6ee441","x":107.99,"z":121.71,"y":0,"yaw":-32,"pitch":0,"roll":0,"lock":true,"wear":0.3},
 {"type":"trailertrash","seed":65309,"uid":"e90e00f3-b0a2-4d46-a28c-73eb5f13bc54","x":106.09,"z":135.5,"y":0,"yaw":-138,"pitch":0,"roll":0,"lock":true,"wear":0.3},
 {"type":"trailertrash","seed":77405,"uid":"ad5f91ce-ba28-4758-a877-e0ce02605ebb","x":137.11,"z":670.69,"y":0,"yaw":-140,"pitch":0,"roll":0,"lock":true,"wear":0.3},
-{"type":"trailertrash","seed":84727,"uid":"eb72369b-6949-468a-a7fa-22e6c414f8ed","x":-170.49,"z":389.94,"y":0,"yaw":-97,"pitch":0,"roll":0,"lock":true,"wear":0.3}
+{"type":"trailertrash","seed":84727,"uid":"eb72369b-6949-468a-a7fa-22e6c414f8ed","x":-170.49,"z":389.94,"y":0,"yaw":-97,"pitch":0,"roll":0,"lock":true,"wear":0.3},
+{"type":"bumpkin","seed":20011,"uid":"41f1aa70-c017-4cb9-a29a-6474207a9ffc","x":-304.68,"z":-86.03,"y":0,"yaw":-45,"pitch":0,"roll":0,"lock":true,"wear":0.3},
+{"type":"bumpkin","seed":27930,"uid":"423bcc88-0b8f-4a53-a35d-58f742e4baf2","x":79.24,"z":-299.64,"y":0,"yaw":-45,"pitch":0,"roll":0,"lock":true,"wear":0.3},
+{"type":"bumpkin","seed":35849,"uid":"4b5e570e-37fa-4e73-a721-3563e38a41ab","x":-299.03,"z":608.69,"y":0,"yaw":-45,"pitch":0,"roll":0,"lock":true,"wear":0.3},
+{"type":"bumpkin","seed":43768,"uid":"5834a916-95e1-4022-aab0-5cf3eb3c0449","x":164.59,"z":-303.70,"y":0,"yaw":-45,"pitch":0,"roll":0,"lock":true,"wear":0.3},
+{"type":"bumpkin","seed":51687,"uid":"43f9309f-6d7e-4fca-a421-b678a0658cbd","x":-128.32,"z":-302.53,"y":0,"yaw":-45,"pitch":0,"roll":0,"lock":true,"wear":0.3}
 ],
 "terrain":[
 ["erase",-421.964,-446.731,12,0,0],["erase",-424.222,-443.794,12,0,0],["erase",-426.481,-440.857,12,0,0],["erase",-429.459,-438.597,12,0,0],["erase",-432.438,-436.337,12,0,0],["erase",-434.556,-439.366,12,0,0],["erase",-436.674,-442.395,12,0,0],["erase",-436.577,-446.267,12,0,0],["erase",-436.481,-450.139,12,0,0],["erase",-439.393,-447.605,12,0,0],

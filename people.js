@@ -1,5 +1,5 @@
 // What the game's people share: a skeleton, the tools for sculpting a body on it, and the walking, running and skinning.
-// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js, trailertrash.js).
+// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js, trailertrash.js, bumpkin.js).
 // Everyone is one mesh, 6 feet tall without the hat, facing +X, right hand on +Z. Every corner follows one or two
 // bones, so knees and elbows bend without gaps and each person still costs a single draw call.
 import * as THREE from 'three';
@@ -92,6 +92,34 @@ export const sculptor = (b) => {
   return { ring, loft, blob, bar, rod };
 };
 
+// Both hands on one long thing (a gun). `hold`, all in the chest's own space, standing: g where the right fist grips it, yaw and
+// pitch the way it points, fore how far along it the left fist goes and left how much that hand is on it (0..1; off it, the wrist
+// is at `free`), and poleR, poleL the way each elbow points. Works out arms, hands and the gun, whatever the chest is doing.
+const grabs = {};
+{ for (const n of ['armR', 'foreR', 'handR', 'armL', 'foreL', 'handL', 'tool']) grabs[B[n]] = new THREE.Matrix4(); }
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _b1 = new THREE.Matrix4(), _b2 = new THREE.Matrix4();
+const across = (v, d) => { const o = v.clone().addScaledVector(d, -v.dot(d)); return o.lengthSq() < 1e-8 ? V(0, 0, 1) : o.normalize(); };
+function takeHold(h) {
+  const chest = V(...JOINTS[B.chest][2]), gun = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, h.yaw, h.pitch, 'YXZ')), along = V(1, 0, 0).applyQuaternion(gun);
+  const put = (n, rot, at) => grabs[B[n]].makeRotationFromQuaternion(rot).setPosition(at.clone().sub(chest));
+  for (const [S, s] of [['R', 1], ['L', -1]]) {
+    const joint = (n) => V(...JOINTS[B[n + S]][2]), A = joint('arm'), E = joint('fore').sub(A), F = joint('hand').sub(joint('fore')), pole = V(...h['pole' + S]).normalize(), on = s > 0 ? 1 : h.left;
+    const fist = V(...h.g).addScaledVector(along, s > 0 ? 0 : h.fore), palm = V(GRIP[0], GRIP[1], s * GRIP[2]).sub(joint('hand'));
+    const up = across(A.clone().addScaledVector(pole, .27).sub(fist), along);   // from fist to wrist
+    const grip = _q.setFromRotationMatrix(_b1.makeBasis(along, up, along.clone().cross(up))), wrist = fist.sub(palm.applyQuaternion(grip));
+    if (on < 1) wrist.lerp(V(...h.free), 1 - on);
+    // two bones from the shoulder to the wrist: how far the elbow folds, then which way the whole arm turns
+    const d = wrist.sub(A), c = E.z + F.z, a = Math.hypot(E.x, E.y), f = Math.hypot(F.x, F.y), L = clamp(Math.sqrt(Math.max(0, d.lengthSq() - c * c)), Math.abs(a - f) + .01, a + f - .002);
+    const fold = Math.acos(clamp((L * L - a * a - f * f) / (2 * a * f), -1, 1)) - (Math.atan2(F.y, F.x) - Math.atan2(E.y, E.x)), bent = F.applyAxisAngle(V(0, 0, 1), fold), v = E.clone().add(bent), len = v.length();
+    v.normalize(); d.normalize();
+    const e2 = across(E, v), t2 = across(pole, d);
+    const arm = new THREE.Quaternion().setFromRotationMatrix(_b1.makeBasis(d, t2, d.clone().cross(t2)).multiply(_b2.makeBasis(v, e2, v.clone().cross(e2)).transpose()));
+    const fore = arm.clone().multiply(_q2.setFromAxisAngle(V(0, 0, 1), fold));
+    put('arm' + S, arm, A); put('fore' + S, fore, E.applyQuaternion(arm).add(A)); put('hand' + S, on < 1 ? fore.clone().slerp(grip, on) : grip, d.multiplyScalar(len).add(A));
+  }
+  put('tool', gun, V(...h.g));
+}
+
 // ---- animation ----
 export const blendVal = (a, b, k) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k;
 // a move set out as poses at moments in time (.t), eased from one to the next
@@ -133,8 +161,10 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
     const knee = Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN), -1, 1)) - Math.PI;
     turn[B['thigh' + S]].set(0, -pose.hipsY, lift); turn[B['shin' + S]].z = knee; turn[B['foot' + S]].z = tilt - lift - knee;
   }
+  if (pose.hold) takeHold(pose.hold);
   for (let i = 0; i < JOINTS.length; i++) {
     const p = JOINTS[i][1];
+    if (pose.hold && grabs[i]) { world[i].multiplyMatrices(world[B.chest], grabs[i]); bones[i].copy(world[i]).multiply(_m.makeTranslation(-JOINTS[i][2][0], -JOINTS[i][2][1], -JOINTS[i][2][2])); continue; }
     _m.makeRotationFromEuler(turn[i]).setPosition(OFFSET[i]);
     if (i === B.tool && u.armed === false) _m.scale(_s.set(1e-4, 1e-4, 1e-4));
     if (i === B.tool && pose.aim !== undefined) {   // (held at this angle whatever the arm does)

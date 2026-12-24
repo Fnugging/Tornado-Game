@@ -990,6 +990,7 @@ export function createDestruction(ctx) {
     else if (kind === 'dust') puff(pos, Math.round(v), 1, 1);
     else if (kind === 'clang') clang(v);
     else if (kind === 'crunch') crunch(v);
+    else if (kind === 'shot') gunshot(v);
     else if (kind === 'crash') crash();
     else if (kind === 'splash') {   // white water thrown up, and a little spray hanging over it
       _v3.copy(pos);
@@ -1727,6 +1728,16 @@ export function createDestruction(ctx) {
     const t0 = a.currentTime, f = rr(260, 420);
     for (const m of [1, 2.76, 5.4]) tone(a, t0, 0.5 / Math.sqrt(m), 'sine', f * m, f * m * 0.98, 0.12 * v / m, 0.002);
     noise(a, t0, 0.06, 'bandpass', 1800, 1, 0.3 * v);
+  }
+  // a shotgun going off: a crack, a boom under it, and its echo
+  function gunshot(v) {
+    const a = audio();
+    if (!a || !gate('shot', 0.05)) return;
+    const t0 = a.currentTime;
+    noise(a, t0, 0.09, 'highpass', 1400, 0.7, 0.55 * v, 0.001);
+    noise(a, t0, 0.4, 'lowpass', 900, 0.7, 0.9 * v, 0.002);
+    tone(a, t0, 0.28, 'sine', 130, 38, 0.6 * v, 0.002);
+    noise(a, t0 + 0.16, 0.7, 'lowpass', 500, 0.6, 0.16 * v, 0.05);
   }
   // something heavy and metal folding up: a deep crumple, grinding and rattling bits
   function crunch(v) {
