@@ -2061,7 +2061,7 @@ function poseCoyote(u,t,flee,dt,moving=1) {
 const GUARDS = {
   roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!',
     lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
-  hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!"], THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
+  hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!", 'Be gone!'], loop: true, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
 };
 const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
@@ -2111,7 +2111,8 @@ function moveGuard(g, u, dt, t) {
       const again = home.gone != null && t - home.gone < K.again, line = [...here].sort((a, b) => storm(a.position) - storm(b.position));
       const who = again && line.find((o) => o !== home.spoke) || line[0];
       home.near = true; home.spoke = who;
-      if (guard.lines) shout(who, guard.lines[+again]);
+      home.line = !again ? 0 : guard.loop ? (home.line + 1) % guard.lines.length : 1;   // (a Hayseed works through his lines and starts over)
+      shout(who, guard.lines[home.line]);
       if (again) for (const o of here) { o.userData.job.back = false; o.userData.job.until = t + 3; }
     }
   }
