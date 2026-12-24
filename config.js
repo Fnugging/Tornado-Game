@@ -142,7 +142,7 @@ export const HAYSEED = {
   alert: 36,        // the same as the Roughneck's
   range: 38,        // his pitchfork carries further than a wrench
   call: 0,          // (he works alone)
-  again: 10,
+  again: Infinity,   // (seconds) after his first shout, he uses the second one however long the storm was away
   chase: 6,         // ground squares he follows the storm from his yard
   stand: 13,        // and he keeps further back from it
   apart: 2.6,

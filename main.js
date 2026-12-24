@@ -2061,7 +2061,7 @@ function poseCoyote(u,t,flee,dt,moving=1) {
 const GUARDS = {
   roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!',
     lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
-  hayseed: { K: HAYSEED, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
+  hayseed: { K: HAYSEED, lines: ['Git outta here, you got dang ternader!', "We don't like your type 'round here!"], THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', tip: hayseed.FORK_TIP },
 };
 const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
@@ -2104,10 +2104,10 @@ function moveGuard(g, u, dt, t) {
   // the crew's shout as the storm comes into range, from whoever it's nearest to. If it left only moments ago, another man
   // shouts that it's back, and any who had turned for home go after it again
   if (started && here[0] === g) {
-    const d = storm(home);
+    const d = home.yard ? Math.min(storm(home), far) : storm(home);
     if (home.near && d > K.alert + 2 * CELL) { home.near = false; home.gone = t; }   // (well clear, so skirting the edge isn't leaving)
     else if (!home.near && d < K.alert) {
-      const again = t - (home.gone ?? -99) < K.again, line = [...here].sort((a, b) => storm(a.position) - storm(b.position));
+      const again = home.gone != null && t - home.gone < K.again, line = [...here].sort((a, b) => storm(a.position) - storm(b.position));
       const who = again && line.find((o) => o !== home.spoke) || line[0];
       home.near = true; home.spoke = who;
       if (guard.lines) shout(who, guard.lines[+again]);
