@@ -2475,7 +2475,7 @@ function placeBubbles() {
 }
 // The first time each kind of enemy comes for you, his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
-const met = new Set(), meetQueue = [], FADE_OUT = 2;   // (seconds; #meet in index.html)
+const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
   try { portraits = takePortraits(Object.fromEntries(Object.keys(GUARDS).map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k].pose }]))); } catch (e) { console.warn('No enemy portraits:', e); }
