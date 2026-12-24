@@ -7292,24 +7292,24 @@ function chamberMenu(btn, menu, pool, emptyText) {
 // The item picker on Fling and Hurl: hovering shows a wheel of tiles with the button at its middle, the next kind it
 // holds above and the one before below, a little smaller (each in the kind's Composition colour, with its name and how
 // many of it are held). The mouse wheel turns it up or down through the button; the tile in the button is what gets
-// thrown next, and it stays there (chamberIdx picks the first). Holding nothing, the button shows its own icon, faded, and a 0.
+// thrown next, and it stays there (chamberIdx picks the first). Holding nothing, the button shows an empty slot (.hole) and a 0.
 const REEL = { off: 65, small: 0.84, notch: 60, wait: 90, ms: 190 };   // off: a neighbour's distance from the middle (px), small: its size; notch: wheel travel for a step; wait: ms between steps; ms: a step's turn
 const reels = [];
 const reelInk = document.createElement('canvas').getContext('2d');
 function itemReel(btn, pool, title, noteText) {
   const R = { btn, kind: '', open: false, count: 0 };   // count: how many are held of the kind in the button
-  const icon = btn.querySelector('svg'), el = document.createElement('span'), tip = document.createElement('span');
+  const hole = btn.querySelector('.hole'), el = document.createElement('span'), tip = document.createElement('span');
   el.className = 'reel'; tip.className = 'reeltip';
   tip.innerHTML = `${title}<small></small>`;
   const note = tip.querySelector('small');
-  icon.after(tip, el);
+  hole.after(tip, el);
   R.idx = () => chamberIdx(R, pool);
   const counts = new Map();
   const face = (type) => {
     const t = document.createElement('span');
     t.className = 'rtile';
     t.dataset.type = type;
-    if (!type) { t.append(icon.cloneNode(true)); t.style.background = getComputedStyle(btn).backgroundColor; return t; }
+    if (!type) { t.append(hole.cloneNode()); return t; }
     t.style.background = SWATCH[type] || '#fff';
     // the name in plain letters, one word a line, as large as its longest word allows
     const words = nameOf(type).split(' '), name = document.createElement('span');
