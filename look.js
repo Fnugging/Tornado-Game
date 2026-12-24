@@ -369,7 +369,7 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
 
   // pixelNear / pixelFar: how big the pixels are next to the original look's, with the camera close in and fully
   // zoomed out (blended in between, so a big storm's wide view stays readable); ditherAmt: dither strength (1 = original)
-  const state = { enhanced: true, blue: false, pixelNear: 0.75, pixelFar: 1.1, ditherAmt: 0.7 };
+  const state = { enhanced: true, blue: false, pixelNear: 0.5, pixelFar: 1.1, ditherAmt: 0.7 };
   function apply() {
     const R = state.enhanced ? RIGS.enhanced : RIGS.classic;
     hemi.color.setHex(R.hemiSky); hemi.groundColor.setHex(R.hemiGround); hemi.intensity = R.hemi;

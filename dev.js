@@ -240,7 +240,7 @@ export function initDev(G) {
     T('waterPush', 'Water pushback ×', 0, 3, 0.05, G.EDGE_TUNE, G.EDGE_DEFAULTS.waterPush),
     T('timeScale', 'Time scale ×', 0.1, 3, 0.05, TUNE, G.TUNE_DEFAULTS.timeScale),
     T('zoom', 'Zoom (0 = auto)', 0, 400, 1, TUNE, G.TUNE_DEFAULTS.zoom),
-    T('pixelNear', 'Pixel size, close in ×', 0.5, 2.5, 0.05, G.look().state, 0.75),
+    T('pixelNear', 'Pixel size, close in ×', 0.5, 2.5, 0.05, G.look().state, 0.5),
     T('pixelFar', 'Pixel size, zoomed out ×', 0.5, 2.5, 0.05, G.look().state, 1.1),
     T('ditherAmt', 'Dither strength', 0, 1, 0.05, G.look().state, 0.7),
   ];
