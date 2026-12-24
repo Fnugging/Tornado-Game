@@ -141,7 +141,7 @@ export function footAt(phase, stance, length, height) {
   const tilt = sw === 0 ? .28 * (1 - ease(p / .2)) - .72 * ease((p - .6) / .4) : -.72 + ease(sw * 1.15) * 1.0;
   return { x, tilt, y: height * Math.sin(Math.PI * sw) ** 2 + .19 * Math.sin(Math.max(0, -tilt)) + .085 * Math.sin(Math.max(0, tilt)) };
 }
-// Put mesh m in a pose: arms [out, forward], chest and head [tip, turn, lean], hipsY, step (feet apart), and what he holds:
+// Put mesh m in a pose: arms [out, forward, and if need be round to the side], chest and head [tip, turn, lean], hipsY, step (feet apart), and what he holds:
 // `tool`, its tilt in the hand, or `aim`, its angle up from straight ahead (aimY turns that). The legs come from the stride.
 export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) {
   // legs: solved from where each foot is, so nothing slides
@@ -150,8 +150,8 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
   turn[B.hips].set(0, pose.hipsY, 0);
   turn[B.chest].set(...pose.chest); turn[B.chest].y -= pose.hipsY;
   turn[B.head].set(...pose.head);
-  turn[B.armR].set(pose.armR[0], 0, pose.armR[1]); turn[B.foreR].z = pose.foreR; turn[B.handR].z = pose.handR;
-  turn[B.armL].set(pose.armL[0], 0, pose.armL[1]); turn[B.foreL].z = pose.foreL;
+  turn[B.armR].set(pose.armR[0], pose.armR[2] ?? 0, pose.armR[1]); turn[B.foreR].z = pose.foreR; turn[B.handR].z = pose.handR;
+  turn[B.armL].set(pose.armL[0], pose.armL[2] ?? 0, pose.armL[1]); turn[B.foreL].z = pose.foreL;
   turn[B.tool].z = pose.tool ?? 0;
   for (const [S, off, side] of [['R', 0, -1], ['L', .5, 1]]) {
     const ph = (cycle + off) % 1, a = footAt(ph, .6, stride.walk, .085), g = footAt(ph, .34, stride.run, .3);

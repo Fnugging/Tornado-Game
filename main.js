@@ -5,12 +5,13 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT, HURT_FLASH } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
 import * as trailertrash from './trailertrash.js';
 import * as bumpkin from './bumpkin.js';
+import * as drifter from './drifter.js';
 import { takePortraits } from './portraits.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
@@ -2458,9 +2459,9 @@ function updateGas(dt) {
 }
 // a speech bubble over someone's head, following him (.bubble in index.html)
 const bubbles = [], _bv = new THREE.Vector3();
-function shout(g, words) {
+function shout(g, words, friend = false) {
   const el = document.createElement('div');
-  el.className = 'bubble'; el.textContent = words; el.style.visibility = 'hidden';
+  el.className = friend ? 'bubble friend' : 'bubble'; el.textContent = words; el.style.visibility = 'hidden';
   document.body.append(el);
   bubbles.push({ el, g, until: performance.now() + ROUGHNECK.speech * 1000 });
 }
@@ -2475,6 +2476,7 @@ function placeBubbles() {
 }
 // The first time each kind of enemy comes for you, his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
+const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
@@ -2500,7 +2502,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { hitcher.g = null; hitcher.wait = 1; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -2524,6 +2526,7 @@ const TYPES = {
   hayseed: { req:PHYS.lift.hayseed, gain:5, r:.48, large:true, shape:hayseed.hayseedGeometry, build:()=>[P(shape('hayseed',hayseed.hayseedGeometry),0xffffff,0,0,0,1,1,1)] },
   trailertrash: { req:PHYS.lift.trailertrash, gain:5, r:.48, large:true, shape:trailertrash.trailertrashGeometry, build:()=>[P(shape('trailertrash',trailertrash.trailertrashGeometry),0xffffff,0,0,0,1,1,1)] },
   bumpkin: { req:PHYS.lift.bumpkin, gain:5, r:.48, large:true, shape:bumpkin.bumpkinGeometry, build:()=>[P(shape('bumpkin',bumpkin.bumpkinGeometry),0xffffff,0,0,0,1,1,1)] },
+  drifter: { req:PHYS.lift.drifter, gain:5, r:.5, large:true, shape:drifter.drifterGeometry, build:()=>[P(shape('drifter',drifter.drifterGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -7375,7 +7378,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', drifter: 'Dusty Drifter', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -7769,7 +7772,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', drifter: '#d96a1a', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
@@ -7856,7 +7859,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'meat', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'drifter', 'meat', 'grain']],
   ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
@@ -8409,7 +8412,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'drifter']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
@@ -8641,6 +8644,70 @@ function updateTraffic(dt) {
   }
 }
 
+// ---------- The Dusty Drifter: a hitchhiker (his shape and moves: drifter.js; numbers: DRIFTER in config.js) ----------
+// He comes out of the tunnel and walks east along the right-hand shoulder, `way.s` metres up the road and `way.off` out from its
+// middle, waits for trains, stands with his thumb out just before the gas station, then goes on to the edge of the map; a while
+// later he's back at the tunnel. Whenever the storm comes near he turns to it and asks for a lift. One set down anywhere else
+// (World Builder, dev menu) has no `way`: he stands where he is with his thumb out.
+function updateHitcher(dt) {
+  if (!started) return;
+  const g = hitcher.g;
+  if (g && g.userData.way.done) { things.splice(things.indexOf(g), 1); dropMesh(g); hitcher.g = null; hitcher.wait = DRIFTER.next; }
+  else if (g && !things.includes(g)) { hitcher.g = null; hitcher.wait = DRIFTER.back; }   // the storm has him, or something hit him
+  if (hitcher.g || (hitcher.wait -= dt) > 0) return;
+  const keep = seed, m = hitcher.g = spawn('drifter', 0, 0, 0), s = ROAD_LEN + 6, R = roadAt(s);
+  seed = keep; placed.pop();
+  m.userData.mapId = 'drifter' + (++hitcher.n);
+  m.userData.way = { s, off: 3.7, want: 3.7, wait: DRIFTER.stop[1], look: 0 };
+  m.rotation.y = Math.atan2(R.dz, -R.dx);
+}
+const HITCH_AT = roadNear(...GAS.SITE.at(0, 0)).p.s + DRIFTER.stop[0];
+// a clear line along the shoulder for the next few metres, as near its usual place as can be
+function shoulder(way) {
+  if (Math.abs(way.s - crossing.road) < 14) return 3.25;       // (inside the signal posts)
+  if (way.s > ROAD_LEN - 8) return 3.7;                     // (inside the tunnel mouth)
+  const c = roadAt(way.s - 3), solid = things.filter((o) => o.userData.r >= .3 && !o.userData.car && !GUARDS[o.userData.type] && o.userData.type !== 'drifter' && Math.hypot(o.position.x - c.x, o.position.z - c.z) < 14 + o.userData.r);
+  const clear = (off) => { for (let k = 0; k <= 6; k++) {
+    const R = roadAt(way.s - k), x = R.x + R.dz * off, z = R.z - R.dx * off;
+    if (solid.some((o) => Math.hypot(o.position.x - x, o.position.z - z) < o.userData.r + .45) || D.blocks(_sv2.set(x, Math.max(0, heightAt(x, z)) + 1, z), .4) || ponds.some((o) => inPond(o, x, z, .4))) return false;
+  } return true; };
+  return [4.15, 3.4, 5.2, 6.2, 7.4].find(clear) ?? way.want;
+}
+function moveDrifter(g, u, dt, t) {
+  const p = g.position, way = u.way, far = Math.hypot(st.p.x - p.x, st.p.z - p.z) - W * 1.3;
+  u.skin ??= BASE.drifter.userData.skin;
+  if (started && far < DRIFTER.near) {
+    if (!u.asked && t - (u.left ?? -99) > DRIFTER.again) shout(g, 'Can I catch a lift?', true);
+    u.asked = true;
+  } else if (u.asked && far > DRIFTER.near + 2 * CELL) { u.asked = false; u.left = t; }   // (well clear, so skirting the edge isn't leaving)
+  let speed = 0, face = null, thumb = !way;
+  if (way) {
+    const R = roadAt(way.s), ahead = Math.atan2(R.dz, -R.dx);   // (east is down the road's numbers)
+    if (u.asked) { thumb = true; face = Math.atan2(p.z - st.p.z, st.p.x - p.x); }
+    else if (way.s <= HITCH_AT && way.wait > 0) { way.wait -= dt; thumb = true; face = ahead + Math.PI; }   // looking back at what's coming, his thumb out over the road
+    else if (crossing.blocked && way.s > crossing.road + 8 && way.s < crossing.road + 12) face = ahead;     // a train
+    else { speed = DRIFTER.walk; face = ahead; }
+    const off = angleTo(g.rotation.y, face);
+    g.rotation.y += clamp(off, -3.4 * dt, 3.4 * dt);
+    speed *= Math.max(0, Math.cos(off)) ** 2;
+    u.speed = (u.speed ?? 0) + (speed - (u.speed ?? 0)) * (1 - Math.exp(-7 * dt));
+    if (u.speed < .02) u.speed = 0;
+    way.s -= u.speed * dt;
+    if (u.speed && (way.look -= dt) <= 0) { way.look = .7; way.want = shoulder(way); }
+    way.off += clamp(way.want - way.off, -.7 * dt, .7 * dt) * u.speed / DRIFTER.walk;
+    const N = roadAt(way.s);
+    p.x = N.x + N.dz * way.off; p.z = N.z - N.dx * way.off;
+    p.y = u.y0 = Math.max(0, heightAt(p.x, p.z)) + (way.off < 4.6 ? .105 - .012 * way.off : .03) + (Math.abs(way.s - crossing.road) < 10 ? crossing.height(p.x, p.z) : 0);
+    if (way.s < ROAD_OFF) way.done = true;
+    u.ph += u.speed * dt / drifter.STRIDE.walk;
+  }
+  const k = 1 - Math.exp(-6 * dt), away = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+  u.move = (u.move ?? 0) + (Math.min(1, (u.speed ?? 0) / DRIFTER.walk) - (u.move ?? 0)) * k;
+  u.thumb = (u.thumb ?? 0) + (+thumb - (u.thumb ?? 0)) * k;
+  if (away > DRIFTER.drawn || away > DRIFTER.drawn * .4 && (u.skip = !u.skip)) return;   // too far off to see him move, or to see every frame of it
+  drifter.poseDrifter(g, u, { t, moving: u.move, thumb: u.thumb });
+}
+
 // ---------- Update ----------
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3();
 const camPos = new THREE.Vector3(0, 30, 40), look3 = new THREE.Vector3();
@@ -8821,6 +8888,7 @@ function step(dt, t) {
     if(u.editorHidden)continue;
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
     if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
+    if (u.type === 'drifter') { moveDrifter(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
     if (u.pivots && u.type === 'pumpjack') pump(u, dt);
@@ -8848,7 +8916,7 @@ function step(dt, t) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
         storageFull(t);
       }
-      if (GUARDS[u.type]) continue;   // (no room for him: he stands his ground)
+      if (GUARDS[u.type] || u.type === 'drifter') continue;   // (no room for him: he stands his ground)
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
         if (stripBranch(g, t)) continue;
@@ -8894,6 +8962,7 @@ function step(dt, t) {
   updateTrain(dt);
   signal(crossing,train,dt,g=>things.includes(g));
   updateTraffic(dt);
+  updateHitcher(dt);
   updateTossed(dt);
   updateAfloat(dt, t);
 }
@@ -9261,7 +9330,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', drifter: 'Dusty Drifter', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
@@ -9337,7 +9406,7 @@ function modelRig(id, opt = {}) {
   if (kind !== 'thing' || !T) return null;
   const { parts } = modelBuild(id, opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
-  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name]) return null;
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name] && name !== 'drifter') return null;
   const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
   if (name === 'sedan' || name === 'truck') {
     const axles = hinge(m, parts, T.pivots);
@@ -9356,6 +9425,17 @@ function modelRig(id, opt = {}) {
   if (name==='windmill'){
     u.pivots=hinge(m,parts,T.pivots);
     return {object:m,what:'Turning wind wheel',tick:dt=>turnMill(u,dt)};
+  }
+  if (name === 'drifter') {   // 6 s thumbing a lift, 2 s standing, 6 s walking
+    u.skin = BASE[name].userData.skin;
+    let time = 0, moving = 0, thumb = 0;
+    return { object: m, what: 'Thumb out, idle, walk', tick: (dt) => {
+      time = (time + dt) % 14;
+      const k = 1 - Math.exp(-6 * dt);
+      moving += (+(time > 8) - moving) * k; thumb += (+(time < 6) - thumb) * k;
+      u.ph += dt * DRIFTER.walk * moving / drifter.STRIDE.walk;
+      drifter.poseDrifter(m, u, { t: time, moving, thumb });
+    } };
   }
   if (GUARDS[name]) {   // each animation in turn: 4 s idle, 4 s walk, 3 s run, two throws
     const { K, THROW, STRIDE, BELCH, pose } = GUARDS[name], round = BELCH ? 16.5 : 14;
