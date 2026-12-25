@@ -217,7 +217,11 @@ export default {
 {"type":"miner","seed":61007,"uid":"2f6c1f0a-5d1e-4b7e-9a53-6c1d8e0b7a11","x":-65,"z":-367,"y":0,"yaw":-90,"pitch":0,"roll":0,"lock":true,"wear":0.3},
 {"type":"miner","seed":68926,"uid":"b0c47a5e-93d2-4f1b-8e64-1a7f52c9d322","x":-62,"z":-364,"y":0,"yaw":-90,"pitch":0,"roll":0,"lock":true,"wear":0.3},
 {"type":"miner","seed":76845,"uid":"7de9a3c4-08bf-4c65-b1d7-52e8f0a96433","x":-379,"z":357,"y":0,"yaw":0,"pitch":0,"roll":0,"lock":true,"wear":0.3},
-{"type":"miner","seed":84764,"uid":"e51b8d27-6a4c-4e09-a3f8-90c7d4b1e544","x":-376,"z":354,"y":0,"yaw":0,"pitch":0,"roll":0,"lock":true,"wear":0.3}
+{"type":"miner","seed":84764,"uid":"e51b8d27-6a4c-4e09-a3f8-90c7d4b1e544","x":-376,"z":354,"y":0,"yaw":0,"pitch":0,"roll":0,"lock":true,"wear":0.3},
+{"type":"tnt","seed":4401,"uid":"0c7de3b1-52f8-4a96-8d15-e1b7a20c5f61","x":-69.2,"z":-368.7,"y":4.82,"yaw":8.3,"pitch":6.6,"roll":-4.6,"lock":true,"wear":0.3},
+{"type":"plunger","seed":4402,"uid":"91a4f6d8-3e0b-4c72-a6e9-5d28c7b1f043","x":-67.2,"z":-368.3,"y":4.59,"yaw":5.5,"pitch":5.9,"roll":-5.2,"lock":true,"wear":0.3},
+{"type":"tnt","seed":4403,"uid":"c25b8e07-f916-4d3a-b0c4-7a69e4d1832f","x":-380.7,"z":350.8,"y":3.48,"yaw":81.4,"pitch":1.2,"roll":-2.5,"lock":true,"wear":0.3},
+{"type":"plunger","seed":4404,"uid":"5fe0d293-8ab7-4163-9c5e-04f3b6a8d71c","x":-380.2,"z":352.6,"y":3.53,"yaw":84.2,"pitch":1.9,"roll":-2.3,"lock":true,"wear":0.3}
 ],
 "terrain":[
 ["erase",-421.964,-446.731,12,0,0],["erase",-424.222,-443.794,12,0,0],["erase",-426.481,-440.857,12,0,0],["erase",-429.459,-438.597,12,0,0],["erase",-432.438,-436.337,12,0,0],["erase",-434.556,-439.366,12,0,0],["erase",-436.674,-442.395,12,0,0],["erase",-436.577,-446.267,12,0,0],["erase",-436.481,-450.139,12,0,0],["erase",-439.393,-447.605,12,0,0],

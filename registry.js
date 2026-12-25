@@ -76,6 +76,8 @@ export const MODELS = [
   { id: 'thing:drumpallet', name: 'Fuel drums', cat: 'Mountains', sub: 'Mine' },
   { id: 'thing:worklight', name: 'Work light', cat: 'Mountains', sub: 'Mine' },
   { id: 'thing:toolbench', name: 'Tool bench', cat: 'Mountains', sub: 'Mine' },
+  { id: 'thing:tnt', name: 'TNT', cat: 'Mountains', sub: 'Mine' },
+  { id: 'thing:plunger', name: 'Plunger', cat: 'Mountains', sub: 'Mine' },
   { id: 'thing:orecart', name: 'Ore cart', cat: 'Mountains', sub: 'Mine', seeds: 2 },
   { id: 'struct:mineFrame', name: 'Mine entrance', cat: 'Mountains', sub: 'Mine', ...DECAY },
   { id: 'scenery:portal', name: 'Tunnel mouth', cat: 'Mountains', sub: 'Tunnels', variants: 2, labels: ['Railway', 'Road'] },
