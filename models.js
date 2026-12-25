@@ -575,22 +575,79 @@ export function foothillPine(style) {
   return b.geometry();
 }
 
-export function berryGeometry(style){
-  const b=new Builder(), r=rng(937+style*35), V=THREE.Vector3;
-  const leaf=new THREE.Color([0x617839,0x577442,0x718443][style]);
-  const fruit=new THREE.Color([0xe33c39,0x6575c4,0xb92342][style]);
-  for(let i=0;i<8;i++){
-    const angle=2.4*i, radius=i===0?0:.28+.32*r(), dir=new V(Math.cos(angle),0,Math.sin(angle));
-    const top=dir.clone().multiplyScalar(radius).setY(.51+.28*r()+(i?0:.24));
-    tube(b,[new V(0,-.15,0),top.clone().multiplyScalar(.63),top],
-      {sides:4,radius:t=>.043-.027*t,tone:()=>[.14,.072,.025]});
-    leafMass(b,r,top.clone().multiplyScalar(.68),.39,.31,.38,leaf.clone().multiplyScalar(.69),7);
-    leafMass(b,r,top,.346,.283,.33,leaf.clone().multiplyScalar(.87+.26*r()),7);
-    const cluster=top.clone().addScaledVector(dir,.288);
-    for(let j=0;j<4;j++){
-      const p=cluster.clone().add(new V(-dir.z*(j%2-.5)*.092,.01+.084*(j>>1),dir.x*(j%2-.5)*.092));
-      leafMass(b,r,p,.059,.071,.058,fruit.clone().multiplyScalar(.84+r()*.41),5);
+// A blueberry bush: arching woody canes from one crown, side shoots off them, folded leaves along the new growth and
+// clusters of berries hanging at the shoots' ends. far: the same bush with half as many, larger leaves and berries, for the distance. Three habits: upright and round, low and spreading, tall and open.
+export function berryGeometry(style,far=false){
+  let nth=0;
+  const b=new Builder(), r=rng(937+style*35), V=THREE.Vector3, UP=new V(0,1,0), C=(h)=>new THREE.Color(h);
+  const K=[{canes:9,wide:.6,tall:.92,shoots:4},{canes:10,wide:.72,tall:.62,shoots:4},{canes:8,wide:.56,tall:1.02,shoots:5}][style];
+  const GREEN=[[0x3f672f,0x6d9f45,0x9cc862],[0x3a6536,0x63994b,0x92c066],[0x456c30,0x79a548,0xa8cc66]][style].map(C);
+  const RIPE=[0x4a68c0,0x5877d2,0x3f58a8,0x6d8ade].map(C), TURNING=[0x7a4a78,0x8d5470].map(C), UNRIPE=[0xb98a94,0xa3ab78].map(C);
+  const any=(L)=>L[Math.floor(r()*L.length)], jit=(k)=>(r()-.5)*2*k;
+  // how much light gets in: dark down in the middle, bright at the top and the outside
+  const light=(p)=>THREE.MathUtils.clamp(.04+.62*p.y/K.tall+.5*Math.hypot(p.x,p.z)/K.wide,0,1);
+  const vert=(p,c)=>{b.pos.push(p.x,p.y,p.z);b.col.push(c.r,c.g,c.b);};
+  // a leaf: folded along its midrib, widest before the middle, its tip bent down; pale below
+  function leaf(at,dir,len){
+    if(far)len*=1.35;
+    const side=new V().crossVectors(dir,UP).normalize(), up=new V().crossVectors(side,dir).normalize();
+    side.applyAxisAngle(dir,jit(.5)); up.applyAxisAngle(dir,jit(.3));
+    const w=len*(.3+.05*r()), mid=at.clone().addScaledVector(dir,len*.5), tip=at.clone().addScaledVector(dir,len).addScaledVector(UP,-len*(.08+.16*r()));
+    const L=mid.clone().addScaledVector(side,w).addScaledVector(up,w*.27), R=mid.clone().addScaledVector(side,-w).addScaledVector(up,w*.27);
+    const l=light(mid), c=(l<.5?GREEN[0].clone().lerp(GREEN[1],l*2):GREEN[1].clone().lerp(GREEN[2],(l-.5)*2)).multiplyScalar(.98+.24*r());
+    if(r()<.03)c.lerp(C(0xa8643a),.6);   // (one turning red here and there)
+    if(far&&nth++%2)return;
+    const c2=c.clone().multiplyScalar(.86), under=c.clone().lerp(C(0xa4b48a),.35).multiplyScalar(.9);
+    for(const [p,q,s,t] of [[at,R,tip,c],[at,tip,L,c2]]){ vert(p,t);vert(q,t);vert(s,t); vert(p,under);vert(s,under);vert(q,under); }
+  }
+  // a berry: powdery blue, its crown end (away from the stalk) a dark dimple
+  function berry(at,rad,axis){
+    const c=(r()<.8?any(RIPE):r()<.6?any(TURNING):any(UNRIPE)).clone().multiplyScalar(1.08+.22*r()), bloom=c.clone().lerp(C(0xc4d2f6),.36), low=c.clone().multiplyScalar(.78), eye=c.clone().multiplyScalar(.3);
+    if(far){
+      if(nth++%2)return;
+      const k=rad*1.45, X=new V(k,0,0), Z=new V(0,0,k), Y=new V(0,k,0), at2=(v,s)=>at.clone().addScaledVector(v,s);
+      for(const [s,t] of [[1,1],[-1,1],[-1,-1],[1,-1]]){ const p=at2(X,s), e=at2(Z,t), out=X.clone().multiplyScalar(s).addScaledVector(Z,t); b.tri(p,e,at2(Y,1),bloom.toArray(),out); b.tri(p,e,at2(Y,-1),low.toArray(),out); }
+      return;
     }
+    const q=new THREE.Quaternion().setFromUnitVectors(UP,axis), pt=(h,a,k)=>new V(Math.cos(a)*k,h,Math.sin(a)*k).multiplyScalar(rad).applyQuaternion(q);
+    const N=5, hi=[], lo=[], top=pt(.86,0,0), end=pt(-1,0,0);
+    for(let i=0;i<N;i++){hi.push(pt(.5,i*Math.PI*2/N,.87));lo.push(pt(-.45,(i+.5)*Math.PI*2/N,.89));}
+    const put=(p,own)=>vert(p.clone().add(at),own??(p.y>rad*.15?bloom:p.y<-rad*.4?low:c));
+    for(let i=0;i<N;i++){
+      const j=(i+1)%N;
+      put(top,eye);put(hi[j]);put(hi[i]);
+      put(hi[i]);put(hi[j]);put(lo[i]);
+      put(hi[j]);put(lo[j]);put(lo[i]);
+      put(lo[i]);put(lo[j]);put(end);
+    }
+  }
+  function cluster(at,out,n){
+    const c=at.clone().addScaledVector(out,.04).addScaledVector(UP,-.03);
+    if(!far)tube(b,[at,at.clone().lerp(c,.6).addScaledVector(UP,.008),c],{sides:3,radius:()=>.005,tone:()=>young.clone().multiplyScalar(.8).toArray(),caps:[false,false]});
+    for(let i=0;i<n;i++){
+      const a=i*2.4+r(), y=1-2*(i+.5)/n, k=Math.sqrt(1-y*y), d=new V(Math.cos(a)*k,y,Math.sin(a)*k), rad=.031+.008*r();
+      berry(c.clone().addScaledVector(d,.024+.012*n**.5),rad,d.clone().addScaledVector(UP,-.5).addScaledVector(out,.4).normalize());
+    }
+  }
+  const bark=C(0x6b4a34), young=C(0x8a6a3c), wood=(t)=>bark.clone().lerp(young,t).multiplyScalar(.55+.5*t).toArray();
+  for(let i=0;i<K.canes;i++){
+    const a=i*2.4+jit(.25), f=Math.sqrt((i+.35)/K.canes), out=new V(Math.cos(a),0,Math.sin(a)), reach=K.wide*f*(.85+.2*r()), h=K.tall*(1.02-.42*f*f)*(.88+.2*r());
+    const at=(k,y)=>out.clone().multiplyScalar(.05+reach*k).setY(y).add(new V(jit(.03),0,jit(.03)));
+    const cane=new THREE.CatmullRomCurve3([out.clone().multiplyScalar(.05).setY(-.12),at(.46,h*.3),at(.8,h*.68),at(1,h)]);
+    tube(b,cane.getPoints(far?2:5),{sides:far?3:4,radius:t=>.0155-.009*t,tone:wood,caps:[false,true]});
+    for(let j=0;j<=K.shoots;j++){
+      const end=j===K.shoots, t=end?.92:.17+.66*(j+.5*r())/K.shoots, from=cane.getPoint(t), turn=a+(end?0:(j%2?1:-1)*(.7+.8*r()));
+      const way=new V(Math.cos(turn),.55+.5*r(),Math.sin(turn)).normalize(), len=(.2+.12*r())*(end?.75:1), tip=from.clone().addScaledVector(way,len);
+      const bent=from.clone().lerp(tip,.55).addScaledVector(UP,-.018);
+      if(!far)tube(b,[from,bent,tip],{sides:3,radius:k=>.0095-.004*k,tone:()=>young.clone().multiplyScalar(.85).toArray(),caps:[false,false]});
+      const shoot=new THREE.QuadraticBezierCurve3(from,bent,tip), n=8;
+      for(let k=0;k<n;k++){   // leaves turn round the shoot, alternately
+        const p=shoot.getPoint((k+.6)/n), g=k*2.4+j, d=way.clone().multiplyScalar(k===n-1?1:.45).add(new V(Math.cos(g),.18+.3*r(),Math.sin(g)).multiplyScalar(.8)).normalize();
+        leaf(p,d,.14+.06*r());
+      }
+      if(r()<(end?.8:.36)){ const o=new V(tip.x,0,tip.z).normalize(); cluster(shoot.getPoint(.8),o,4+Math.floor(r()*4)); }
+    }
+    for(let k=0;k<5;k++){ const t=.2+.15*k, g=a+k*2.4; leaf(cane.getPoint(t),new V(Math.cos(g),.35,Math.sin(g)).normalize(),.13+.04*r()); }
   }
   return b.geometry();
 }

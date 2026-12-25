@@ -4420,7 +4420,7 @@ const D = createDestruction({
   loose: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 || (TYPES[type].large && bigAboard() >= bigMax()) ? toss(type, at) : gather(type, at)),   // hay bales from inside a barn, scrap off its metal roof
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
-  tooBig: () => { if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); } },
+  tooBig: () => {},   // (nothing is said about things too heavy to lift)
 });
 const ONE = new THREE.Vector3(1, 1, 1);
 function buildBarn(x, z, ry, abandoned=false) {
@@ -5127,6 +5127,7 @@ function groupStands(){
   }
   for(const trees of groups.values()){
     const mesh=new THREE.InstancedMesh(trees[0].geometry,objMat,trees.length);
+    if(trees[0].userData.type==='berrybush')mesh.userData.bush=+trees[0].userData.parts[0].geo.slice(7);
     trees.forEach((g,i)=>{
       const u=g.userData,p=u.parts[0];
       g.updateMatrix();
@@ -5137,6 +5138,18 @@ function groupStands(){
     });
     mesh.castShadow=mesh.receiveShadow=true;
     scene.add(mesh); stands.push(mesh);
+  }
+}
+// Berry bushes are fine work close to; a stand of them that is wholly some way off is drawn from the plainer bush
+const BUSH_FAR=55, _bush=new THREE.Vector3();
+let bushAt=0;
+function thinBushes(){
+  if(bushAt++%15)return;
+  for(const m of stands){
+    const v=m.userData.bush; if(v===undefined)continue;
+    if(!m.boundingSphere)m.computeBoundingSphere();
+    const far=_bush.copy(m.boundingSphere.center).applyMatrix4(m.matrixWorld).distanceTo(camera.position)-m.boundingSphere.radius>BUSH_FAR;
+    m.geometry=BASE[far?shape('berriesfar'+v,()=>berryGeometry(v,true)):'berries'+v];
   }
 }
 function releaseTree(g){
@@ -7458,7 +7471,7 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let tooBigAt = -99, fullAt = -99;
+let fullAt = -99;
 // The alert list above the storm: every alert (warnings, "now armed", ENGAGED) in one scrolling list, newest at the
 // bottom, never more than TOAST_MAX at once. A new one past that fades the top one out, and the rest slide up into
 // its place (#toast .toast.leaving in index.html); each also fades on its own after `hold` ms. The same alert again
@@ -8216,14 +8229,10 @@ function strain(g, t, dt, need, dx, dz) {
   }
   u.shedT = (u.shedT ?? rr(0.3, 1)) - dt * k;
   if (u.shedT <= 0) { u.shedT = rr(0.7, 1.5); shedPart(g); }
-  if (st.lvl < need) tooHeavy(t);   // (not when it's only that Hurl is full)
 }
 // something it could lift is in reach, but Hurl holds all it can: a line in the alert list, at most every 4 s
 function storageFull(t) {
   if (t - fullAt > 4 && started) { fullAt = t; toast(`LARGE STORAGE FULL (${bigMax()}/${bigMax()}) — HURL ONE FIRST`, 'cooldown'); }
-}
-function tooHeavy(t) {
-  if (t - tooBigAt > 6 && started) { tooBigAt = t; toast('OBJECT TOO HEAVY — PICK UP SOMETHING YOUR OWN SIZE', 'cooldown'); }
 }
 // one of a vehicle's loose parts tears off: it becomes a free piece for the wind (destruct.js) and is gone from the vehicle
 function shedPart(g) {
@@ -9185,7 +9194,7 @@ function step(dt, t) {
         if (bigAboard() < bigMax()) { things.splice(i, 1); pullIn(g); continue; }
         storageFull(t);
       }
-      if (u.car) { if (st.lvl < need) tooHeavy(t); continue; }   // (one on the move is only tugged off its line: tugCar)
+      if (u.car) continue;   // (one on the move is only tugged off its line: tugCar)
       if (GUARDS[u.type] || u.type === 'drifter') continue;   // (no room for him: he stands his ground)
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
@@ -9197,7 +9206,6 @@ function step(dt, t) {
       }
       if (u.cow) {   // a beast too heavy yet (or no room for it) only shudders: never dragged through its fence
         shakeThing(g, t);
-        if (st.lvl < need) tooHeavy(t);
       } else strain(g, t, dt, need, dx, dz);
       continue;
     }
@@ -9213,7 +9221,6 @@ function step(dt, t) {
       g.rotation.x = u.rx + Math.sin(t * 31 + i) * amp;
       g.rotation.z = u.rz + Math.cos(t * 27 + i) * amp;
       u.shaking = true;
-      tooHeavy(t);
     }
   }
   herdApart();   // after the cattle have moved, so none is drawn inside another
@@ -9523,6 +9530,7 @@ renderer.setAnimationLoop(() => {
   drawZoneMap(real);
   if (impactNums.list.length) placeImpacts(real);
   if (bubbles.length) placeBubbles();
+  thinBushes();
   updateMeet(real);
   updateHurt(real);
   lookFx.render(camD);
