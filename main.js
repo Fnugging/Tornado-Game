@@ -7654,7 +7654,7 @@ let armedReadyShown = false;
 let bigWas = 0;
 function announceArmed() {
   armedReadyShown = true;
-  toast('FLING IS NOW ARMED. FLING SOMETHING!', 'arm-fling', 'toast', ARMED_SHOW * 1000);
+  toast('Fling is now armed', 'arm-fling', 'toast', ARMED_SHOW * 1000);
 }
 // Where in `pool` the thing to throw next is. Until something is picked it's the newest thing collected; when that kind
 // runs out, the next kind in alphabetical order takes over, wrapping.
@@ -7820,7 +7820,7 @@ const updateFlingMenu = (step, turned) => { for (const R of reels) R.update(R ==
 function updateBar(step = 0, turned = null) {   // (turned: the item picker being turned, by `step`)
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
   armedReadyShown = ammo.length > 0;
-  if (big.length && !bigWas) toast('HURL IS NOW ARMED. HURL SOMETHING!', 'arm-hurl', 'toast', ARMED_SHOW * 1000);   // Hurl went from empty to holding something: say so, every time
+  if (big.length && !bigWas) toast('Hurl is now armed', 'arm-hurl', 'toast', ARMED_SHOW * 1000);   // Hurl went from empty to holding something: say so, every time
   bigWas = big.length;
   if (specials.length && !specialWas) toast('SPECIAL IS NOW ARMED!', 'arm-special', 'toast', ARMED_SHOW * 1000);   // Special the same
   specialWas = specials.length;
