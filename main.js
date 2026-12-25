@@ -32,14 +32,14 @@ const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 
 // ---------- Progression: mass -> level -> category ----------
 // level is continuous: 0 = fresh dust devil, 1 = EF0 begins, 2 = EF1 begins, ... 6 = EF5.
-const CATS = [
-  { name: 'DUST DEVIL', lo: 25, hi: 64 },
-  { name: 'EF0', lo: 65, hi: 85 },
-  { name: 'EF1', lo: 86, hi: 110 },
-  { name: 'EF2', lo: 111, hi: 135 },
-  { name: 'EF3', lo: 136, hi: 165 },
-  { name: 'EF4', lo: 166, hi: 200 },
-  { name: 'EF5', lo: 201, hi: 260 },
+const CATS = [   // color: its name and the growth bar, light yellow to dark red
+  { name: 'DUST DEVIL', lo: 25, hi: 64, color: '#ffe27a' },
+  { name: 'EF0', lo: 65, hi: 85, color: '#f5c118' },
+  { name: 'EF1', lo: 86, hi: 110, color: '#ffa83c' },
+  { name: 'EF2', lo: 111, hi: 135, color: '#ff7a14' },
+  { name: 'EF3', lo: 136, hi: 165, color: '#ff4a1c' },
+  { name: 'EF4', lo: 166, hi: 200, color: '#e0181c' },
+  { name: 'EF5', lo: 201, hi: 260, color: '#a30a12' },
 ];
 const MASS = [0, 140, 540, 720, 1600, 3000, 5200, 8000];   // mass where each category starts (EF0 at 140, EF1 400 after that): every step twice what it first was
 const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level
@@ -8595,6 +8595,7 @@ function swoop(i) {
   const el = $('cat'), old = document.createElement('span'), name = document.createElement('span');
   old.className = 'catout'; name.className = 'catin';
   old.textContent = CATS[catNow].name; name.textContent = CATS[i].name;
+  old.style.color = CATS[catNow].color;   // (it leaves in its own colour)
   old.addEventListener('animationend', () => old.remove());
   el.replaceChildren(old, name);
   st.shake = 1;
@@ -8604,6 +8605,7 @@ function hud() {
   const l = Math.min(st.vis, MAX_LVL), ci = Math.floor(Math.min(l + 0.002, MAX_LVL));
   if (ci !== catNow) {   // the name only: no wind speed on the HUD
     if (ci > catNow && started) swoop(ci); else $('cat').textContent = CATS[ci].name;
+    $('cat').parentElement.style.setProperty('--lvl', CATS[ci].color); $('cat').classList.toggle('dark', ci === 6);
     catNow = ci;
   }
   $('bar').style.width = (ci < 6 ? Math.max(0, l - ci) * 100 : 100).toFixed(1) + '%';

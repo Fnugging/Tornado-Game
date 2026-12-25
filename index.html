@@ -16,8 +16,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2a2238;color:#fff;
   font-family:"Press Start 2P",ui-monospace,monospace;-webkit-user-select:none;user-select:none;touch-action:none}
 canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
 .hud{position:fixed;left:50%;top:12px;transform:translateX(-50%);width:min(560px,calc(100vw - 420px));font-size:10px;line-height:1.9;pointer-events:none}
-.cat{font-size:16px;line-height:1.4;color:#ffe27a;text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238;position:relative}   /* the storm's name, as it always looked, centred over the bar */
+.hud{--lvl:#ffe27a}   /* the level's colour (CATS in main.js) */
+.cat{font-size:16px;line-height:1.4;color:var(--lvl);text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238;position:relative}   /* the storm's name, as it always looked, centred over the bar */
 /* a new category, one swift motion: the old name is blown off the left of the screen as the new one swoops in from the right */
+.cat.dark .catin,.cat.dark:not(:has(span)){text-shadow:-1px 0 0 #e6dfcf,1px 0 0 #e6dfcf,0 -1px 0 #e6dfcf,0 1px 0 #e6dfcf,3px 3px 0 #2a2238}   /* EF5: dark red on a dark funnel needs a pale edge */
 .cat span{display:block}
 .cat .catout{position:absolute;left:0;right:0;top:0;animation:catOut .3s cubic-bezier(.6,0,.95,.5) both}
 .cat .catin{animation:catIn .5s .12s both}
@@ -26,14 +28,14 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
   0%{transform:translate(65vw,10px) skewX(24deg);animation-timing-function:cubic-bezier(.2,.7,.35,1)}
   72%{transform:translate(-12px,0) skewX(-7deg);animation-timing-function:ease-in-out}
   100%{transform:none}}
-/* the storm's size: its name in outlined pixel letters over a soft yellow bar with fully round ends (top middle),
+/* the storm's size: its name in outlined pixel letters over a bar in the level's colour with fully round ends (top middle),
    three quarters of the HUD's width, centred; an off-white outline, the empty part stippled */
 .bar{position:relative;width:75%;height:16px;margin:6px auto 0;padding:3px;box-sizing:border-box;background:#e6dfcf;border-radius:999px;box-shadow:3px 3px 0 #2a2238}   /* (the minimap's shadow) */
 .bar::before{content:"";position:absolute;inset:3px;border-radius:999px;background-color:#2a2238;   /* the zone label's colour, stippled a shade lighter */
   background-image:radial-gradient(#43385a 0.8px,transparent 1.2px),radial-gradient(#372d4a 0.8px,transparent 1.2px);
   background-size:4px 4px;background-position:0 0,2px 2px}
 .bar i{position:relative;display:block;height:100%;width:0;min-width:10px;border-radius:999px;
-  background:linear-gradient(#f7ecbc 0 2px,#e6cc66 2px 55%,#d6b552 55% calc(100% - 3px),#bf9a42 calc(100% - 3px))}
+  background:linear-gradient(color-mix(in srgb,var(--lvl),#fff 50%) 0 2px,color-mix(in srgb,var(--lvl),#000 9%) 2px 55%,color-mix(in srgb,var(--lvl),#000 17%) 55% calc(100% - 3px),color-mix(in srgb,var(--lvl),#000 27%) calc(100% - 3px))}
 #toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}   /* the alert list: max 3, newest below (toast() in main.js); fixed, SURGE! sits above it */
 #toast .toast{max-height:2.4em;transition:opacity .4s,max-height .3s ease-out .2s,margin-bottom .3s ease-out .2s}
 #toast .toast.leaving{max-height:0;margin-bottom:-6px}   /* fades, then folds away so the ones below slide up */
