@@ -21,8 +21,9 @@ const HUE = {
   boot: 200, bike: 155, cart: 188, tire: 46, engine: 205, scrap: 186, tv: 185, sofa: 150, bed: 320, fridge: 345, microwave: 235, gaspump: 168, icebox: 350,
   semi: 330, tractor: 155, junkcar: 195, pickup: 162, truck: 175, sedan: 28, stormchaser: 230, mobilehome: 14, locomotive: 222, freightcar: 170,
   watertower: 218, silo: 8, rowboat: 285, buoy: 212,
+  camcorder: 326,   // (special items: near their hot pink)
 };
-// the tile's background, or '' for the usual one (index.html): special items keep that
+// the tile's background, or '' for the usual one (index.html)
 export function iconBack(type) {
   const h = HUE[type];
   if (h === undefined) return '';
