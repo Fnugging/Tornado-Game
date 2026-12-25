@@ -617,10 +617,11 @@ function camHand(b, flesh) {
   blob(.056, .915, .291, .027, .0175, .014, hand, flesh, 10, 5);
   rod([[.05, .92, .29], [.068, .908, .292], [.085, .893, .2935], [.1, .878, .291], [.113, .866, .285], [.121, .86, .278], [.125, .858, .273]], [.0128, .0134, .012, .0126, .0118, .0095, .005], hand, flesh, 10);
 }
-function camcorder(b) {
+// (its own: the matrix that sets it in his hand, or anything else)
+function camcorder(b, bone = one('handR'), at = new THREE.Matrix4().makeRotationZ(Math.PI).setPosition(CAM), tag = true) {
   const { box, lathe, rod, blob, loft, disc } = kitTools(b), [BODY, BODY2, GREY, GREY2, LENS, LENS2] = [0x26272a, 0x34363a, 0x8b8f93, 0x5f6367, 0x1c2f52, 0x6d97d6].map(hue);
-  b.s = one('handR');
-  b.through(new THREE.Matrix4().makeRotationZ(Math.PI).setPosition(CAM), () => {   // (from here on: x forward, y up, z to his right)
+  b.s = bone;
+  b.through(at, () => {   // (from here on: x forward, y up, z to his right)
     box(-.002, -.006, 0, .166, .092, .07, BODY, .012); box(-.012, .037, 0, .14, .032, .056, BODY2, .01);
     box(-.004, -.002, .0385, .12, .07, .012, BODY2, .006);   // the bulge his palm rests on
     // the side you see from his left: the cassette door in silver-grey, its window, a label and buttons
@@ -638,10 +639,13 @@ function camcorder(b) {
     // the strap, from the front of the camera round the back of his hand
     const band = [[.066, .036, 0], [.063, .056, .2], [.044, .078, .6], [.018, .0885, 1], [-.01, .0895, 1], [-.034, .08, .6], [-.052, .058, .2], [-.056, .036, 0]].map(([x, z, k], i, all) => { const [A, C] = [all[Math.max(0, i - 1)], all[Math.min(7, i + 1)]], d = V(C[0] - A[0], 0, C[1] - A[1]).normalize(), o = V(-d.z, 0, d.x); return { c: V(x, -.006, z), pts: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => V(x + o.x * u * .002, -.006 + v * (.0105 + .004 * k), z + o.z * u * .002)) }; });
     loft(band, (p, i, k) => k % 2 ? BODY : BODY2); for (const x of [.064, -.054]) box(x, -.006, .043, .008, .026, .01, GREY2, .002);
+    if (!tag) return;   // (off its strap when it lies on the ground)
     rod([[-.05, -.02, .05], [-.056, -.05, .06], [-.05, -.082, .058], [-.044, -.1, .054]], .0028, b.s, () => BODY, 5); disc(-.043, -.112, .054, .014, 14, BODY, V(0, 0, 1)); disc(-.043, -.112, .052, .014, 14, BODY, V(0, 0, -1)); disc(-.043, -.112, .0552, .009, 12, GREY, V(0, 0, 1));   // a tag swinging from it
   });
   b.s = [0, 0, 0];
 }
+// the camera by itself, as it falls out of a wrecked van: twice its size, or it couldn't be seen (like the beer can)
+export function camcorderGeometry() { const b = new Kit(); camcorder(b, [0, 0, 0], new THREE.Matrix4().makeScale(2.2, 2.2, 2.2).setPosition(0, .115, 0), false); return b.geometry(); }
 // how to hold the camera so its eyepiece is at his right eye, whichever way his head is turned: worked out in the chest's own space
 function toEye(head, up) {
   const R = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...head)), look = R.clone().multiply(new THREE.Matrix4().makeRotationZ(up)), way = (x, y, z) => V(x, y, z).transformDirection(look);

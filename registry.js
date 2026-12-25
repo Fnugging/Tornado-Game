@@ -115,6 +115,7 @@ export const MODELS = [
   { id: 'thing:bed', name: 'Bed', cat: H, seeds: 3 },
   { id: 'thing:fridge', name: 'Fridge', cat: H, seeds: 2 },
   { id: 'thing:microwave', name: 'Microwave', cat: H, seeds: 2 },
+  { id: 'thing:camcorder', name: 'Video camera', cat: H },
   { id: 'thing:tire', name: 'Tire', cat: H, seeds: 1 },
   { id: 'thing:engine', name: 'Engine block', cat: H, seeds: 2 },
   // Debris pieces (what structures break into, and loose scraps)
