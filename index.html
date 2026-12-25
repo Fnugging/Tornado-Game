@@ -16,7 +16,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2a2238;color:#fff;
   font-family:"Press Start 2P",ui-monospace,monospace;-webkit-user-select:none;user-select:none;touch-action:none}
 canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
 .hud{position:fixed;left:50%;top:12px;transform:translateX(-50%);width:min(560px,calc(100vw - 420px));font-size:10px;line-height:1.9;pointer-events:none}
-.cat{font-size:16px;line-height:1.4;color:#ffe27a;text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238}   /* the storm's name, as it always looked, centred over the bar */
+.cat{font-size:16px;line-height:1.4;color:#ffe27a;text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238;position:relative}   /* the storm's name, as it always looked, centred over the bar */
+/* a new category, one swift motion: the old name is blown off the left of the screen as the new one swoops in from the right */
+.cat span{display:block}
+.cat .catout{position:absolute;left:0;right:0;top:0;animation:catOut .3s cubic-bezier(.6,0,.95,.5) both}
+.cat .catin{animation:catIn .5s .12s both}
+@keyframes catOut{to{transform:translate(-65vw,-6px) skewX(24deg)}}
+@keyframes catIn{
+  0%{transform:translate(65vw,10px) skewX(24deg);animation-timing-function:cubic-bezier(.2,.7,.35,1)}
+  72%{transform:translate(-12px,0) skewX(-7deg);animation-timing-function:ease-in-out}
+  100%{transform:none}}
 /* the storm's size: its name in outlined pixel letters over a soft yellow bar with fully round ends (top middle),
    three quarters of the HUD's width, centred; an off-white outline, the empty part stippled */
 .bar{position:relative;width:75%;height:16px;margin:6px auto 0;padding:3px;box-sizing:border-box;background:#e6dfcf;border-radius:999px;box-shadow:3px 3px 0 #2a2238}   /* (the minimap's shadow) */
@@ -325,11 +334,9 @@ body:not(.playing) .mapbtn{display:none}
 .compitem i{flex:none;width:12px;height:12px;box-shadow:inset -3px -3px 0 rgba(0,0,0,.3),1px 1px 0 #2a2238}
 .compitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .compitem b{font-weight:400;color:#ffe27a}
-/* A new category: a band of rushing wind sweeps in from the right, spans the whole screen with the category in
-   bold red (which pulses before it goes), then rushes off to the left. The band is many streaks of every
-   thickness (blacks, greys, browns, pale dust) racing left at different speeds over a dark core. */
-.announce{position:fixed;left:-4vw;right:-4vw;top:22%;padding:30px 0 44px;text-align:center;pointer-events:none;opacity:0;transform:translateX(110%)}
-.announce::before,.startband::before{content:"";position:absolute;inset:-14px 0;z-index:-1;
+/* the title's band of rushing wind: many streaks of every thickness (blacks, greys, browns, pale dust) racing left at
+   different speeds over a dark core */
+.startband::before{content:"";position:absolute;inset:-14px 0;z-index:-1;
   background:
     linear-gradient(90deg,transparent 0 58px,rgba(18,18,18,0.91) 58px 186px,transparent 186px) 0 3.0%/248px 1px repeat-x,
     linear-gradient(90deg,transparent 0 51px,rgba(176,176,176,0.83) 51px 345px,transparent 345px) 0 5.1%/447px 1px repeat-x,
@@ -378,71 +385,19 @@ body:not(.playing) .mapbtn{display:none}
     linear-gradient(180deg,rgba(20,20,20,.85),rgba(44,44,44,.97) 18%,rgba(32,32,32,.98) 50%,rgba(54,54,54,.97) 82%,rgba(20,20,20,.85));
   -webkit-mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
   mask:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent)}
-/* the level-up banner's ends: ragged and wind-torn, each strip trailing off at its own length */
-.announce::before{
-  inset:-14px -65vw;   /* (wide enough that the torn ends sit off-screen while the banner rests: they show only coming in and going out) */
-  --rag:
-    linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent),
-    linear-gradient(90deg,transparent 2.0%,rgba(0,0,0,.35) 6.3%,#000 10.5%,#000 85.3%,rgba(0,0,0,.35) 88.5%,transparent 91.7%) 0 0.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 14.0%,rgba(0,0,0,.35) 19.1%,#000 24.1%,#000 82.6%,rgba(0,0,0,.35) 87.5%,transparent 92.3%) 0 4.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 8.6%,rgba(0,0,0,.35) 12.4%,#000 16.3%,#000 82.4%,rgba(0,0,0,.35) 88.3%,transparent 94.1%) 0 8.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 4.0%,rgba(0,0,0,.35) 9.3%,#000 14.7%,#000 80.1%,rgba(0,0,0,.35) 86.4%,transparent 92.7%) 0 12.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 7.4%,rgba(0,0,0,.35) 11.3%,#000 15.1%,#000 84.9%,rgba(0,0,0,.35) 90.8%,transparent 96.8%) 0 16.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 10.3%,rgba(0,0,0,.35) 15.2%,#000 20.1%,#000 82.3%,rgba(0,0,0,.35) 86.3%,transparent 90.2%) 0 20.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 6.3%,rgba(0,0,0,.35) 9.3%,#000 12.4%,#000 79.4%,rgba(0,0,0,.35) 83.2%,transparent 86.9%) 0 24.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 10.1%,rgba(0,0,0,.35) 13.1%,#000 16.2%,#000 78.9%,rgba(0,0,0,.35) 83.5%,transparent 88%) 0 28.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 14.4%,rgba(0,0,0,.35) 17.8%,#000 21.2%,#000 79.8%,rgba(0,0,0,.35) 85.3%,transparent 90.7%) 0 32.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 15.4%,rgba(0,0,0,.35) 22.0%,#000 28.6%,#000 87.4%,rgba(0,0,0,.35) 90.5%,transparent 93.5%) 0 36.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 12.0%,rgba(0,0,0,.35) 18.8%,#000 25.6%,#000 78.4%,rgba(0,0,0,.35) 82.5%,transparent 86.7%) 0 40.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 4.3%,rgba(0,0,0,.35) 11.1%,#000 17.9%,#000 74.9%,rgba(0,0,0,.35) 80.8%,transparent 86.8%) 0 44.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 16.0%,rgba(0,0,0,.35) 20.8%,#000 25.5%,#000 78.8%,rgba(0,0,0,.35) 82.8%,transparent 86.8%) 0 48.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 10.6%,rgba(0,0,0,.35) 17.4%,#000 24.2%,#000 85%,rgba(0,0,0,.35) 91.3%,transparent 97.7%) 0 52.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 6.9%,rgba(0,0,0,.35) 9.9%,#000 12.9%,#000 74.5%,rgba(0,0,0,.35) 80.2%,transparent 85.8%) 0 56.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 15.3%,rgba(0,0,0,.35) 21.0%,#000 26.7%,#000 80.2%,rgba(0,0,0,.35) 85.3%,transparent 90.3%) 0 60.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 13.9%,rgba(0,0,0,.35) 20.6%,#000 27.3%,#000 77.9%,rgba(0,0,0,.35) 84.9%,transparent 91.9%) 0 64.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 8.0%,rgba(0,0,0,.35) 13.1%,#000 18.1%,#000 78.8%,rgba(0,0,0,.35) 82.7%,transparent 86.6%) 0 68.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 2.7%,rgba(0,0,0,.35) 9.0%,#000 15.3%,#000 90.4%,rgba(0,0,0,.35) 93.8%,transparent 97.3%) 0 72.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 6.9%,rgba(0,0,0,.35) 11.4%,#000 15.9%,#000 80.5%,rgba(0,0,0,.35) 85.4%,transparent 90.3%) 0 76.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 3.5%,rgba(0,0,0,.35) 7.2%,#000 10.9%,#000 82.1%,rgba(0,0,0,.35) 87.4%,transparent 92.7%) 0 80.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 9.7%,rgba(0,0,0,.35) 13.1%,#000 16.5%,#000 71.3%,rgba(0,0,0,.35) 78.2%,transparent 85.1%) 0 84.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 15.9%,rgba(0,0,0,.35) 21.1%,#000 26.4%,#000 78.2%,rgba(0,0,0,.35) 82.7%,transparent 87.2%) 0 88.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 14.1%,rgba(0,0,0,.35) 19.1%,#000 24.1%,#000 80.6%,rgba(0,0,0,.35) 84.8%,transparent 89%) 0 92.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 9.5%,rgba(0,0,0,.35) 16.4%,#000 23.2%,#000 83.8%,rgba(0,0,0,.35) 89.1%,transparent 94.4%) 0 96.00%/100% 4.45% no-repeat,
-    linear-gradient(90deg,transparent 14.7%,rgba(0,0,0,.35) 18.4%,#000 22.0%,#000 82.2%,rgba(0,0,0,.35) 89.0%,transparent 95.9%) 0 100.00%/100% 4.45% no-repeat;
-  -webkit-mask:var(--rag);
-  -webkit-mask-composite:source-in,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over,source-over;
-  mask:var(--rag);
-  mask-composite:intersect,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add,add}
-.announce b{position:relative;display:block;font-weight:700;font-size:clamp(44px,12vw,96px);color:#ff1414;text-shadow:3px 3px 0 #4a0606,6px 6px 0 rgba(0,0,0,.55)}
-.announce span{position:relative;display:block;margin-top:16px;font-size:14px;text-shadow:3px 3px 0 #2a2238}
-/* what the new level gives you, listed under the name */
-.announce ul{position:relative;list-style:none;margin:18px auto 0;padding:0;max-width:min(760px,74vw);font-size:13px;line-height:2.1;text-shadow:2px 2px 0 #000}
-.announce ul:empty{display:none}
-.announce li i{font-style:normal;color:#ffe600;margin-right:10px}
-.announce.go{animation:annIn .5s both}
-.announce.leave{animation:annOut .67s both}
-.announce.go::before,.announce.leave::before,.startband::before{animation:wind .32s linear infinite}
-/* it flies in and waits, the game paused, until a key is pressed; then it flies off to the left */
-@keyframes annIn{
-  0%{opacity:1;transform:translateX(170vw) skewX(-14deg);animation-timing-function:cubic-bezier(.15,.75,.3,1)}
-  100%{opacity:1;transform:translateX(0) skewX(0)}}
-@keyframes annOut{
-  0%{opacity:1;transform:translateX(0) skewX(0);animation-timing-function:cubic-bezier(.65,0,.9,.35)}
-  100%{opacity:1;transform:translateX(-170vw) skewX(14deg)}}
-.announce .anncont{position:relative;margin:22px 0 0;font-size:16px;color:#ff1414;text-shadow:3px 3px 0 #140e1c;visibility:hidden}
-.announce.go .anncont{visibility:visible}
+.startband::before{animation:wind .32s linear infinite}
 @keyframes wind{to{background-position:-496px 3.0%,-447px 5.1%,-1341px 7.3%,-1290px 9.4%,-448px 11.5%,-370px 13.7%,-939px 15.8%,-558px 18.0%,-1082px 20.1%,-898px 22.2%,-897px 24.4%,-993px 26.5%,-1056px 28.6%,-480px 30.8%,-471px 32.9%,-536px 35.0%,-1076px 37.2%,-744px 39.3%,-174px 41.5%,-1593px 43.6%,-466px 45.7%,-842px 47.9%,-1722px 50.0%,-1107px 52.1%,-460px 54.3%,-950px 56.4%,-259px 58.5%,-1338px 60.7%,-217px 62.8%,-216px 65.0%,-886px 67.1%,-224px 69.2%,-386px 71.4%,-334px 73.5%,-1096px 75.6%,-800px 77.8%,-1278px 79.9%,-562px 82.0%,-561px 84.2%,-854px 86.3%,-448px 88.5%,-302px 90.6%,-430px 92.7%,-558px 94.9%,0 0}}
 .start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(42,34,56,.5);text-align:center;cursor:var(--cur-hand);
   opacity:0;visibility:hidden;transition:opacity .5s}   /* (hidden while the world is built: shown once it's drawn behind it) */
 .start.ready{opacity:1;visibility:visible}
 .start > div{width:100%}
-/* the title sits on the level-up banner's band of rushing wind, held still across the middle */
+/* the title sits on a band of rushing wind, across the middle */
 .startband{position:relative;isolation:isolate;margin:0 -4vw;padding:34px 0 30px}
 .start h1{position:relative;margin:0;font-size:clamp(28px,6.6vw,72px);font-weight:700;color:#ff1414;text-shadow:3px 3px 0 #4a0606,6px 6px 0 rgba(0,0,0,.55)}
 .start .startgo{margin-top:30px;font-size:14px;color:#ff1414;text-shadow:2px 2px 0 #2a2238}
 .start p{font-size:11px;line-height:2.1;margin:0 16px;text-shadow:2px 2px 0 #2a2238}
 .blink{animation:b 1s steps(2) infinite}@keyframes b{50%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.blink{animation:none}.announce.go{animation:none;opacity:1;transform:none}.announce.leave{animation:none;opacity:0}.announce.go::before,.announce.go b,.startband::before{animation:none}@keyframes annr{0%,100%{opacity:0;transform:none}10%,85%{opacity:1;transform:none}}}
+@media (prefers-reduced-motion:reduce){.blink,.startband::before,.cat .catin{animation:none}.cat .catout{display:none}}
 /* phones: the size bar drops below the zone name, the minimap below it; the ability bar sits left of the side buttons */
 @media (max-width:700px){
   .hud{top:46px;width:calc(100vw - 24px)}
@@ -678,7 +633,6 @@ body:not(.playing) .mapbtn{display:none}
   </div>
 </div>
 <div class="ringtip" id="ringTip" hidden></div>
-<div class="announce" id="announce"><b id="annName"></b><span id="annSub"></span><ul id="annStats"></ul><p class="blink anncont">PRESS SPACE TO CONTINUE</p></div>
 <div class="start" id="start"><div><div class="startband"><h1>TORNADO GAME</h1></div><p class="blink startgo">PRESS ANY KEY TO START</p></div></div>
 <script type="module" src="./main.js"></script>
 </body>

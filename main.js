@@ -7283,13 +7283,11 @@ function shrink(g) {
   if (TUNE.lockSize || g <= 0) return;
   st.mass = Math.max(0, st.mass - g);
   st.lvl = massToLvl(st.mass);
-  shownCat = Math.min(shownCat, Math.floor(st.lvl));   // (so climbing back up announces the category again)
 }
 // jump straight to a size (0 = fresh dust devil ... 6.999 = top of EF5)
 function setLevel(l) {
   l = clamp(l, 0, MAX_LVL);
   st.mass = tbl(MASS, l); st.lvl = st.vis = l;
-  shownCat = Math.floor(l);
 }
 function updatePieces(dt, t) {
   for (let i = pieces.length - 1; i >= 0; i--) {
@@ -7346,15 +7344,14 @@ addEventListener('keydown', (e) => {
   if (typing(e) || e.target.closest?.('dialog[open]')) return;
   if (e.target.closest?.('.dev button,.dev summary,input') && ['Space','Enter','NumpadEnter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return;
   if (e.code === 'F3') { e.preventDefault(); D.toggleDebug(); return; }
-  if (annHold) { e.preventDefault(); if (e.code === 'Space' && !e.repeat) continueAnn(); return; }   // the level-up banner is waiting: only Space dismisses it, every other key does nothing
   const playing = started;   // (the key that starts the game doesn't also Surge)
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   // 1, 2 and R only ever arm Fling, Hurl or Special (pressing the key again keeps it armed); clicking the button still toggles
-  if (e.code === 'Digit1' && !e.repeat && !annHold) { setArmed('fling'); relock('fling'); }
-  if (e.code === 'Digit2' && !e.repeat && !annHold) { setArmed('hurl'); relock('hurl'); }
+  if (e.code === 'Digit1' && !e.repeat) { setArmed('fling'); relock('fling'); }
+  if (e.code === 'Digit2' && !e.repeat) { setArmed('hurl'); relock('hurl'); }
   if (e.code === 'Digit3' && !e.repeat) discharge();
-  if (e.code === 'KeyR' && !e.repeat && !annHold) { setArmed('special'); relock('special'); }
+  if (e.code === 'KeyR' && !e.repeat) { setArmed('special'); relock('special'); }
   if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
@@ -7389,7 +7386,6 @@ addEventListener('wheel', (e) => {
 addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
-  if (annHold) return;   // (clicks do nothing while the level-up banner waits for Space)
   if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
   if (armed) fireAt(e.clientX, e.clientY, armed);
 });
@@ -7438,7 +7434,7 @@ function sting(level) {
 }
 
 // ---------- HUD ----------
-let tooBigAt = -99, fullAt = -99, shownCat = 0;
+let tooBigAt = -99, fullAt = -99;
 // The alert list above the storm: every alert (warnings, "now armed", ENGAGED) in one scrolling list, newest at the
 // bottom, never more than TOAST_MAX at once. A new one past that fades the top one out, and the rest slide up into
 // its place (#toast .toast.leaving in index.html); each also fades on its own after `hold` ms. The same alert again
@@ -7821,13 +7817,11 @@ const nameOf = (type) => NAMES[type] || type;
 // ---------- Surge (Shift): 50% faster for 5 seconds, usable once every 10 seconds ----------
 const SURGE_BOOST = 1.5, SURGE_TIME = 5, SURGE_COOLDOWN = 10;
 const surgeBtn = $('surge'), surgeCd = $('surgeCd'), surgeCdTxt = $('surgeCdTxt'), surgeDur = $('surgeDur');
-// the level-up banner holds the game until a key is pressed; the clock (cooldowns, Surge, alerts) stands still meanwhile
-let annHold = false, heldSince = 0, heldTotal = 0;
-const clockNow = () => (annHold ? heldSince : performance.now() / 1000) - heldTotal;
+const clockNow = () => performance.now() / 1000;   // (cooldowns, Surge, alerts)
 let surgeEnd = -1, surgeReady = 0;
 const surging = () => clockNow() < surgeEnd;
 function surge() {
-  if (!started || annHold) return;
+  if (!started) return;
   kickSlot('surge');   // the button presses in on every press, cooldown or not
   const now = clockNow();
   if (now < surgeReady) { toast(`SURGE READY IN ${Math.ceil(surgeReady - now)}S`, 'cooldown'); return; }
@@ -8040,7 +8034,7 @@ function setArmed(mode) {
   if (mode && mode !== armed) toast(mode.toUpperCase() + ' ENGAGED', 'arm-' + mode, 'toast', ARM_SHOW * 1000, true);   // FLING / HURL / SPECIAL ENGAGED, a new line on every swap
   armed = mode || ''; updateBar();
 }
-const toggleArmed = (mode) => { if (!annHold) setArmed(armed === mode ? '' : mode); };
+const toggleArmed = (mode) => setArmed(armed === mode ? '' : mode);
 // replays the lock-on snap on an engaged button (Fling, Hurl, Special), on every press of its key
 function relock(mode) { const b = $(mode); b.classList.remove('relock'); void b.offsetWidth; b.classList.add('relock'); }
 flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
@@ -8135,7 +8129,6 @@ function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot 
 // evenly round a circle (each a different way, the circle turned at random each time), with a blast ring on the
 // ground round the storm. No chamber: each pick is whatever the storm holds most of at that moment.
 function discharge() {
-  if (annHold) return;
   kickSlot('discharge');   // the button presses in on every press, cooldown or not
   if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
   const pools = [ammo, big, kept], total = ammo.length + big.length + kept.length;
@@ -8609,40 +8602,25 @@ function placeImpacts(dt) {
   }
 }
 
-// What reaching level i gives you, listed under its name on the banner
-const WRECK_ONLY = new Set(['barn', 'derrick', 'windmill', 'pumpjack', 'watertower']);   // (torn apart rather than carried off whole)
-function levelGains(i) {
-  const out = ['MOVEMENT SPEED INCREASED', 'FUNNEL SIZE AND PULL RANGE INCREASED'];
-  if (BIG_BY_LVL[i] > BIG_BY_LVL[i - 1]) out.push(`HURL CAPACITY INCREASED (${BIG_BY_LVL[i - 1]} → ${BIG_BY_LVL[i]})`);
-  const lift = [], wreck = [];
-  for (const [k, u] of Object.entries(TYPES)) {
-    if (!NAMES[k] || k === 'locomotive' || k === 'freightcar' || !(u.req > i - 1 && u.req <= i)) continue;
-    (WRECK_ONLY.has(k) || (u.structure && !u.whole) ? wreck : lift).push(NAMES[k].toUpperCase() + 'S');   // (a building carried off whole counts as lifted)
-  }
-  if (lift.length) out.push('CAN NOW LIFT: ' + lift.join(', '));
-  if (wreck.length) out.push('CAN NOW WRECK: ' + wreck.join(', '));
-  return out;
-}
-// a key (or a click) lets the waiting level-up banner fly off to the left and the game carry on
-function continueAnn() {
-  if (!annHold) return;
-  heldTotal += performance.now() / 1000 - heldSince; annHold = false;
-  const el = $('announce'); el.classList.remove('go'); void el.offsetWidth; el.classList.add('leave');
-}
-function announce(i) {
-  const c = CATS[i], el = $('announce');
-  $('annName').textContent = c.name;
-  $('annSub').textContent = i === 6 ? 'OVER 200 MPH' : `${c.lo}–${c.hi} MPH`;
-  $('annStats').replaceChildren(...levelGains(i).map((s) => { const li = document.createElement('li'), a = document.createElement('i'); a.textContent = '▲'; li.append(a, s); return li; }));
-  el.classList.remove('go', 'leave'); void el.offsetWidth; el.classList.add('go');
-  annHold = true; heldSince = performance.now() / 1000; keys.clear();   // the game waits here until a key is pressed
+// A new category: in one swift motion the old name above the growth bar flies off to the left and the new one swoops in
+// from the right (index.html). Dropping back a category just changes the name.
+let catNow = 0;
+function swoop(i) {
+  const el = $('cat'), old = document.createElement('span'), name = document.createElement('span');
+  old.className = 'catout'; name.className = 'catin';
+  old.textContent = CATS[catNow].name; name.textContent = CATS[i].name;
+  old.addEventListener('animationend', () => old.remove());
+  el.replaceChildren(old, name);
   st.shake = 1;
   sting(i);
 }
 function hud() {
-  const l = Math.min(st.vis, MAX_LVL), ci = Math.floor(l), c = CATS[ci];
-  if (c.name !== $('cat').textContent) $('cat').textContent = c.name;   // the name only: no wind speed on the HUD
-  $('bar').style.width = (ci < 6 ? (l - ci) * 100 : 100).toFixed(1) + '%';
+  const l = Math.min(st.vis, MAX_LVL), ci = Math.floor(Math.min(l + 0.002, MAX_LVL));
+  if (ci !== catNow) {   // the name only: no wind speed on the HUD
+    if (ci > catNow && started) swoop(ci); else $('cat').textContent = CATS[ci].name;
+    catNow = ci;
+  }
+  $('bar').style.width = (ci < 6 ? Math.max(0, l - ci) * 100 : 100).toFixed(1) + '%';
 }
 
 // ---------- Traffic: cars on the highway ----------
@@ -9058,8 +9036,6 @@ function step(dt, t) {
   if (Math.abs(st.lvl - st.vis) < 1e-3) st.vis = st.lvl;   // (arrive, so a storm held at the start of a category shows that category)
   const L = st.vis;
   H = tbl(HEIGHT, L); W = tbl(WIDTH, L) * (1 - 0.3 * st.weak); kT = smooth(L, 0.6, 2.2);
-  const ci = Math.floor(Math.min(L + 0.002, MAX_LVL));
-  if (ci > shownCat) { shownCat = ci; announce(ci); }
   hud();
   if (bigMax() !== bigShown) { bigShown = bigMax(); updateBar(); updateInventory(); }   // Hurl holds more as the storm grows
 
@@ -9517,7 +9493,7 @@ renderer.setAnimationLoop(() => {
   last = now;
   renderer.info.reset();
   // game time: paused, one step at a time, slowed down or sped up (in steps of at most 0.05 s)
-  const dt = annHold ? 0 : TUNE.paused ? (stepOnce ? 1 / 60 : 0) : real * TUNE.timeScale;
+  const dt = TUNE.paused ? (stepOnce ? 1 / 60 : 0) : real * TUNE.timeScale;
   stepOnce = false;
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   if (!dt) D.drawDebug();   // (paused: the debug views still show and follow their switches)
