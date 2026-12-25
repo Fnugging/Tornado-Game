@@ -2265,7 +2265,7 @@ function moveGuard(g, u, dt, t) {
   // the storm has outrun them (or he can't get any nearer): he turns back
   if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
   const alert = up(g);
-  if (alert) meet(u.type);
+  if (alert) { meet(u.type); angry(g); }
   if (!alert) N.called = false;
   N.cd -= dt; N.gasCd -= dt;
   // the storm's right on top of him: he leaves off throwing and belches at it, then goes back to his cans till he's got another in him
@@ -2584,6 +2584,32 @@ function updateGas(dt) {
   }
   drawGas(dt);
 }
+// A red exclamation mark over every enemy who's after the storm (.mark in index.html), for as long as he is; it's drawn over
+// everything, so he can be picked out behind a building too, and is MARK[0] to MARK[1] pixels tall however far off he is, up to MARK[2] metres from the storm
+const marks = new Map(), MARK = [20, 40, 25 * CELL];
+function angry(g) {
+  let m = marks.get(g);
+  if (!m) {
+    const el = document.createElement('div');
+    el.className = 'mark'; el.style.visibility = 'hidden'; el.append(document.createElement('i'));
+    document.body.append(el);
+    marks.set(g, m = { el, h: 0 });
+  }
+  m.on = true;
+}
+function placeMarks(still) {   // still: the game is paused, so nobody has had his say
+  for (const [g, m] of marks) {
+    if (!m.on && !still || !g.parent) { m.el.remove(); marks.delete(g); continue; }   // (he's given up, or been carried off)
+    m.on = false;
+    _bv.copy(g.position); _bv.y += 2.05; _bv.project(camera);
+    const x = _bv.x, y = _bv.y, away = _bv.z > 1 || Math.hypot(g.position.x - st.p.x, g.position.z - st.p.z) > MARK[2];
+    _bv.copy(g.position); _bv.y += 2.95; _bv.project(camera);
+    m.h = Math.round(clamp((_bv.y - y) * .5 * innerHeight, MARK[0], MARK[1]));
+    m.el.style.visibility = away ? 'hidden' : '';
+    m.el.style.height = m.h + 'px';
+    m.el.style.transform = `translate(${Math.round((x * .5 + .5) * innerWidth)}px,${Math.round((-y * .5 + .5) * innerHeight)}px) translate(-50%,-100%)`;
+  }
+}
 // a speech bubble over someone's head, following him (.bubble in index.html)
 const bubbles = [], _bv = new THREE.Vector3();
 function shout(g, words, friend = false) {
@@ -2598,7 +2624,7 @@ function placeBubbles() {
     if (performance.now() > b.until || !b.g.parent) { b.el.remove(); bubbles.splice(i, 1); continue; }
     _bv.copy(b.g.position); _bv.y += 2.15; _bv.project(camera);
     b.el.style.visibility = _bv.z > 1 ? 'hidden' : '';
-    b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
+    b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(${-9 - (marks.has(b.g) ? marks.get(b.g).h + 3 : 0)}px)`;
   }
 }
 // The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
@@ -2654,7 +2680,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -9615,6 +9641,7 @@ renderer.setAnimationLoop(() => {
   drawMinimap(real);
   drawZoneMap(real);
   if (impactNums.list.length) placeImpacts(real);
+  if (marks.size) placeMarks(!dt);
   if (bubbles.length) placeBubbles();
   thinBushes();
   updateMeet(real);
