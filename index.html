@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Tornado</title>
 <meta name="claude:search" content="A small 3D game where you start as a tiny dust devil on the Great Plains and steer it with WASD or touch, tearing up tumbleweeds, bones, fence posts and old barns to grow through the EF tornado scale. Drawn in a chunky 16-bit pixel style with dithered colours and low-poly shapes. A katamari-style grow-as-you-go game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -405,6 +405,45 @@ body:not(.playing) .mapbtn{display:none}
   .actionbar .slot{width:54px;height:54px}
   .actionbar .slot svg{width:42px;height:42px}
 }
+/* phones and tablets, once a finger is on the screen (touch.js): the bottom corners are left to the thumbs. No key names or
+   hover labels; safe-area insets keep things clear of a notch and the home bar. */
+.stick{position:fixed;z-index:1;width:104px;height:104px;margin:-55px 0 0 -55px;border:3px solid rgba(255,255,255,.6);background:rgba(42,34,56,.25);border-radius:50%;pointer-events:none}
+.stick[hidden]{display:none}
+.stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;background:rgba(255,255,255,.8);border-radius:50%}
+.fingers{display:none}
+@media (pointer:coarse){body:not(.playing) .fingers{display:inline}body:not(.playing) .mousekeys{display:none}}
+body.touch{-webkit-touch-callout:none;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+.touch .fingers{display:block}.touch .mousekeys{display:none}
+.touch .actionbar .key,.touch .tipup,.touch .sidebtn::after,.touch .sidebtn .key{display:none}
+.touch .actionbar .slot .label{margin-top:6px;top:100%;font-size:6px}
+.touch .reeltip{position:fixed;left:50%;bottom:auto;top:auto;margin:0;transform:translate(-50%,calc(-100% - 12px));max-width:calc(100vw - 24px)}
+.touch .wheeling .reeltip{transform:translate(-50%,calc(-100% - 76px))}
+.touch .infogrid .abil kbd,.touch .infogrid .keysec{display:none}
+.touch .actionbar .slot{width:56px;height:56px}
+.touch .actionbar .slot svg{width:44px;height:44px}
+.touch .sidebtn{width:44px;height:44px}
+.touch .sidebtn svg{width:32px;height:32px}
+.touch .minimap{width:96px;height:96px;right:calc(24px + var(--r))}
+.touch .inv:not(.compwin){z-index:5;right:0;left:0;bottom:auto;top:calc(50% + 8px);transform:translateY(-50%);margin:auto;max-height:calc(100dvh - 40px)}
+.touch .compwin,.touch .zonemap{z-index:5;top:12px;bottom:12px}
+.touch .compwin{--side:min(calc(100dvh - 24px),calc(100vw - 24px),680px)}
+.touch .zonemap canvas{height:max(160px,min(calc(100dvh - 90px),680px))}
+@media (orientation:portrait){
+  .touch .hud{top:calc(46px + var(--t));width:calc(100vw - 24px)}
+  .touch .zonebar{top:calc(12px + var(--t));right:50%}
+  .touch .minimap{top:calc(112px + var(--t))}
+  .touch .actionbar{left:50%;right:auto;transform:translateX(-50%);bottom:calc(34px + var(--b));gap:min(14px,2.4vw)}
+  .touch .sidebtn{right:calc(12px + var(--r));bottom:auto}
+  .touch .mapbtn{top:calc(236px + var(--t))}.touch .invbtn{top:calc(290px + var(--t))}.touch .infobtn{top:calc(344px + var(--t))}.touch .optbtn{top:calc(398px + var(--t))}
+}
+@media (orientation:landscape){
+  .touch .hud{top:calc(8px + var(--t));width:min(460px,calc(100vw - 420px))}
+  .touch .zonebar{top:calc(10px + var(--t));right:calc(14px + var(--r));transform:none}
+  .touch .minimap{top:calc(52px + var(--t))}
+  .touch .actionbar{left:auto;right:calc(16px + var(--r));transform:none;bottom:calc(28px + var(--b));gap:10px}
+  .touch .sidebtn{right:auto;bottom:auto;top:calc(10px + var(--t))}
+  .touch .mapbtn{left:calc(12px + var(--l))}.touch .invbtn{left:calc(62px + var(--l))}.touch .infobtn{left:calc(112px + var(--l))}.touch .optbtn{left:calc(162px + var(--l))}
+}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -574,21 +613,33 @@ body:not(.playing) .mapbtn{display:none}
 <div class="inv info" id="info" role="dialog" aria-label="Info" hidden>
   <div class="invhead"><b>INFO</b><button class="invclose" id="infoClose" type="button" aria-label="Close info"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5 11.5 11.5M11.5 2.5 2.5 11.5"/></svg></button></div>
   <div class="invgrid infogrid">
+    <div class="fingers">
+      <div class="statsec">TOUCH CONTROLS</div>
+      <div class="invitem"><kbd>LEFT</kbd><span>Drag on the left half to move. Further is faster.</span></div>
+      <div class="invitem"><kbd>RIGHT</kbd><span>Drag on the right half to turn the camera.</span></div>
+      <div class="invitem"><kbd>PINCH</kbd><span>Two fingers zoom in and out.</span></div>
+      <div class="invitem"><kbd>TAP</kbd><span>Tap <em class="g">Fling</em> or <em class="b">Hurl</em> to arm it, then tap where to throw. You can keep moving.</span></div>
+      <div class="invitem"><kbd>SWIPE</kbd><span>Swipe up or down on Fling or Hurl to change the item.</span></div>
+    </div>
+    <div class="mousekeys">
     <div class="statsec">MOVEMENT</div>
     <div class="invitem"><kbd>W A S D</kbd><span>Use WASD to move around the map</span></div>
     <div class="statsec">CAMERA</div>
     <div class="invitem"><kbd>RIGHT-CLICK</kbd><span>Right-Click Drag to turn camera.</span></div>
+    </div>
     <div class="statsec">ABILITIES</div>
-    <div class="invitem"><kbd>SPACE</kbd><span><em class="s">Surge</em>: Increase your movement speed by 50% for 5 seconds. Surge has a 10-second cooldown.</span></div>
-    <div class="invitem"><kbd>1</kbd><span><em class="g">Fling</em>: Fling allows you to fire the small objects that you have collected as though they were bullets. Use Fling to destroy larger objects or cause damage to enemies.<span class="pt">Press 1 to arm Fling and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt">Hover over the Fling icon and turn the mouse wheel to select which objects you would like to fling. When Fling uses up all of one item type, it will automatically chamber the next item in its inventory.</span><span class="pt">Fling has no cooldown.</span></span></div>
-    <div class="invitem"><kbd>2</kbd><span><em class="b">Hurl</em>: Hurl allows you to launch the larger objects that can be found around the map.<span class="pt">Hurl has a shorter range than Fling, but causes area-of-effect damage, so requires less accuracy.</span><span class="pt">The number of objects that can be picked up and hurled starts at 10 and increases as you grow.</span><span class="pt">Press 2 to arm Hurl and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt">Hurl has a 3-second cooldown.</span></span></div>
-    <div class="invitem"><kbd>3</kbd><span><em class="p">Special</em>: Rare and temporary abilities.</span></div>
-    <div class="invitem"><kbd>R</kbd><span><em class="d">Discharge</em>: Discharge sends up to 16 objects (24 from EF2) flying in an area-of-effect attack that damages structures and enemies.<span class="pt">Discharge has a 5-second cooldown.</span></span></div>
+    <div class="invitem abil"><kbd>SPACE</kbd><span><em class="s">Surge</em>: Increase your movement speed by 50% for 5 seconds. Surge has a 10-second cooldown.</span></div>
+    <div class="invitem abil"><kbd>1</kbd><span><em class="g">Fling</em>: Fling allows you to fire the small objects that you have collected as though they were bullets. Use Fling to destroy larger objects or cause damage to enemies.<span class="pt mousekeys">Press 1 to arm Fling and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt mousekeys">Hover over the Fling icon and turn the mouse wheel to select which objects you would like to fling. When Fling uses up all of one item type, it will automatically chamber the next item in its inventory.</span><span class="pt">Fling has no cooldown.</span></span></div>
+    <div class="invitem abil"><kbd>2</kbd><span><em class="b">Hurl</em>: Hurl allows you to launch the larger objects that can be found around the map.<span class="pt">Hurl has a shorter range than Fling, but causes area-of-effect damage, so requires less accuracy.</span><span class="pt">The number of objects that can be picked up and hurled starts at 10 and increases as you grow.</span><span class="pt mousekeys">Press 2 to arm Hurl and <span style="white-space:nowrap">Left-Click</span> to fire.</span><span class="pt">Hurl has a 3-second cooldown.</span></span></div>
+    <div class="invitem abil"><kbd>3</kbd><span><em class="p">Special</em>: Rare and temporary abilities.</span></div>
+    <div class="invitem abil"><kbd>R</kbd><span><em class="d">Discharge</em>: Discharge sends up to 16 objects (24 from EF2) flying in an area-of-effect attack that damages structures and enemies.<span class="pt">Discharge has a 5-second cooldown.</span></span></div>
+    <div class="keysec">
     <div class="statsec">WINDOWS</div>
     <div class="invitem"><kbd>C</kbd><span>Composition: Shows what your storm is made of and the effect each item type has on gameplay.</span></div>
     <div class="invitem"><kbd>O</kbd><span>Options</span></div>
     <div class="invitem"><kbd>M</kbd><span>Map: A top-down view of the current zone and your place in it.</span></div>
     <div class="invitem"><kbd>I</kbd><span>Info: this window</span></div>
+    </div>
     <div class="statsec">PICKUP COLOURS</div>
     <div class="invitem"><span><b class="g">Green</b> items that can be flung</span></div>
     <div class="invitem"><span><b class="b">Blue</b> items that can be hurled</span></div>
@@ -618,7 +669,7 @@ body:not(.playing) .mapbtn{display:none}
   </div>
 </div>
 <div class="ringtip" id="ringTip" hidden></div>
-<div class="start" id="start"><div><div class="startband"><h1>TORNADO GAME</h1></div><p class="blink startgo">PRESS ANY KEY TO START</p></div></div>
+<div class="start" id="start"><div><div class="startband"><h1>TORNADO GAME</h1></div><p class="blink startgo"><span class="mousekeys">PRESS ANY KEY</span><span class="fingers">TAP</span> TO START</p></div></div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -25,6 +25,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.
 - `explosives.js`: the miners' stack of TNT and its plunger, by each mine entrance. TNT thrown with Fling explodes (`TNT` in `config.js`, `explode()` in `main.js`).
 - `portraits.js`: head-and-shoulders pictures of those enemies, taken from their models at load, for `meet()` in `main.js` (the first time you meet one).
+- `touch.js`: phone and tablet controls (thumb stick, camera drag, pinch, tap to throw). Its layout is the `.touch` rules at the end of the styles in `index.html`; a mouse or key puts it all away.
 - `sculpt.js`: what each World Builder terrain tool does to the ground (`world.js` digs with it, `editor.js` draws the tool pictures with it).
 - `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).
   `roads.js` and `railway.js`: the highway and the railway.

@@ -23,6 +23,7 @@ import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, 
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
 import { createLook } from './look.js';
+import { createTouch } from './touch.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -7493,7 +7494,7 @@ addEventListener('wheel', (e) => {
 addEventListener('blur', () => { rmb = false; });
 addEventListener('pointerdown', (e) => {
   rightDrag(e);
-  if (!started || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (!started || e.pointerType === 'touch' || (e.pointerType === 'mouse' && e.button !== 0)) return;   // (a finger throws on a tap: touch.js)
   if (armed) fireAt(e.clientX, e.clientY, armed);
 });
 
@@ -7828,6 +7829,7 @@ function itemReel(btn, pool, title, noteText) {
     btn.classList.add('reeling');
     R.update(0, true);
   };
+  R.show = open;
   btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && started) open(); });
   btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { clearTimeout(hide); hide = setTimeout(R.close, 140); } });   // (time to cross the gap to a tile)
   // a click on the tile above or below turns to it; only the button itself engages the ability
@@ -7853,7 +7855,7 @@ function useSpecial() {
   kickSlot('special');
   toast(`${nameOf(specials[specialMenu.idx()].type).toUpperCase()} CAN'T BE USED YET`, 'cooldown');
 }
-specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
+specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.pointerType !== 'touch') { start(); toggleArmed('special'); } });   // (a finger: touch.js)
 specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
 // a Discharge or Surge tooltip shuts any open list at once (instead of after the usual short pause), so they never overlap
 for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of reels) if (c.open) c.close(); });
@@ -8141,11 +8143,20 @@ function setArmed(mode) {
 const toggleArmed = (mode) => setArmed(armed === mode ? '' : mode);
 // replays the lock-on snap on an engaged button (Fling, Hurl, Special), on every press of its key
 function relock(mode) { const b = $(mode); b.classList.remove('relock'); void b.offsetWidth; b.classList.add('relock'); }
-flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('fling'); } });
-hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('hurl'); } });
+flingBtn.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.pointerType !== 'touch') { start(); toggleArmed('fling'); } });   // (a finger: touch.js)
+hurlBtn.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.pointerType !== 'touch') { start(); toggleArmed('hurl'); } });   // (a finger: touch.js)
 $('actionbar').addEventListener('pointerdown', (e) => e.stopPropagation());   // clicks on the bar never steer or throw
 flingBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('fling'); });   // keyboard Enter/Space on the button
 hurlBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('hurl'); });
+
+// a phone or tablet: thumbs move and look, a pinch zooms, a tap throws (touch.js)
+const touchStick = createTouch({
+  start, arm: toggleArmed, reels: { fling: flingMenu, hurl: hurlMenu, special: specialMenu },
+  canPlay: () => started && !TUNE.freeCam && !document.body.classList.contains('editing-map'),
+  turn: (a) => { camYaw += a; },
+  zoom: (k) => { zoomWant = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomWant * k)); },
+  tap: (x, y) => { if (armed) fireAt(x, y, armed); },
+});
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 // the point on the ground under screen point (cx, cy); null if that's sky
@@ -9186,6 +9197,7 @@ function step(dt, t) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+  ix += touchStick.x; iz -= touchStick.y;
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
