@@ -2578,7 +2578,7 @@ function updateMeet(dt) {
   if (!meeting) {
     meeting = { type: meetQueue.shift(), t: 0 };
     const name = document.createElement('div');
-    name.className = 'name'; name.textContent = NAMES[meeting.type];
+    name.className = 'name'; name.textContent = (SPECIAL_ITEMS.has(meeting.type) ? 'Special Item: ' : '') + NAMES[meeting.type];
     el.replaceChildren(name, portraits[meeting.type]);
     el.classList.toggle('friend', meeting.type === 'drifter'); el.classList.toggle('special', SPECIAL_ITEMS.has(meeting.type)); el.classList.add('on');
   }
