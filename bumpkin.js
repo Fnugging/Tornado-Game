@@ -1,7 +1,7 @@
 // The Backwoods Bumpkin: lives in a log cabin, walks the woods round it, and shoots at the storm with a double-barrelled shotgun.
 // This file has his shape and his animations (the skeleton is in people.js); what he does is moveGuard() and shoot() in main.js,
 // with its numbers in BUMPKIN (config.js).
-import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, tailor } from './people.js';
+import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, tailor, grasp } from './people.js';
 
 const JEAN = [0x283b5e, 0x233555, 0x1e2e4a, 0x18253c].map(hue);
 const [FADE, MUD, STITCH, RIVET] = [0x364d72, 0x5c4a36, 0xe0ad35, 0xb87a3e].map(hue);
@@ -35,6 +35,9 @@ const TRUNK = [
 const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
 const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 const row = (y) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const A = TRUNK[i - 1], C = TRUNK[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
+
+// his right hand on the gun when he aims it (the rest of the time his fist is just closed round it): the wrist behind and to the right of the grip, the thumb over the top, one finger on the trigger
+const HOLDING = grasp([-.072, -.042, .046], [-.91, -.4, .08], [0, 0, 1]);
 
 export function bumpkinGeometry() {
   const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on, panel } = tailor(b, TRUNK, seatAt, HEM), jean = tailor(b, TRUNK, seatAt, JEAN[3]);
@@ -135,6 +138,7 @@ export function bumpkinGeometry() {
       A(1.13, .005, .063, .059, .268, .055, one(fore)), A(1.09, .008, .06, .056, .272, .053, one(fore)), A(1.05, .011, .056, .051, .276, .049, one(fore)), A(1.015, .013, .054, .049, .279, .046, one(fore)),
     ], (p, i, k) => flannel(p, i, k), [true, false]);
     loft([A(1.018, .013, .044, .04, .279, .038, one(fore)), A(1.016, .013, .053, .048, .279, .045, one(fore)), A(.972, .017, .046, .042, .282, .037, one(fore)), A(.969, .017, .036, .033, .282, .029, one(fore))], (p, i, k) => i === 2 ? CHECK[k & 1 ? 1 : 0][0] : HEM, [false, false]);
+    if (s > 0) gripHand(b);
     loft([
       A(1.0, .015, .036, .034, .28, .031, one(fore)), A(.955, .018, .034, .032, .283, .029, mix(fore, hand, .5)), A(.925, .026, .042, .038, .293, .026, one(hand)), A(.89, .036, .05, .044, .305, .022, one(hand)), A(.866, .038, .044, .04, .306, .018, one(hand)),
     ], (p, i, k) => fleck(i, k) < 4 ? RUDDY : TAN, [false, false]);
@@ -206,6 +210,19 @@ export function bumpkinGeometry() {
   return g;
 }
 
+// The right hand for aiming, its fingers laid round the gun (points are in the gun's space, from its grip) and carried back to the rest pose
+function gripHand(b) {
+  const { ring, loft, rod } = sculptor(b), hand = one('gripR'), [wx, wy, wz] = [.018, .955, .282], skin = (p, i, k) => fleck(i, k) < 4 ? RUDDY : TAN;
+  const R = (y, x, f, bk, z, w, sk = hand) => ring(y, wx + x, wz + z, f, bk, w, sk, 12, .9);
+  loft([R(wy + .045, -.003, .034, .032, -.002, .03, one('foreR')), R(wy + .012, 0, .034, .032, 0, .029, mix('foreR', 'gripR', .7)), R(wy - .012, .001, .035, .034, 0, .027), R(wy - .036, .001, .041, .038, 0, .0245), R(wy - .062, 0, .044, .041, .001, .021), R(wy - .084, 0, .043, .042, .001, .018), R(wy - .098, 0, .036, .037, -.002, .012)], skin, [false, true]);
+  const lay = (pts, r) => rod(pts.map((p) => HOLDING.rest(...p)), r, hand, (p, i, k) => i === 1 || fleck(i, k) < 3 ? RUDDY : TAN, 7);
+  lay([[-.002, .02, .04], [.024, .017, .043], [.06, -.002, .037], [.088, -.019, .023], [.103, -.026, .003], [.106, -.026, -.009]], [.01, .0125, .0115, .0105, .0095, .007]);   // on the trigger
+  lay([[-.008, .003, .042], [.018, .001, .045], [.041, -.02, .038], [.048, -.033, .014], [.045, -.031, -.012], [.037, -.013, -.028], [.031, -.001, -.029]], [.01, .0125, .012, .0115, .0112, .0105, .008]);
+  lay([[-.014, -.014, .042], [.008, -.015, .044], [.025, -.032, .034], [.028, -.037, .01], [.024, -.033, -.014], [.017, -.014, -.027], [.012, -.003, -.027]], [.01, .012, .0115, .011, .0108, .01, .0078]);
+  lay([[-.02, -.03, .04], [-.004, -.031, .04], [.007, -.042, .026], [.008, -.041, .004], [.004, -.034, -.015], [-.001, -.018, -.025]], [.009, .0108, .0105, .01, .0095, .0072]);
+  lay([[-.066, -.02, .044], [-.05, .008, .036], [-.034, .026, .018], [-.014, .033, -.002], [.01, .029, -.022], [.032, .018, -.031], [.041, .013, -.031]], [.02, .021, .0175, .0145, .013, .0115, .0085]);   // the thumb
+}
+
 // A side-by-side double-barrelled shotgun along +X from the wrist of its stock.
 function gunInto(b, s, [ox, oy, oz]) {
   const { bar, blob, rod } = sculptor(b), at = [ox, oy, oz], P = (pts) => pts.map(([x, y, z]) => [ox + x, oy + y, oz + z]);
@@ -233,10 +250,10 @@ export const THROW = { time: 1.35, release: .52, reload: 0 };   // seconds: the 
 export const STRIDE = { walk: 1.24, run: 2.45 };                // metres covered by one full cycle (two steps)
 
 // how he carries the gun: across his chest, muzzle up; at the ready; on his shoulder; and up to his cheek to fire (see takeHold)
-const PORT = { g: [.215, 1.09, .17], yaw: 1.1, pitch: .72, fore: .25, left: 1, poleR: [-.5, -.7, .5], poleL: [-.3, -.9, -.4] };
-const READY = { g: [.24, 1.15, .11], yaw: .78, pitch: .1, fore: .25, left: 1, poleR: [-.5, -.7, .5], poleL: [-.2, -.9, -.4] };
-const SLOPE = { g: [.215, 1.2, .245], yaw: .06, pitch: 2.16, fore: .25, left: 0, poleR: [-.5, -.8, .35], poleL: [-.5, -.8, -.2] };
-const AIM = { g: [.285, 1.43, -.03], yaw: .8, pitch: 0, fore: .25, left: 1, poleR: [-.2, -.75, .6], poleL: [-.1, -.95, -.2] };
+const PORT = { grasped: 0, g: [.215, 1.09, .17], yaw: 1.1, pitch: .72, fore: .25, left: 1, poleR: [-.5, -.7, .5], poleL: [-.3, -.9, -.4] };
+const READY = { grasped: 0, g: [.24, 1.15, .11], yaw: .78, pitch: .1, fore: .25, left: 1, poleR: [-.5, -.7, .5], poleL: [-.2, -.9, -.4] };
+const SLOPE = { grasped: 0, g: [.215, 1.2, .245], yaw: .06, pitch: 2.16, fore: .25, left: 0, poleR: [-.5, -.8, .35], poleL: [-.5, -.8, -.2] };
+const AIM = { grasped: 1, g: [.285, 1.43, -.03], yaw: .8, pitch: 0, fore: .25, left: 1, poleR: [-.2, -.75, .6], poleL: [-.1, -.95, -.2] };
 const FIRE = [
   { t: .3, ...AIM, chest: [0, -.8, -.06], head: [.16, .72, -.06], hipsY: -.35, step: 1 },
   { t: .52, ...AIM, chest: [0, -.8, -.1], head: [.2, .74, -.06], hipsY: -.35, step: 1 },
@@ -255,6 +272,7 @@ export function poseBumpkin(m, u, how) {
   const muse = ease((Math.sin(t * .62 - 1) - .5) / .3) * still * (1 - alert), rub = Math.sin(t * 4.5) * .03;
   const ready = alert * still, hold = {};
   for (const n of HOLD) hold[n] = blendVal(blendVal(PORT[n], SLOPE[n], ease(w * 1.2)), READY[n], ready);
+  hold.grasp = HOLDING;
   hold.left *= 1 - muse;
   hold.free = blendVal([.03 + .19 * c * w, .985 + .05 * c * c * w, -.285], [.17, 1.445 + rub, -.075], muse);
   hold.g = [hold.g[0] + .02 * c * r, hold.g[1] + .006 * breath * still + .022 * Math.sin(2 * TAU * cycle) * r, hold.g[2] + .025 * c * r];

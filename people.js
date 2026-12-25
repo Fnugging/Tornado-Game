@@ -24,7 +24,7 @@ export const JOINTS = [
   ['armL', 1, [0, 1.465, -.205]], ['foreL', 6, [-.004, 1.2, -.262]], ['handL', 7, [.018, .955, -.282]],
   ['thighR', 0, [0, .93, .1]], ['shinR', 9, [0, .52, .104]], ['footR', 10, [0, .1, .108]],
   ['thighL', 0, [0, .93, -.1]], ['shinL', 12, [0, .52, -.104]], ['footL', 13, [0, .1, -.108]],
-  ['tool', 5, GRIP],
+  ['tool', 5, GRIP], ['gripR', 5, [.018, .955, .282]],   // (gripR: a second right hand, shaped to a trigger; only one of the two shows, see grasp())
 ];
 export const B = Object.fromEntries(JOINTS.map(([n], i) => [n, i]));
 const THIGH = .41, SHIN = .42;
@@ -94,11 +94,17 @@ export const sculptor = (b) => {
 
 // Both hands on one long thing (a gun). `hold`, all in the chest's own space, standing: g where the right fist grips it, yaw and
 // pitch the way it points, fore how far along it the left fist goes and left how much that hand is on it (0..1; off it, the wrist
-// is at `free`), and poleR, poleL the way each elbow points. `wrist`, if given, is the way from the right fist to its wrist. Works out arms, hands and the gun, whatever the chest is doing.
+// is at `free`), `grasp`, if given, how the right hand sits on it (see grasp()) and grasped how far it has gone over to that (0..1), and poleR, poleL the way each elbow points. `wrist`, if given, is the way from the right fist to its wrist. Works out arms, hands and the gun, whatever the chest is doing.
+// A right hand shaped to one particular grip, set out in the gun's own space from where the hand holds it: `wrist` where the wrist is,
+// `back` the way from the knuckles to the wrist, `out` the way the back of the hand faces. `rest(x, y, z)` is where a point of it goes in the rest pose.
+export function grasp(wrist, back, out) {
+  const y = V(...back).normalize(), z = across(V(...out), y), at = V(...JOINTS[B.handR][2]), turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)), undo = turn.clone().invert();
+  return { wrist: V(...wrist), turn, rest: (px, py, pz) => V(px, py, pz).sub(V(...wrist)).applyQuaternion(undo).add(at).toArray() };
+}
 const grabs = {};
-{ for (const n of ['armR', 'foreR', 'handR', 'armL', 'foreL', 'handL', 'tool']) grabs[B[n]] = new THREE.Matrix4(); }
+{ for (const n of ['armR', 'foreR', 'handR', 'armL', 'foreL', 'handL', 'tool', 'gripR']) grabs[B[n]] = new THREE.Matrix4(); }
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _b1 = new THREE.Matrix4(), _b2 = new THREE.Matrix4();
-const across = (v, d) => { const o = v.clone().addScaledVector(d, -v.dot(d)); return o.lengthSq() < 1e-8 ? V(0, 0, 1) : o.normalize(); };
+function across(v, d) { const o = v.clone().addScaledVector(d, -v.dot(d)); return o.lengthSq() < 1e-8 ? V(0, 0, 1) : o.normalize(); }
 function takeHold(h) {
   const chest = V(...JOINTS[B.chest][2]), gun = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, h.yaw, h.pitch, 'YXZ')), along = V(1, 0, 0).applyQuaternion(gun);
   const put = (n, rot, at) => grabs[B[n]].makeRotationFromQuaternion(rot).setPosition(at.clone().sub(chest));
@@ -107,6 +113,8 @@ function takeHold(h) {
     const fist = V(...h.g).addScaledVector(along, s > 0 ? 0 : h.fore), palm = V(GRIP[0], GRIP[1], s * GRIP[2]).sub(joint('hand'));
     const up = across(s > 0 && h.wrist ? V(...h.wrist) : A.clone().addScaledVector(pole, .27).sub(fist), along);   // from fist to wrist
     const grip = _q.setFromRotationMatrix(_b1.makeBasis(along, up, along.clone().cross(up))), wrist = fist.sub(palm.applyQuaternion(grip));
+    const over = s > 0 && h.grasp ? h.grasped : 0;
+    if (over > 0) { wrist.lerp(h.grasp.wrist.clone().applyQuaternion(gun).add(V(...h.g)), over); grip.slerp(_q2.copy(gun).multiply(h.grasp.turn), over); }
     if (on < 1) wrist.lerp(V(...h.free), 1 - on);
     // two bones from the shoulder to the wrist: how far the elbow folds, then which way the whole arm turns
     const d = wrist.sub(A), c = E.z + F.z, a = Math.hypot(E.x, E.y), f = Math.hypot(F.x, F.y), L = clamp(Math.sqrt(Math.max(0, d.lengthSq() - c * c)), Math.abs(a - f) + .01, a + f - .002);
@@ -116,6 +124,7 @@ function takeHold(h) {
     const arm = new THREE.Quaternion().setFromRotationMatrix(_b1.makeBasis(d, t2, d.clone().cross(t2)).multiply(_b2.makeBasis(v, e2, v.clone().cross(e2)).transpose()));
     const fore = arm.clone().multiply(_q2.setFromAxisAngle(V(0, 0, 1), fold));
     put('arm' + S, arm, A); put('fore' + S, fore, E.applyQuaternion(arm).add(A)); put('hand' + S, on < 1 ? fore.clone().slerp(grip, on) : grip, d.multiplyScalar(len).add(A));
+    if (s > 0) { grabs[B.gripR].copy(grabs[B.handR]); grabs[over > .5 ? B.handR : B.gripR].scale(_s.set(1e-4, 1e-4, 1e-4)); }   // the hand not in use shrinks away inside the cuff
   }
   put('tool', gun, V(...h.g));
 }
