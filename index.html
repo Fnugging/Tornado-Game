@@ -87,16 +87,16 @@ body:has(#modeSlow:not([hidden])+#modeSurge:not([hidden])) #zonetoast{top:calc(2
 .slot svg{width:48px;height:48px;shape-rendering:crispEdges;clip-path:inset(0 round 8px)}   /* (icons that fill the button keep to its round corners) */
 .slot .key{position:absolute;left:4px;top:3px;font-size:8px;opacity:.85}
 .slot .reel~.count{text-shadow:-1px 0 0 #1a1424,1px 0 0 #1a1424,0 -1px 0 #1a1424,0 1px 0 #1a1424}
-#fling.empty .count,#hurl.empty .count{font-size:11px;color:#fff}   /* (nothing held: a slightly larger 0 in the empty slot) */
+#fling.empty .count,#hurl.empty .count,#special.empty .count{font-size:11px;color:#fff}   /* (nothing held: a slightly larger 0 in the empty slot) */
 .slot .count{position:absolute;right:3px;bottom:3px;font-size:9px;color:#ffe27a;text-shadow:1px 1px 0 #2a2238}
 .slot .label{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:7px;font-size:8px;text-shadow:2px 2px 0 #2a2238;white-space:nowrap}
 .slot.armed{border-color:#ff3b3b;background:rgba(138,58,42,.85);box-shadow:3px 3px 0 #2a2238,0 0 0 3px rgba(255,59,59,.35)}
 .slot.empty svg{opacity:.4}
 .slot.kick{animation:kick .18s ease-out}
 @keyframes kick{40%{transform:translateY(3px) scale(.94)}}
-/* Fling and Hurl: an empty slot, sunk in, until something is chambered (then its tile, .rtile, covers the slot).
-   The cow and 18-wheeler that used to fill them are in commit 50a656b */
-#fling,#fling:hover,#fling.armed,#hurl,#hurl:hover,#hurl.armed{background:#2a2238}
+/* Fling, Hurl and Special: an empty slot, sunk in, until something is chambered (then its tile, .rtile, covers the slot).
+   The cow and 18-wheeler that used to fill them are in commit 50a656b, Special's star in 3b12847 */
+#fling,#fling:hover,#fling.armed,#hurl,#hurl:hover,#hurl.armed,#special,#special:hover,#special.armed{background:#2a2238}
 .hole{position:absolute;inset:0;border-radius:8px;background:#2a2238;box-shadow:inset 0 2px 0 #17121f,inset 2px 0 0 #1d1729,inset 0 -2px 0 #42375a}
 .hole::after{content:"";position:absolute;inset:14px;border:2px dashed #75678f;border-radius:6px}
 .slot:hover>.hole{filter:brightness(1.12)}
@@ -130,11 +130,6 @@ body:has(#modeSlow:not([hidden])+#modeSurge:not([hidden])) #zonetoast{top:calc(2
 #discharge svg{width:100%;height:100%}
 #discharge.empty{cursor:var(--cur)}
 #discharge.empty svg{opacity:1;filter:none}
-#special,#special:hover{background:#8a2fe0}
-#special svg{width:100%;height:100%}
-#special.empty{cursor:var(--cur)}
-#special.empty svg{opacity:1;filter:grayscale(.1) brightness(.95)}
-#special:not(.empty):hover svg{filter:brightness(1.12)}
 .slot.locked{opacity:.4;cursor:var(--cur)}
 .slot.locked:hover{background:rgba(42,34,56,.72)}
 .slot .q{font-size:16px}
@@ -187,7 +182,7 @@ body:not(.playing) .zonebar{display:none}
    side leave a strip of face between them, so a bar and the frame it meets are one piece. --bv-*: light, face, shade */
 .inv,.zonemap{--bv-hi:#fbf8ff;--bv-face:#b9aec8;--bv-lo:#6f6283;padding:3px;border:1px solid;border-color:var(--bv-hi) var(--bv-lo) var(--bv-lo) var(--bv-hi);background:var(--bv-face)}
 .inv:not(.compwin)::before,.zonemap::before{content:"";position:absolute;inset:2px;z-index:-1}
-.inv:not(.compwin)::before,.zonemap::before,.comptop,.compfoot,.complist{background:#2a2238;border:1px solid;border-color:var(--bv-lo) var(--bv-hi) var(--bv-hi) var(--bv-lo)}
+.inv:not(.compwin)::before,.zonemap::before,.comptabs,.comptop,.compfoot,.complist,.compspecial{background:#2a2238;border:1px solid;border-color:var(--bv-lo) var(--bv-hi) var(--bv-hi) var(--bv-lo)}
 .invhead{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 8px 8px 12px;border-bottom:1px solid #1a1424;box-shadow:0 1px 0 rgba(255,255,255,.2)}
 .invhead b{font-weight:400;font-size:12px;color:#ffe27a;text-shadow:2px 2px 0 #8a3a2a}
 .invclose{flex:none;width:28px;height:28px;padding:0;display:grid;place-items:center;color:#fff;background:linear-gradient(#8a7ca0,#65577b);border:2px solid;border-color:#d9cfe8 #40354f #40354f #d9cfe8;border-radius:3px;cursor:var(--cur-hand)}
@@ -249,7 +244,7 @@ body:not(.playing) .mapbtn{display:none}
 ::-webkit-scrollbar-button:single-button:vertical:increment{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' shape-rendering='crispEdges' fill='%23fff'%3E%3Crect x='1' y='3' width='8' height='1'/%3E%3Crect x='2' y='4' width='6' height='1'/%3E%3Crect x='3' y='5' width='4' height='1'/%3E%3Crect x='4' y='6' width='2' height='1'/%3E%3C/svg%3E")}
 ::-webkit-scrollbar-button:single-button:vertical:hover{filter:sepia(1) saturate(4) hue-rotate(5deg)}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#fff transparent}}   /* Firefox: thin white bar, no arrows */
-/* the item picker on Fling and Hurl (itemReel in main.js): a wheel of tiles with the button at its middle, one showing
+/* the item picker on Fling, Hurl and Special (itemReel in main.js): a wheel of tiles with the button at its middle, one showing
    above it and one below while it's hovered; .reeltip is the button's label above it all */
 .reel{position:absolute;inset:-2px;pointer-events:none;isolation:isolate}
 .reel.turning::before{content:"";position:absolute;inset:0;border-radius:10px;background:#1a1424;border:2px solid #fff}
@@ -270,38 +265,31 @@ body:not(.playing) .mapbtn{display:none}
 .rname{position:relative;top:-4px;white-space:pre;text-align:center;font:700 12px/1.12 Arial,sans-serif;color:#fff;text-shadow:-1px 0 0 #1a1424,1px 0 0 #1a1424,0 -1px 0 #1a1424,0 1px 0 #1a1424,1px 1px 0 #1a1424}
 .actionbar .slot.kick .reel:not(.turning) .rtile[data-k="0"]{animation:kick .18s ease-out}
 @media (prefers-reduced-motion:reduce){.actionbar .slot.kick .reel:not(.turning) .rtile[data-k="0"]{animation:none}}
-/* the Special hover list: small, scrolls, the chambered kind outlined in green */
-.flingmenu{position:absolute;bottom:calc(100% + 12px);transform:translateX(-50%);width:176px;background:rgba(42,34,56,.94);border:3px solid #fff;box-shadow:3px 3px 0 #2a2238;font-size:8px;line-height:1.6;z-index:4}
-.flingmenu::after{content:'';position:absolute;left:0;right:0;top:100%;height:15px}   /* bridge so the mouse can cross the gap */
-.fmhead{padding:5px 8px;color:#ffe27a;border-bottom:2px solid rgba(255,255,255,.25);white-space:nowrap}
-.fmtitle{padding:6px 8px;color:#fff;border-bottom:2px solid rgba(255,255,255,.25);line-height:1.5}
-.fmtitle em{font-style:normal;color:#ffe27a}
 .reeltip em{font-style:normal;color:#17bf1b}   /* the same green as the Fling alerts */
 #hurl .reeltip em{color:#1e5bff}    /* and the same blue as the Hurl ones */
-#specialMenu .fmtitle em{color:#ff2a9d}   /* hot pink */
-.fmlist{max-height:167px;overflow-y:auto;padding:4px}
-.fmitem{display:flex;align-items:center;gap:6px;width:100%;padding:4px;background:none;border:2px solid transparent;color:#fff;font:inherit;text-align:left;cursor:var(--cur-hand)}
-.fmitem:hover{background:rgba(255,255,255,.1)}
-.fmitem.on{border-color:#17bf1b;color:#17bf1b}
-.fmitem i{flex:none;width:10px;height:10px;box-shadow:inset -2px -2px 0 rgba(0,0,0,.3)}
-.fmitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmitem b{font-weight:400;color:#ffe27a}
-.fmempty{padding:6px;opacity:.7}
-/* the chamber: a darker inset block, set apart from the list below; an empty one is a dashed slot */
-.fmchead{border-bottom:none;background:rgba(0,0,0,.35);padding-bottom:2px}
-.fmchamber{padding:3px 6px 7px;background:rgba(0,0,0,.35);border-bottom:2px solid rgba(255,255,255,.25)}
-.fmchamber .fmempty{padding:6px 8px;border:2px dashed rgba(255,255,255,.45);opacity:.8;text-align:center}
-.fmchamber .fmitem{cursor:var(--cur)}
-.fmchamber .fmitem:hover{background:none}
+#special .reeltip em{color:#ff2a9d}   /* hot pink */
 /* Composition: colour-coded category headers that fold their lists, and plain rows (no boxes) under them */
 /* the Composition window: a square in the middle of the screen, centred like the map between the growth bar and the
    action buttons. Left: the ring chart (gauge.js) and, under it, the stats; right: the list, the window's full height */
-.compwin{--side:max(280px,min(calc(100vh - 200px),calc(100vw - 200px),680px));left:0;right:0;top:56px;bottom:124px;margin:auto;padding:2px;gap:2px;z-index:4;width:var(--side);height:var(--side);max-height:none;flex-direction:row;font-size:clamp(6px,calc(var(--side)*.0135),9px)}
+.compwin{--side:max(280px,min(calc(100vh - 200px),calc(100vw - 200px),680px));left:0;right:0;top:56px;bottom:124px;margin:auto;padding:2px;gap:2px;z-index:4;width:var(--side);height:var(--side);max-height:none;font-size:clamp(6px,calc(var(--side)*.0135),9px)}
+/* the bar across the top: the tabs and the close button; the open tab is a raised key in the frame's colour */
+.comptabs{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;padding:0 7px}
+.comptabs>div{display:flex;gap:6px;min-width:0}
+.comptab{height:28px;padding:2px 10px 0;font:inherit;font-size:1.15em;white-space:nowrap;color:#b9aec8;background:#392e3e;border:1px solid;border-color:#6f6283 #17121f #17121f #6f6283;border-radius:3px;cursor:var(--cur-hand)}
+.comptab:hover{color:#fff}
+.comptab[aria-selected=true]{color:#ffe27a;background:linear-gradient(#75668c,#574a6b);border-color:var(--bv-hi) #40354f #40354f var(--bv-hi);text-shadow:2px 2px 0 #2a2238}
+.comptab:focus-visible{outline:2px dashed #fff;outline-offset:2px}
+.compbody{flex:1;min-height:0;display:flex;gap:2px}
+.compbody[hidden],.compspecial[hidden]{display:none}
+.compspecial{flex:1;min-height:0;overflow-y:auto}
+.specgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:14px}
+.speccard{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px;background:rgba(255,42,157,.07);border:1px solid #ff2a9d;border-radius:6px}
+.speccard canvas{position:static;grid-column:1/-1;width:100%;height:auto;image-rendering:auto}
+.speccard span{color:#ff2a9d}
+.speccard b{font-weight:400;color:#ffe27a}
 .compmain{flex:0 0 64%;min-width:0;display:flex;flex-direction:column;gap:2px}
 .comptop{flex:1;min-height:0;display:flex;flex-direction:column}
 .complist{flex:1;min-width:0;display:flex;flex-direction:column}
-.compwin .invhead{flex:none;height:46px;padding:0 8px 0 12px;border:0;box-shadow:none}
-.complist .invhead{justify-content:flex-end}
 .compwin .invgrid{flex:1;min-height:0;align-content:start}
 .compwin .compsec{font-size:1.15em}
 .compring{flex:1;min-height:0;display:grid;place-items:center;container-type:size}
@@ -480,23 +468,10 @@ body:not(.playing) .mapbtn{display:none}
     <span class="cdtxt" id="dischargeCdTxt"></span>
     <span class="label">DISCHARGE</span>
   </button>
-  <button class="slot empty" id="special" type="button" aria-disabled="true" aria-label="Special: rare, temporary abilities (key R). None yet.">
+  <button class="slot empty" id="special" type="button" aria-label="Special: use a special item you have collected (key R)">
     <span class="key">R</span>
-    <!-- a ringed star on purple: a long four-point star (yellow, a pale inner star) over a smaller diagonal star (yellow,
-         an orange inner star), on a soft glow inside a thin ring, a hot orange-and-white core, a few white sparks,
-         with a dark drop shadow behind the long star (16x16 grid) -->
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect width="16" height="16" fill="#8a2fe0"/>
-      <circle cx="8" cy="8" r="6.3" fill="none" stroke="#b06cf0" stroke-width=".6"/>
-      <circle cx="8" cy="8" r="4.6" fill="#a24ff0" opacity=".7"/>
-      <polygon points="8.4,1.1 9.18,7.62 15.7,8.4 9.18,9.18 8.4,15.7 7.62,9.18 1.1,8.4 7.62,7.62" fill="#2a2238"/>
-      <polygon points="8,0.7 8.78,7.22 15.3,8 8.78,8.78 8,15.3 7.22,8.78 0.7,8 7.22,7.22" fill="#ffd43a"/>
-      <polygon points="11.25,4.75 9.1,8 11.25,11.25 8,9.1 4.75,11.25 6.9,8 4.75,4.75 8,6.9" fill="#ffd43a"/>
-      <polygon points="8,2.6 8.39,7.61 13.4,8 8.39,8.39 8,13.4 7.61,8.39 2.6,8 7.61,7.61" fill="#fff6c0"/>
-      <polygon points="10.12,5.88 8.55,8 10.12,10.12 8,8.55 5.88,10.12 7.45,8 5.88,5.88 8,7.45" fill="#ff8a2a"/>
-      <circle cx="8" cy="8" r="1.5" fill="#ff8a2a"/><circle cx="8" cy="8" r=".9" fill="#fff"/>
-      <g fill="#fff"><rect x="2.6" y="4.6" width=".6" height=".6"/><rect x="12.6" y="11" width=".6" height=".6"/><rect x="11.4" y="2.6" width=".5" height=".5"/><rect x="3.8" y="12.2" width=".5" height=".5"/></g>
-    </svg>
+    <span class="hole"></span>
+    <span class="count" id="specialCount">0</span>
     <span class="label">SPECIAL</span>
   </button>
   <button class="slot" id="surge" type="button" aria-label="Surge: 50% faster for 5 seconds, every 10 seconds (Space)"><span class="tipup"><b class="tipname">Surge:</b> Increase movement speed<br>by 50% for 5 seconds</span>
@@ -510,13 +485,6 @@ body:not(.playing) .mapbtn{display:none}
     <span class="dur" id="surgeDur"></span>
     <span class="label">SURGE</span>
   </button>
-  <!-- hovering Special pops up its list: what's loaded, and a click picks what goes next (Fling and Hurl: itemReel in main.js) -->
-  <div class="flingmenu" id="specialMenu" hidden>
-    <div class="fmtitle"><em>Special:</em> Rare and temporary abilities</div>
-    <div class="fmhead fmchead">CHAMBERED:</div>
-    <div class="fmchamber" id="specialChamber"></div>
-    <div class="fmlist" id="specialList"></div>
-  </div>
 </div>
 <button class="slot invbtn sidebtn" id="invBtn" type="button" aria-label="Composition (C)" aria-expanded="false" aria-controls="inv" data-tip="Composition">
   <span class="key">C</span>
@@ -619,17 +587,25 @@ body:not(.playing) .mapbtn{display:none}
   </div>
 </div>
 <div class="inv compwin" id="inv" role="dialog" aria-label="Composition" hidden>
+  <div class="comptabs">
+    <div id="compTabs" role="tablist"><button class="comptab" type="button" role="tab" data-tab="makeup" aria-selected="true">COMPOSITION</button><button class="comptab" type="button" role="tab" data-tab="special" aria-selected="false">SPECIAL ITEMS</button></div>
+    <button class="invclose" id="invClose" type="button" aria-label="Close composition"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5 11.5 11.5M11.5 2.5 2.5 11.5"/></svg></button>
+  </div>
+  <div class="compbody" id="compBody">
   <div class="compmain">
     <div class="comptop">
-    <div class="invhead"><b>COMPOSITION</b></div>
     <div class="compring"><div><canvas id="compRing" width="800" height="800" role="img" aria-label="What the storm is made of: the shares are in the list"></canvas><canvas id="compStorm" width="128" height="128" aria-hidden="true"></canvas></div></div>
     </div>
     <div class="compfoot"><b>STATS</b></div>
   </div>
   <div class="complist">
-    <div class="invhead"><button class="invclose" id="invClose" type="button" aria-label="Close composition"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5 11.5 11.5M11.5 2.5 2.5 11.5"/></svg></button></div>
     <div class="invempty" id="invEmpty">Nothing collected yet.<br>Pass over things to suck them in.</div>
     <div class="invgrid" id="invGrid"></div>
+  </div>
+  </div>
+  <div class="compspecial" id="compSpecial" hidden>
+    <div class="invempty" id="specialEmpty">No special items yet.</div>
+    <div class="specgrid" id="specialGrid"></div>
   </div>
 </div>
 <div class="ringtip" id="ringTip" hidden></div>

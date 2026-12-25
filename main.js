@@ -7157,7 +7157,8 @@ function caught(g) {
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type, !!u.large);
-  if (NO_AMMO.has(u.type)) kept.push(entry);
+  if (SPECIAL_ITEMS.has(u.type)) specials.push(entry);
+  else if (NO_AMMO.has(u.type)) kept.push(entry);
   else if (!u.large) ammo.push(entry);
   updateBar();
 }
@@ -7219,7 +7220,8 @@ function collected(type, entry) {
   st.destroyed++;
   if (NOT_HELD.has(type) || (!entry && (type === 'silo' || type === 'watertower' || type === 'outhouse'))) return;   // (torn down by the wind: counted, not kept; carried off whole, it's for Hurl)
   pickup(type, !!entry?.large);
-  if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
+  if (SPECIAL_ITEMS.has(type)) specials.push(entry || { type, mesh: null });
+  else if (NO_AMMO.has(type)) kept.push(entry || { type, mesh: null });
   else if (!entry?.large) ammo.push(entry || { type, mesh: null });
   updateBar();
 }
@@ -7376,7 +7378,7 @@ addEventListener('pointerup', rightDrag);
 addEventListener('contextmenu', (e) => e.preventDefault());
 // mouse wheel (and trackpad scroll or pinch): zoom in and out; panels on top keep their own scrolling
 addEventListener('wheel', (e) => {
-  if (e.target.closest && e.target.closest('.dev, .inv, .flingmenu')) return;
+  if (e.target.closest && e.target.closest('.dev, .inv')) return;
   for (const R of reels) if (R.btn.contains(e.target)) { e.preventDefault(); R.wheel(e); return; }   // over Fling or Hurl it turns the button's item picker
   e.preventDefault();   // no page scroll, and no browser zoom on a trackpad pinch
   if (!started || TUNE.freeCam) return;
@@ -7608,61 +7610,7 @@ function chamberIdx(C, pool) {
   }
   return i;
 }
-// The hover list over the Special button: what it holds, with the kind it uses next in its own "Chambered" slot on
-// top. A click on a kind in the list chambers it. (Fling and Hurl have an item picker instead: itemReel().)
-function chamberMenu(btn, menu, pool, emptyText) {
-  const list = menu.querySelector('.fmlist'), slot = menu.querySelector('.fmchamber');
-  const C = { kind: '', open: false, hide: 0 };
-  C.idx = () => chamberIdx(C, pool);
-  const row = (type, n, on) => {
-    const b = document.createElement(on ? 'div' : 'button');
-    if (!on) b.type = 'button';
-    b.className = 'fmitem' + (on ? ' on' : '');
-    b.dataset.type = type;
-    b.innerHTML = `<i style="background:${SWATCH[type] || '#fff'}"></i><span>${nameOf(type)}</span><b>x${n}</b>`;
-    return b;
-  };
-  C.update = () => {
-    if (!C.open) return;
-    const counts = new Map();
-    for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
-    slot.textContent = ''; list.textContent = '';
-    if (!counts.size) {
-      slot.innerHTML = '<div class="fmempty">Empty</div>';
-      list.innerHTML = `<div class="fmempty">${emptyText}</div>`;
-      return;
-    }
-    const next = pool[C.idx()].type;
-    slot.append(row(next, counts.get(next), true));
-    const rest = [...counts].filter(([type]) => type !== next).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])));
-    if (!rest.length) list.innerHTML = '<div class="fmempty">Nothing else loaded</div>';
-    for (const [type, n] of rest) list.append(row(type, n, false));
-  };
-  const show = (open) => {
-    clearTimeout(C.hide);
-    if (!open) { C.hide = setTimeout(() => { C.open = false; menu.hidden = true; }, 180); return; }
-    if (!started) return;
-    for (const other of [...chamberMenus, ...reels]) if (other !== C && other.open) other.close();   // one list at a time
-    C.open = true;
-    menu.hidden = false;
-    menu.style.left = (btn.offsetLeft + btn.offsetWidth / 2) + 'px';
-    C.update();
-  };
-  C.close = () => { clearTimeout(C.hide); C.open = false; menu.hidden = true; };
-  for (const el of [btn, menu]) {
-    el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(true); });
-    el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(false); });
-  }
-  menu.addEventListener('pointerdown', (e) => e.stopPropagation());   // picking never steers or throws
-  list.addEventListener('click', (e) => {
-    const b = e.target.closest('.fmitem');
-    if (!b) return;
-    C.kind = b.dataset.type;
-    updateBar();
-  });
-  return C;
-}
-// The item picker on Fling and Hurl: hovering shows a wheel of tiles with the button at its middle, the next kind it
+// The item picker on Fling, Hurl and Special: hovering shows a wheel of tiles with the button at its middle, the next kind it
 // holds above and the one before below, a little smaller (each in the kind's Composition colour, with its name and how
 // many of it are held). The mouse wheel turns it up or down through the button; the tile in the button is what gets
 // thrown next, and it stays there (chamberIdx picks the first). Holding nothing, the button shows an empty slot (.hole) and a 0.
@@ -7708,7 +7656,7 @@ function itemReel(btn, pool, title, noteText) {
     for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
     if (!pool.length) R.kind = '';
     note.textContent = noteText();
-    const now = pool.length ? pool[R.idx()].type : '', kinds = R.open ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
+    const now = pool.length ? pool[R.idx()].type : '', kinds = R.open && pool.length ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
     const kind = (k) => kinds[(((at + k) % n) + n) % n], wheel = R.open && n > 1;
     btn.classList.toggle('wheeling', wheel);
     const k2 = wheel ? [kind(-1), now, kind(1)].join('|') : now;
@@ -7756,7 +7704,7 @@ function itemReel(btn, pool, title, noteText) {
   R.reset = () => { R.kind = ''; R.update(); };
   const open = () => {
     clearTimeout(hide);
-    for (const other of [...chamberMenus, ...reels]) if (other !== R && other.open) other.close();   // one at a time
+    for (const other of reels) if (other !== R && other.open) other.close();   // one at a time
     if (R.open) return;
     R.open = true;
     btn.classList.add('reeling');
@@ -7774,35 +7722,43 @@ function itemReel(btn, pool, title, noteText) {
   reels.push(R);
   return R;
 }
-const chamberMenus = [];
 const flingMenu = itemReel(flingBtn, ammo, '<em>Fling:</em> Fire small objects at a target', () => (ammo.length ? '' : 'Nothing to fling yet'));
 const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at a target', () => (big.length ? `Holding ${big.length} of ${bigMax()}` : 'Nothing to hurl yet'));
 
-// Special: the same kind of list; it holds nothing until special abilities are added
+// Special (key R) works like Fling and Hurl: special items (SPECIAL_ITEMS) load into it and one is chambered. Discharge
+// never throws them. What each one does is still to come, so for now a click says so and keeps it.
 const specials = [], specialBtn = $('special');
-const specialMenu = chamberMenu(specialBtn, document.getElementById('specialMenu'), specials, 'No special abilities yet');
-function useSpecial() { if (!specials.length) toast('NO SPECIAL ABILITY YET', 'cooldown'); }
+const specialMenu = itemReel(specialBtn, specials, '<em>Special:</em> Rare and temporary abilities', () => (specials.length ? '' : 'No special items yet'));
+let specialWas = 0;
+function useSpecial() {
+  if (!specials.length) { toast('NOTHING SPECIAL TO USE — FIND A SPECIAL ITEM', 'cooldown'); return; }
+  kickSlot('special');
+  toast(`${nameOf(specials[specialMenu.idx()].type).toUpperCase()} CAN'T BE USED YET`, 'cooldown');
+}
 specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
 specialBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('special'); });
-chamberMenus.push(specialMenu);
 // a Discharge or Surge tooltip shuts any open list at once (instead of after the usual short pause), so they never overlap
-for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of [...chamberMenus, ...reels]) if (c.open) c.close(); });
+for (const id of ['discharge', 'surge']) $(id).addEventListener('pointerenter', () => { for (const c of reels) if (c.open) c.close(); });
 // Discharge (key 3, or a click): throws at once, no aiming (discharge())
 function kickSlot(id) { const b = $(id); b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); }
 $('discharge').addEventListener('pointerdown', (e) => { if (e.button === 0) { e.stopPropagation(); start(); discharge(); } });
 $('discharge').addEventListener('click', (e) => { if (e.detail === 0) discharge(); });
-const updateFlingMenu = (step, turned) => { for (const R of reels) R.update(R === turned ? step : 0); specialMenu.update(); };
+const updateFlingMenu = (step, turned) => { for (const R of reels) R.update(R === turned ? step : 0); };
 function updateBar(step = 0, turned = null) {   // (turned: the item picker being turned, by `step`)
   if (ammo.length && !armedReadyShown) announceArmed();   // Fling went from empty to holding something: say so, every time
   armedReadyShown = ammo.length > 0;
   if (big.length && !bigWas) toast('HURL IS NOW ARMED. HURL SOMETHING!', 'arm-hurl', 'toast', ARMED_SHOW * 1000);   // Hurl went from empty to holding something: say so, every time
   bigWas = big.length;
+  if (specials.length && !specialWas) toast('SPECIAL IS NOW ARMED!', 'arm-special', 'toast', ARMED_SHOW * 1000);   // Special the same
+  specialWas = specials.length;
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
   flingBtn.title = '';   // (the hover list shows what's loaded instead)
   updateFlingMenu(step, turned);
   ammoEl.textContent = flingMenu.count;   // how many of the kind that's next, not of everything
   bigEl.textContent = hurlMenu.count;
+  $('specialCount').textContent = specialMenu.count;
+  specialBtn.classList.toggle('empty', !specials.length);
   hurlBtn.classList.toggle('empty', !big.length);
   $('discharge').classList.toggle('empty', !(ammo.length + big.length + kept.length));
   hurlBtn.classList.toggle('armed', armed === 'hurl');
@@ -7935,7 +7891,7 @@ function setInventory(open) {
   invEl.hidden = !open;
   invBtn.setAttribute('aria-expanded', open);
   invBtn.classList.toggle('armed', open);
-  if (open) { updateInventory(); stormGif.play(); } else { stormGif.stop(); ringMouse.on = false; ringTip(); }
+  if (open) { updateInventory(); if (compTab === 'makeup') stormGif.play(); } else { stormGif.stop(); ringMouse.on = false; ringTip(); }
 }
 // the clip in the middle of the ring: things the storm picks up, from the game's own models (gauge.js)
 const stormGif = stormClip($('compStorm'), () => [
@@ -7957,8 +7913,9 @@ const MAKEUP = [
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
 function updateInventory() {
-  const all = [...ammo, ...big, ...kept], total = all.length;
+  const all = [...ammo, ...big, ...kept], total = all.length;   // (special items aren't part of the makeup: they have a tab of their own)
   if (!invOpen) return;
+  if (compTab === 'special') { showSpecials(); return; }
   // every category is listed from the start (at 0% until something of it is caught)
   const cats = new Map(MAKEUP.map(([cat]) => [cat, { w: 0, items: new Map() }]));   // category -> { w: its weight, items: Map(type -> count) }
   let wSum = 0;
@@ -7993,6 +7950,35 @@ function updateInventory() {
     }
   }
 }
+// The window's tabs: the makeup, and the special items held (each with its picture from the "Special Item" alert)
+let compTab = 'makeup';
+const itemPics = new Map();
+function setCompTab(tab) {
+  compTab = tab;
+  for (const b of $('compTabs').children) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  $('compBody').hidden = tab !== 'makeup'; $('compSpecial').hidden = tab !== 'special';
+  if (!invOpen) return;
+  updateInventory();
+  if (tab === 'makeup') stormGif.play(); else { stormGif.stop(); ringMouse.on = false; ringTip(); }
+}
+function showSpecials() {
+  const counts = new Map();
+  for (const e of specials) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+  $('specialEmpty').hidden = counts.size > 0;
+  $('specialGrid').replaceChildren(...[...counts].sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0]))).map(([type, n]) => {
+    const card = document.createElement('div');
+    card.className = 'speccard';
+    if (!itemPics.has(type)) {
+      const from = [...(portraits[type]?.querySelectorAll('canvas') || [])].find((c) => !c.classList.contains('glow'));
+      if (from) { const c = document.createElement('canvas'); c.width = from.width; c.height = from.height; c.getContext('2d').drawImage(from, 0, 0); itemPics.set(type, c); }
+    }
+    const name = document.createElement('span'), num = document.createElement('b');
+    name.textContent = nameOf(type); num.textContent = 'x' + n;
+    card.append(...(itemPics.has(type) ? [itemPics.get(type)] : []), name, num);
+    return card;
+  }));
+}
+$('compTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setCompTab(b.dataset.tab); });
 let ringShown = '', ringSlices = [], ringAt = () => -1;
 // the ring's tooltip: the item type under the cursor, moving with it (and kept right while the slices change under it)
 const ringTipEl = $('ringTip'), ringMouse = { x: 0, y: 0, on: false };
@@ -8059,7 +8045,7 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   return null;
 }
 function fireAt(cx, cy, mode = 'fling') {
-  if (mode === 'special') { useSpecial(); return; }   // (no special abilities yet: just says so)
+  if (mode === 'special') { useSpecial(); return; }
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
@@ -9550,8 +9536,9 @@ function resetAll() {
   st.destroyed = 0;
   ammo.length = 0;
   kept.length = 0;
-  flingMenu.reset(); hurlMenu.reset();
-  armedReadyShown = false; bigWas = 0;
+  specials.length = 0;
+  flingMenu.reset(); hurlMenu.reset(); specialMenu.reset();
+  armedReadyShown = false; bigWas = 0; specialWas = 0;
   stats.clear(); Object.assign(tally, { collected: 0, thrown: 0, razed: 0 });
   for (const g of held) dropMesh(g);   // (large things in storage swirl here too)
   held.length = 0;
