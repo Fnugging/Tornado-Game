@@ -15,6 +15,7 @@ import * as drifter from './drifter.js';
 import * as chase from './stormchaser.js';
 import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
+import { iconMaker } from './icons.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -2570,6 +2571,27 @@ let portraits = {}, meeting = null;
 function makePortraits() {
   const crew = (who, at, face) => ({ geometry: BASE[shape('vanrest:' + who, () => chase.manGeometry(who))], pose: (m, u) => chase.posePortrait(m, u, who), at, face });
   try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)], ...Object.fromEntries([...SPECIAL_ITEMS].map((k) => [k, { geometry: bake(TYPES[k].build({})) }])) }); } catch (e) { console.warn('No enemy portraits:', e); }
+}
+// The items' pictures in the Fling, Hurl and Special wheels (icons.js): of everything the storm can throw or use. Taken on the
+// start screen, a few each frame; one that's needed sooner is taken there and then.
+const icons = new Map(), WHOLE = { watertower: 'struct:waterTower', silo: 'struct:silo', shack: 'struct:shack', outhouse: 'struct:outhouse' };
+let iconCam = null, iconQueue = null;
+function itemIcon(type) {
+  if (!icons.has(type)) {
+    iconCam ??= iconMaker();
+    let pic = null;
+    try {
+      const bust = (GUARDS[type] || type === 'drifter') && [...(portraits[type]?.querySelectorAll('canvas') || [])].find((c) => !c.classList.contains('glow'));
+      pic = bust ? iconCam.bust(bust) : iconCam.make(type, bake(type === 'post' ? TYPES.post.build({}) : modelBuild(WHOLE[type] || 'type:' + type, { variant: 0 }).parts));
+    } catch (e) { console.warn('No icon for', type, e); }
+    icons.set(type, pic);
+  }
+  return icons.get(type);
+}
+function takeIcons() {
+  iconQueue ??= Object.keys(TYPES).filter((k) => NAMES[k] && !NO_AMMO.has(k) && !NOT_HELD.has(k) && (!TYPES[k].structure || WHOLE[k]));
+  for (const t0 = performance.now(); iconQueue.length && performance.now() - t0 < 8;) itemIcon(iconQueue.shift());
+  if (!iconQueue.length && iconCam) { iconCam.done(); iconCam = null; }
 }
 function meet(type) { if (!met.has(type)) { met.add(type); if (portraits[type]) meetQueue.push(type); } }
 function updateMeet(dt) {
@@ -7611,8 +7633,8 @@ function chamberIdx(C, pool) {
   return i;
 }
 // The item picker on Fling, Hurl and Special: hovering shows a wheel of tiles with the button at its middle, the next kind it
-// holds above and the one before below, a little smaller (each in the kind's Composition colour, with its name and how
-// many of it are held). The mouse wheel turns it up or down through the button; the tile in the button is what gets
+// holds above and the one before below, a little smaller (each with its picture, icons.js, and how many of it are held;
+// the label above says what the middle one is). The mouse wheel turns it up or down through the button; the tile in the button is what gets
 // thrown next, and it stays there (chamberIdx picks the first). Holding nothing, the button shows an empty slot (.hole) and a 0.
 const REEL = { off: 65, small: 0.84, notch: 60, wait: 90, ms: 190 };   // off: a neighbour's distance from the middle (px), small: its size; notch: wheel travel for a step; wait: ms between steps; ms: a step's turn
 const reels = [];
@@ -7631,13 +7653,21 @@ function itemReel(btn, pool, title, noteText) {
     t.className = 'rtile';
     t.dataset.type = type;
     if (!type) { t.append(hole.cloneNode()); return t; }
-    t.style.background = SWATCH[type] || '#fff';
-    // the name in plain letters, one word a line, as large as its longest word allows
-    const words = nameOf(type).split(' '), name = document.createElement('span');
-    reelInk.font = '700 100px Arial, sans-serif';
-    name.style.fontSize = Math.min(12, 5400 / Math.max(...words.map((w) => reelInk.measureText(w).width))).toFixed(1) + 'px';
-    name.className = 'rname';
-    name.textContent = words.join('\n');
+    // its picture (or, should that fail, its name in plain letters, one word a line, as large as its longest word allows)
+    const from = itemIcon(type);
+    let name;
+    if (from) {
+      name = document.createElement('canvas'); name.width = from.width; name.height = from.height;
+      name.getContext('2d').drawImage(from, 0, 0);
+    } else {
+      t.style.background = SWATCH[type] || '#fff';
+      const words = nameOf(type).split(' ');
+      name = document.createElement('span');
+      reelInk.font = '700 100px Arial, sans-serif';
+      name.style.fontSize = Math.min(12, 5400 / Math.max(...words.map((w) => reelInk.measureText(w).width))).toFixed(1) + 'px';
+      name.className = 'rname';
+      name.textContent = words.join('\n');
+    }
     const num = document.createElement('b');
     num.textContent = counts.get(type) || 0;
     t.append(name, num);
@@ -7655,9 +7685,9 @@ function itemReel(btn, pool, title, noteText) {
     counts.clear();
     for (const e of pool) counts.set(e.type, (counts.get(e.type) || 0) + 1);
     if (!pool.length) R.kind = '';
-    note.textContent = noteText();
     const now = pool.length ? pool[R.idx()].type : '', kinds = R.open && pool.length ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
     const kind = (k) => kinds[(((at + k) % n) + n) % n], wheel = R.open && n > 1;
+    note.textContent = [now && nameOf(now), noteText()].filter(Boolean).join(' - ');
     btn.classList.toggle('wheeling', wheel);
     const k2 = wheel ? [kind(-1), now, kind(1)].join('|') : now;
     R.count = counts.get(now) || 0;
@@ -9499,6 +9529,7 @@ renderer.setAnimationLoop(() => {
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
   if (framesDrawn < 4 && ++framesDrawn === 4) { makePortraits(); startEl?.classList.add('ready'); }
+  else if (framesDrawn >= 4 && (!iconQueue || iconQueue.length)) takeIcons();
 });
 
 // ---------- Dev menu hooks ----------
@@ -9978,4 +10009,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

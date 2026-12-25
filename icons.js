@@ -1,0 +1,70 @@
+// The pictures in the Fling, Hurl and Special wheels (itemReel in main.js): one of every kind of thing that can be
+// thrown or used, taken from the game's own model, so an icon always matches the thing as it is in the world.
+import * as THREE from 'three';
+
+const SIZE = 180, ROOM = 15, EDGE = 4;   // px: the picture (three times its size on the button), the space kept round the thing, its dark outline
+// how each is seen, where the usual way (turned 35 degrees, from 24 above) doesn't suit it: turn and up in degrees, tilt: rolled over (long
+// things lie across the corners), near, high: only the part between these shares of its height, room: the space round it
+const VIEW = {
+  speedlimit: { turn: 25, up: 8, near: .6 }, route90: { turn: 25, up: 8, near: .6 },
+  post: { tilt: -40 }, wheel: { up: 62 }, tire: { up: 52 }, scrap: { up: 58 }, skull: { up: 34 }, camcorder: { turn: -52 },
+  watertower: { up: 14 }, silo: { up: 14 }, pine: { up: 10, room: 9 }, semi: { turn: 48 }, freightcar: { turn: 48 }, locomotive: { turn: 48 }, mobilehome: { turn: 48 }, stormchaser: { high: .6 },
+};
+
+// Gives make(type, geometry) -> canvas. `bust`: a picture already taken (the men's portraits), used instead of a model.
+export function iconMaker() {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(SIZE, SIZE, false);
+  renderer.setClearColor(0, 0);
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 2.6), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 1000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x887766, 2.1), sun, sun.target);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), v = new THREE.Vector3();
+  const flat = document.createElement('canvas');
+  flat.width = flat.height = SIZE;
+  // the picture over a dark outline of its shape, so it stands out from the tile whatever its colour
+  const finish = (draw) => {
+    const out = document.createElement('canvas'), g = out.getContext('2d'), f = flat.getContext('2d');
+    out.width = out.height = SIZE;
+    f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, SIZE, SIZE); draw(f);
+    f.globalCompositeOperation = 'source-in'; f.fillStyle = '#17121f'; f.fillRect(0, 0, SIZE, SIZE);
+    for (let k = 0; k < 16; k++) g.drawImage(flat, Math.cos(k * Math.PI / 8) * EDGE, Math.sin(k * Math.PI / 8) * EDGE);
+    draw(g);
+    return out;
+  };
+  return {
+    bust(pic) {
+      const s = Math.min(pic.width, pic.height), k = SIZE - EDGE;
+      return finish((g) => g.drawImage(pic, (pic.width - s) / 2, 0, s, s, EDGE / 2, EDGE, k, k));
+    },
+    make(type, geometry) {
+      const { turn = 35, up = 24, tilt = 0, near = 0, high = 1, room = ROOM } = VIEW[type] ?? {}, a = turn * Math.PI / 180, e = up * Math.PI / 180;
+      const m = new THREE.Mesh(geometry, mat);
+      geometry.computeBoundingSphere();
+      const { center: c, radius: r } = geometry.boundingSphere;
+      cam.position.set(c.x + Math.cos(a) * Math.cos(e) * r * 3, c.y + Math.sin(e) * r * 3, c.z + Math.sin(a) * Math.cos(e) * r * 3);
+      cam.up.set(0, 1, 0); cam.lookAt(c); cam.rotateZ(tilt * Math.PI / 180);
+      cam.near = r; cam.far = r * 5; cam.updateMatrixWorld();
+      // just what the camera sees of it, filling the picture
+      const p = geometry.attributes.position, inv = cam.matrixWorldInverse;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox, floor = min.y + (max.y - min.y) * near, roof = min.y + (max.y - min.y) * high;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        if (v.y < floor || v.y > roof) continue;
+        v.applyMatrix4(inv);
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+      const h = Math.max(x1 - x0, y1 - y0) / 2 * SIZE / (SIZE - room * 2), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      Object.assign(cam, { left: cx - h, right: cx + h, top: cy + h, bottom: cy - h }); cam.updateProjectionMatrix();
+      // lit from over the camera's left shoulder
+      sun.target.position.copy(c);
+      sun.position.set(-1.1, 1.5, 1.6).transformDirection(cam.matrixWorld).multiplyScalar(r * 3).add(c);
+      scene.add(m);
+      renderer.render(scene, cam);
+      scene.remove(m); geometry.dispose();
+      return finish((g) => g.drawImage(renderer.domElement, 0, 0));
+    },
+    done() { mat.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+  };
+}
