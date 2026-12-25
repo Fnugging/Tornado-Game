@@ -213,3 +213,8 @@ export const HURT_FLASH = { per: 0.15, least: 0.3, fade: 0.7 };
 
 // The portrait shown the first time you meet each kind of enemy: seconds it stays up before it starts to fade.
 export const PORTRAIT = { hold: 5 };
+
+// ---------- TNT ----------
+// Thrown with Fling it explodes where it hits. blast: how many times as far as a Hurl's blast it reaches; damage: how many times
+// as hard it hits as the heaviest thing Hurl can throw (a silo, landing at `speed` m/s, about what a long throw comes down at).
+export const TNT = { blast: 2, damage: 1.5, heaviest: 'silo', speed: 40 };

@@ -23,7 +23,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `stormchaser.js`: the Stormchaser, a van with a driver and a passenger filming from his window (where it drives is `updateChasers` and `moveChaser` in `main.js`).
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
 - `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.
-- `explosives.js`: the miners' stack of TNT and its plunger, by each mine entrance.
+- `explosives.js`: the miners' stack of TNT and its plunger, by each mine entrance. TNT thrown with Fling explodes (`TNT` in `config.js`, `explode()` in `main.js`).
 - `portraits.js`: head-and-shoulders pictures of those enemies, taken from their models at load, for `meet()` in `main.js` (the first time you meet one).
 - `sculpt.js`: what each World Builder terrain tool does to the ground (`world.js` digs with it, `editor.js` draws the tool pictures with it).
 - `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).

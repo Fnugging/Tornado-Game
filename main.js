@@ -5,7 +5,7 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, STORMCHASER, POND_SPEED } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -8160,7 +8160,7 @@ function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot 
     land.y = landTop(land.x, land.z);
   }
   const u = m.userData;
-  u.hurl = hurl;
+  u.hurl = hurl; u.flung = !hurl && !low;
   u.arc = weightOf(type) >= PHYS.heavyShot.min;
   if (u.arc) {   // heavy: a slower launch on a big arc that comes down where you aimed
     const g = PHYS.heavyShot.gravity, T2 = Math.max(0.8, Math.hypot(land.x - m.position.x, land.z - m.position.z) / PHYS.heavyShot.speed);
@@ -8528,6 +8528,7 @@ function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
   updateHurlCd(dt);
   updateBursts(dt);
+  updateFire(dt);
   for (let i = shots.length - 1; i >= 0; i--) {
     const m = shots[i], u = m.userData;
     m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
@@ -8560,17 +8561,52 @@ function updateShots(dt) {
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
 const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
+// TNT thrown with Fling explodes (TNT in config.js): a ball of fire that rolls up into black smoke, one mesh for all of it.
+const FIRE_MAX = 240, fires = [], fireMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), FIRE_MAX);
+fireMesh.frustumCulled = false; fireMesh.count = 0; fireMesh.setColorAt(0, new THREE.Color(1, 1, 1));
+scene.add(fireMesh);
+const FIRE_TONES = [[0, 0xfff6c8], [.1, 0xffc93a], [.24, 0xff7a1a], [.4, 0xa8321a], [.55, 0x3a2f2b], [1, 0x57504a]].map(([t, c]) => [t, new THREE.Color(c)]), _fc = new THREE.Color();
+function explode(p, size) {
+  const y = Math.max(p.y, landTop(p.x, p.z)) + .4;
+  for (let i = 0; i < 80 && fires.length < FIRE_MAX; i++) {
+    const low = i < 26, a = Math.random() * 6.283, up = low ? .06 : Math.random(), s = size * (low ? 3.4 + Math.random() * 2 : .5 + Math.random() * 3.6);   // a skirt of it along the ground, the rest up
+    fires.push({ x: p.x, y, z: p.z, vx: Math.cos(a) * s * Math.sqrt(1 - up * up), vz: Math.sin(a) * s * Math.sqrt(1 - up * up), vy: s * up * 1.3, rise: low ? .4 : 1.2 + Math.random() * 1.6,
+      r: size * (low ? .08 + Math.random() * .07 : .12 + Math.random() * .17), t: 0, life: (low ? .7 : 1.1) + Math.random() * .9, heat: .7 + Math.random() * .7, spin: Math.random() * 6 });
+  }
+  D.fx('sparks', p, 24); D.fx('splinters', p, 16); D.fx('dust', p, 10);
+  D.fx('boom', p, clamp(1.15 - p.distanceTo(camera.position) / 320, .25, 1));
+}
+function updateFire(dt) {
+  if (!fires.length && !fireMesh.count) return;
+  let n = 0;
+  for (let i = fires.length - 1; i >= 0; i--) {
+    const f = fires[i], k = (f.t += dt) / f.life;
+    if (k >= 1) { fires.splice(i, 1); continue; }
+    const e = Math.exp(-4.2 * dt);
+    f.vx *= e; f.vz *= e; f.vy = f.vy * e + f.rise * dt * 3;
+    f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+    _po.position.set(f.x, f.y, f.z); _po.rotation.set(f.spin, f.spin * 2 + k, 0);
+    _po.scale.setScalar(f.r * Math.min(1, .35 + k * 7) * (1 + k * .7) * (1 - k ** 4));
+    _po.updateMatrix(); fireMesh.setMatrixAt(n, _po.matrix);
+    const w = Math.min(1, k * f.heat); let j = 1; while (w > FIRE_TONES[j][0]) j++;
+    const [t0, c0] = FIRE_TONES[j - 1], [t1, c1] = FIRE_TONES[j];
+    fireMesh.setColorAt(n++, _fc.copy(c0).lerp(c1, (w - t0) / (t1 - t0)));
+  }
+  fireMesh.count = n; fireMesh.instanceMatrix.needsUpdate = true; fireMesh.instanceColor.needsUpdate = true;
+}
 function smash(m, u) {
+  const boom = u.type === 'tnt' && u.flung, wide = u.hurl || boom, reach = HURL_BLAST * (boom ? TNT.blast : 1);
   m.position.y = Math.max(m.position.y, 0.2);
   dropOutline(m);
-  impactBurst(m.position, u.hurl ? HURL_BLAST / 2 : 1.8 + u.r * 2);   // the ring grows to twice its size
+  if (boom) explode(m.position, reach / 2);
+  impactBurst(m.position, wide ? reach / 2 : 1.8 + u.r * 2);   // the ring grows to twice its size
   const speed = u.vel.length(), dir = u.vel.clone().divideScalar(speed || 1);
-  const load = PHYS.impactK * PHYS.impactMult * weightOf(u.type) * speed;
+  const load = PHYS.impactK * PHYS.impactMult * (boom ? TNT.damage * weightOf(TNT.heaviest) * TNT.speed : weightOf(u.type) * speed);
   // a hurled thing hits everything within HURL_BLAST of where it lands: full force in the middle, less further out
-  const R = u.hurl ? HURL_BLAST / PHYS.near : 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
-  const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood', null, u.hurl);
+  const R = wide ? reach / PHYS.near : 0.8 + u.r * 0.8, far = R * PHYS.near, metal = PHYS.metal.includes(u.type);
+  const res = D.hit(m.position, dir, load, R, metal ? 'metal' : 'wood', null, boom ? TNT.damage : u.hurl);
   // a log cabin comes down once its Fling hits add up to CABIN_HP, the same damage a tractor or trailer takes
-  if (!u.hurl) for (const S of D.structures) {
+  if (!wide) for (const S of D.structures) {
     if (S.name !== 'cabin' || !S.attached || S.done) continue;
     if (Math.hypot(S.center.x - m.position.x, S.center.z - m.position.z) > S.radius + u.r + 0.5) continue;
     S.hp = (S.hp ?? CABIN_HP) - load / 3.5;
@@ -8584,8 +8620,8 @@ function smash(m, u) {
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
     if (B?.hits) {
-      if (!u.hurl && d > R) continue;   // (a near miss doesn't count)
-      ou.hp = u.hurl ? 0 : (ou.hp ?? B.hits) - 1;
+      if (!wide && d > R) continue;   // (a near miss doesn't count)
+      ou.hp = wide ? 0 : (ou.hp ?? B.hits) - 1;
       if (ou.hp > 0) { if (ou.cow) { ou.cow.trot = Math.max(ou.cow.trot || 0, 2); ou.cow.wait = 0; } continue; }   // stung: it trots off
       things.splice(k, 1);
       breakOpen(o);
@@ -8593,7 +8629,7 @@ function smash(m, u) {
       continue;
     }
     if (B) {   // mobile homes and tractors: dented and knocked askew, until enough hits break them open
-      ou.hp = (ou.hp ?? B.hp) - (u.hurl ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
+      ou.hp = (ou.hp ?? B.hp) - (wide ? Math.max(1, L / 3.5) : L / 3.5);   // in a hurl's blast it always takes a hit
       if (ou.hp > 0) {
         if (L > 0.5) { ou.rx += rr(-0.03, 0.03); ou.rz += rr(-0.04, 0.04); o.rotation.x = ou.rx; o.rotation.z = ou.rz; D.fx('clang', o.position, Math.min(1, L / 4)); }
         continue;
@@ -8603,7 +8639,7 @@ function smash(m, u) {
       hits++;
       continue;
     }
-    if ((ou.large && !FRAGILE.has(ou.type)) || (!u.hurl && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
+    if ((ou.large && !FRAGILE.has(ou.type)) || (!wide && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
     things.splice(k, 1);
     knockOut(o);
     shatter(o, m.position, 7);
@@ -8622,7 +8658,8 @@ function smash(m, u) {
     wrecked(WRECK_MSG.silo);
   }
   else if (WRECK_MSG[u.type]) wrecked(WRECK_MSG[u.type]);   // a hurled silo or water tower smashes
-  shatter(m, m.position.clone().setY(-1), 6);
+  if (boom) { scene.remove(m); m.geometry.dispose(); }   // (nothing left of it)
+  else shatter(m, m.position.clone().setY(-1), 6);
 }
 
 // ---------- Impact numbers (dev menu): how hard each hit was, and how many pieces and things it broke ----------

@@ -897,6 +897,7 @@ export function createDestruction(ctx) {
   // pieces a bit further a share. A piece breaks if the load beats its strength; a near miss loosens it.
   // Lost supports bring the rest down through the usual support check. Returns { n broken, load they took, hit load }.
   // hurled: a barn or a farmhouse sheds some boards and stands (STURDY in config.js).
+  // hurled: true for Hurl; a number for an explosion, that many times as hard as the biggest hurl (TNT in config.js)
   function hit(pos, dir, load, R, mat = 'wood', skip = null, hurled = false) {
     let n = 0, sum = 0;
     const far = R * PHYS.near;
@@ -904,7 +905,7 @@ export function createDestruction(ctx) {
       if (!S.attached || S === skip) continue;
       const dx = S.center.x - pos.x, dz = S.center.z - pos.z, RR = S.radius + far;
       if (dx * dx + dz * dz > RR * RR) continue;
-      const sturdy = hurled && STURDY.names.includes(S.name), near = [];
+      const power = +hurled || 1, sturdy = hurled && STURDY.names.includes(S.name), near = [];
       for (const pc of S.pieces) {
         if (pc.state !== 0 || pc.str === Infinity || ctx.level() < pc.holds) continue;
         const d = Math.max(0, pc.p.distanceTo(pos) - pc.bigDim * 0.35);
@@ -915,7 +916,7 @@ export function createDestruction(ctx) {
         if (L > s) {
           snap(pc, now);
           const push = Math.min(14, 2 + L / (0.6 + pc.mass));
-          pc.v.addScaledVector(dir, push).add(_v.set(0, Math.min(6, push * 0.4), 0));
+          pc.v.addScaledVector(power > 1 ? _v3.copy(pc.p).sub(pos).setY(0).normalize() : dir, push).add(_v.set(0, Math.min(6, push * 0.4), 0));   // (an explosion throws it outward)
           pc.w.add(_v.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(push * 0.5));
           S.check = true;
           n++; sum += L;
@@ -926,18 +927,18 @@ export function createDestruction(ctx) {
         }
       }
       if (near.length) {
-        const most = Math.min(STURDY.most, Math.round(load * STURDY.boards));
+        const most = Math.round(power * Math.min(STURDY.most, Math.round(load / power * STURDY.boards)));
         let boards = most, bits = most;
         for (const [d, pc] of near.sort((a, b) => a[0] - b[0])) {
           if (pc.state !== 0) continue;
           const L = load * (d <= R ? 1 : PHYS.nearShare * (1 - (d - R) / (far - R))), s = pc.str * tune.strength;
           const frame = pc.kind.role === 'frame' || pc.kind.name === 'rafter' || pc.kind.name === 'ridge';
           let off = L > s && !frame && (pc.salvage ? boards-- > 0 : bits-- > 0);
-          if (!off) { pc.worn = (pc.worn || 0) + Math.min(STURDY.limit, STURDY.share * L / s); off = pc.worn >= 1; }
+          if (!off) { pc.worn = (pc.worn || 0) + Math.min(STURDY.limit * power, STURDY.share * L / s); off = pc.worn >= 1; }
           if (!off) continue;
           snap(pc, now);
           const push = Math.min(14, 2 + L / (0.6 + pc.mass));
-          pc.v.addScaledVector(dir, push).add(_v.set(0, Math.min(6, push * 0.4), 0));
+          pc.v.addScaledVector(power > 1 ? _v3.copy(pc.p).sub(pos).setY(0).normalize() : dir, push).add(_v.set(0, Math.min(6, push * 0.4), 0));   // (an explosion throws it outward)
           pc.w.add(_v.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(push * 0.5));
           S.check = true;
           n++; sum += L;
@@ -1013,6 +1014,7 @@ export function createDestruction(ctx) {
     else if (kind === 'crunch') crunch(v);
     else if (kind === 'shot') gunshot(v);
     else if (kind === 'crash') crash();
+    else if (kind === 'boom') boom(v);
     else if (kind === 'splash') {   // white water thrown up, and a little spray hanging over it
       _v3.copy(pos);
       splinters(_v3, Math.round(4 + v * 5), _c2.setHex(0xe6eef0));
@@ -1761,6 +1763,16 @@ export function createDestruction(ctx) {
     noise(a, t0, 0.4, 'lowpass', 900, 0.7, 0.9 * v, 0.002);
     tone(a, t0, 0.28, 'sine', 130, 38, 0.6 * v, 0.002);
     noise(a, t0 + 0.16, 0.7, 'lowpass', 500, 0.6, 0.16 * v, 0.05);
+  }
+  // an explosion: a sharp crack, a deep thump, and a long rumble rolling away
+  function boom(v) {
+    const a = audio();
+    if (!a || !gate('boom', 0.08)) return;
+    const t0 = a.currentTime;
+    noise(a, t0, 0.12, 'highpass', 1100, 0.7, 0.5 * v, 0.001);
+    noise(a, t0, 0.9, 'lowpass', 700, 0.7, 1.1 * v, 0.002);
+    tone(a, t0, 0.8, 'sine', 95, 24, 0.95 * v, 0.003);
+    noise(a, t0 + 0.12, 2.2, 'lowpass', 240, 0.6, 0.5 * v, 0.08);
   }
   // something heavy and metal folding up: a deep crumple, grinding and rattling bits
   function crunch(v) {
