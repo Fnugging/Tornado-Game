@@ -7677,7 +7677,6 @@ function chamberIdx(C, pool) {
 const REEL = { off: 65, small: 0.84, notch: 60, wait: 90, ms: 190 };   // off: a neighbour's distance from the middle (px), small: its size; notch: wheel travel for a step; wait: ms between steps; ms: a step's turn
 const reels = [];
 const reelInk = document.createElement('canvas').getContext('2d');
-const specials = [];   // (the special items held)
 function itemReel(btn, pool, title, noteText) {
   const R = { btn, kind: '', open: false, count: 0 };   // count: how many are held of the kind in the button
   const hole = btn.querySelector('.hole'), el = document.createElement('span'), tip = document.createElement('span');
@@ -7726,11 +7725,11 @@ function itemReel(btn, pool, title, noteText) {
     if (!pool.length) R.kind = '';
     const now = pool.length ? pool[R.idx()].type : '', kinds = R.open && pool.length ? kindsOf() : [now], n = kinds.length, at = Math.max(0, kinds.indexOf(now));
     const kind = (k) => kinds[(((at + k) % n) + n) % n], wheel = R.open && n > 1;
-    if (now && pool !== specials) {   // Fling and Hurl: what's chambered
+    if (now) {   // what's chambered
       const label = document.createElement('b');
       label.textContent = 'Chambered:';
       note.replaceChildren(label, ' ' + nameOf(now));
-    } else note.textContent = now ? nameOf(now) : noteText();
+    } else note.textContent = noteText();
     btn.classList.toggle('wheeling', wheel);
     const k2 = wheel ? [kind(-1), now, kind(1)].join('|') : now;
     R.count = counts.get(now) || 0;
@@ -7800,7 +7799,7 @@ const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at 
 
 // Special (key 3) works like Fling and Hurl: special items (SPECIAL_ITEMS) load into it and one is chambered. Discharge
 // never throws them. What each one does is still to come, so for now a click says so and keeps it.
-const specialBtn = $('special');
+const specials = [], specialBtn = $('special');
 const specialMenu = itemReel(specialBtn, specials, '<em>Special:</em> Rare and temporary abilities', () => 'No special items yet');
 let specialWas = 0;
 function useSpecial() {
@@ -7822,7 +7821,7 @@ function updateBar(step = 0, turned = null) {   // (turned: the item picker bein
   armedReadyShown = ammo.length > 0;
   if (big.length && !bigWas) toast('Hurl is now armed', 'arm-hurl', 'toast', ARMED_SHOW * 1000);   // Hurl went from empty to holding something: say so, every time
   bigWas = big.length;
-  if (specials.length && !specialWas) toast('SPECIAL IS NOW ARMED!', 'arm-special', 'toast', ARMED_SHOW * 1000);   // Special the same
+  if (specials.length && !specialWas) toast('Special is now armed', 'arm-special', 'toast', ARMED_SHOW * 1000);   // Special the same
   specialWas = specials.length;
   flingBtn.classList.toggle('empty', !ammo.length);
   flingBtn.classList.toggle('armed', armed === 'fling');
