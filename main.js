@@ -2561,13 +2561,15 @@ function placeBubbles() {
 }
 // The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
+// The first time you pick up each kind of special item (SPECIAL_ITEMS) it's shown the same way, in hot pink.
+const SPECIAL_ITEMS = new Set(['camcorder']);
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const chaser = { g: null, wait: STORMCHASER.first, n: 0, warm: 0, footage: 0 };   // the Stormchasers' van, seconds till the next, how many so far, how much of it is built, and the seconds of footage it has (updateChasers)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
   const crew = (who, at, face) => ({ geometry: BASE[shape('vanrest:' + who, () => chase.manGeometry(who))], pose: (m, u) => chase.posePortrait(m, u, who), at, face });
-  try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)] }); } catch (e) { console.warn('No enemy portraits:', e); }
+  try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)], ...Object.fromEntries([...SPECIAL_ITEMS].map((k) => [k, { geometry: bake(TYPES[k].build({})) }])) }); } catch (e) { console.warn('No enemy portraits:', e); }
 }
 function meet(type) { if (!met.has(type)) { met.add(type); if (portraits[type]) meetQueue.push(type); } }
 function updateMeet(dt) {
@@ -2578,7 +2580,7 @@ function updateMeet(dt) {
     const name = document.createElement('div');
     name.className = 'name'; name.textContent = NAMES[meeting.type];
     el.replaceChildren(name, portraits[meeting.type]);
-    el.classList.toggle('friend', meeting.type === 'drifter'); el.classList.add('on');
+    el.classList.toggle('friend', meeting.type === 'drifter'); el.classList.toggle('special', SPECIAL_ITEMS.has(meeting.type)); el.classList.add('on');
   }
   meeting.t += dt;
   if (meeting.t > PORTRAIT.hold) el.classList.remove('on');
@@ -7471,7 +7473,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   semi: 'Semi truck', tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   windmill: 'Windmill', derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
-  tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Video Camera',
+  tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
@@ -7484,11 +7486,12 @@ function dropPick(type) {
   e.el.remove();
   picks.delete(type);
 }
-// pickup list colours: green can be flung, blue can be hurled, red is scrap that only feeds the storm
+// pickup list colours: green can be flung, blue can be hurled, hot pink is a special item, grey only feeds the storm
 function pickup(type, large = false) {
   if (!STRUCTURES.has(type)) stat(type);
   tally.collected++;
-  const use = large ? 'hurl' : NO_AMMO.has(type) ? 'feed' : 'fling';
+  if (SPECIAL_ITEMS.has(type)) meet(type);
+  const use = SPECIAL_ITEMS.has(type) ? 'special' : large ? 'hurl' : NO_AMMO.has(type) ? 'feed' : 'fling';
   let e = picks.get(type);
   if (e) {
     e.n++;
