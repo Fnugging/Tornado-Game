@@ -19,7 +19,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .hud{--lvl:#ffe27a}   /* the level's colour (CATS in main.js) */
 .cat{font-size:16px;line-height:1.4;color:var(--lvl);text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238;position:relative}   /* the storm's name, as it always looked, centred over the bar */
 /* a new category, one swift motion: the old name is blown off the left of the screen as the new one swoops in from the right */
-.cat.dark .catin,.cat.dark:not(:has(span)){text-shadow:-1px 0 0 #e6dfcf,1px 0 0 #e6dfcf,0 -1px 0 #e6dfcf,0 1px 0 #e6dfcf,3px 3px 0 #2a2238}   /* EF5: dark red on a dark funnel needs a pale edge */
+.cat.dark .catin,.cat.dark:not(:has(span)){color:#780409;text-shadow:-1px 0 0 #e6dfcf,1px 0 0 #e6dfcf,0 -1px 0 #e6dfcf,0 1px 0 #e6dfcf,3px 3px 0 #2a2238}   /* EF5: dark red on a dark funnel needs a pale edge */
 .cat span{display:block}
 .cat .catout{position:absolute;left:0;right:0;top:0;animation:catOut .3s cubic-bezier(.6,0,.95,.5) both}
 .cat .catin{animation:catIn .5s .12s both}
