@@ -7409,11 +7409,11 @@ addEventListener('keydown', (e) => {
   const playing = started;   // (the key that starts the game doesn't also Surge)
   start(); keys.add(e.code);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
-  // 1, 2 and R only ever arm Fling, Hurl or Special (pressing the key again keeps it armed); clicking the button still toggles
+  // 1, 2 and 3 only ever arm Fling, Hurl or Special (pressing the key again keeps it armed); clicking the button still toggles
   if (e.code === 'Digit1' && !e.repeat) { setArmed('fling'); relock('fling'); }
   if (e.code === 'Digit2' && !e.repeat) { setArmed('hurl'); relock('hurl'); }
-  if (e.code === 'Digit3' && !e.repeat) discharge();
-  if (e.code === 'KeyR' && !e.repeat) { setArmed('special'); relock('special'); }
+  if (e.code === 'Digit3' && !e.repeat) { setArmed('special'); relock('special'); }
+  if (e.code === 'KeyR' && !e.repeat) discharge();
   if (e.code === 'KeyC' && !e.repeat) setInventory(!invOpen);
   if (e.code === 'KeyI' && !e.repeat) setInfo(!infoOpen);
   if (e.code === 'KeyM' && !e.repeat) setMap(!mapOpen);   // the zone map
@@ -7798,7 +7798,7 @@ function itemReel(btn, pool, title, noteText) {
 const flingMenu = itemReel(flingBtn, ammo, '<em>Fling:</em> Fire small objects at a target', () => 'Nothing to fling yet');
 const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at a target', () => 'Nothing to hurl yet');
 
-// Special (key R) works like Fling and Hurl: special items (SPECIAL_ITEMS) load into it and one is chambered. Discharge
+// Special (key 3) works like Fling and Hurl: special items (SPECIAL_ITEMS) load into it and one is chambered. Discharge
 // never throws them. What each one does is still to come, so for now a click says so and keeps it.
 const specialBtn = $('special');
 const specialMenu = itemReel(specialBtn, specials, '<em>Special:</em> Rare and temporary abilities', () => 'No special items yet');
@@ -8183,7 +8183,7 @@ function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot 
   addOutline(m);   // white edge while it flies, so you can follow it
   shots.push(m);
 }
-// Discharge (3): an area attack. Up to DISCHARGE.count things from everything the storm holds (all that counts in
+// Discharge (key R): an area attack. Up to DISCHARGE.count things from everything the storm holds (all that counts in
 // the Composition window: Fling ammo, Hurl's large things and the growth-only bits) burst out of the storm at once,
 // evenly round a circle (each a different way, the circle turned at random each time), with a blast ring on the
 // ground round the storm. No chamber: each pick is whatever the storm holds most of at that moment.
