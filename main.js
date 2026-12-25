@@ -39,7 +39,7 @@ const CATS = [   // color: its name and the growth bar, light yellow to dark red
   { name: 'EF2', lo: 111, hi: 135, color: '#ff7a14' },
   { name: 'EF3', lo: 136, hi: 165, color: '#ff4a1c' },
   { name: 'EF4', lo: 166, hi: 200, color: '#e0181c' },
-  { name: 'EF5', lo: 201, hi: 260, color: '#a30a12' },
+  { name: 'EF5', lo: 201, hi: 260, color: '#780409' },
 ];
 const MASS = [0, 140, 540, 720, 1600, 3000, 5200, 8000];   // mass where each category starts (EF0 at 140, EF1 400 after that): every step twice what it first was
 const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level

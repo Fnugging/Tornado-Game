@@ -19,7 +19,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
 .hud{--lvl:#ffe27a}   /* the level's colour (CATS in main.js) */
 .cat{font-size:16px;line-height:1.4;color:var(--lvl);text-align:center;white-space:nowrap;text-shadow:2px 2px 0 #2a2238;position:relative}   /* the storm's name, as it always looked, centred over the bar */
 /* a new category, one swift motion: the old name is blown off the left of the screen as the new one swoops in from the right */
-.cat.dark .catin,.cat.dark:not(:has(span)){color:#780409;text-shadow:-1px 0 0 #e6dfcf,1px 0 0 #e6dfcf,0 -1px 0 #e6dfcf,0 1px 0 #e6dfcf,3px 3px 0 #2a2238}   /* EF5: dark red on a dark funnel needs a pale edge */
+.cat.dark .catin,.cat.dark:not(:has(span)){text-shadow:-1px 0 0 #e6dfcf,1px 0 0 #e6dfcf,0 -1px 0 #e6dfcf,0 1px 0 #e6dfcf,3px 3px 0 #2a2238}   /* EF5: dark red on a dark funnel needs a pale edge */
 .cat span{display:block}
 .cat .catout{position:absolute;left:0;right:0;top:0;animation:catOut .3s cubic-bezier(.6,0,.95,.5) both}
 .cat .catin{animation:catIn .5s .12s both}
@@ -35,7 +35,7 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated
   background-image:radial-gradient(#43385a 0.8px,transparent 1.2px),radial-gradient(#372d4a 0.8px,transparent 1.2px);
   background-size:4px 4px;background-position:0 0,2px 2px}
 .bar i{position:relative;display:block;height:100%;width:0;min-width:10px;border-radius:999px;
-  background:linear-gradient(color-mix(in srgb,var(--lvl),#fff 50%) 0 2px,color-mix(in srgb,var(--lvl),#000 9%) 2px 55%,color-mix(in srgb,var(--lvl),#000 17%) 55% calc(100% - 3px),color-mix(in srgb,var(--lvl),#000 27%) calc(100% - 3px))}
+  background:linear-gradient(color-mix(in srgb,var(--lvl),#fff 50%) 0 2px,var(--lvl) 2px 60%,color-mix(in srgb,var(--lvl),#000 10%) 60% calc(100% - 3px),color-mix(in srgb,var(--lvl),#000 22%) calc(100% - 3px))}
 #toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}   /* the alert list: max 3, newest below (toast() in main.js); fixed, SURGE! sits above it */
 #toast .toast{max-height:2.4em;transition:opacity .4s,max-height .3s ease-out .2s,margin-bottom .3s ease-out .2s}
 #toast .toast.leaving{max-height:0;margin-bottom:-6px}   /* fades, then folds away so the ones below slide up */
