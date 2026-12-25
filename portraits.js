@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const SIZE = 480, EDGE = 72;   // (EDGE: room round the picture for its outline)
 // where each is seen from: degrees round from his front, and the moment of his idle that suits him
 const SITTING = { roughneck: { turn: 24, t: 1 }, hayseed: { turn: 30, t: 8 }, trailertrash: { turn: 26, t: 8 }, bumpkin: { turn: 24, t: 1 }, drifter: { turn: 9, t: 1, line: '#3fa9ff' },
-  stormchaser: { turn: 0, wide: 1.86, line: '#3fa9ff' } };   // line: the outline's colour, if he's no enemy; wide: how wide the picture is for its height
+  stormchaser: { turn: 0, wide: 1.86 } };   // line: the outline's colour, if he's no enemy; wide: how wide the picture is for its height
 
 // the picture over an outline (red unless told otherwise) of its shape, solid against it and fading outward (.glow in index.html makes it flash)
 function outlined(pic, line = '#ff2a2a') {

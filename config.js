@@ -107,9 +107,9 @@ export const STURDY = { names: ['barn', 'farmhouse'], boards: 1, most: 20, share
 // them a segment of its roof counts for (at 3, a bit over half the planks come off the roof). cabinRoof: the planks a log
 // cabin's roof gives, on top of the logs from its walls.
 export const HOUSE = { planks: 24, roofShare: 3, cabinRoof: 8 };
-// To a storm below this level (1 = EF0) every board and roof segment that comes off one of these gives a plank, not just its share
+// To a storm below this level (1 = EF0) every board and roof segment that comes off one of these gives a plank (a log, from a cabin's walls), not just its share
 // of the building's planks. Those past the building's usual number can be flung but don't grow the storm.
-export const PLANK_EACH = { below: 1, names: ['barn', 'farmhouse'] };
+export const PLANK_EACH = { below: 1, names: ['barn', 'farmhouse', 'cabin'] };
 
 // Dust as a structure comes down, by its name (`other`: all the rest). cloud: how many big puffs burst out when a large part
 // of it gives way (it was 34; none now, so you can see it come apart); piece: the size of the small puffs where each piece breaks off or lands (1 = full size).
@@ -189,11 +189,14 @@ export const BUMPKIN = {
 // after he's walked off the map before he's back at the tunnel, and back: after the storm has had him, or something's hit him.
 export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stands: 5, again: 10, next: 20, back: 300, drawn: 190 };
 
-// The Stormchasers (stormchaser.js), no enemies: a van that comes onto the map once the storm is an EF0, from the tunnel or the east edge, drives
+// The Stormchasers (stormchaser.js), who do no harm: a van that comes onto the map once the storm is an EF0, from the tunnel or the east edge, drives
 // up the highway till it's near, then leaves the road and follows the storm to film it. first: seconds after the storm reaches EF0 before it comes,
 // and back: seconds after it's lost before another does; road, field: top speed on and off the road, metres a second; leave: metres from the storm at
 // which it leaves the road; film: metres from the storm's edge it films from, and slack: how far off that it lets itself get before it moves again; portrait: ground squares from the storm at which you're shown their portrait.
-export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 24, slack: 9, portrait: 8, drawn: 110 };
+// They flee when the storm heads at them (within `aim` radians of straight at them, for `sure` seconds) from nearer than `scare` metres, or is simply too
+// `close`; they go back to following once it has turned away (more than `off` radians) or stopped for `calm` seconds. flight: their top speed as they flee.
+// shoot: metres from the storm's edge within which what they film counts as footage.
+export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 40, slack: 9, portrait: 12, scare: 85, close: 16, aim: .6, off: 1.1, sure: .15, calm: 1, flight: 22, shoot: 60, drawn: 110 };
 
 // Any of them, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
 export const KNOCKED_OUT = { back: 300 };

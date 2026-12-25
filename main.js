@@ -2559,10 +2559,10 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(-9px)`;
   }
 }
-// The first time each kind of enemy comes for you (or you come near the Dusty Drifter or the Stormchasers: theirs are blue), his portrait and name pop up between the storm's foot and the action bar, stay
+// The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
-const chaser = { g: null, wait: STORMCHASER.first, n: 0, warm: 0 };   // the Stormchasers' van, seconds till the next, how many so far, and how much of it is built (updateChasers)
+const chaser = { g: null, wait: STORMCHASER.first, n: 0, warm: 0, footage: 0 };   // the Stormchasers' van, seconds till the next, how many so far, how much of it is built, and the seconds of footage it has (updateChasers)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
@@ -2578,7 +2578,7 @@ function updateMeet(dt) {
     const name = document.createElement('div');
     name.className = 'name'; name.textContent = NAMES[meeting.type];
     el.replaceChildren(name, portraits[meeting.type]);
-    el.classList.toggle('friend', !GUARDS[meeting.type]); el.classList.add('on');
+    el.classList.toggle('friend', meeting.type === 'drifter'); el.classList.add('on');
   }
   meeting.t += dt;
   if (meeting.t > PORTRAIT.hold) el.classList.remove('on');
@@ -2589,7 +2589,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -8843,8 +8843,10 @@ function moveDrifter(g, u, dt, t) {
 
 // ---------- The Stormchasers: a van with two men in it (their shapes: stormchaser.js; numbers: STORMCHASER in config.js) ----------
 // Once the storm is an EF0 the van comes out of the tunnel or in off the east edge, whichever the toss gives, and drives the highway
-// till it's near. Then it leaves the road and follows the storm across country, round whatever's in the way, keeping its passenger's
-// side to it so he can film; it pulls up when it has a good view and drives off when the storm comes at it. They do no harm.
+// till it's near. Then it leaves the road and follows the storm across country at a distance, round whatever's in the way, keeping its
+// passenger's side to it so he can film, and pulls up when it has a good view. When the storm heads at it, it flees; when the storm turns
+// away again it goes back to following. chaser.footage counts the seconds they've filmed: the more they get, the tougher the buildings of
+// Zone 2 are to be (Zone 2 isn't built yet, so nothing reads it so far). Catch the van and its footage is gone.
 // One set down anywhere else (World Builder, dev menu) has no `run`: it stands parked with the two of them watching.
 // the two men's own meshes, in place of the still ones baked with the van, so that they can move
 function manVan(joints) {
@@ -8870,7 +8872,7 @@ function updateChasers(dt) {
     if (k < VAN_PARTS.length) shape(VAN_PARTS[k][0], VAN_PARTS[k][1]); else { const who = ['driver', 'passenger'][k - VAN_PARTS.length]; shape('vanrest:' + who, () => chase.manGeometry(who)); }
     return;
   }
-  if (chaser.g && !things.includes(chaser.g)) { chaser.g = null; chaser.wait = STORMCHASER.back; }   // the storm has it, or it's been wrecked
+  if (chaser.g && !things.includes(chaser.g)) { chaser.g = null; chaser.wait = STORMCHASER.back; chaser.footage = 0; }   // the storm has it, or it's been wrecked: its footage is lost with it
   if (chaser.g || st.lvl < 1 || (chaser.wait -= dt) > 0) return;
   const dir = Math.random() < .5 ? 1 : -1, s = dir > 0 ? ROAD_OFF : ROAD_IN;
   if (cars.some((g) => g.userData.car?.dir === dir && Math.abs(g.userData.car.s - s) < 25)) { chaser.wait = 1; return; }   // (a car's just come in there)
@@ -8913,32 +8915,49 @@ function moveChaser(g, u, dt, t) {
       else if (c.s < 3 && c.dir < 0 || c.s > ROAD_LEN - 10 && c.dir > 0) c.dir = -c.dir;   // (the end of the road and nowhere to leave it: round and back)
     } else {   // ---- across country ----
       const head = g.rotation.y, fx = Math.cos(head), fz = -Math.sin(head), tx = dx / d, tz = dz / d;
-      const closing = Math.max(0, -(st.v.x * tx + st.v.z * tz)), film = K.film + Math.min(26, closing * 1.1), off = (far - film) / (closing > 3 ? 10 : 22), e = clamp(off, -1, 1), side = Math.sqrt(1 - e * e);   // e: 1 straight at it, 0 round it with it on the right, -1 straight away
+      const moving = Math.hypot(st.v.x, st.v.z), closing = -(st.v.x * tx + st.v.z * tz), heading = moving > 1.5 ? Math.acos(clamp(closing / moving, -1, 1)) : Math.PI;   // heading: how far off straight at them the storm is going
+      // is it coming for them? (it has to mean it for a moment, and to have turned away for a moment before they come back)
+      const after = far < K.scare && heading < K.aim || far < K.close, over = far > K.close * 1.4 && (heading > K.off || far > K.scare * 1.3);
+      c.nerve = c.flee ? (over ? (c.nerve ?? 0) + dt : 0) : (after ? (c.nerve ?? 0) + dt : 0);
+      if (c.nerve > (c.flee ? K.calm : K.sure)) { c.flee = !c.flee; c.nerve = 0; c.look = 0; if (c.flee) c.back = 0; }
+      const off = (far - K.film) / 22, e = clamp(off, -1, 1), side = Math.sqrt(1 - e * e);   // e: 1 straight at it, 0 round it with it on the right, -1 straight away
       let wx = tx * e + tz * side, wz = tz * e - tx * side;
-      const bearing = angleTo(head, Math.atan2(-tz, tx)), moving = Math.hypot(st.v.x, st.v.z);
+      if (c.flee) {   // straight away from it, bending inland from the edges of the plains so as not to be cornered there
+        const M = 70, push = (v, lo, hi) => clamp((lo + M - v) / M, 0, 1) - clamp((v - hi + M) / M, 0, 1);
+        wx = -tx + 1.3 * push(p.x, PLAINS.x0, PLAINS.x1); wz = -tz + 1.3 * push(p.z, PLAINS.z0, Math.min(PLAINS.z1, SHORE_Z - 12));
+        const toward = wx * tx + wz * tz;   // (never back into it)
+        if (toward > -.15) { wx -= tx * (toward + .15); wz -= tz * (toward + .15); }
+        if (Math.hypot(wx, wz) < .3) { const s = c.v * (fx * tz - fz * tx) < 0 ? -1 : 1; wx = tz * s - tx * .2; wz = -tx * s - tz * .2; }   // (nowhere but sideways)
+      }
+      const bearing = angleTo(head, Math.atan2(-tz, tx));
       // pull up once it has its view, off the road and the rails; move again when the view's lost
-      if (c.parked) c.parked = Math.abs(far - K.film) < K.slack && bearing < .5 && bearing > -2.3 && moving < 7 && closing < 3;
+      if (c.flee) c.parked = false;
+      else if (c.parked) c.parked = Math.abs(far - K.film) < K.slack && bearing < .5 && bearing > -2.3 && moving < 7;
       else c.parked = Math.abs(far - K.film) < K.slack * .45 && bearing < -.35 && bearing > -2 && moving < 5 && roadNear(p.x, p.z).d > 6 && railDist(p.x, p.z) > 7;
       if ((c.look -= dt) <= 0) {   // look round for the clearest way
         c.look = .14;
         if ((c.see = (c.see ?? 0) - .14) <= 0 || !c.free) { c.see = .45; c.free = vanLand(g, p.x, p.z, 34); }
-        const wish = Math.atan2(-wz, wx), reach = 8 + c.v * 1.2, clear = (a) => { const X = Math.cos(a), Z = -Math.sin(a); for (let s = 1.6; s < reach; s += 1.1) if (!c.free(p.x + X * s, p.z + Z * s)) return s; return reach; };
+        const wish = Math.atan2(-wz, wx), reach = Math.max(c.flee ? 24 : 0, 8 + c.v * 1.2), clear = (a) => { const X = Math.cos(a), Z = -Math.sin(a); for (let s = 1.6; s < reach; s += 1.1) if (!c.free(p.x + X * s, p.z + Z * s)) return s; return reach; };
         let best = -9;
         for (const v of VEER) { const a = wish + v, r = clear(a), score = r / reach * 1.6 - Math.abs(v) * .42 - Math.abs(angleTo(head, a)) * .12 - Math.abs(angleTo(c.want, a)) * .06; if (score > best) { best = score; c.want = a; } }
         c.room = clear(head);
       }
       const turn = angleTo(head, c.want);
-      let want = c.parked ? 0 : K.field * (e < -.15 ? 1 : clamp(.3 + Math.abs(off) + moving / K.field, 0, 1)) * (1 - .6 * Math.min(1, Math.abs(turn) / 1.6));
+      let want = c.parked ? 0 : (c.flee ? K.flight : K.field) * (c.flee || e < -.15 ? 1 : clamp(.3 + Math.abs(off) + moving / K.field, 0, 1)) * (1 - (c.flee ? .45 : .6) * Math.min(1, Math.abs(turn) / 1.6));
       want = Math.min(want, Math.sqrt(2 * 9 * Math.max(0, c.room - 3.4)) + (c.room > 2.6 ? 1.2 : 0));
       if (c.free && !c.parked && !c.free(p.x, p.z)) { c.back = 0; want = 3; }   // (up against something: ease off it, whichever way it's facing)
       else if (c.back > 0) { c.back -= dt; want = c.free(p.x - fx * 3, p.z - fz * 3) ? -4.5 : 0; }
       else if (!c.parked && Math.abs(c.v) < .5 && want < 1.3) { if ((c.stuck += dt) > .35) { c.back = 1.1 + Math.random() * .9; c.stuck = 0; } } else c.stuck = 0;
-      c.v += clamp(want - c.v, -13 * dt, (closing > 3 ? 11 : 7) * dt);   // (foot down when it's coming at him)
+      c.v += clamp(want - c.v, -13 * dt, (c.flee ? 15 : 7) * dt);   // (foot down when it's coming at them)
+      if (!c.flee && far < K.shoot && bearing < .6 && bearing > -2.3) chaser.footage += dt;   // (his camera's on it)
       steer = clamp(turn * 1.4, -.6, .6) * (c.back > 0 ? -1 : 1) * (c.parked ? 0 : 1);
       c.steer += (steer - c.steer) * (1 - Math.exp(-7 * dt));
       const nh = head + clamp(c.v * Math.tan(c.steer) / 2.82, -1.5, 1.5) * dt, nx = p.x + Math.cos(nh) * c.v * dt, nz = p.z - Math.sin(nh) * c.v * dt;
       const ok = (x, z, h) => { const X = Math.cos(h) * 1.2, Z = -Math.sin(h) * 1.2; return c.free(x + X, z + Z) && c.free(x - X, z - Z); };
-      if (c.free && c.v && !ok(nx, nz, nh) && ok(p.x, p.z, head)) { c.v = 0; c.jam = (c.jam ?? 0) + dt; } else { p.x = nx; p.z = nz; g.rotation.y = nh; }
+      if (c.free && c.v && !ok(nx, nz, nh) && ok(p.x, p.z, head)) {
+        c.v *= Math.exp(-9 * dt); c.jam = (c.jam ?? 0) + dt;   // (up against something: its tail swings round toward the way out)
+        const h = head + clamp(turn, -2.2 * dt, 2.2 * dt); if (ok(p.x, p.z, h)) g.rotation.y = h;
+      } else { p.x = nx; p.z = nz; g.rotation.y = nh; }
       // it rides the ground: nose and side to the slope, and a bounce that grows with speed
       const y = (x, z) => Math.max(0, heightAt(x, z)), rough = Math.min(1, Math.abs(c.v) / K.field), H = Math.hypot, road = roadNear(p.x, p.z).d < 4 ? .06 : 0, h = g.rotation.y, a = Math.cos(h), b = -Math.sin(h);
       p.y = u.y0 = y(p.x, p.z) + road + rough * .018 * (1 + Math.sin(t * 17 + u.ph));
@@ -9989,4 +10008,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { renderer, camera, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

@@ -1393,7 +1393,8 @@ export function createDestruction(ctx) {
     if (planked && S.roof) {
       const R = S.roof;
       R.n += share;
-      for (const due = Math.floor(R.max * R.n / R.src + 1e-9); R.out < due; R.out++) ctx.salvage('plank', at, S);
+      const due = Math.max(Math.min(R.max, Math.floor(R.max * R.n / R.src + 1e-9)), each ? R.out + 1 : 0);
+      while (R.out < due) { R.out++; ctx.salvage('plank', at, S, R.out > R.max); }
       return;
     }
     S.salvN += share;
