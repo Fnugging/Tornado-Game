@@ -261,6 +261,8 @@ body:not(.playing) .mapbtn{display:none}
 .wheeling .reeltip{margin-bottom:72px}
 .reeltip small{display:block;font-size:8px;opacity:.7}
 .reeltip small:empty{display:none}
+.reeltip small:has(b){opacity:1}
+.reeltip small b{font-weight:400;color:#ffe27a}   /* "Chambered:" */
 .rtile{position:absolute;inset:0;display:grid;place-items:center;border:2px solid #fff;border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 42%,#8a7ca0,#5d5072 62%,#43385a)}
 .rtile canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:auto;pointer-events:none}
 .rtile::before{content:"";position:absolute;inset:0;border-radius:8px;box-shadow:inset 3px 3px 0 rgba(255,255,255,.16),inset -3px -3px 0 rgba(0,0,0,.28)}
