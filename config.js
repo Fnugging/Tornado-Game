@@ -107,6 +107,9 @@ export const STURDY = { names: ['barn', 'farmhouse'], boards: 1, most: 20, share
 // them a segment of its roof counts for (at 3, a bit over half the planks come off the roof). cabinRoof: the planks a log
 // cabin's roof gives, on top of the logs from its walls.
 export const HOUSE = { planks: 24, roofShare: 3, cabinRoof: 8 };
+// To a storm below this level (1 = EF0) every board and roof segment that comes off one of these gives a plank, not just its share
+// of the building's planks. Those past the building's usual number can be flung but don't grow the storm.
+export const PLANK_EACH = { below: 1, names: ['barn', 'farmhouse'] };
 
 // Dust as a structure comes down, by its name (`other`: all the rest). cloud: how many big puffs burst out when a large part
 // of it gives way (it was 34; none now, so you can see it come apart); piece: the size of the small puffs where each piece breaks off or lands (1 = full size).

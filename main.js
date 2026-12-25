@@ -4390,7 +4390,7 @@ const D = createDestruction({
   wrecked: (type) => { if (WRECK_MSG[type] && started) { wrecked(WRECK_MSG[type]); tally.razed++; } },   // at 75% gone (destruct.js)
   // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
   // (by a throw) they land on the ground by the building, to be picked up by going there
-  salvage: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at)),
+  salvage: (type, at, S, extra) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at, undefined, extra ? 0 : undefined)),   // (extra: no growth from it)
   loose: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 || (TYPES[type].large && bigAboard() >= bigMax()) ? toss(type, at) : gather(type, at)),   // hay bales from inside a barn, scrap off its metal roof
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
@@ -7174,11 +7174,11 @@ function fishPonds(dt) {
 }
 // something the storm picks up that isn't standing on the map (a plank off a barn, a fish from a pond):
 // it joins the swirl where it is, and once caught the pickup list and the Fling ammo, but not the DESTROYED count
-function gather(type, at, parts = TYPES[type].build({})) {
+function gather(type, at, parts = TYPES[type].build({}), gain = TYPES[type].gain) {
   const T = TYPES[type];
   const g = new THREE.Mesh(bake(parts), objMat);
   g.castShadow = true;
-  g.userData = { type, parts, r: T.r, gain: T.gain, large: !!T.large };
+  g.userData = { type, parts, r: T.r, gain, large: !!T.large };
   g.position.copy(at).setY(Math.min(at.y, H * 0.5));
   scene.add(g);
   hold(g, false);

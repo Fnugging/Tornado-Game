@@ -1,6 +1,6 @@
 import { Builder, tube } from './models.js';
 import * as THREE from 'three';
-import { PIECES, PHYS, COLLAPSE_DUST, STURDY } from './config.js';
+import { PIECES, PHYS, COLLAPSE_DUST, STURDY, PLANK_EACH } from './config.js';
 
 // ---------- Destructible structures ----------
 // Things made of separate pieces (structures.js). Attached pieces sit frozen
@@ -1137,7 +1137,7 @@ export function createDestruction(ctx) {
     // so one knocked down by a throw far away waits on the ground for the storm to come by
     if (pc.unit) pc.unitType = S.unitType;
     // salvage: boards and timbers torn loose move the barn along toward its planks
-    if (pc.salvage) giveSalvage(S, pc.p, pc.salvage, pc.planked);
+    if (pc.salvage) giveSalvage(S, pc.p, pc.salvage, pc.planked, ctx.level() < PLANK_EACH.below && PLANK_EACH.names.includes(S.name));
     if (pc.scrap && ctx.loose) ctx.loose('scrap', pc.p);   // a sheet off a metal barn roof is a piece of scrap metal
     // a hay bale stored inside comes out as a real hay bale (main.js: into the storm if it's there, else onto the ground)
     if (pc.kind.name === 'hay' && ctx.loose) { ctx.loose('hay', pc.p); remove(pc); }
@@ -1388,7 +1388,7 @@ export function createDestruction(ctx) {
   }
   function crumbleBits(pc) { const g = crumbleGrid(pc); return g ? g.nx * g.ny * g.nz : 0; }
   // one more board, timber or bit gone: hand over whatever planks are now due (never more than PLANKS_MAX)
-  function giveSalvage(S, at, share = 1, planked = false) {   // share: how much this piece counts for (a segment of house roof: HOUSE.roofShare)
+  function giveSalvage(S, at, share = 1, planked = false, each = false) {   // share: how much this piece counts for (a segment of house roof: HOUSE.roofShare); each: it gives one whatever it counts for (PLANK_EACH)
     if (!ctx.salvage || !S || !S.salvSrc) return;
     if (planked && S.roof) {
       const R = S.roof;
@@ -1397,8 +1397,8 @@ export function createDestruction(ctx) {
       return;
     }
     S.salvN += share;
-    const due = Math.min(S.plankMax, Math.floor(S.plankMax * S.salvN / S.salvSrc + 1e-9));
-    while (S.planks < due) { S.planks++; ctx.salvage(S.salvType, at, S); }
+    const due = Math.max(Math.min(S.plankMax, Math.floor(S.plankMax * S.salvN / S.salvSrc + 1e-9)), each ? S.planks + 1 : 0);
+    while (S.planks < due) { S.planks++; ctx.salvage(S.salvType, at, S, S.planks > S.plankMax); }
   }
   // a big wooden piece breaks into a grid of smaller bits, each one bringing the barn's planks along
   function crumble(pc) {
