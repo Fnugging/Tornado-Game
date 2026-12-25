@@ -17,7 +17,7 @@ import * as drifter from './drifter.js';
 import * as chase from './stormchaser.js';
 import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
-import { iconMaker } from './icons.js';
+import { iconMaker, iconBack } from './icons.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
@@ -7695,6 +7695,7 @@ function itemReel(btn, pool, title, noteText) {
     const from = itemIcon(type);
     let name;
     if (from) {
+      t.style.background = iconBack(type);
       name = document.createElement('canvas'); name.width = from.width; name.height = from.height;
       name.getContext('2d').drawImage(from, 0, 0);
     } else {

@@ -11,6 +11,25 @@ const VIEW = {
   watertower: { up: 14 }, silo: { up: 14 }, pine: { up: 10, room: 9 }, semi: { turn: 48 }, freightcar: { turn: 48 }, locomotive: { turn: 48 }, mobilehome: { turn: 48 }, stormchaser: { high: .6 },
 };
 
+// The tile behind each picture: a hue (in degrees) that complements the thing's own colours. Browns and rusts sit opposite blue,
+// so theirs are spread from green to violet to keep neighbours apart; greys and blacks, with no opposite of their own, get warm or cool ones.
+const HUE = {
+  roughneck: 178, hayseed: 26, trailertrash: 200, bumpkin: 150, miner: 212, drifter: 335, bear: 40, cow: 208, coyote: 225,
+  speedlimit: 215, route90: 255, outhouse: 195, shack: 240, post: 245, plank: 222, log: 170, branch: 268, deadtree: 175, driftwood: 228, pine: 350, berrybush: 338,
+  compressor: 268, cablereel: 210, timberpile: 190, drumpallet: 165, worklight: 262, toolbench: 172, tnt: 158, plunger: 240, orecart: 192, coal: 42,
+  skull: 232, deerskull: 275, fieldstone: 200, boulder: 260, cinderblock: 12, crate: 214, wheel: 180, hay: 258, grain: 250, trough: 205,
+  boot: 200, bike: 155, cart: 188, tire: 46, engine: 205, scrap: 186, tv: 185, sofa: 150, bed: 320, fridge: 345, microwave: 235, gaspump: 168, icebox: 350,
+  semi: 330, tractor: 155, junkcar: 195, pickup: 162, truck: 175, sedan: 28, stormchaser: 230, mobilehome: 14, locomotive: 222, freightcar: 170,
+  watertower: 218, silo: 8, rowboat: 285, buoy: 212,
+};
+// the tile's background, or '' for the usual one (index.html): special items keep that
+export function iconBack(type) {
+  const h = HUE[type];
+  if (h === undefined) return '';
+  const s = h > 225 && h < 300 ? 38 : 46, l = h > 225 && h < 300 ? 48 : 45;   // (blues and violets look stronger, so they're softer)
+  return `radial-gradient(circle at 50% 42%,hsl(${h} ${s}% ${l + 17}%),hsl(${h} ${s}% ${l}%) 62%,hsl(${h} ${s}% ${l - 13}%))`;
+}
+
 // Gives make(type, geometry) -> canvas. `bust`: a picture already taken (the men's portraits), used instead of a model.
 export function iconMaker() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
