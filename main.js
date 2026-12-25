@@ -2196,6 +2196,15 @@ function follow(N, p) {
   const dx = P[0].x - p.x, dz = P[0].z - p.z, l = Math.hypot(dx, dz);
   return { x: dx / l, z: dz / l };
 }
+// Crews that notice the storm together: only one man of them shouts. Posts within `crowd` metres of each other (one to the next) are one band
+let bands = [];
+function bandOf(home, crowd) {
+  const band = { posts: [home], near: false };
+  if (!crowd) return band;
+  for (const o of bands) if (o.posts.some((h) => Math.hypot(h.x - home.x, h.z - home.z) < crowd)) { band.posts.push(...o.posts); if (o.near) band.near = true; band.gone ??= o.gone; band.spoke ??= o.spoke; for (const h of o.posts) h.band = band; o.posts = []; }
+  bands = bands.filter((o) => o.posts.length); bands.push(band);
+  return band;
+}
 function moveGuard(g, u, dt, t) {
   const guard = GUARDS[u.type], { K, THROW, STRIDE, BELCH } = guard;
   const p = g.position, N = u.job ??= { cd: .4 * Math.random(), throwT: -1, belchT: -1, gasCd: 0, move: 0, run: 0, alert: 0, look: 0, until: -1 };
@@ -2213,6 +2222,7 @@ function moveGuard(g, u, dt, t) {
     if (u.type === 'miner' && u.after.tie) { N.home.yard = mineWalk(u.after.tie, p, K.beat); N.home.i = 0; }
     if (u.type === 'hayseed') { N.home.yard = yardWalk(p); N.home.i = 0; }
     N.home.crew.push(g); N.home.form = true;
+    N.home.band ??= bandOf(N.home, K.crowd);
   }
   N.seen = t;
   const { home } = N, foot = W * 1.3,   // (measured from as far out as the storm grabs things, so a wide one doesn't take him by surprise)
@@ -2223,18 +2233,23 @@ function moveGuard(g, u, dt, t) {
   const leash = home.r + K.chase * CELL;
   if (N.back && r < home.r + K.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
   if (N.back && far < K.alert && storm(home) < (N.balked ? K.alert : leash + K.stand - 3)) N.back = false;   // (he turns on it the moment it's back within his reach)
-  // the crew's shout as the storm comes into range, from whoever it's nearest to. If it left only moments ago, another man
-  // shouts that it's back, and any who had turned for home go after it again
+  // the shout as the storm comes into range, from whichever man of the band it's nearest to. If it left only moments ago, another
+  // man shouts that it's back, and any who had turned for home go after it again
+  const { band } = home;
   if (started && here[0] === g) {
-    const d = home.yard ? Math.min(storm(home), far) : storm(home);
-    if (home.near && d > K.alert + 2 * CELL) { home.near = false; home.gone = t; }   // (well clear, so skirting the edge isn't leaving)
-    else if (!home.near && d < K.alert) {
-      const again = home.gone != null && t - home.gone < K.again, line = [...here].sort((a, b) => storm(a.position) - storm(b.position));
-      const who = again && line.find((o) => o !== home.spoke) || line[0];
-      home.near = true; home.spoke = who;
-      home.line = !again ? 0 : guard.loop ? (home.line + 1) % guard.lines.length : 1;   // (a Hayseed works through his lines and starts over)
-      if (guard.lines) shout(who, guard.lines[home.line]);
-      if (again) for (const o of here) { o.userData.job.back = false; o.userData.job.until = t + 3; }
+    const there = (h) => h.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5), posts = band.posts.filter((h) => h === home || there(h).length);
+    if (posts.every((h) => h === home || there(h)[0].id > g.id)) {   // (one man looks out for them all)
+      const d = home.yard ? Math.min(storm(home), far) : Math.min(...posts.map(storm));
+      if (band.near && d > K.alert + 2 * CELL) { band.near = false; band.gone = t; }   // (well clear, so skirting the edge isn't leaving)
+      else if (!band.near && d < K.alert) {
+        const again = band.gone != null && t - band.gone < K.again, line = posts.flatMap(there).sort((a, b) => storm(a.position) - storm(b.position));
+        const who = again && line.find((o) => o !== band.spoke) || line[0];
+        band.near = true;
+        band.line = !again ? 0 : guard.loop ? (band.line + 1) % guard.lines.length : 1;   // (a Hayseed works through his lines and starts over)
+        const words = guard.lines?.[band.line];
+        if (words && !(K.crowd && bubbles.some((b) => b.el.textContent === words))) { band.spoke = who; shout(who, words); }   // (nor while another band's man is still saying it)
+        if (again) for (const h of posts) if (h === home || storm(h) < K.alert) for (const o of there(h)) { o.userData.job.back = false; o.userData.job.until = t + 3; }
+      }
     }
   }
   const notices = started && !N.back && (up(g) || storm(home) < K.alert || home.yard && far < K.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < K.alert - home.r);
@@ -7804,7 +7819,7 @@ const specials = [], specialBtn = $('special');
 const specialMenu = itemReel(specialBtn, specials, '<em>Special:</em> Rare and temporary abilities', () => 'No special items yet');
 let specialWas = 0;
 function useSpecial() {
-  if (!specials.length) { toast('NOTHING SPECIAL TO USE — FIND A SPECIAL ITEM', 'cooldown'); return; }
+  if (!specials.length) { toast('No special', 'cooldown'); return; }
   kickSlot('special');
   toast(`${nameOf(specials[specialMenu.idx()].type).toUpperCase()} CAN'T BE USED YET`, 'cooldown');
 }
@@ -8122,7 +8137,7 @@ function fireAt(cx, cy, mode = 'fling') {
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
-  if (!pool.length) { toast(hurl ? 'NOTHING TO HURL — COLLECT A LARGE OBJECT' : 'NOTHING TO FLING — COLLECT SOMETHING', 'cooldown'); return; }
+  if (!pool.length) { toast(hurl ? 'Nothing to hurl' : 'Nothing to fling', 'cooldown'); return; }
   const tgt = new THREE.Vector3();
   if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
@@ -9644,7 +9659,7 @@ function resetAll() {
   st.destroyed = 0;
   ammo.length = 0;
   kept.length = 0;
-  specials.length = 0;
+  specials.length = 0; bands = [];
   flingMenu.reset(); hurlMenu.reset(); specialMenu.reset();
   armedReadyShown = false; bigWas = 0; specialWas = 0;
   stats.clear(); Object.assign(tally, { collected: 0, thrown: 0, razed: 0 });
