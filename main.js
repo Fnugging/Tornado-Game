@@ -5,12 +5,13 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, STORMCHASER, POND_SPEED } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, STORMCHASER, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
 import * as trailertrash from './trailertrash.js';
 import * as bumpkin from './bumpkin.js';
+import * as miner from './miner.js';
 import * as drifter from './drifter.js';
 import * as chase from './stormchaser.js';
 import { makeCover } from './cover.js';
@@ -2060,17 +2061,18 @@ function poseCoyote(u,t,flee,dt,moving=1) {
   }
 }
 
-// ---------- People who fight back: Raging Roughnecks (oil derricks, pipe wrenches), Hysterical Hayseeds (farms, pitchforks), Trailer Trash (trailers, beer cans and gas) and Backwoods Bumpkins (log cabins, shotguns) ----------
+// ---------- People who fight back: Raging Roughnecks (oil derricks, pipe wrenches), Hysterical Hayseeds (farms, pitchforks), Trailer Trash (trailers, beer cans and gas), Backwoods Bumpkins (log cabins, shotguns) and Malevolent Miners (mine entrances, pickaxes) ----------
 // Roughnecks pace a ring round their derrick, evenly spaced, all stopping now and then; a Hayseed walks his yard between the
 // house and the barn. When the storm comes near, the closest Roughneck shouts, and any others within `call` go for it with him,
 // throwing as they run. They follow it as far as `chase` from their round, and once it's got away from them there they jog back
-// to their places. Shapes and animations: roughneck.js, hayseed.js, trailertrash.js, bumpkin.js (people.js is what they share). Numbers: ROUGHNECK, HAYSEED, TRAILERTRASH and BUMPKIN in config.js.
+// to their places. Shapes and animations: roughneck.js, hayseed.js, trailertrash.js, bumpkin.js, miner.js (people.js is what they share). Numbers: ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN and MINER in config.js.
 const GUARDS = {
   roughneck: { K: ROUGHNECK, THROW: roughneck.THROW, STRIDE: roughneck.STRIDE, pose: roughneck.poseRoughneck, missile: ['wrench', roughneck.wrenchGeometry], hit: 'HIT BY A WRENCH!', out: 'Roughneck Knocked Out!',
     lines: ['Storm approaching! Protect the drill!', "It's coming back!"] },
   hayseed: { K: HAYSEED, lines: ['Git outta here, you got-dang ternader!', "We don't like your type 'round here!", 'Be gone!'], loop: true, THROW: hayseed.THROW, STRIDE: hayseed.STRIDE, pose: hayseed.poseHayseed, missile: ['pitchfork', hayseed.pitchforkGeometry], hit: 'HIT BY A PITCHFORK!', out: 'Hayseed Knocked Out!', tip: hayseed.FORK_TIP },
   trailertrash: { K: TRAILERTRASH, THROW: trailertrash.THROW, BELCH: trailertrash.BELCH, STRIDE: trailertrash.STRIDE, pose: trailertrash.poseTrailertrash, missile: ['beercan', trailertrash.canGeometry], hit: 'HIT BY A BEER CAN!', out: 'Trailer Trash Knocked Out!' },
   bumpkin: { K: BUMPKIN, THROW: bumpkin.THROW, STRIDE: bumpkin.STRIDE, pose: bumpkin.poseBumpkin, gun: bumpkin.MUZZLE, hit: 'HIT BY BUCKSHOT!', out: 'Bumpkin Knocked Out!' },
+  miner: { K: MINER, THROW: miner.THROW, STRIDE: miner.STRIDE, pose: miner.poseMiner, missile: ['pickaxe', miner.pickaxeGeometry], hit: 'HIT BY A PICKAXE!', out: 'Miner Knocked Out!' },
 };
 const wrenches = [];   // what they've thrown, in the air (the storm never picks these up)
 const _wm = new THREE.Matrix4();
@@ -2089,6 +2091,23 @@ function yardWalk(p) {
     return { x: p.x + ux * s, z: p.z + uz * s };
   };
   return [{ ...end(house), stop: true }, { x: p.x, z: p.z }, { ...end(barn), stop: true }];
+}
+// a Miner's beat: back and forth across the front of his mine, as far each way as the ground's clear and fairly level
+function mineWalk(mine, p, far) {
+  const c = mine.center, l = Math.hypot(p.x - c.x, p.z - c.z) || 1, ux = -(p.z - c.z) / l, uz = (p.x - c.x) / l;
+  const solid = things.filter((o) => !GUARDS[o.userData.type] && !o.userData.pivots && o.userData.type !== 'cow' && o.userData.r >= .45 && Math.hypot(o.position.x - p.x, o.position.z - p.z) < far + 6);
+  const end = (way) => {
+    let s = 0, y = heightAt(p.x, p.z);
+    for (; s < far; s += .4) {
+      const x = p.x + ux * way * s, z = p.z + uz * way * s, h = heightAt(x, z);
+      if (Math.abs(h - y) > .24 || D.blocks(_sv2.set(x, h + 1, z), .5) || solid.some((o) => Math.hypot(o.position.x - x, o.position.z - z) < o.userData.r + .5)) break;
+      y = h;
+    }
+    s = Math.max(0, s - .8);
+    return { x: p.x + ux * way * s, z: p.z + uz * way * s, stop: true };
+  };
+  const a = end(1), b = end(-1);
+  return Math.hypot(a.x - b.x, a.z - b.z) < 3 ? null : [a, b];
 }
 // a Bumpkin's beat: round his cabin, with a wander out into the trees and back every so often, all of it picked to be clear.
 // `loop` on the list if it goes all the way round; if something's in the way, he turns back there
@@ -2121,11 +2140,12 @@ function woodsWalk(cabin, far) {
   if (whole) beat.loop = true; else beat[0] = { ...beat[0], stop: true };
   return beat;
 }
-// What he looks after: a Roughneck's derrick (or oil pump), a Hayseed's house, Trailer Trash's trailer, a Bumpkin's cabin. Null if there's none by him.
+// What he looks after: a Roughneck's derrick (or oil pump), a Hayseed's house, Trailer Trash's trailer, a Bumpkin's cabin, a Miner's mine. Null if there's none by him.
 function guards(type, p) {
   const nearest = (list, at, reach) => { let best = null; for (const o of list) { const q = at(o), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < reach) { reach = d; best = o; } } return best; };
   const thing = (kind) => nearest(things.filter((o) => o.userData.type === kind), (o) => o.position, 25);
   if (type === 'bumpkin') return nearest(D.structures.filter((S) => S.name === 'cabin' && !S.done && !S.wreckSaid), (S) => S.center, 45);
+  if (type === 'miner') return nearest(D.structures.filter((S) => S.name === 'mine' && !S.done && !S.wreckSaid), (S) => S.center, 45);
   if (type === 'hayseed') return nearest(D.structures.filter((S) => S.name.startsWith('farmhouse') && !S.done && !S.wreckSaid), (S) => S.center, 45);
   return type === 'roughneck' ? thing('derrick') || thing('pumpjack') : thing('mobilehome');
 }
@@ -2189,6 +2209,7 @@ function moveGuard(g, u, dt, t) {
       const S = u.after.tie, yard = woodsWalk(S, K.woods);
       if (yard) { N.home = post(S.center.x, S.center.z, 8); N.home.yard = yard; N.home.lost = true; }
     }
+    if (u.type === 'miner' && u.after.tie) { N.home.yard = mineWalk(u.after.tie, p, K.beat); N.home.i = 0; }
     if (u.type === 'hayseed') { N.home.yard = yardWalk(p); N.home.i = 0; }
     N.home.crew.push(g); N.home.form = true;
   }
@@ -2640,6 +2661,7 @@ const TYPES = {
   hayseed: { req:PHYS.lift.hayseed, gain:5, r:.48, large:true, shape:hayseed.hayseedGeometry, build:()=>[P(shape('hayseed',hayseed.hayseedGeometry),0xffffff,0,0,0,1,1,1)] },
   trailertrash: { req:PHYS.lift.trailertrash, gain:5, r:.48, large:true, shape:trailertrash.trailertrashGeometry, build:()=>[P(shape('trailertrash',trailertrash.trailertrashGeometry),0xffffff,0,0,0,1,1,1)] },
   bumpkin: { req:PHYS.lift.bumpkin, gain:5, r:.48, large:true, shape:bumpkin.bumpkinGeometry, build:()=>[P(shape('bumpkin',bumpkin.bumpkinGeometry),0xffffff,0,0,0,1,1,1)] },
+  miner: { req:PHYS.lift.miner, gain:5, r:.48, large:true, shape:miner.minerGeometry, build:()=>[P(shape('miner',miner.minerGeometry),0xffffff,0,0,0,1,1,1)] },
   drifter: { req:PHYS.lift.drifter, gain:5, r:.5, large:true, shape:drifter.drifterGeometry, build:()=>[P(shape('drifter',drifter.drifterGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
@@ -7508,7 +7530,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -7863,7 +7885,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', drifter: '#d96a1a', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
@@ -7950,7 +7972,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'drifter', 'meat', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'meat', 'grain']],
   ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
@@ -8533,7 +8555,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'drifter']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 function smash(m, u) {
   m.position.y = Math.max(m.position.y, 0.2);
@@ -9612,7 +9634,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };

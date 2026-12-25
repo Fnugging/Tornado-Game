@@ -19,7 +19,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `structures.js`: what each structure is made of (barn, farmhouses, silo, water tower, fences, dock, cabin…).
 - `models.js`: hand-built shapes (tubes, hulls, animals, vehicle bodies).
 - `people.js`: what the game's people share: the skeleton, the tools for sculpting a body, walking and running.
-  `roughneck.js`, `hayseed.js`, `trailertrash.js` and `bumpkin.js`: the Raging Roughneck, Hysterical Hayseed, Trailer Trash and Backwoods Bumpkin enemies, their shapes and moves (what they do is `moveGuard` in `main.js`).
+  `roughneck.js`, `hayseed.js`, `trailertrash.js`, `bumpkin.js` and `miner.js`: the Raging Roughneck, Hysterical Hayseed, Trailer Trash, Backwoods Bumpkin and Malevolent Miner enemies, their shapes and moves (what they do is `moveGuard` in `main.js`).
 - `stormchaser.js`: the Stormchaser, a van with a driver and a passenger filming from his window (where it drives is `updateChasers` and `moveChaser` in `main.js`).
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
 - `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.

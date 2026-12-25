@@ -6,13 +6,13 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, drifter: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, miner: 1.0, drifter: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   liftMult: 1,   // scales every lift threshold above
   nudge: 1.5,    // metres a vehicle too heavy to lift can be dragged from where it stood (VEHICLES in main.js)
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
-    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, drifter: 2.4,
+    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4, camcorder: 0.3,
     coal: 0.6, grain: 0.9, crate: 0.8, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
     gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, stormchaser: 12, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
@@ -181,6 +181,12 @@ export const BUMPKIN = {
   // speed it flies, how far it carries, how wide the pattern is leaving the barrels and how much wider per metre (both are half its width), and how many pellets
   shot: { speed: 42, reach: 46, wide: .5, grow: .075, pellets: 14 },
   woods: 22,        // how far from his cabin his walk takes him
+};
+
+// The Malevolent Miner (miner.js): a pickaxe. Heavy boots, so he's a little slower than a Roughneck; beat: metres he walks each way across the front of his mine.
+export const MINER = {
+  damage: 0.04, alert: 36, range: 32, call: 3, speech: 4, again: 10, chase: 6, stand: 9, apart: 2.6, pause: 1.2, speed: 24, gravity: 14,
+  walk: 1.15, run: 4.1, jog: 2.6, drawn: 190, beat: 9,
 };
 
 // The Dusty Drifter (drifter.js), no enemy: he walks the highway's shoulder from the tunnel to the east edge, stopping before the gas station

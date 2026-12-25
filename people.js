@@ -1,5 +1,5 @@
 // What the game's people share: a skeleton, the tools for sculpting a body on it, and the walking, running and skinning.
-// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js, trailertrash.js, bumpkin.js).
+// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js, trailertrash.js, bumpkin.js, miner.js).
 // Everyone is one mesh, 6 feet tall without the hat, facing +X, right hand on +Z. Every corner follows one or two
 // bones, so knees and elbows bend without gaps and each person still costs a single draw call.
 import * as THREE from 'three';

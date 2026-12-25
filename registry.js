@@ -88,6 +88,7 @@ export const MODELS = [
   { id: 'thing:hayseed', name: 'Hysterical Hayseed', cat: 'People' },
   { id: 'thing:trailertrash', name: 'Trailer Trash', cat: 'People' },
   { id: 'thing:bumpkin', name: 'Backwoods Bumpkin', cat: 'People' },
+  { id: 'thing:miner', name: 'Malevolent Miner', cat: 'People' },
   { id: 'thing:drifter', name: 'Dusty Drifter', cat: 'People' },
   { id: 'thing:stormchaser', name: 'Stormchaser', cat: 'People' },
   // Animals & bones
