@@ -138,7 +138,7 @@ export const ROUGHNECK = {
   range: 32,        // ...and he throws once it's this close to him
   call: 2,          // the nearest to the storm shouts, and others within this many ground squares join in
   speech: 4,        // seconds his speech bubble stays up
-  again: 10,        // the storm back within this many seconds of leaving: a different man shouts, and something else
+  again: 10,        // the storm back within this many seconds of leaving: any who had turned for home go straight after it again
   crowd: 60,        // derricks this close together count as one place: one man shouts for all of their crews
   chase: 6,         // ground squares they follow the storm from their round before turning back
   stand: 8,         // they stop this far from the edge of its pull, and throw from there

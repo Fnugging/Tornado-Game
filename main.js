@@ -2201,7 +2201,7 @@ let bands = [];
 function bandOf(home, crowd) {
   const band = { posts: [home], near: false };
   if (!crowd) return band;
-  for (const o of bands) if (o.posts.some((h) => Math.hypot(h.x - home.x, h.z - home.z) < crowd)) { band.posts.push(...o.posts); if (o.near) band.near = true; band.gone ??= o.gone; band.spoke ??= o.spoke; for (const h of o.posts) h.band = band; o.posts = []; }
+  for (const o of bands) if (o.posts.some((h) => Math.hypot(h.x - home.x, h.z - home.z) < crowd)) { band.posts.push(...o.posts); if (o.near) band.near = true; band.gone ??= o.gone; band.spoke ??= o.spoke; band.line ??= o.line; band.said ||= o.said; for (const h of o.posts) h.band = band; o.posts = []; }
   bands = bands.filter((o) => o.posts.length); bands.push(band);
   return band;
 }
@@ -2233,21 +2233,25 @@ function moveGuard(g, u, dt, t) {
   const leash = home.r + K.chase * CELL;
   if (N.back && r < home.r + K.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
   if (N.back && far < K.alert && storm(home) < (N.balked ? K.alert : leash + K.stand - 3)) N.back = false;   // (he turns on it the moment it's back within his reach)
-  // the shout as the storm comes into range, from whichever man of the band it's nearest to. If it left only moments ago, another
-  // man shouts that it's back, and any who had turned for home go after it again
+  // the shout as the storm comes into range, from whichever man of the band it's nearest to. The Roughnecks
+  // (K.crowd) take their lines in turn, a different man each time, and only once they've all got back to their posts since the last;
+  // until then they go for it without a word. If it left only moments ago, any who had turned for home go after it again
   const { band } = home;
   if (started && here[0] === g) {
     const there = (h) => h.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5), posts = band.posts.filter((h) => h === home || there(h).length);
     if (posts.every((h) => h === home || there(h)[0].id > g.id)) {   // (one man looks out for them all)
       const d = home.yard ? Math.min(storm(home), far) : Math.min(...posts.map(storm));
+      if (!band.near && band.said && posts.every((h) => there(h).every((o) => !up(o) && Math.hypot(o.position.x - h.x, o.position.z - h.z) < h.r + 1.5))) band.said = false;   // (all back)
       if (band.near && d > K.alert + 2 * CELL) { band.near = false; band.gone = t; }   // (well clear, so skirting the edge isn't leaving)
       else if (!band.near && d < K.alert) {
         const again = band.gone != null && t - band.gone < K.again, line = posts.flatMap(there).sort((a, b) => storm(a.position) - storm(b.position));
-        const who = again && line.find((o) => o !== band.spoke) || line[0];
+        const turns = !!K.crowd, next = turns || guard.loop && again ? ((band.line ?? -1) + 1) % (guard.lines?.length || 1) : again ? 1 : 0;   // (a Hayseed starts over if it's been away a while)
+        const words = guard.lines?.[next];
         band.near = true;
-        band.line = !again ? 0 : guard.loop ? (band.line + 1) % guard.lines.length : 1;   // (a Hayseed works through his lines and starts over)
-        const words = guard.lines?.[band.line];
-        if (words && !(K.crowd && bubbles.some((b) => b.el.textContent === words))) { band.spoke = who; shout(who, words); }   // (nor while another band's man is still saying it)
+        if (words && !(turns && (band.said || bubbles.some((b) => b.el.textContent === words)))) {   // (nor while another band's man is still saying it)
+          const who = (turns || again) && line.find((o) => o !== band.spoke) || line[0];
+          band.line = next; band.said = true; band.spoke = who; shout(who, words);
+        }
         if (again) for (const h of posts) if (h === home || storm(h) < K.alert) for (const o of there(h)) { o.userData.job.back = false; o.userData.job.until = t + 3; }
       }
     }
