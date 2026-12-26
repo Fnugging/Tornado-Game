@@ -5393,6 +5393,7 @@ land.cover=(()=>{
   const hash=(i,j,k)=>{const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return v-Math.floor(v);};
   const GRID=16,cells=new Map();   // the tufts by where they stand, so a brush only looks at those near it
   let list=null,mesh=null,box=null,replant=false;
+  let paved=()=>false;   // under a road drawn in the World Builder
   function collect(){   // before the first edit, while everything stands where it was built
     if(list)return;
     list=[];
@@ -5400,7 +5401,7 @@ land.cover=(()=>{
       g.getMatrixAt(i,m);
       if(!m.elements[5]&&!m.elements[0])continue;
       const x=m.elements[12],z=m.elements[14];
-      const t={g,i,x,z,m:m.clone(),y:m.elements[13]-land.surfaceY(x,z),cut:false,hidden:false,moved:false},k=Math.floor(x/GRID)+','+Math.floor(z/GRID);
+      const t={g,i,x,z,m:m.clone(),y:m.elements[13]-land.surfaceY(x,z),cut:false,paved:false,hidden:false,moved:false},k=Math.floor(x/GRID)+','+Math.floor(z/GRID);
       list.push(t);
       if(!cells.has(k))cells.set(k,[]);
       cells.get(k).push(t);
@@ -5427,6 +5428,12 @@ land.cover=(()=>{
   }
   return {
     collect,
+    roads(test){
+      if(!test&&!list)return;
+      collect();paved=test||(()=>false);
+      for(const t of list)t.paved=paved(t.x,t.z);
+      box=[-1e5,-1e5,1e5,1e5];this.flush();
+    },
     reset(){
       collect();
       for(const t of list)t.cut=false;
@@ -5446,7 +5453,7 @@ land.cover=(()=>{
       const [x0,z0,x1,z1]=box,dirty=new Set();box=null;
       for(const t of list){
         if(t.x<x0||t.x>x1||t.z<z0||t.z>z1)continue;
-        const hidden=t.cut||!!land.ponds?.near(t.x,t.z),y=land.surfaceY(t.x,t.z)+t.y,moved=Math.abs(y-t.m.elements[13])>1e-4;
+        const hidden=t.cut||t.paved||!!land.ponds?.near(t.x,t.z),y=land.surfaceY(t.x,t.z)+t.y,moved=Math.abs(y-t.m.elements[13])>1e-4;
         if(hidden===t.hidden&&!moved&&!t.moved)continue;
         m.copy(t.m);m.elements[13]=y;
         if(hidden)m.makeScale(0,0,0);
@@ -5460,7 +5467,7 @@ land.cover=(()=>{
       }
       let n=0;
       for(const {i,j,x,z} of planted.values()){
-        if(land.ponds?.near(x,z))continue;
+        if(land.ponds?.near(x,z)||paved(x,z))continue;
         const w=.85+.8*hash(i,j,4);
         mesh.setMatrixAt(n,m.compose(p.set(x,land.surfaceY(x,z)-.027,z),q.setFromAxisAngle(up,hash(i,j,5)*6.283),s.set(w,w*(.75+.5*hash(i,j,6)),w)));
         mesh.setColorAt(n,c.setHex(tints[Math.floor(hash(i,j,7)*tints.length)]));
@@ -5821,7 +5828,7 @@ function buildWorld() {
   seed=savedSeed;
   D.finalize();
   prepareBirds();
-  things.forEach((g,i)=>{g.userData.mapId="t"+i+":"+g.userData.type;});
+  things.forEach((g,i)=>{g.userData.mapId="t"+i+":"+g.userData.type;g.userData.grewAt=[g.position.x,g.position.z];});
   placeRoughneck();
 }
 
@@ -8322,7 +8329,7 @@ function steady(g) {
   if (Math.abs(r.x) > Math.PI / 2) r.set(r.x - Math.sign(r.x) * Math.PI, Math.PI - r.y, r.z - (Math.sign(r.z) || 1) * Math.PI);
   u.rx = r.x; u.rz = r.z;
 }
-const ANCHORED = new Set(['mobilehome']);   // these rock where they stand; the rest creep toward the funnel
+const ANCHORED = new Set(['gaspump', 'mobilehome']);   // these rock where they stand; the rest creep toward the funnel
 const VEHICLES = new Set(['tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'semi', 'stormchaser']);   // these creep only a little way (PHYS.nudge)
 // Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
 // and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
@@ -9785,6 +9792,7 @@ function clearDebris() {
 function resetEnvironment() {
   junctions([highway]);
   for(const m of customRoads.splice(0)){scene.remove(m);m.geometry.dispose();}
+  land.cover.roads(null);
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
   pulled.length = 0;
@@ -10138,6 +10146,28 @@ function shareFencePosts(items){
   }
   return changed;
 }
+// Roads drawn in the World Builder are kept clear like the highway: no grass comes up through them, and nothing the
+// generated map scattered there stays. Anything put or moved there by hand does, and so do people, animals and vehicles.
+const ROAD_LITTER=new Set(['deadtree','pine','boulder','fieldstone','hay']);   // (the large things that are only scenery)
+function clearRoads(){
+  if(!customRoads.length)return;
+  const B=8,cells=new Map(),key=(i,j)=>i*10000+j;
+  for(const r of customRoads)for(const p of r.geometry.userData.route){
+    const k=key(Math.floor(p.x/B),Math.floor(p.z/B));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);
+  }
+  const on=(x,z,gap)=>{
+    const i=Math.floor(x/B),j=Math.floor(z/B);
+    for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const p of cells.get(key(i+a,j+b))||[])if(Math.hypot(p.x-x,p.z-z)<gap)return true;
+    return false;
+  };
+  land.cover.roads((x,z)=>on(x,z,ROAD_HALF+.4));
+  for(let i=things.length-1;i>=0;i--){
+    const g=things[i],u=g.userData,{x,z}=g.position;
+    if(!u.grewAt||Math.hypot(u.grewAt[0]-x,u.grewAt[1]-z)>.01||u.home||(u.large&&!ROAD_LITTER.has(u.type))||!on(x,z,ROAD_HALF+(u.large?0:Math.min(u.r,2))))continue;
+    if(u.standing)releaseTree(g);
+    dropMesh(g);things.splice(i,1);
+  }
+}
 function playMap(items){
   junctions([highway]);
   if(!items.length)return;
@@ -10188,6 +10218,7 @@ function playMap(items){
       }
     });
     junctions([highway,...customRoads]);
+    clearRoads();
   }finally{seed=oldSeed;}
 }
 
