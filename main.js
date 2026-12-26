@@ -4,7 +4,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
@@ -13,6 +13,7 @@ import * as trailertrash from './trailertrash.js';
 import * as bumpkin from './bumpkin.js';
 import * as miner from './miner.js';
 import { tntGeometry, plungerGeometry } from './explosives.js';
+import { soggyBootGeometry } from './soggyboot.js';
 import * as drifter from './drifter.js';
 import * as chase from './stormchaser.js';
 import { makeCover } from './cover.js';
@@ -2870,13 +2871,10 @@ const TYPES = {
   // never on their own; they only feed the storm (NO_AMMO). The builds here are for the model viewer.
   lilypad: { req: 0, gain: 0.1, r: 0.45, noSpawn: true, build: () => lilyPad(seeded(77), 0, 0.08, 0, 0.5, 0, 0x6a7240) },
   cattail: { req: 0, gain: 0.015, r: 0.8, noSpawn: true, build: () => cattail(seeded(4421),0,0,1.2,true) },
-  // an old work boot (models.js): a sole, the foot lofted from toe cap to heel, an upright shaft open at the top;
-  // a pull tab and a strand of pond weed
+  // an old lace-up workboot that's been in a pond for years (soggyboot.js), one of three
   boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => {
-    const c = pick([0x7a5636, 0x8a6440, 0x5e4634]), V = (x, y, z) => new THREE.Vector3(x, y, z);
-    return [P(shape('boot', bootGeometry), c, 0, 0, 0, 1, 1, 1),
-      P('box', shade(c, 0.8), -0.149, 0.475, 0, 0.012, 0.05, 0.03),                                   // pull tab
-      rod('cyl6', 0x4e5e2e, V(-0.07, 0.44, 0.02), V(0.0, 0.6, 0.06), 0.009), rod('cyl6', 0x56682e, V(0.0, 0.6, 0.06), V(0.07, 0.53, 0.09), 0.008)];   // pond weed
+    const v = pick([0, 1, 2]);
+    return [P(shape(`soggyboot${v}`, () => soggyBootGeometry(v)), 0xffffff, 0, 0, 0, 1, 1, 1)];
   } },
   bike: { req: 0, gain: 2, r: 0.8, noSpawn: true, build: ()=>salvage('bike') },
   cart: { req: 0, gain: 2.5, r: 0.8, noSpawn: true, build: ()=>salvage('cart') },
