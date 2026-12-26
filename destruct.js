@@ -1,5 +1,6 @@
 import { Builder, tube } from './models.js';
 import * as THREE from 'three';
+import { signGeometry } from './crest.js';
 import { PIECES, PHYS, COLLAPSE_DUST, STURDY, PLANK_EACH, WIND_STRIP } from './config.js';
 
 // ---------- Destructible structures ----------
@@ -156,6 +157,7 @@ export const SHAPES = [
   { geo: 'trap', base: 'trap', fill: 0.75, make: () => TRAP.geometry },                             // a cone facet, cut off short
   { geo: 'taper', base: 'tbox', fill: 0.82, make: () => TAPER.geometry },                           // a leg narrowing to the top
   { geo: 'vcap', base: 'vcap', fill: 0.25, make: () => vcapPiece(VCAP).geometry },                    // a ridge cap bent over the peak
+  { geo: 'crest', base: 'crest', fill: 0.68, make: signGeometry },                                    // the fire lookout's sign (crest.js)
 ];
 export const shapeIndex = (geo) => Math.max(0, SHAPES.findIndex((s) => s.geo === (geo || 'box')));
 // where the curved pieces sit, for the builders: half their width, how far in and out they reach, at radius 1

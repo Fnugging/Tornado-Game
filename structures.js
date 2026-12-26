@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIGN } from './crest.js';
 import { VCAP, ARC, STAVE, HOOP, FIELDSTONES } from './destruct.js';
 import { HOUSE, PIECES } from './config.js';
 
@@ -1887,15 +1888,8 @@ export function lookout(rng, decay=.15, {feet=[0,0,0,0]}={}) {
     for(let j=-2;j<2;j++) panel('post',cream,j*.89,1.11,.086,2.22,.122,1.755,{sup:[wall]});
     panel('beam',green,0,2.245,span,.17,.165,1.74,{grp:'headers',sup:[wall],need:2});
   }
-  // Enamel forest service plaque on the front balustrade.
-  add('trim',cream,[0,H+.62,3.08],[.85,.86,.08],{name:'plaque',sup:['railpost0,0']});
-  add('trim',green,[0,H+.62,3.13],[.77,.78,.03],{sup:['plaque']});
-  for(let i=0;i<3;i++) for(const s of [-1,1]){
-    const w=.29-i*.06;
-    add('trim',cream,[s*w/2,H+.48+i*.14,3.16],[w,.14,.032],
-      {geo:'wedge',rot:[0,s>0?0:Math.PI,0],sup:['plaque']});
-  }
-  add('trim',cream,[0,H+.36,3.16],[.078,.11,.032],{sup:['plaque']});
+  // The lookout's crest on the front balustrade: a burning evergreen, the same as on the ranger's sleeve.
+  add('trim',0xffffff,[0,H+.66,3.05+SIGN.d/2],[SIGN.w,SIGN.h,SIGN.d],{geo:'crest',name:'plaque',sup:['railpost0,0']});
   // Raised-seam red tin roof. The gable boards are cut to the pitch.
   const eave=H+2.33, apex=eave+.61, slope=.61/1.78;
   for(const s of [-1,1]){

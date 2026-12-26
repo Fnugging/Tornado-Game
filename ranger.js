@@ -2,10 +2,12 @@
 // her own (shorter than the men's, narrower in the shoulder and wider in the hip) and a pair of binoculars on a strap round her neck.
 // This file has her shape and her animations; where she walks and looks is moveRanger() in main.js, with its numbers in RANGER (config.js).
 import * as THREE from 'three';
+import { CREST, SHIELD, crestArt } from './crest.js';
 import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, JOINTS, Skinned, one, mix, sculptor, blendVal, bend, tailor, skeleton } from './people.js';
 
 const SHIRT = [0x9a9ea3, 0x91959b, 0xa4a8ad, 0x767a81].map(hue), [SHIRTSEAM, BUTTON] = [0x666a71, 0x4c4f56].map(hue);
 const GREEN = [0x2f4232, 0x2a3c2d, 0x35493a, 0x212f24].map(hue), CREASE = hue(0x3f5544);
+const SNOW = hue(0xf0ece0);
 const [BELT, BELT2, BRASS, BRASS2] = [0x33221a, 0x271912, 0xd9ae4a, 0xa67e2c].map(hue);
 const [SKIN, SKIN2, FLUSH, LIP, LIP2] = [0xe4b18f, 0xd8a181, 0xdc7f6a, 0xc05f58, 0xcf7a6f].map(hue);
 const [EYE, INK, IRIS, IRIS2, TEETH, LASH, SHINE] = [0xf8f4ea, 0x15131a, 0x2f7fd0, 0x1d5796, 0xf7f1e4, 0x4a3222, 0xffffff].map(hue);
@@ -13,7 +15,6 @@ const HAIR = [0xe0b863, 0xd0a44f, 0xedcb7e, 0xb58a3e].map(hue), BROW = hue(0xa57
 const STRAW = [0xdfc594, 0xd5b984, 0xe7d0a4, 0xb99b66].map(hue), [BAND, BAND2] = [0x4a2f20, 0x38221a].map(hue);
 const [BOOT, BOOT2, BOOT3, SOLE, LACE] = [0x3b2820, 0x2e1f19, 0x4a342a, 0x191514, 0x8a3b2c].map(hue);
 const [BLACK, BLACK2, BLACK3, GLASS, GLASS2, STEEL] = [0x24262a, 0x1a1c1f, 0x33363b, 0x4f7f9c, 0x9cc7da, 0x8d9297].map(hue);
-const [PATCH, PATCH2, PINE, SNOW, SKY] = [0x7a3f22, 0xb4643a, 0x2d6a43, 0xf0ece0, 0x8fb7c6].map(hue);
 
 // ---- her skeleton: the same bones as the men's, in her own places. The binoculars hang from her chest on the `tool` bone ----
 const HUNG = [.176, 1.118, 0];   // where they hang
@@ -173,14 +174,12 @@ export function rangerGeometry() {
       rod([[.046, .921, .286], [.064, .908, .28], [.076, .893, .2685], [.08, .877, .2585], [.077, .864, .253], [.073, .856, .2515]].map(([x, y, z]) => [x, y, s * z]), [.012, .0118, .0104, .0106, .0092, .0045], one(hand), flesh, 10);
     }, (x, y, z) => [.016 + (x - .018) * .9, .885 + (y - .955) * .9, s * (.23 + (Math.abs(z) - .282) * .9)]);
   }
-  // the arrowhead patch on her left sleeve: a pine, a snowy peak and a green meadow, on brown
+  // the arrowhead patch on her left sleeve: the lookout's burning evergreen (crest.js)
   {
     const s = one('armL'), c = [.004, 1.292], P = (x, y, off) => { const k = clamp((1.34 - y) / .055, 0, 2), z = .171 + .0115 * k + .0505 * Math.sqrt(Math.max(.05, 1 - ((x - .001) / .0565) ** 2)); return at(x, y, -(z + off), s); }, out = V(0, 0, -1);
-    const shape = [[0, -.036], [.0105, -.022], [.0195, -.006], [.0245, .013], [.0235, .025], [.012, .0305], [0, .032]], O = [...shape, ...shape.slice(1, -1).reverse().map(([x, y]) => [-x, y])], n = O.length, e = (j, k, off) => P(c[0] + O[j % n][0] * k, c[1] + O[j % n][1] * k, off);
-    for (let j = 0; j < n; j++) { b.quad(e(j, 1, -.002), e(j + 1, 1, -.002), e(j + 1, 1, .003), e(j, 1, .003), PATCH, V(O[j][0], O[j][1], 0)); b.quad(e(j, 1, .003), e(j + 1, 1, .003), e(j + 1, .82, .0035), e(j, .82, .0035), PATCH2, out); b.quad(e(j, .82, .0035), e(j + 1, .82, .0035), e(j + 1, .42, .0037), e(j, .42, .0037), O[j][1] < 0 && O[(j + 1) % n][1] <= 0 ? PINE : PATCH, out); b.tri(P(...c, .0038), e(j, .42, .0037), e(j + 1, .42, .0037), O[j][1] < 0 && O[(j + 1) % n][1] <= 0 ? PINE : PATCH, out); }
-    const tri = (q, tone, off) => b.tri(...q.map(([x, y]) => P(c[0] + x, c[1] + y, off)), tone, out);
-    tri([[-.0135, -.001], [.016, -.001], [.004, .0155]], SKY, .0068); tri([[-.001, .0085], [.0095, .008], [.004, .0155]], SNOW, .0098);
-    for (const [y, w] of [[-.006, .0082], [.003, .0066], [.0115, .0046]]) tri([[-.0115 - w, y], [-.0115 + w, y], [-.0115, y + .013]], PINE, .0098 + y * .06);
+    const O = SHIELD, n = O.length, e = (j, k, off) => P(c[0] - O[j % n][0] * k, c[1] + O[j % n][1] * k, off);
+    for (let j = 0; j < n; j++) { b.quad(e(j, 1, -.002), e(j + 1, 1, -.002), e(j + 1, 1, .003), e(j, 1, .003), CREST.back, V(-O[j][0], O[j][1], 0)); b.quad(e(j, 1, .003), e(j + 1, 1, .003), e(j + 1, .82, .0035), e(j, .82, .0035), CREST.border, out); b.quad(e(j, .82, .0035), e(j + 1, .82, .0035), e(j + 1, .42, .0037), e(j, .42, .0037), CREST.back, out); b.tri(P(...c, .0038), e(j, .42, .0037), e(j + 1, .42, .0037), CREST.back, out); }
+    for (const { level, tone, tris } of crestArt()) for (const t of tris) b.tri(...t.map(([x, y]) => P(c[0] - x, c[1] + y, .0045 + .0018 * level)), tone, out);
   }
 
   // ---- the binoculars, hanging eyepieces up, and their strap ----
