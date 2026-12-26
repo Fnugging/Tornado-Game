@@ -2,7 +2,7 @@
 // This file has his shape and his animations (the skeleton is in people.js); what he does (pacing, spotting the storm, throwing) is
 // moveGuard() in main.js, with its numbers in MINER (config.js).
 // He is one mesh, 6 feet tall without the hat, facing +X, right hand on +Z, and costs a single draw call.
-import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, tailor } from './people.js';
+import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, tailor, trousers, legFrom, seatShare } from './people.js';
 
 const COVER = [0x54575c, 0x4d5055, 0x46494e, 0x3b3e42].map(hue);
 const [SEAM, THREAD, COAL, DUST, BELT, ZIP, ZIP2] = [0x33353a, 0x83878c, 0x1b1b1d, 0x2e2e30, 0x232325, 0x9a9fa3, 0xced3d5].map(hue);
@@ -35,7 +35,7 @@ const TRUNK = [
   [1.485, 0, .12, .134, .214, .84], [1.527, 0, .094, .108, .182, .9], [1.556, .002, .072, .082, .1, 1],
 ];
 const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
-const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
+const seatAt = (y, z, x) => { const k = seatShare(y, z, x); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 
 // a leg and an arm: [height, middle, front, back, middle to the side, half width]. The leg bags out over the boot top, then tucks in
 const LEG = [
@@ -57,7 +57,8 @@ const armAt = (S) => (y) => y > 1.1 ? mix('arm' + S, 'fore' + S, clamp((1.275 - 
 
 export function minerGeometry() {
   const b = new Skinned();
-  const { ring, loft, blob, bar, rod } = sculptor(b), { on, panel } = tailor(b, TRUNK, seatAt, SEAM);
+  let pants = null;
+  const { ring, loft, blob, bar, rod } = sculptor(b), { on, panel } = tailor(b, TRUNK, seatAt, SEAM, () => pants);
   const cloth = (p, i, k, dark = 0) => clothAt(COVER[clamp((fleck(i, k) < 4 ? 1 : fleck(i, k) > 8 ? 2 : 0) + (dark > .1 ? 1 : 0), 0, 3)], dark * .4);
   // a point on a limb given as rows like LEG: at height y, angle a round from the front (toward his outside), `off` out from it
   const limb = (rows, y, a, off, s, skin) => {
@@ -85,8 +86,14 @@ export function minerGeometry() {
   const patchwork = (tone) => (p) => lerp3(tone, clothAt(tone)(p), .5);
 
   // ---- body ----
-  loft(TRUNK.map(([y, cx, f, bk, w, sq]) => { const R = ring(y, cx, 0, f, bk, w, boneAt(y), 20, sq); for (const p of R.pts) p.s = seatAt(y, p.z); return R; }),
-    (p, i, k, n) => cloth(p, i, front(k, n) * 3 + (k > 9 ? 1 : 0), p.y < 1.2 && p.x > .05 ? .12 : 0), [true, true]);
+  const row = (y) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const A = TRUNK[i - 1], C = TRUNK[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
+  loft([row(1.02), ...TRUNK.slice(5)].map(([y, cx, f, bk, w, sq]) => { const R = ring(y, cx, 0, f, bk, w, boneAt(y), 20, sq); for (const p of R.pts) p.s = seatAt(y, p.z); return R; }),
+    (p, i, k, n) => cloth(p, i + 4, front(k, n) * 3 + (k > 9 ? 1 : 0), p.y < 1.2 && p.x > .05 ? .12 : 0), [false, true]);
+  // the seat and legs of his coveralls, in one piece: roomy, bunching into folds over the top of the boot
+  const rough = (y, a, seed) => y > .3 && y < .41 ? 1 + .055 * Math.sin(5 * a + y * 70 + seed) + .03 * Math.sin(3 * a - y * 110) : y < .7 && y > .41 ? 1 + .012 * Math.sin(4 * a + y * 40 + seed) : 1;
+  pants = trousers(b, { hips: [1.03, 1.005, .98, .955, .93, .9], hip: row, seat: seatAt, under: .065, legSq: .94, hipPaint: (p) => cloth(p, 1, 1), legPaint: (p, i, k, n, s) => i >= 17 ? COAL : i < 8 ? cloth(p, 1, 1) : cloth(p, i + (s > 0 ? 3 : 8), k, i > 12 && (i + k) % 3 === 0 ? .2 : 0),
+    leg: (s) => { const S = s > 0 ? 'R' : 'L', ls = legAt(S); return legFrom(LEG.map(([y, cx, f, bk, z, w]) => [y, cx, f, bk, w, y < .34 ? one('shin' + S) : ls(y), z]), .775, one('thigh' + S)); },
+    shape: (p, [y, cx, , , , , z], a, s) => { const seed = s > 0 ? 3 : 8, r = rough(y, a, seed); p.x = cx + (p.x - cx) * r; p.z = s * z + (p.z - s * z) * r; if (y > .3 && y < .4) p.y += .009 * Math.sin(4 * a + seed + y * 50); } });
   // the stripe round his chest and back
   {
     const at = (y, k, off) => {
@@ -115,8 +122,8 @@ export function minerGeometry() {
   }
   for (const s of [1, -1]) {
     const z = s * .092;
-    panel([[.872, z - .014, z + .014], [.888, z - .046, z + .046], [.93, z - .052, z + .052], [.982, z - .053, z + .053]], -1, .018, patchwork(COVER[3]));
-    stitch([[.976, z - .046], [.93, z - .045], [.896, z - .039], [.885, z], [.896, z + .039], [.93, z + .045], [.976, z + .046]], -1, .0185);
+    panel([[.888, z - .014, z + .014], [.902, z - .046, z + .046], [.920, z - .049, z + .049], [.938, z - .052, z + .052], [.960, z - .053, z + .053], [.982, z - .053, z + .053]], -1, .014, patchwork(COVER[3]));
+    stitch([[.977, z - .046], [.938, z - .045], [.908, z - .039], [.899, z], [.908, z + .039], [.938, z + .045], [.977, z + .046]], -1, .017);
     stitch([[1.4, s * .13], [1.33, s * .127]], -1, .003);
   }
   stitch(Array.from({ length: 9 }, (_, i) => [1.41, -.17 + i * .0425]), -1, .003);
@@ -145,15 +152,8 @@ export function minerGeometry() {
 
   for (const s of [1, -1]) {
     const S = s > 0 ? 'R' : 'L', shin = 'shin' + S, foot = 'foot' + S, hand = 'hand' + S, fore = 'fore' + S, ls = legAt(S), as = armAt(S), seed = s > 0 ? 3 : 8;
-    // ---- leg: roomy, bunching into folds over the top of the boot ----
-    const LN = 14, rough = (y, a) => y > .3 && y < .41 ? 1 + .055 * Math.sin(5 * a + y * 70 + seed) + .03 * Math.sin(3 * a - y * 110) : y < .7 && y > .41 ? 1 + .012 * Math.sin(4 * a + y * 40 + seed) : 1;
-    loft(LEG.map(([y, cx, f, bk, z, w]) => {
-      const R = ring(y, cx, s * z, f, bk, w, y < .34 ? one(shin) : ls(y), LN, .94);
-      R.pts.forEach((p, k) => { const a = (k + .5) / LN * TAU, r = rough(y, a); p.x = cx + (p.x - cx) * r; p.z = s * z + (p.z - s * z) * r; if (y > .3 && y < .4) p.y += .009 * Math.sin(4 * a + seed + y * 50); });
-      return R;
-    }), (p, i, k) => i >= 14 ? COAL : cloth(p, i + seed, k, i > 9 && (i + k) % 3 === 0 ? .2 : 0), [false, false]);
     // the stripe just below the knee
-    hoop(.418, .488, LN, (y, k, off) => { const a = (k + .5) / LN * TAU, f = (v) => Math.sign(v) * Math.abs(v) ** .94; let i = 1; while (i < LEG.length - 1 && LEG[i][0] > y) i++; const A = LEG[i - 1], C = LEG[i], h = clamp((A[0] - y) / (A[0] - C[0]), 0, 1), [, cx, fr, bk, z, w] = A.map((v, j) => v + (C[j] - v) * h), co = f(Math.cos(a)), si = f(Math.sin(a)), g = off + (off ? .0015 : 0); const p = V(cx + co * ((co > 0 ? fr : bk) + g), y, s * z + si * (w + g)); p.s = ls(y); return p; }, [.004, s * .103]);
+    hoop(.418, .488, pants.turns.length, (y, k, off) => { const a = pants.turns[k], f = (v) => Math.sign(v) * Math.abs(v) ** .94; let i = 1; while (i < LEG.length - 1 && LEG[i][0] > y) i++; const A = LEG[i - 1], C = LEG[i], h = clamp((A[0] - y) / (A[0] - C[0]), 0, 1), [, cx, fr, bk, z, w] = A.map((v, j) => v + (C[j] - v) * h), co = f(Math.cos(a)), si = f(Math.sin(a)), g = off + (off ? .0015 : 0); const p = V(cx + co * ((co > 0 ? fr : bk) + g), y, s * z + si * (w + g)); p.s = ls(y); return p; }, [.004, s * .103]);
 
     // ---- big rubber boot: a wide shaft with a rolled top, creased at the ankle, a rand, and a deep-lugged sole ----
     const fz = s * .11, fs = one(foot), B = (y, x, f, bk, w, sk) => ring(y, x, fz, f, bk, w, sk, 16, .95);

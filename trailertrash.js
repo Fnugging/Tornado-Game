@@ -2,7 +2,7 @@
 // This file has his shape and his animations (the skeleton is in people.js); what he does is moveGuard() and updateGas() in main.js,
 // with its numbers in TRAILERTRASH (config.js).
 import * as THREE from 'three';
-import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, tailor, blendVal, keyed, bend } from './people.js';
+import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, tailor, trousers, legFrom, seatShare, blendVal, keyed, bend } from './people.js';
 
 const [TAN, TAN2, TAN3, FLUSH] = [0xb9764c, 0xa8683f, 0x955a35, 0xb8503c].map(hue);
 const [HAIR, HAIR2, HAIR3, ROOT] = [0xe0b95a, 0xc99d42, 0xf0d282, 0xa67c34].map(hue);
@@ -25,7 +25,7 @@ const TRUNK = [
 ];
 const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
 // the seat of his sweatpants goes with each leg, more so lower down and further out
-const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
+const seatAt = (y, z, x) => { const k = seatShare(y, z, x); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 
 // his arms, shoulder to wrist: [height, middle, front, back, out, half width]
 const ARM = [[1.531, 0, .032, .034, .19, .038], [1.517, 0, .049, .051, .2, .051], [1.482, 0, .061, .063, .211, .057], [1.432, 0, .064, .065, .222, .057], [1.352, .003, .06, .061, .236, .055], [1.3, .004, .057, .057, .245, .052],
@@ -41,7 +41,8 @@ const tanned = (p, i, k) => fleck(i, k) < 4 ? TAN2 : TAN;
 const shoe = (p, i, k) => lerp3(fleck(i, k) < 4 ? SHOE2 : SHOE, SCUFF, clamp((patch(V(p.x * 2, p.y * 2, p.z * 2), 6) - .33) * 2 + (.055 - p.y) * 9, 0, .8));
 
 export function trailertrashGeometry() {
-  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on } = tailor(b, TRUNK, seatAt, HEM);
+  let pants = null;
+  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on } = tailor(b, TRUNK, seatAt, HEM, () => pants);
   const box = (c, u, v, s) => ({ c, pts: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => { const p = c.clone().addScaledVector(u, i).addScaledVector(v, j); p.s = s; return p; }) });
   const at = (x, y, z, s) => { const p = V(x, y, z); p.s = s; return p; };
   const row = (y) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const A = TRUNK[i - 1], C = TRUNK[i], k = (y - A[0]) / (C[0] - A[0]); return A.map((v, j) => v + (C[j] - v) * k); };
@@ -93,19 +94,22 @@ export function trailertrashGeometry() {
   }
 
   // ---- sweatpants: an elastic waistband under the belly, a drawstring, and a yellow stripe down each side ----
-  loft([shell(.79, .002), shell(.835, .004), shell(.89, .006), shell(.95, .01), shell(.975, .012), shell(.978, .016), shell(1.01, .014), shell(1.013, .002)],
-    (p, i, k) => i === 6 ? (k % 2 ? GREEN[2] : GREEN[1]) : i > 6 || i === 5 ? GREEN[3] : (q) => sweats(q, i, k), [true, false]);
-  for (const s of [1, -1]) rod([[0, .004], [.993, .012], [.95, .02], [.905, s > 0 ? .03 : .018]].slice(1).map(([y, z]) => { const p = on(y, s * z, 1, .021); return [p.x, p.y, p.z]; }), [.0042, .0036, .0042], one('hips'), () => CORD, 4);
+  loft([shell(.976, .008), shell(.978, .017), shell(1.01, .014), shell(1.013, .002)], (p, i, k) => i === 2 ? (k % 2 ? GREEN[2] : GREEN[1]) : GREEN[3], [false, false]);
+  // (seat and legs in one piece: baggy, and gathered at the ankle)
+  const legRows = (s) => { const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S; return legFrom([
+    [.81, .004, .128, .138, .106, one(thigh), .109], [.7, .006, .12, .124, .104, one(thigh), .107],
+    [.6, .007, .112, .111, .1, mix(thigh, shin, .15), .102], [.555, .012, .114, .102, .099, mix(thigh, shin, .35), .102], [.515, .014, .113, .097, .098, mix(thigh, shin, .55), .102], [.465, .007, .106, .103, .097, mix(thigh, shin, .85), .102],
+    [.38, 0, .101, .112, .098, one(shin), .104], [.28, 0, .1, .111, .1, one(shin), .108], [.215, .002, .105, .114, .104, one(shin), .111], [.175, .002, .108, .116, .106, mix(shin, foot, .12), .112], [.14, .002, .09, .096, .088, mix(shin, foot, .2), .11],
+    [.155, .002, .05, .054, .052, mix(shin, foot, .2), .109]], .775, one(thigh)); };
+  pants = trousers(b, { hips: [.977, .95, .925, .9], hip: (y) => { const [, cx, f, bk, w, sq] = row(y); return [y, cx, f + .011, bk + .011, w + .011, sq]; }, seat: seatAt, under: .065, cap: true, leg: legRows,
+    hipPaint: (p, i, k) => (q) => sweats(q, 1, 1), legPaint: (p, i, k, n, s) => i > 15 ? GREEN[3] : (q) => i < 8 ? sweats(q, 1, 1) : sweats(q, i + (s > 0 ? 3 : 8), k) });
+  for (const s of [1, -1]) rod([[0, .004], [.993, .012], [.95, .02], [.905, s > 0 ? .03 : .018]].slice(1).map(([y, z]) => { const p = on(y, s * z, 1, y > .977 ? .021 : .0085); return [p.x, p.y, p.z]; }), [.0042, .0036, .0042], one('hips'), () => CORD, 4);
 
   for (const s of [1, -1]) {
     const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, arm = 'arm' + S, fore = 'fore' + S, hand = 'hand' + S;
-    // ---- leg: baggy, and gathered at the ankle ----
-    const LEG = [
-      [.955, 0, .118, .134, .09, mix('hips', thigh, .35), .104], [.89, .004, .132, .148, .102, mix('hips', thigh, .65), .106], [.81, .004, .128, .138, .106, one(thigh), .109], [.7, .006, .12, .124, .104, one(thigh), .107],
-      [.6, .007, .112, .111, .1, mix(thigh, shin, .15), .102], [.555, .012, .114, .102, .099, mix(thigh, shin, .35), .102], [.515, .014, .113, .097, .098, mix(thigh, shin, .55), .102], [.465, .007, .106, .103, .097, mix(thigh, shin, .85), .102],
-      [.38, 0, .101, .112, .098, one(shin), .104], [.28, 0, .1, .111, .1, one(shin), .108], [.215, .002, .105, .114, .104, one(shin), .111], [.175, .002, .108, .116, .106, mix(shin, foot, .12), .112], [.14, .002, .09, .096, .088, mix(shin, foot, .2), .11]];
-    loft([...LEG.map(([y, x, f, bk, w, sk, z]) => ring(y, x, s * z, f, bk, w, sk, 10, .9)), ring(.155, .002, s * .109, .05, .054, .052, mix(shin, foot, .2), 10, .9)], (p, i, k) => i > 12 ? GREEN[3] : (q) => sweats(q, i + (s > 0 ? 3 : 8), k), [false, true]);
-    const seam = [...[1.008, .97, .93].map((y) => { const [, cx, , , w] = row(y); return [y, cx, w + .013, seatAt(y, s * w), 0]; }), ...LEG.slice(1, 12).map(([y, x, , , w, sk, z]) => [y, x, w, sk, z])].map(([y, x, w, sk, z]) => [-.021, 0, .021].map((d) => at(x + d, y, s * (z + w + (d ? .0035 : .007)), sk)));
+    // ---- the stripe down his leg ----
+    const LEG = legRows(s);
+    const seam = [...[1.008, .979].map((y) => { const [, cx, , , w] = row(y); return [-.021, 0, .021].map((d) => at(cx + d, y, s * (w + (d ? .0165 : .02)), seatAt(y, s * w))); }), ...[.972, .95, .925, .9, .88, .86, .84, .82, .8, .78].map((y) => [-.021, 0, .021].map((d) => pants.beside(.004 + d, y, s, d ? .003 : .0045))), ...LEG.slice(1, 10).map(([y, x, , , w, sk, z]) => [-.021, 0, .021].map((d) => at(x + d, y, s * (z + w + (d ? .0035 : .007)), sk)))];
     for (let i = 1; i < seam.length; i++) for (const j of [0, 1]) b.quad(seam[i - 1][j], seam[i - 1][j + 1], seam[i][j + 1], seam[i][j], fleck(i, j) < 4 ? YELLOW2 : YELLOW, V(0, 0, s));
 
     // ---- 1980s tennis shoe: grubby white leather with a black slash, laces, and a thick pale sole ----
