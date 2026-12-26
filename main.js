@@ -466,13 +466,26 @@ function bake(parts) {
     const g = BASE[p.geo], A = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;   // C: the shape's own tones (models.js)
     if (p.m) m.copy(p.m); else m.compose(p.pos, p.quat, p.scale);   // m: a ready-made matrix (planted rocks lean, which pos/quat/scale can't)
     nm.getNormalMatrix(m);
+    // (worked straight on the numbers: the same sums as applyMatrix4, applyMatrix3 and normalize, without the calls)
+    const P = A.array, Q = N.array, c = p.color, e = m.elements, f = nm.elements, tones = C && !p.plain;
+    const flat = (a) => a.isBufferAttribute && !a.normalized && a.itemSize === 3;
+    if (flat(A) && flat(N)) for (let i = 0, k = o; i < A.count; i++, k += 3) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      pos[k] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+      pos[k + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+      pos[k + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      const u = Q[i * 3], s = Q[i * 3 + 1], t = Q[i * 3 + 2];
+      const nx = f[0] * u + f[3] * s + f[6] * t, ny = f[1] * u + f[4] * s + f[7] * t, nz = f[2] * u + f[5] * s + f[8] * t;
+      const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      nor[k] = nx * l; nor[k + 1] = ny * l; nor[k + 2] = nz * l;
+    }
+    else for (let i = 0, k = o; i < A.count; i++, k += 3) {
+      v.fromBufferAttribute(A, i).applyMatrix4(m).toArray(pos, k);
+      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().toArray(nor, k);
+    }
     for (let i = 0; i < A.count; i++, o += 3) {
-      v.fromBufferAttribute(A, i).applyMatrix4(m);
-      pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
-      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
-      if (C && !p.plain) { col[o] = p.color.r * C.getX(i); col[o + 1] = p.color.g * C.getY(i); col[o + 2] = p.color.b * C.getZ(i); }
-      else { col[o] = p.color.r; col[o + 1] = p.color.g; col[o + 2] = p.color.b; }
+      if (tones) { col[o] = c.r * C.getX(i); col[o + 1] = c.g * C.getY(i); col[o + 2] = c.b * C.getZ(i); }
+      else { col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b; }
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -6966,11 +6979,23 @@ function inPond(p, x, z, margin = 0) {
     // (thousands of ponds are measured before all have found room, so each oval's distances across the grid are worked out
     // once. The sums must stay exactly these: a different last digit would move the ponds, and the map edits by them.)
     const at = []; for (let v = -ext; v <= ext; v += step) at.push(v);
-    const m = at.length, ovals = blobs.map(([bx, bz, sx, sz]) => [Float64Array.from(at, (x) => ((x - bx) / sx) ** 2), Float64Array.from(at, (z) => ((z - bz) / sz) ** 2)]);
+    const m = at.length, inside = (v, b, s) => ((v - b) / s) ** 2;
     let n = 0;
     for (let i = 0; i < m; i++) {
-      const near = ovals.filter(([X]) => X[i] <= 1);
-      if (near.length) for (let j = 0; j < m; j++) for (let k = 0; k < near.length; k++) if (near[k][0][i] + near[k][1][j] <= 1) { n++; break; }
+      // each oval covers one unbroken run of this row: find its two ends, then count what the runs cover together
+      const runs = [];
+      for (const [bx, bz, sx, sz] of blobs) {
+        const X = inside(at[i], bx, sx);
+        if (X > 1) continue;
+        const wet = (j) => j >= 0 && j < m && X + inside(at[j], bz, sz) <= 1, half = Math.sqrt(1 - X) * sz;
+        let a = Math.max(0, Math.floor((bz - half + ext) / step) - 1), b = Math.min(m - 1, Math.ceil((bz + half + ext) / step) + 1);
+        while (a <= b && !wet(a)) a++;
+        while (b >= a && !wet(b)) b--;
+        if (a <= b) runs.push([a, b]);
+      }
+      runs.sort((p, q) => p[0] - q[0]);
+      let end = -1;
+      for (const [a, b] of runs) if (b > end) { n += b - Math.max(a, end + 1) + 1; end = b; }
     }
     return n * step * step;
   };

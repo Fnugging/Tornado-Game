@@ -46,10 +46,17 @@ const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const fract = (v) => v - Math.floor(v);
 const hash2 = (x, z) => fract(Math.sin(x * 127.1 + z * 311.7) * 43758.5453);
 // smooth value noise, 0..1
+const corners = new Float64Array(8192 * 6).fill(NaN);
 function noise(x, z) {
   const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
   const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
-  const a = hash2(xi, zi), b = hash2(xi + 1, zi), c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
+  // (neighbouring spots share the same four corners, so the last ones worked out are kept)
+  const k = (Math.imul(xi, 73856093) ^ Math.imul(zi, 19349663)) & 8191, at = k * 6;
+  if (corners[at] !== xi || corners[at + 1] !== zi) {
+    corners[at] = xi; corners[at + 1] = zi;
+    corners[at + 2] = hash2(xi, zi); corners[at + 3] = hash2(xi + 1, zi); corners[at + 4] = hash2(xi, zi + 1); corners[at + 5] = hash2(xi + 1, zi + 1);
+  }
+  const a = corners[at + 2], b = corners[at + 3], c = corners[at + 4], d = corners[at + 5];
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 const ridged = (x, z) => 1 - Math.abs(2 * noise(x, z) - 1);
@@ -237,15 +244,24 @@ for (let s = -CUT_IN; s <= RAIL_LEN + CUT_IN; s += RAIL_STEP) {
   RAIL_BOX.x0 = Math.min(RAIL_BOX.x0, p.x); RAIL_BOX.x1 = Math.max(RAIL_BOX.x1, p.x);
   RAIL_BOX.z0 = Math.min(RAIL_BOX.z0, p.z); RAIL_BOX.z1 = Math.max(RAIL_BOX.z1, p.z);
 }
+// (the points round each square, gathered the first time it's asked about, in the order the grid gives them)
+const railNearby = new Map();
+function railPoints(cx, cz) {
+  const key = cx * 4096 + cz;
+  let near = railNearby.get(key);
+  if (near === undefined) {
+    const r = Math.ceil(RAIL_FAR / RG), all = [];
+    for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) { const pts = railGrid.get(i * 4096 + j); if (pts) for (const v of pts) all.push(v); }
+    railNearby.set(key, near = all.length ? Float64Array.from(all) : null);
+  }
+  return near;
+}
 export function railDist(x, z) {
   if (x < RAIL_BOX.x0 - RAIL_FAR || x > RAIL_BOX.x1 + RAIL_FAR || z < RAIL_BOX.z0 - RAIL_FAR || z > RAIL_BOX.z1 + RAIL_FAR) return Infinity;
-  const cx = Math.floor(x / RG), cz = Math.floor(z / RG), r = Math.ceil(RAIL_FAR / RG);
+  const pts = railPoints(Math.floor(x / RG), Math.floor(z / RG));
+  if (!pts) return Infinity;
   let best = RAIL_FAR * RAIL_FAR;
-  for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) {
-    const pts = railGrid.get(i * 4096 + j);
-    if (!pts) continue;
-    for (let k = 0; k < pts.length; k += 2) { const d = (pts[k] - x) ** 2 + (pts[k + 1] - z) ** 2; if (d < best) best = d; }
-  }
+  for (let k = 0; k < pts.length; k += 2) { const d = (pts[k] - x) ** 2 + (pts[k + 1] - z) ** 2; if (d < best) best = d; }
   return best < RAIL_FAR * RAIL_FAR ? Math.sqrt(best) : Infinity;
 }
 // Ground height anywhere in the world (with the cuttings dug where the railway and the road run into the hills).
@@ -391,14 +407,18 @@ ROAD_PTS.forEach((p, i) => {
   if (!roadGrid.has(key)) roadGrid.set(key, []);
   roadGrid.get(key).push(i);
 });
+// (the points round each square are gathered the first time it's asked about, in the order the grid gives them)
+const roadNearby = new Map();
 export function roadNear(x, z) {
-  const cx = Math.floor(x / RDG), cz = Math.floor(z / RDG), r = Math.ceil(ROAD_FAR / RDG);
-  let best = ROAD_FAR * ROAD_FAR, bi = -1;
-  for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) {
-    const ids = roadGrid.get(i * 4096 + j);
-    if (!ids) continue;
-    for (const k of ids) { const p = ROAD_PTS[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = k; } }
+  const cx = Math.floor(x / RDG), cz = Math.floor(z / RDG), key = cx * 4096 + cz;
+  let ids = roadNearby.get(key);
+  if (ids === undefined) {
+    const r = Math.ceil(ROAD_FAR / RDG), all = [];
+    for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) { const some = roadGrid.get(i * 4096 + j); if (some) all.push(...some); }
+    roadNearby.set(key, ids = all.length ? all : null);
   }
+  let best = ROAD_FAR * ROAD_FAR, bi = -1;
+  if (ids) for (const k of ids) { const p = ROAD_PTS[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = k; } }
   return bi < 0 ? { d: Infinity, p: null } : { d: Math.sqrt(best), p: ROAD_PTS[bi] };
 }
 export const roadDist = (x, z) => roadNear(x, z).d;
