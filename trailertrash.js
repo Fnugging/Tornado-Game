@@ -138,19 +138,21 @@ export function trailertrashGeometry() {
     }
     finger(s > 0 ? [[.045, .925, .282], [.062, .895, .244], [.062, .863, .22], [.058, .834, .218]] : [[.05, .925, .286], [.078, .9, .272], [.08, .872, .264], [.07, .853, .26]], .0115);
 
-    // ---- tattoos, inked onto the outside of the upper arm: points are [across, up] in centimetres from its middle ----
-    const Y0 = 1.392, inked = ([u, v], off) => {
+    // ---- tattoos, inked onto the upper arm: points are [round, up] in centimetres from the middle of its outside ----
+    const Y0 = 1.392, round = (u) => Math.PI / 2 - .3 - u * .01 / .06, inked = ([u, v], off) => {
       const y = Y0 + v * .01; let i = 1; while (i < ARM.length - 1 && ARM[i][0] > y) i++;
-      const A = ARM[i - 1], C = ARM[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1), [, x, f, bk, z, w] = A.map((q, j) => q + (C[j] - q) * k), a = Math.PI / 2 - .3 - u * .01 / .06;
-      return at(x + Math.cos(a) * ((Math.cos(a) > 0 ? f : bk) + off), y, s * (z + Math.sin(a) * (w + off)), one(arm));
+      const A = ARM[i - 1], C = ARM[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1), [, x, f, bk, z, w] = A.map((q, j) => q + (C[j] - q) * k), a = round(u);
+      // (on the flat between two of the arm's twelve corners, as ring() sets them)
+      const g = a / TAU * 12 - .5, n = Math.floor(g), [P, Q] = [n, n + 1].map((j) => { const h = (j + .5) / 12 * TAU, pw = (q) => Math.sign(q) * Math.abs(q) ** .95, co = pw(Math.cos(h)), si = pw(Math.sin(h)); return [co * (co > 0 ? f : bk), si * w]; });
+      return at(x + P[0] + (Q[0] - P[0]) * (g - n) + Math.cos(a) * off, y, s * (z + P[1] + (Q[1] - P[1]) * (g - n) + Math.sin(a) * off), one(arm));
     };
     const ink = (line, off, tone) => {
-      const flat = line.map(([x, y]) => new THREE.Vector2(x, y)), out = V(.3, 0, s);
+      const flat = line.map(([x, y]) => new THREE.Vector2(x, y));
       const cut = (p, q, r, n) => {
         const e = [[p, q, r], [q, r, p], [r, p, q]].sort((a, c) => c[0].distanceTo(c[1]) - a[0].distanceTo(a[1]))[0];
-        if (n && e[0].distanceTo(e[1]) > 2.4) { const m = e[0].clone().add(e[1]).multiplyScalar(.5); cut(e[0], m, e[2], n - 1); cut(m, e[1], e[2], n - 1); } else b.tri(...[p, q, r].map((v) => inked([v.x, v.y], off)), tone, out);
+        if (n && e[0].distanceTo(e[1]) > 1.9) { const m = e[0].clone().add(e[1]).multiplyScalar(.5); cut(e[0], m, e[2], n - 1); cut(m, e[1], e[2], n - 1); } else b.tri(...[p, q, r].map((v) => inked([v.x, v.y], off)), tone, V(Math.cos(round((p.x + q.x + r.x) / 3)), 0, s * Math.sin(round((p.x + q.x + r.x) / 3))));
       };
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(flat, [])) cut(flat[i], flat[j], flat[k], 3);
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(flat, [])) cut(flat[i], flat[j], flat[k], 5);
     };
     if (s < 0) {   // left: a red heart, an arrow through it on the slant
       const heart = Array.from({ length: 22 }, (_, i) => { const a = i / 22 * TAU, q = Math.sin(a); return [16 * q ** 3, 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)]; });
@@ -159,12 +161,16 @@ export function trailertrashGeometry() {
       for (const [a0, a1] of [[-5.4, -1.5], [1.5, 4.6]]) ink([along(a0, -.2), along(a1, -.2), along(a1, .2), along(a0, .2)], .0095, SHAFT);
       ink([along(4.3, -1), along(6.2, 0), along(4.3, 1), along(4.7, 0)], .0095, SHAFT);
       for (const w of [1, -1]) for (const a of [-5.6, -4.8]) ink([along(a, w * .15), along(a + .55, w * .15), along(a - .25, w * 1.15), along(a - .8, w * 1.15)], .0095, SHAFT);
-    } else {   // right: black tribal blades, curling round each other
-      for (const line of [
-        [[-3.4, 4.6], [-1.6, 3.9], [-.4, 2.6], [0, .9], [-.6, -.6], [-.9, .8], [-1.6, 2.2], [-2.6, 3.3]], [[3.6, 4.9], [1.9, 4.5], [.7, 3.2], [.5, 1.5], [1.2, .2], [1.3, 1.7], [2, 3.1], [2.8, 4]],
-        [[-3.6, 1.9], [-2.3, 1.2], [-1.8, -.2], [-2.2, -1.7], [-3.5, -2.8], [-2.9, -1.4], [-2.8, .1], [-3, 1]], [[3.7, 1.8], [2.6, .8], [2.3, -.7], [2.9, -2.2], [4, -3], [3.5, -1.5], [3.3, 0]],
-        [[-1.3, -1.2], [.2, -.5], [1.7, -1], [2, -2.4], [1.1, -3.7], [-.1, -4.9], [.4, -3.4], [.9, -2.3], [.6, -1.6], [-.2, -1.6]], [[-1.4, -2.1], [-.4, -2.2], [-.5, -3], [-1.4, -4.1], [-2.6, -4.6], [-1.8, -3.5]],
-      ]) ink(line, .0035, INK);
+    } else {   // right: a black tribal band right round the arm: fangs crossing over a strand that loops from one to the next
+      const TURNS = 4, STEP = TAU * 6 / TURNS, curve = (pts) => new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints((pts.length - 1) * 2);
+      const blades = [   // each from tip to tip along its upper edge, and back along its lower one
+        [[[-2.5, 3.2], [-1.6, 1.75], [-.4, .85], [.9, .35], [2.6, -.4], [5.1, -2]], [[5.1, -2], [3.1, -2.45], [1, -2.3], [-.8, -1.35], [-2, .5], [-2.5, 3.2]]],   // the fang
+        [[[-1.9, 1.7], [-1, 2.75], [.6, 3.4], [2.8, 3.25]], [[2.8, 3.25], [1.2, 2.45], [-.1, 1.75], [-1, .9], [-1.9, 1.7]]],   // the crescent behind it
+        [[[-.5, .1], [.6, .75], [1.8, 1.3], [2.8, 2], [3.5, 2.85], [4.4, 3.4], [6, 3.5]], [[6, 3.5], [5.2, 2.6], [4.7, 1.2], [3.9, .1], [2.6, -.65], [.9, -1], [-.5, .1]]],   // the strand, rising to a hooked spike
+        [[[3.2, 1.7], [5.1, 2.1], [6.9, 1.4], [8.6, -.2]], [[8.6, -.2], [7, -.1], [5.8, .55], [4.4, .6], [3.2, 1.7]]],   // looping over to the next fang
+        [[[3.3, .6], [4.9, -.2], [6.2, -1.05], [8.2, -1.25], [10.2, -1.3]], [[10.2, -1.3], [8.4, -2.75], [6.1, -2.5], [4.3, -1.3], [3.3, .6]]],   // and under
+      ];
+      for (let n = 0; n < TURNS; n++) blades.forEach(([up, down], k) => ink([...curve(up).slice(0, -1), ...curve(down).slice(0, -1)].map((p) => [p.x + n * STEP - 3, p.y]), .0035 + k * .0008, INK));
     }
   }
 
