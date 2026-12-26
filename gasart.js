@@ -1,4 +1,4 @@
-// The gas station's one-piece parts (gasstation.js puts them up): the round signs (blank until there's a logo), the neon OPEN
+// The gas station's one-piece parts (gasstation.js puts them up): the lightning bolt logo and the signs it's part of, the neon OPEN
 // sign and its chain, the window bars, the stickered door glass, the scratched kick plate, the drums, the stained awning, and the
 // roadside sign's rusty post and crumbling footing. Each is one shape with its colours on its faces, so it comes off as one piece.
 // They're drawn in metres round their own middle, then scaled into a unit box, as destruct.js draws its pieces.
@@ -45,20 +45,21 @@ function box(b, hex, [x, y, z], [w, h, d]) {
 const circle = (r, n, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(a0 + i / n * TAU), y + r * Math.sin(a0 + i / n * TAU)]);
 const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos(a) - v * Math.sin(a)), y + k * (u * Math.sin(a) + v * Math.cos(a))]);
 
-// ---- the station's round sign: blank for now, blue above and red below, until there's a logo to go on it (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
+// ---- the logo: white above and blue below, with a red lightning bolt lying between them, its points touching the ring on each side (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
+const BOLT = [[-1, 0], [.2, .36], [.07, .085], [1, 0], [-.2, -.36], [-.07, -.085]];   // (in radii of the disc)
 // the badge: radius R, its middle at (x, y), standing from z0 out to z1
 function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false } = {}) {
-  const d = z1 - z0, ring = circle(R, n, x, y), rim = circle(R * .94, n, x, y), field = circle(R * .885, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
+  const d = z1 - z0, ring = circle(R, n, x, y), field = circle(R * .925, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
   const f0 = z0 + d * .88, f1 = z0 + d * .92;   // the field, and the rim just proud of it
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, up = i < n / 2;
     b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(NAVY, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
-    b.quad(P(ring[i], f1), P(ring[j], f1), P(rim[j], f1), P(rim[i], f1), tone(NAVY), out);
-    b.quad(P(rim[i], f1), P(rim[j], f1), P(field[j], f1), P(field[i], f1), tone(IVORY, 2.6), out);
-    b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(IVORY, .6), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
+    b.quad(P(ring[i], f1), P(ring[j], f1), P(field[j], f1), P(field[i], f1), tone(NAVY), out);
+    b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(NAVY), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
     if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(NAVY, .8), facing(at, 0, 0, -1));
-    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), tone(up ? BLUE : RED, 1.7), out);
+    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? [4, 4, 4] : tone(BLUE, 1.7), out);
   }
+  flat(b, BOLT.map(([u, v]) => [x + u * R * .925, y + v * R * .925]), tone(RED, 2), f0 + d * .08, at);
 }
 // ---- the store's tall sign: a blue slab with a red face, 24 Hours on it, and the round sign standing clear at the top; all one piece ----
 export const PYLON = { size: [1.78, 2.9, 1.15], at: [-.574, 4.4, 2.75] };

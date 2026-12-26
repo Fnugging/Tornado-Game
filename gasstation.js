@@ -3,7 +3,7 @@
 // the object's own space: metres, y up, the front +z; kinds from PIECES in config.js; support pointing downwards):
 //   gasStore   the store: a board-sided shop on a slab, a false front over the road, a display window and a door
 //   gasCanopy  the roof over the pumps, on two posts on a concrete island
-//   gasSign    the tall roadside sign on its pole: a round sign, and a GAS board
+//   gasSign    the tall roadside sign on its pole: the lightning bolt logo, and a GAS board
 // The pumps, the ice freezer and the tires are one-piece things (TYPES in main.js).
 import * as THREE from 'three';
 import { roadNear, ROAD_HALF } from './world.js';
