@@ -187,6 +187,7 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
     if (pose.hold && grabs[i]) { world[i].multiplyMatrices(world[B.chest], grabs[i]); if (i === B.tool && u.armed === false) world[i].scale(_s.set(1e-4, 1e-4, 1e-4)); bones[i].copy(world[i]).multiply(_m.makeTranslation(-J[i][2][0], -J[i][2][1], -J[i][2][2])); continue; }
     _m.makeRotationFromEuler(turn[i]).setPosition(K.offset[i]);
     if (i === B.tool && pose.toolMove) { _m.elements[12] += pose.toolMove[0]; _m.elements[13] += pose.toolMove[1]; }   // (carried to somewhere else on what it hangs from)
+    if (i === B.gripR && pose.strapMove) { _m.elements[12] += pose.strapMove[0]; _m.elements[13] += pose.strapMove[1]; }
     if (i === B.tool && !shown) _m.scale(_s.set(1e-4, 1e-4, 1e-4));
     if (i === B.tool && pose.aim !== undefined) {   // (held at this angle whatever the arm does)
       _s.setFromMatrixPosition(_m).applyMatrix4(world[p]); const q = u.armed === false ? 1e-4 : 1;

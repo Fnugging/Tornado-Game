@@ -1,6 +1,7 @@
 // The Lonely Lookout: the ranger who lives at the top of the fire lookout, watching for smoke. She's no enemy. She has a skeleton of
 // her own (shorter than the men's, narrower in the shoulder and wider in the hip) and a pair of binoculars on a strap round her neck.
 // This file has her shape and her animations; where she walks and looks is moveRanger() in main.js, with its numbers in RANGER (config.js).
+import * as THREE from 'three';
 import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, JOINTS, Skinned, one, mix, sculptor, blendVal, bend, tailor, skeleton } from './people.js';
 
 const SHIRT = [0x9a9ea3, 0x91959b, 0xa4a8ad, 0x767a81].map(hue), [SHIRTSEAM, BUTTON] = [0x666a71, 0x4c4f56].map(hue);
@@ -18,9 +19,9 @@ const [PATCH, PATCH2, PINE, SNOW, SKY] = [0x7a3f22, 0xb4643a, 0x2d6a43, 0xf0ece0
 const HUNG = [.176, 1.118, 0];   // where they hang
 const HERS = {
   hips: [0, .9, 0], chest: [0, 1.02, 0], head: [.005, 1.45, 0], armR: [0, 1.355, .166], foreR: [-.004, 1.11, .21], handR: [.016, .885, .23],
-  thighR: [0, .88, .088], shinR: [0, .49, .092], footR: [0, .095, .095], tool: HUNG, gripR: [.016, .885, .23],
+  thighR: [0, .88, .088], shinR: [0, .49, .092], footR: [0, .095, .095], tool: HUNG, gripR: HUNG,   // (gripR, the men's second hand, carries the ends of her binoculars' strap: it goes where they go without turning)
 };
-export const WOMAN = skeleton(JOINTS.map(([n, p]) => { const at = HERS[n] ?? HERS[n.replace(/L$/, 'R')]; return [n, n === 'tool' ? 1 : p, HERS[n] ? at : [at[0], at[1], -at[2]]]; }), { crown: .4, keeps: true });
+export const WOMAN = skeleton(JOINTS.map(([n, p]) => { const at = HERS[n] ?? HERS[n.replace(/L$/, 'R')]; return [n, n === 'tool' || n === 'gripR' ? 1 : p, HERS[n] ? at : [at[0], at[1], -at[2]]]; }), { crown: .4, keeps: true });
 
 // her shirt and trousers: [height, middle, front, back, half width, squareness]
 const TOP = [
@@ -47,8 +48,10 @@ export function rangerGeometry() {
     return box(c, t.clone().cross(u).multiplyScalar(wide), u.multiplyScalar(thick), sk);
   }), paint);
 
+  const worn = [];   // where in b.pos what the strap lies on begins and ends
   // ---- trousers to the waist, the shirt tucked into them, and her belt ----
   loft(SEAT.map(([y, cx, f, bk, w, sq]) => { const R = ring(y, cx, 0, f, bk, w, waist(y), 20, sq); for (const p of R.pts) p.s = seatAt(y, p.z); return R; }), wool, [true, false]);
+  worn.push(b.pos.length);
   loft(TOP.slice(0, -1).map(([y, cx, f, bk, w, sq]) => ring(y, cx, 0, f, bk, w, waist(y), 24, sq)), twill, [false, false]);
   { const at2 = (y, o) => { const [, cx, f, bk, w, sq] = lerpRow(TOP, y); return ring(y, cx, 0, f + o, bk + o, w + o, waist(y), 24, sq); };
     loft([at2(.986, .001), at2(.987, .0075), at2(1.0, .0085), at2(1.015, .0075), at2(1.016, .001)], (p, i, k) => i === 1 || i === 4 ? BELT2 : fleck(i, k) < 4 ? BELT2 : BELT, [false, false]);
@@ -96,6 +99,7 @@ export function rangerGeometry() {
         b.quad(A[k - 1], C[k - 1], C[k], A[k], k <= 2 ? SHIRT[3] : k === A.length - 1 ? SHIRTSEAM : k === 6 ? SHIRTSEAM : k === 3 ? SHIRT[2] : twill(mid, i, k), dir); }
     }
   }
+  worn.push(b.pos.length);
   // a two-way radio on her right hip
   {
     const s = one('hips'), X = -.022, Z = .176, R = (y, d, w) => ring(y, X, Z, d, d, w, s, 12, .45);
@@ -179,10 +183,19 @@ export function rangerGeometry() {
     }
     for (const [y, h, x] of [[.022, .01, .004], [-.03, .008, .004]]) bar([[-.007, y, h, .016], [.009, y, h, .016]], s, () => BLACK2, [X + x, Y, 0]);
     rod([[X + .003, Y - .042, 0], [X + .003, Y + .036, 0]], .0062, s, () => BLACK3, 8); rod([[X + .003, Y - .006, 0], [X + .003, Y + .012, 0]], .0112, s, (p, i, k) => k % 2 ? BLACK2 : STEEL, 12);   // the hinge and the focus wheel
+    // the strap: over the collar and round the back of her neck, resting on whatever is under it there (found by looking inward at it), then hanging free
+    const tris = []; for (let i = worn[0]; i < worn[1]; i += 9) { const t = [0, 3, 6].map((o) => V(b.pos[i + o], b.pos[i + o + 1], b.pos[i + o + 2])); if (Math.max(t[0].y, t[1].y, t[2].y) > 1.27) tris.push(t); }
+    const ray = new THREE.Ray(), hit = V(0, 0, 0), WIDE = .007;
+    const height = (p, n) => { ray.origin.copy(p).addScaledVector(n, .09); ray.direction.copy(n).negate(); let h = -.03; for (const t of tris) if (ray.intersectTriangle(...t, false, hit)) h = Math.max(h, .09 - hit.distanceTo(ray.origin)); return h; };
     for (const d of [1, -1]) {
-      const on = (y, z, off) => { const p = shirt.on(y, z * d, 1, off); return V(p.x, y, z * d); };
-      const L = [[V(X, Y + .031, d * .0585), V(.3, 0, d), s], [V(X - .008, Y + .062, d * .0605), V(1, 0, d * .3), mix('chest', 'tool', .85)], [on(1.215, .061, .024), V(1, 0, 0), mix('chest', 'tool', .55)], [on(1.26, .061, .024), V(1, .1, 0), mix('chest', 'tool', .3)], [on(1.305, .06, .021), V(1, .3, 0), mix('chest', 'tool', .12)], [on(1.345, .06, .0245), V(1, .5, 0), one('chest')], [on(1.38, .062, .028), V(.8, .7, 0), one('chest')], [V(.048, 1.435, d * .072), V(.6, .8, d * .3), one('chest')], [V(.01, 1.468, d * .083), V(.1, .8, d * .6), one('chest')], [V(-.036, 1.476, d * .07), V(-.5, .7, d * .6), one('chest')], [V(-.068, 1.478, d * .035), V(-.8, .6, d * .2), one('chest')], [V(-.078, 1.479, 0), V(-1, .6, 0), one('chest')]];
-      strap(L.map(([p, n]) => [p, n]), .0075, .0017, L.map((r) => r[2]), (p, i, k) => k % 2 ? BLACK2 : i > 8 ? BLACK3 : BLACK);
+      const on = (y, z) => { const p = shirt.on(y, z * d, 1, 0); return V(p.x, y, z * d); };
+      const way = [[on(1.29, .06), V(1, .1, 0)], [on(1.325, .06), V(1, .25, 0)], [on(1.36, .061), V(1, .45, d * .1)], [V(.072, 1.4, d * .064), V(.9, .7, d * .3)], [V(.047, 1.432, d * .07), V(.6, .8, d * .5)], [V(.018, 1.447, d * .079), V(.25, .8, d * .8)], [V(-.015, 1.45, d * .08), V(-.2, .75, d * .8)], [V(-.045, 1.448, d * .066), V(-.6, .7, d * .6)], [V(-.07, 1.446, d * .036), V(-.85, .6, d * .3)], [V(-.08, 1.446, 0), V(-1, .6, 0)]];
+      const line = Array.from({ length: 28 }, (_, j) => { const t = j / 27 * (way.length - 1), i = Math.min(way.length - 2, Math.floor(t)); return [way[i][0].clone().lerp(way[i + 1][0], t - i), way[i][1].clone().lerp(way[i + 1][1], t - i).normalize()]; });
+      const lie = line.map(([p, n], i) => { const u = line[Math.min(27, i + 1)][0].clone().sub(line[Math.max(0, i - 1)][0]).normalize().cross(n).normalize(); return Math.max(...[-1.15, -.55, 0, .55, 1.15].map((k) => height(p.clone().addScaledVector(u, k * WIDE), n))); });
+      for (let r = 0; r < 6; r++) for (let i = 1; i < 27; i++) lie[i] = Math.max(lie[i], (lie[i - 1] + lie[i + 1]) / 2);   // (pulled tight, it bridges the dips)
+      for (let i = 0; i < 28; i++) line[i][0].addScaledVector(line[i][1], lie[i] + .0045);
+      const top = line[0][0], lug = V(X, Y + .031, d * .0585), free = [0, .12, .3, .5, .7, .88].map((k) => { const p = lug.clone().lerp(top, k); p.x += .015 * Math.sin(Math.PI * k ** 1.5); return [p, V(1, 0, d * .8 * (1 - k)).normalize(), mix('chest', 'gripR', 1 - k)]; });
+      strap([...free, ...line].map(([p, n]) => [p, n]), WIDE, .0016, [...free.map((q) => q[2]), ...line.map(() => one('chest'))], (p, i, k) => k % 2 ? BLACK2 : i % 5 ? BLACK : BLACK3);
     }
   }
 
@@ -268,5 +281,6 @@ export function poseRanger(m, u, how) {
   for (const n in hands) pose[n] = blendVal(pose[n], hands[n], k);
   const lift = ease(looking * 1.05);
   pose.toolMove = [RAISED[0] * lift + .05 * Math.sin(Math.PI * lift), RAISED[1] * lift];
+  pose.strapMove = [pose.toolMove[0] - .031 * Math.sin(pose.tool), pose.toolMove[1] - .031 * (1 - Math.cos(pose.tool))];   // (to where the lugs are, turned)
   bend(m, u, pose, { cycle, w, r: 0, alert: 0, still, moving, stride: STRIDE });
 }
