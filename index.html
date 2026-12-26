@@ -116,8 +116,8 @@ body:has(#modeSlow:not([hidden])+#modeSurge:not([hidden])) #zonetoast{top:calc(2
 /* Surge: a small label above the button on hover, styled like the side buttons' labels */
 #surge .tipup,#discharge .tipup{position:absolute;left:50%;transform:translateX(-50%);bottom:100%;margin-bottom:10px;padding:5px 7px 4px;font-size:8px;line-height:1.6;text-align:left;white-space:nowrap;color:#fff;background:rgba(42,34,56,.92);border:2px solid #fff;box-shadow:2px 2px 0 #2a2238;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3}
 /* what someone in the world says: over his head, in the tooltips' type, colours and border, with a tail (shout in main.js) */
-.mark{position:fixed;left:0;top:0;z-index:1;aspect-ratio:6/14;pointer-events:none}   /* the red ! over an enemy who's after you */
-.mark i{display:block;width:100%;height:100%;transform-origin:50% 100%;animation:markpop .25s ease-out;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 14' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h6v9H5v1h1v4H0v-4h1V9H0z' fill='%231a1424'/%3E%3Cpath d='M1 1h4v7H4v1H2V8H1zM1 11h4v2H1z' fill='%23ff2a2a'/%3E%3Cpath d='M1 1h1v6H1zM1 11h1v1H1z' fill='%23ff8a7a'/%3E%3C/svg%3E") center/100% 100%}
+.mark{position:fixed;left:0;top:0;z-index:1;line-height:1;color:#ff2a2a;text-shadow:2px 2px 0 #2a2238;pointer-events:none}   /* the red ! over an enemy who's after you */
+.mark i{display:block;font-style:normal;transform-origin:50% 100%;animation:markpop .25s ease-out}
 @keyframes markpop{0%{transform:scale(.2)}60%{transform:scale(1.35)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.mark i{animation:none}}
 .bubble{--ink:#ff2a2a;position:fixed;left:0;top:0;z-index:1;padding:7px 9px 6px;font-size:8px;line-height:1.6;white-space:nowrap;color:var(--ink);pointer-events:none}

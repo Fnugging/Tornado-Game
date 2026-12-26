@@ -2591,7 +2591,7 @@ function angry(g) {
   let m = marks.get(g);
   if (!m) {
     const el = document.createElement('div');
-    el.className = 'mark'; el.style.visibility = 'hidden'; el.append(document.createElement('i'));
+    el.className = 'mark'; el.style.visibility = 'hidden'; el.append(document.createElement('i')); el.firstChild.textContent = '!';
     document.body.append(el);
     marks.set(g, m = { el, h: 0 });
   }
@@ -2606,7 +2606,7 @@ function placeMarks(still) {   // still: the game is paused, so nobody has had h
     _bv.copy(g.position); _bv.y += 2.95; _bv.project(camera);
     m.h = Math.round(clamp((_bv.y - y) * .5 * innerHeight, MARK[0], MARK[1]));
     m.el.style.visibility = away ? 'hidden' : '';
-    m.el.style.height = m.h + 'px';
+    m.el.style.fontSize = m.h + 'px';
     m.el.style.transform = `translate(${Math.round((x * .5 + .5) * innerWidth)}px,${Math.round((-y * .5 + .5) * innerHeight)}px) translate(-50%,-100%)`;
   }
 }
