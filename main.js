@@ -6963,9 +6963,15 @@ function inPond(p, x, z, margin = 0) {
   const SIZES = { tiny: 0.5, small: 1, medium: 1.7, large: 2.5, huge: 4 };
   const waterArea = (blobs) => {   // area of the union of the ovals, by sampling a grid over it
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))), step = ext / 60;
+    // (thousands of ponds are measured before all have found room, so each oval's distances across the grid are worked out
+    // once. The sums must stay exactly these: a different last digit would move the ponds, and the map edits by them.)
+    const at = []; for (let v = -ext; v <= ext; v += step) at.push(v);
+    const m = at.length, ovals = blobs.map(([bx, bz, sx, sz]) => [Float64Array.from(at, (x) => ((x - bx) / sx) ** 2), Float64Array.from(at, (z) => ((z - bz) / sz) ** 2)]);
     let n = 0;
-    for (let x = -ext; x <= ext; x += step) for (let z = -ext; z <= ext; z += step)
-      if (blobs.some(([bx, bz, sx, sz]) => ((x - bx) / sx) ** 2 + ((z - bz) / sz) ** 2 <= 1)) n++;
+    for (let i = 0; i < m; i++) {
+      const near = ovals.filter(([X]) => X[i] <= 1);
+      if (near.length) for (let j = 0; j < m; j++) for (let k = 0; k < near.length; k++) if (near[k][0][i] + near[k][1][j] <= 1) { n++; break; }
+    }
     return n * step * step;
   };
   const SHAPES = {
