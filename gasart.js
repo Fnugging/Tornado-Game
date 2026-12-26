@@ -48,7 +48,6 @@ const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos
 // ---- the logo: white above and blue below, with a red lightning bolt lying between them, its points touching the ring on each side (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
 const BOLT = [[-1, 0], [.2, .36], [.07, .085], [1, 0], [-.2, -.36], [-.07, -.085]];   // (in radii of the disc)
 const BOLTEDGE = [[-1, 0], [-.07, -.085], [-.2, -.36], [1, 0], [.988, -.0715], [-.321, -.4641], [-.1685, -.1413], [-.989, -.0665]];   // (a white line under it, between the red and the blue)
-const BOLTLINE = [[-.988, .0715], [.321, .4641], [.1685, .1413], [.989, .0665], [.979, .1325], [.2671, .1976], [.4421, .5683], [-.9774, .1424]];   // (a blue line following its top, a white gap between them)
 // the badge: radius R, its middle at (x, y), standing from z0 out to z1
 function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false } = {}) {
   const d = z1 - z0, ring = circle(R, n, x, y), field = circle(R * .925, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
@@ -61,7 +60,7 @@ function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false } = {}) {
     if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(NAVY, .8), facing(at, 0, 0, -1));
     b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? [4, 4, 4] : tone(BLUE, 1.7), out);
   }
-  for (const [shape, t] of [[BOLT, tone(RED, 2)], [BOLTEDGE, [4, 4, 4]], [BOLTLINE, tone(BLUE, 1.7)]]) flat(b, shape.map(([u, v]) => [x + u * R * .925, y + v * R * .925]), t, f0 + d * .08, at);
+  for (const [shape, t] of [[BOLT, tone(RED, 2)], [BOLTEDGE, [4, 4, 4]]]) flat(b, shape.map(([u, v]) => [x + u * R * .925, y + v * R * .925]), t, f0 + d * .08, at);
 }
 // ---- the store's tall sign: a blue slab with a red face, 24 Hours on it, and the round sign standing clear at the top; all one piece ----
 export const PYLON = { size: [1.78, 2.9, 1.15], at: [-.574, 4.4, 2.75] };
