@@ -12,8 +12,12 @@ export const catalog={
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
 const format='tornado-map',version=1,backup='tornado.map.draft.v1';
 const round=v=>Math.round(v*1000)/1000;
+// How many terrain strokes a map can hold. The draft is kept twice in the browser's storage (about 5 million characters
+// in all), so with one short line a stroke this is about as far as it can go.
+const MAX_TERRAIN=30000;
 export function encodeMap(items,terrain=[],changes={},spawn=null){
-  return JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,terrain,changes,spawn},null,2);
+  const text=JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,terrain:[],changes,spawn},null,2);
+  return terrain.length?text.replace('\n  "terrain": []',()=>'\n  "terrain": [\n'+terrain.map(op=>JSON.stringify(op)).join(',\n')+'\n  ]'):text;
 }
 export function readMap(text,bounds){
   const doc=JSON.parse(text);
@@ -566,7 +570,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function brushDab(x,z){
     const type=stroke?.tool||brushSelect.value;
     if(mode==='erase'){
-      if(terrain.length>=10000){say('Stroke limit reached');return;}
+      if(terrain.length>=MAX_TERRAIN){say('Terrain limit reached. Undo a stroke to continue.');return;}
       const op=['erase',round(x),round(z),radius,0,0];
       terrain.push(op);land.stamp(op);cutBase(x,z,radius);
       const near=(a,b)=>Math.hypot(a-x,b-z)<=radius;
@@ -610,7 +614,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       count.textContent=items.length+' added';
       if(items.length>=2000)say('Map limit reached · 2,000 objects.');
     }else{
-      if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
+      if(terrain.length>=MAX_TERRAIN){say('Terrain limit reached. Undo a stroke to continue.');return;}
       const direct=tall.includes(type)||['terrace','roughen'].includes(type);
       const op=[type,round(x),round(z),radius,direct?+strength.value:['lake','stream','tufts'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,type==='tufts'?0:parseInt(color.value.slice(1),16)];
       if(type==='stream'||type==='dirt')op.push(...(stroke.dir||[0,0]));
@@ -638,7 +642,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   // One slope from the ground at one end to the ground at the other.
   function layRamp(a,b){
     if(!b||Math.hypot(b[0]-a[0],b[1]-a[1])<4){say('Drag from the bottom of the ramp to the top.');return;}
-    if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
+    if(terrain.length>=MAX_TERRAIN){say('Terrain limit reached. Undo a stroke to continue.');return;}
     const op=['ramp',a[0],a[1],radius,0,round(land.surfaceY(...a)),+feather.value/100,round(land.surfaceY(...b)),round(b[0]-a[0]),round(b[1]-a[1])];
     terrain.push(op);land.stamp(op);
   }
@@ -679,7 +683,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function validateExtras(doc){
     const ops=doc.terrain??[],edits=doc.changes??{};
-    if(!Array.isArray(ops)||ops.length>10000||ops.some(op=>{
+    if(!Array.isArray(ops)||ops.length>MAX_TERRAIN||ops.some(op=>{
       if(!Array.isArray(op)||!(['stream','dirt','ramp'].includes(op[0])?op.length===10:[6,8].includes(op.length)))return true;
       const [tool,x,z,r,s,y]=op;
       return ![...surfaceKinds,'erase',...SCULPT].includes(tool)||!op.slice(1).every(Number.isFinite)||
@@ -1039,7 +1043,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   file.onchange=async()=>{
     try{
       const f=file.files[0];if(!f)return;
-      if(f.size>4000000)throw Error('Map exceeds 4 MB.');
+      if(f.size>8000000)throw Error('Map exceeds 8 MB.');
       const text=await f.text();if(active)load(text);
     }catch(e){say(e.message);}finally{file.value='';}
   };
