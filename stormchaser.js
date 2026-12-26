@@ -434,7 +434,7 @@ export function manGeometry(who) {
     for (const [y0, h] of [[1.673, .003], [1.6455, .0036]]) { const d = y0 > 1.66 ? 1 : -1; loft([-1, -.6, 0, .6, 1].map((u) => box(u * .0235, y0 - d * .0115 * u * u, .1035 - .0085 * u * u, .005, h * (1 - .3 * u * u))), () => LIP); }
   }
   // hair round the sides and back, below his hat
-  loft((drives ? [[1.79, .006, .05, .088, .078], [1.772, .004, .052, .095, .084], [1.757, -.004, .046, .094, .088], [1.74, -.014, .04, .0885, .0885], [1.72, -.034, .036, .07, .0885], [1.69, -.045, .034, .0605, .086], [1.66, -.05, .032, .0555, .082], [1.63, -.052, .026, .051, .073], [1.612, -.052, .018, .045, .062]]   // (all of it inside his cap's rim)
+  loft((drives ? [[1.834, .01, .04, .078, .05], [1.818, .008, .05, .092, .07], [1.796, .006, .05, .097, .08], [1.772, .004, .052, .095, .084], [1.757, -.004, .046, .094, .088], [1.74, -.014, .04, .0885, .0885], [1.72, -.034, .036, .07, .0885], [1.69, -.045, .034, .0605, .086], [1.66, -.05, .032, .0555, .082], [1.63, -.052, .026, .051, .073], [1.612, -.052, .018, .045, .062]]   // (all of it inside his cap's rim)
     : [[1.8, .006, .06, .114, .084], [1.77, .004, .052, .121, .0885], [1.745, -.012, .04, .108, .0895], [1.72, -.034, .036, .088, .0895], [1.69, -.045, .034, .077, .087], [1.66, -.05, .032, .069, .083], [1.63, -.052, .026, .062, .074], [1.6, -.056, .024, .064, .077], [1.575, -.062, .018, .06, .072]])
     .map(([y, x, f, bk, w]) => { const R = ring(y, x, 0, f, bk, w, hd, 26, .95); R.pts.forEach((p, j) => { if (j % 2) { p.z *= 1.022; if (y < 1.62) p.y -= .011; } }); return R; }), (p, i, k) => HAIR[(k * 5 + (k >> 2)) % 3]);
   for (const s of [1, -1]) loft([[1.775, .03, .0795, .004, .022], [1.745, .031, .079, .0045, .017], [1.715, .034, .078, .004, .012], [1.692, .037, .0765, .002, .006]].map(([y, x, z, w, l]) => { const c = at(x, y, s * z, hd); return slab(c, V(l, 0, 0), V(0, 0, w), hd); }), (p, i, k) => HAIR[(i + k) % 3]);
@@ -566,33 +566,38 @@ function glasses(b, at, hd, rod) {
 // an old beige cap: washed soft, sweat-stained, its bill's edge worn pale, a tornado embroidered on the front
 function cap(b, at, slab, ring, HAIR) {
   const { loft, blob, rod } = kitTools(b), hd = one('head'), [C0, C1, C2, STAIN, FRAY] = [0xcdb68a, 0xc2aa7d, 0xd8c49b, 0x8f7850, 0xeee3c8].map(hue), F = .124, K = .111, W = .099, N = 24;
-  const ROW = [[1.762, .97], [1.766, 1], [1.785, 1.012], [1.806, 1], [1.826, .955], [1.843, .865], [1.856, .71], [1.864, .46], [1.867, .12]];
+  const ROW = [[1.762, .99], [1.766, 1], [1.788, 1.008], [1.81, .998], [1.832, .955], [1.851, .875], [1.867, .745], [1.879, .57], [1.886, .36], [1.889, .1]];
   const size = (y) => { let i = 2; while (i < ROW.length - 1 && ROW[i][0] < y) i++; const [a, c] = [ROW[i - 1], ROW[i]]; return a[1] + (c[1] - a[1]) * clamp((y - a[0]) / (c[0] - a[0]), 0, 1); };
-  loft(ROW.map(([y, r]) => ring(y, .004, 0, F * r, K * r, W * r, hd, N, .96)), (p, i, k) => { const t = i < 3 ? C1 : [C0, C2, C0, C1][fleck(i, k) % 4]; return (q) => lerp3(t, STAIN, clamp((1.79 - q.y) * 16 * (.4 + patch(q, 3)) + (patch(q, 7) - .62) * .7, 0, .62)); }, [false, true]);
+  // the shell, open behind in a tall half-moon: `b` is the angle round from the back. Over the opening its rows start from the opening's edge
+  const TOP = 1.889, OPEN = .47, HIGH = .053, rimAt = (g) => Math.abs(g) >= OPEN ? 1.762 : 1.762 + HIGH * (1 - (Math.abs(g) / OPEN) ** 2.6) ** (1 / 2.2);
+  const wall = (y, g, off = 0) => { const r = size(y), co = Math.cos(g), sn = Math.sin(g), x = -Math.sign(co) * Math.abs(co) ** .96 * (co > 0 ? K : F), z = Math.sign(sn) * Math.abs(sn) ** .96 * W, n = V(x / (co > 0 ? K * K : F * F), 0, z / W / W).normalize(); return at(.004 + x * r + n.x * off, y, z * r + n.z * off, hd); };
+  const ANG = [...Array.from({ length: 17 }, (_, i) => -OPEN * Math.cos(i / 16 * Math.PI)), ...Array.from({ length: 17 }, (_, i) => OPEN + (TAU - 2 * OPEN) * (i + 1) / 18)], AN = ANG.length;
+  const shade = (p, i, k) => { const t = i < 3 ? C1 : [C0, C2, C0, C1][fleck(i, k) % 4]; return (q) => lerp3(t, STAIN, clamp((1.79 - q.y) * 16 * (.4 + patch(q, 3)) + (patch(q, 7) - .62) * .7, 0, .62)); };
+  const rowsAt = (g) => { const lo = rimAt(g > Math.PI ? g - TAU : g); return ROW.map(([y], i) => Math.max(y, lo + i * .0012)); };
+  for (let k = 0; k < AN; k++) { const g = ANG[k], h = k === AN - 1 ? ANG[0] + TAU : ANG[k + 1], A = rowsAt(g), C = rowsAt(h), m = (g + h) / 2; for (let i = 1; i < ROW.length; i++) b.quad(wall(A[i - 1], g), wall(C[i - 1], h), wall(C[i], h), wall(A[i], g), shade(null, i, k), V(-Math.cos(m), i > 6 ? 2 : .2, Math.sin(m))); }
+  for (let k = 0; k < AN; k++) b.tri(at(.004, 1.8895, 0, hd), wall(TOP, ANG[k]), wall(TOP, k === AN - 1 ? ANG[0] + TAU : ANG[k + 1]), C1, V(0, 1, 0));
   const spot = (y, z, off) => { const r = size(y), si = Math.min(.97, (Math.abs(z) / (W * r)) ** (1 / .96)); return at(.004 + F * r * Math.sqrt(1 - si * si) ** .96 + off, y, z, hd); };
-  for (let q = 0; q < 6; q++) { const a = (q + .5) / 6 * TAU; rod(ROW.slice(2).map(([y, r]) => [.004 + Math.cos(a) * (Math.cos(a) > 0 ? F : K) * r * 1.008, y + .001, Math.sin(a) * W * r * 1.008]), .0014, hd, () => STAIN, 3); const e = 1.836, r = size(e), h = a + TAU / 12; blob(.004 + Math.cos(h) * (Math.cos(h) > 0 ? F : K) * r, e, Math.sin(h) * W * r, .004, .004, .004, hd, STAIN, 7, 3); }
-  blob(.004, 1.868, 0, .009, .005, .009, hd, C1, 9, 3);
+  for (let q = 0; q < 6; q++) { const a = q / 6 * TAU, from = q === 3 ? 1.762 + HIGH + .001 : 1.768; if (q) rod(Array.from({ length: 9 }, (_, i) => { const y = from + (TOP - from) * Math.sin(i / 8 * Math.PI / 2), v = wall(y, Math.PI - a, .0006); return [v.x, v.y, v.z]; }), .0011, hd, () => STAIN, 3); const e = 1.846, r = size(e), h = a + TAU / 12; blob(.004 + Math.cos(h) * (Math.cos(h) > 0 ? F : K) * r, e, Math.sin(h) * W * r, .0027, .0035, .0027, hd, STAIN, 7, 3); }
+  blob(.004, 1.891, 0, .011, .0055, .011, hd, C1, 10, 4);
   // the tornado: rows of grey-blue stitching, wide at the cloud and winding down to a point, over a patch of dust
   const TH = [0x4a5a6b, 0x64778a, 0x364452].map(hue), line = (y, z0, z1, h, tone, off) => { const n = Math.max(1, Math.round((z1 - z0) / .014)); for (let i = 0; i < n; i++) { const a = z0 + (z1 - z0) * i / n, c = z0 + (z1 - z0) * (i + 1) / n; b.quad(spot(y, a, off), spot(y, c, off), spot(y + h, c, off), spot(y + h, a, off), tone, V(1, 0, 0)); } };
   for (const [i, [z, w]] of [[-.002, .0385], [.003, .034], [-.001, .0275], [.004, .022], [.001, .0165], [-.003, .0125], [.001, .009], [.005, .0065], [.0025, .0045]].entries()) { line(1.8425 - i * .0064, z - w, z + w, .0049, TH[i % 3], .004); if (i < 6) line(1.8437 - i * .0064, z - w * .55, z + w * .3, .0018, C2, .0062); }
   line(1.785, -.016, .021, .004, hue(0x8a5a34), .0042);
-  // the back: a half-moon opening with his hair showing, bound round its edge, and under it a leather strap with a brass buckle
-  const [HOLED, STRAP, STRAP2, WORNL, BRASS, BRASS2] = [0x2a1d14, 0x6e4122, 0x57321a, 0x8d5c34, 0xc79a3c, 0x94702a].map(hue);
-  const nape = (y, z, off) => { const r = size(y), si = Math.min(.97, (Math.abs(z) / (W * r)) ** (1 / .96)), co = Math.sqrt(1 - si * si) ** .96, n = V(-co / K, 0, z / W / W).normalize(); return at(.004 - K * r * co + n.x * off, y, z + n.z * off, hd); };
-  const arch = (a, r, off) => nape(1.7745 + Math.sin(a) * .037 * r, Math.cos(a) * .036 * r, off), A = 16, away = V(-1, .1, 0);
-  for (let i = 0; i < A; i++) { const p = i / A * Math.PI, q = (i + 1) / A * Math.PI; for (const [r0, r1] of [[0, .4], [.4, .75], [.75, 1]]) b.quad(arch(p, r0, .003), arch(q, r0, .003), arch(q, r1, .003), arch(p, r1, .003), r1 === 1 ? HOLED : lerp3(HAIR[(i * 5 + (r1 > .5 ? 1 : 0)) % 3], HOLED, .3), away); }
-  rod(Array.from({ length: A + 1 }, (_, i) => { const p = arch(i / A * Math.PI, 1, .0035); return [p.x, p.y, p.z]; }), .0028, hd, (p, i) => i % 4 ? C1 : STAIN, 6);
-  const band = (z0, z1, y0, y1, o, thick, tone, n) => {   // a strip lying round the back of his head
-    const P = (i, y, d) => nape(y, z0 + (z1 - z0) * i / n, o + d);
-    for (let i = 0; i < n; i++) { b.quad(P(i, y0, thick), P(i + 1, y0, thick), P(i + 1, y1, thick), P(i, y1, thick), tone(i), away); b.quad(P(i, y1, 0), P(i + 1, y1, 0), P(i + 1, y1, thick), P(i, y1, thick), WORNL, V(0, 1, 0)); b.quad(P(i, y0, 0), P(i + 1, y0, 0), P(i + 1, y0, thick), P(i, y0, thick), STRAP2, V(0, -1, 0)); }
-    for (const [i, d] of [[0, z0 - z1], [n, z1 - z0]]) b.quad(P(i, y0, 0), P(i, y1, 0), P(i, y1, thick), P(i, y0, thick), WORNL, V(0, 0, d));
+  // the opening's turned edge and its row of stitching; then a plain tan leather strap: out from under the cloth on his left, across the
+  // foot of the opening, through a flat brass clasp and into a brass-edged slot on his right
+  const [STRAP, STRAP2, EDGE, BRASS, BRASS2, BRASS3, SLOT] = [0x9c6236, 0x8f582f, 0x6b3f20, 0x8f7a45, 0xb29c62, 0x5f5130, 0x2a1d14].map(hue), away = V(-1, .1, 0), xyz = (p) => [p.x, p.y, p.z];
+  for (let k = 0; k < 16; k++) { const [g, h] = [ANG[k], ANG[k + 1]], [y, w] = [rimAt(g), rimAt(h)], c = wall(1.775, 0), m = wall((y + w) / 2, (g + h) / 2); b.quad(wall(y, g), wall(w, h), wall(w, h, -.0045), wall(y, g, -.0045), C1, c.clone().sub(m).setX(-.02)); }
+  rod(Array.from({ length: 21 }, (_, i) => { const g = -OPEN * 1.13 * Math.cos(i / 20 * Math.PI), u = Math.abs(g) / OPEN / 1.13; return xyz(wall(1.7645 + (HIGH + .0035) * Math.max(0, 1 - u ** 2.6) ** (1 / 2.2), g, .0004)); }), .0009, hd, (p, i) => i % 2 ? STAIN : C1, 3);
+  const band = (g0, g1, y0, y1, lift, thick, tone, n, edge = EDGE) => {   // a strip lying round the back of his head; lift(g): how far off it
+    const P = (i, y, d) => { const g = g0 + (g1 - g0) * i / n; return wall(y, g, lift(g) + d); };
+    for (let i = 0; i < n; i++) { b.quad(P(i, y0, thick), P(i + 1, y0, thick), P(i + 1, y1, thick), P(i, y1, thick), tone(i), V(-Math.cos((g0 + g1) / 2), 0, Math.sin((g0 + g1) / 2))); b.quad(P(i, y1, 0), P(i + 1, y1, 0), P(i + 1, y1, thick), P(i, y1, thick), edge, V(0, 1, 0)); b.quad(P(i, y0, 0), P(i + 1, y0, 0), P(i + 1, y0, thick), P(i, y0, thick), edge, V(0, -1, 0)); }
+    for (const [i, d] of [[0, -1], [n, 1]]) b.quad(P(i, y0, 0), P(i, y1, 0), P(i, y1, thick), P(i, y0, thick), edge, V(0, 0, d));
   };
-  band(-.052, .05, 1.7645, 1.7775, .003, .003, (i) => i % 4 === 1 ? STRAP2 : STRAP, 14);   // the strap
-  band(-.036, .014, 1.766, 1.776, .0068, .0025, (i) => i % 3 ? STRAP : WORNL, 7);            // its loose end, laid back over it
-  for (const z of [-.027, -.0185, -.01]) { const p = nape(1.771, z, .0098); blob(p.x, p.y, z, .0008, .0016, .0016, hd, HOLED, 6, 3); }
-  { const c = (y, z) => { const p = nape(y, z, .0105); return [p.x, p.y, p.z]; }; rod([c(1.7615, .008), c(1.7805, .008), c(1.7805, .026), c(1.7615, .026), c(1.7615, .008)], .0019, hd, (p, i) => i % 2 ? BRASS : BRASS2, 5); rod([c(1.771, .025), c(1.771, .0065)], .0014, hd, () => BRASS, 5); }   // the buckle and its prong
-  band(-.0325, -.0295, 1.7625, 1.7795, .0065, .0052, () => STRAP2, 1);   // the keeper the end tucks through
-  for (const z of [-.047, .045]) for (const y of [1.7675, 1.7745]) { const p = nape(y, z, .0062); blob(p.x, y, z, .001, .0013, .0022, hd, C2, 5, 3); }   // stitched down at both ends
+  band(-.5, 1.06, 1.7625, 1.7785, (g) => -.005 + .0062 * clamp((g + .46) / .1, 0, 1), .0026, (i) => i % 5 === 2 ? STRAP2 : STRAP, 22);
+  band(.5, .71, 1.7608, 1.7802, () => .0042, .0026, (i) => [BRASS, BRASS2, BRASS][i], 3, BRASS3);   // the clasp
+  for (const y of [1.7608, 1.7787]) band(.5, .71, y, y + .0015, () => .0068, .0009, () => BRASS2, 3, BRASS3);
+  band(1.045, 1.075, 1.7625, 1.7785, () => .0006, .0034, () => SLOT, 1, SLOT);   // the slot, and the brass round it
+  rod([[1.7605, 1.04], [1.7805, 1.04], [1.7835, 1.06], [1.7805, 1.08], [1.7605, 1.08]].map(([y, g]) => xyz(wall(y, g, .0036))), .0013, hd, (p, i) => i % 2 ? BRASS2 : BRASS, 5);
   // the bill, curved from years of being squeezed
   const M = 5, Q = 14, up = [], dn = [];
   for (let i = 0; i <= Q; i++) { const u = i / Q * 2 - 1, a = u * 1.14, x0 = .004 + (F + .001) * Math.cos(a) ** .96, z0 = Math.sign(u) * (W + .001) * Math.abs(Math.sin(a)) ** .96, x1 = .142 + .078 * Math.sqrt(1 - (.95 * u) ** 2), z1 = u * .086; for (const [R, d] of [[up, .0035], [dn, -.0035]]) R.push(Array.from({ length: M + 1 }, (_, j) => { const v = j / M; return at(x0 - .004 * (1 - v) + (x1 - x0) * v, 1.773 + d - .01 * v - .034 * u * u * v ** .7, z0 + (z1 - z0) * v, hd); })); }

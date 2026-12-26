@@ -1,6 +1,8 @@
 // The soggy boot out of the ponds: an old brown lace-up workboot that's been under water for years. Toe along +x, base at y 0.
-// Its upper is one skin, lofted from the toe back round the heel and up the shaft: slumped, creased, blotched and gone green at
-// the bottom. Its sole is coming away at the toe, its laces are undone, and it's still full of pond. One mesh; three of them (v 0-2).
+// Built the way the boot is: a thin welted leather sole with a low heel; a vamp that has sunk in, ripped from the sole on one side;
+// a hard round toe cap stitched over its front; and the two quarters, wrapped round the heel and lapped over the vamp, gaping wide
+// open and slumped back so their canvas lining shows. The tongue has sagged inside and the string's still tied in a bow.
+// One mesh; three of them (v 0-2), the second the other foot.
 import * as THREE from 'three';
 import { Builder, tube } from './models.js';
 
@@ -9,28 +11,24 @@ const hue = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const lerp = (a, b, k) => a.map((n, i) => n + (b[i] - n) * k), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const bump = (x, at, wide) => Math.exp(-(((x - at) / wide) ** 2));
-const HIDES = [[0x664428, 0x5a3b22, 0x714d30], [0x6e4b30, 0x614028, 0x7a5639], [0x59402c, 0x4d3625, 0x654a34]].map((r) => r.map(hue));
-const [WET, PALE, SALT, ALGAE, ALGAE2, SILT] = [0x33231a, 0x958060, 0xa99c7e, 0x4c5a2a, 0x64702f, 0x5b5138].map(hue);
-const [TONGUE, TONGUE2, INSIDE, INSIDE2, WATER, WATER2] = [0x4a3524, 0x3b2a1d, 0x1f1712, 0x2b2018, 0x2f3a22, 0x3f4b2a].map(hue);
-const [SOLE, SOLE2, WELT, WELT2, STITCH, LACE, LACE2, RUST, RUST2, HOLE] = [0x25211c, 0x322c23, 0x7a6644, 0x5f5236, 0xb3a37c, 0x9a8c6a, 0x776d4c, 0x8a4c26, 0x6b3a20, 0x120d0a].map(hue);
-const [WEED, WEED2, DUCK, SHELL, SHELL2] = [0x4d6427, 0x64802f, 0x86a03a, 0x6a5234, 0x92764a].map(hue);
-
-// The skin's sections: the point on top (then in front), the one below (then behind), half the width, how flat it is underneath
-const CUTS = [
-  [.284, .088, .284, .072, .014, 0], [.28, .108, .277, .06, .046, .4], [.255, .122, .253, .05, .07, .7], [.212, .122, .217, .038, .083, 1], [.172, .112, .18, .032, .086, 1],
-  [.137, .126, .145, .031, .083, 1], [.104, .149, .105, .031, .078, 1], [.074, .175, .06, .031, .072, 1], [.05, .199, .008, .031, .068, 1], [.035, .22, -.052, .031, .068, .9],
-  [.027, .238, -.108, .031, .068, .7], [.021, .253, -.138, .046, .066, .3], [.017, .268, -.147, .085, .064, 0], [.015, .285, -.146, .132, .062, 0], [.018, .306, -.135, .183, .061, 0],
-  [.03, .334, -.13, .236, .064, 0], [.042, .364, -.138, .286, .069, 0], [.047, .395, -.156, .325, .073, 0], [.043, .422, -.176, .348, .076, 0],
+const HIDES = [[0x6b4e35, 0x5c412b, 0x7a5c41], [0x74553a, 0x644830, 0x846548], [0x5e4735, 0x503b2b, 0x6d5541]].map((r) => r.map(hue));
+const [WET, WORN, CAPS, CAPS2, SCUFF, ALGAE, SILT] = [0x37271b, 0x9a8568, 0x43342a, 0x372a22, 0x6d5c4b, 0x56602f, 0x6a5d43].map(hue);
+const [CANVAS, CANVAS2, CANVAS3, INSIDE, INSIDE2, TONGUE, TONGUE2] = [0xa08a69, 0x8c7757, 0x6f5d44, 0x1d1611, 0x2a2019, 0x5a4330, 0x4a3626].map(hue);
+const [SOLE, SOLE2, WELT, WELT2, STITCH, LACE, LACE2, RING, RING2, HOLE] = [0x33271d, 0x40322a, 0x6b5338, 0x55412b, 0xb09a76, 0xb39a6e, 0x94804f, 0x6f6250, 0x544a3d, 0x120d0a].map(hue);
+const YB = .026;   // the top of the sole
+const spline = (rows, s) => { const n = rows.length - 1, i = Math.min(n - 1, Math.max(0, Math.floor(s))), t = s - i, at = (j) => rows[clamp(j, 0, n)]; return rows[0].map((_, k) => { const [a, b, c, d] = [at(i - 1)[k], at(i)[k], at(i + 1)[k], at(i + 2)[k]]; return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); }); };
+// the foot, from the toe back: [x, its height, half its width]
+const FOOT = [[.303, .032, .03], [.295, .066, .054], [.272, .089, .074], [.242, .095, .089], [.212, .09, .0935], [.188, .072, .09], [.162, .072, .086], [.136, .088, .08], [.108, .108, .073], [.075, .128, .067], [.035, .148, .062]];
+// the quarters, from the sole up: the heel [x, y], the side [x, y, z], the front edge [x, y, z]
+const QUARTER = [
+  [-.146, .026, -.03, .026, .073, .088, .026, .083], [-.153, .068, -.03, .064, .074, .106, .054, .0865], [-.152, .115, -.028, .105, .071, .128, .088, .07], [-.142, .158, -.028, .145, .067, .142, .117, .036],
+  [-.134, .197, -.03, .182, .066, .118, .148, .026], [-.133, .235, -.032, .22, .07, .092, .184, .029], [-.14, .272, -.034, .258, .079, .072, .222, .042], [-.153, .306, -.036, .295, .091, .062, .262, .062],
+  [-.169, .336, -.04, .328, .102, .058, .3, .083], [-.184, .36, -.046, .354, .109, .05, .334, .1],
 ];
-const LAST = CUTS.length - 1;
-function cut(s) {   // smoothly between them
-  const i = Math.min(LAST - 1, Math.floor(s)), t = s - i, at = (n) => CUTS[clamp(n, 0, LAST)];
-  return CUTS[0].map((_, k) => { const [a, b, c, d] = [at(i - 1)[k], at(i)[k], at(i + 1)[k], at(i + 2)[k]]; return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); });
-}
 const inward = (x) => -.013 * sm(.04, .28, x);   // the foot turns in toward the toe
 
 export function soggyBootGeometry(v = 0) {
-  const b = new Builder(), [HIDE, HIDE2, HIDE3] = HIDES[v], side = v === 1 ? -1 : 1, lean = [.042, .03, .052][v] * side;
+  const b = new Builder(), [HIDE, HIDE2, HIDE3] = HIDES[v], side = v === 1 ? -1 : 1;
   const hash = (x, y, z) => { const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + v * 19.3) * 43758.5453; return n - Math.floor(n); };
   const noise = (p, size) => {   // soft blotches about `size` metres across
     const q = [p.x / size, p.y / size, p.z / size], i = q.map(Math.floor), f = q.map((n, k) => sm(0, 1, n - i[k]));
@@ -38,141 +36,131 @@ export function soggyBootGeometry(v = 0) {
     for (let c = 0; c < 8; c++) { const o = [c & 1, c >> 1 & 1, c >> 2]; sum += hash(i[0] + o[0], i[1] + o[1], i[2] + o[2]) * o.reduce((m, n, k) => m * (n ? f[k] : 1 - f[k]), 1); }
     return sum;
   };
-  const fold = (s, n) => Math.abs(((s * n) % 1 + 1) % 1 * 2 - 1) * 2 - 1;   // creases: a sharp zigzag, -1 to 1
-  const throat = (s) => sm(6, 6.7, s), gap = (s) => .27 + .16 * sm(12, 18, s);   // the lacing's opening: how deep the tongue lies, and its half angle
-  // a point on the skin: `s` along it, `a` round it from the front, `out` metres off it
-  const skin = (s, a, out = 0) => {
-    const [tx, ty, bx, by, w, flat] = cut(s), c = Math.cos(a), n = Math.sin(a), top = Math.abs(a) < Math.PI / 2;
-    const cu = Math.sign(c) * Math.abs(c) ** (top ? 1 : 1 - .55 * flat), sz = Math.sign(n) * Math.abs(n) ** (1 - .35 * flat);
-    const cx = (tx + bx) / 2, cy = (ty + by) / 2, ux = (tx - bx) / 2, uy = (ty - by) / 2, ul = Math.hypot(ux, uy);
-    let d = out;
-    d += .0075 * bump(s, 5, 1.2) * fold(s + .12 * n, 1.25) * clamp(c + .5);                                         // across the toes, where it bent
-    d += .015 * bump(s, 13.4, 2.1) * fold(s + .3 * Math.sin(a * 2 + v * 2), .8) * (1 - .35 * bump(a, 0, .5));       // the ankle's collapsed in folds
-    d -= .02 * bump(s, 2.3, .9) * bump(a, side * .55, .5);                                                          // the toe's stoved in
-    d -= .034 * bump(s, 16.6, 1.7) * bump(a, side * 1.75, .7);                                                      // and one side of the shaft
-    d += .004 * sm(17, 17.3, s) + .0035 * (noise(V(s * .5 + 9, a, 3), .6) - .5) * sm(0, 1, s);                       // a padded collar; lumps
-    const p = V(cx + ux * cu, cy + uy * cu, w * sz), o = V(ux / ul * c / ul, uy / ul * c / ul, n / w).normalize();
-    p.addScaledVector(o, d);
-    p.z += inward(p.x) + lean * sm(11.5, 18, s);
-    if (flat > .05 && a && Math.abs(a) > Math.PI / 2) p.y = Math.max(p.y, by);
-    return p;
+  const crease = (s, n) => Math.abs(((s * n) % 1 + 1) % 1 * 2 - 1) * 2 - 1;   // a sharp zigzag, -1 to 1
+  // leather that's dried and soaked over and over: rubbed pale here, sodden there, slimy round the bottom
+  const leather = (p, base = [HIDE, HIDE2, HIDE3]) => {
+    const blot = noise(p, .075), fine = noise(p, .026);
+    let c = fine > .62 ? base[2] : fine < .38 ? base[1] : base[0];
+    c = blot > .5 ? lerp(c, WORN, clamp((blot - .5) * 3, 0, .5)) : lerp(c, WET, clamp((.5 - blot) * 3.2, 0, .6));
+    const muck = .05 * noise(V(p.x + 3, p.y, p.z), .06) + .03 - p.y;
+    return muck > 0 ? lerp(c, fine > .52 ? ALGAE : SILT, clamp(.25 + muck * 14, 0, .65)) : c;
   };
-  // the leather, face by face
-  const leather = (p, s, a) => {
-    const back = Math.abs(a) > 2.2, blot = noise(p, .085), fine = noise(p, .03);
-    let c = fine > .62 ? HIDE3 : fine < .36 ? HIDE2 : HIDE;
-    if (s < 3.1 || back && s > 9.4 && s < 13.6) c = lerp(c, HIDE2, .65);   // toe cap and heel counter
-    c = blot > .5 ? lerp(c, PALE, clamp((blot - .5) * 2.6, 0, .42)) : lerp(c, WET, clamp((.5 - blot) * 3.4, 0, .62));   // bleached here, sodden there
-    c = lerp(c, WET, .34 * bump(s, 13.4, 2.6) * clamp(-fold(s + .3 * Math.sin(a * 2 + v * 2), .8)));
-    const tide = p.y - .205 - .03 * (noise(p, .09) - .5);
-    if (Math.abs(tide) < .009) c = lerp(c, SALT, .5);   // a scum line
-    const green = .055 * noise(V(p.x + 3, p.y, p.z), .07) + .026 - p.y;   // slime and silt round the bottom
-    if (green > 0) c = lerp(c, fine > .55 ? ALGAE2 : fine < .4 ? SILT : ALGAE, clamp(.3 + green * 14, 0, .7));
-    return c;
-  };
-  // the skin itself, with the tongue sunk in the front of it
-  const S = [0, .5, 1, 1.6, 2.3, 2.95, 3.12, 3.6, 4, 4.4, 4.8, 5.2, 5.6, 6, 6.6, 7.2, 8, 8.8, 9.5, 10.1, 10.7, 11.25, 11.9, 12.5, 13.125, 13.75, 14.375, 15, 15.6, 16.3, 17, 17.3, 17.7, 18];
-  const rest = 7, round = (s) => {
-    const g = gap(s), half = [.5 * g, g, g + .03, ...Array.from({ length: rest - 1 }, (_, k) => g + .03 + (Math.PI - g - .03) * (k + 1) / rest)];
-    return [0, ...half, Math.PI, ...half.slice().reverse().map((a) => -a)];
-  };
-  const rings = S.map((s) => { const A = round(s), last = A.length; return A.map((a, k) => ({ a, p: skin(s, a, k < 3 || k > last - 3 ? -.0095 * throat(s) : 0) })); });
-  const N = rings[0].length;
-  for (let i = 0; i < S.length - 1; i++) for (let k = 0; k < N; k++) {
-    const j = (k + 1) % N, [p, q, r, t] = [rings[i][k], rings[i + 1][k], rings[i + 1][j], rings[i][j]], s = (S[i] + S[i + 1]) / 2;
-    const mid = p.p.clone().add(q.p).add(r.p).add(t.p).multiplyScalar(.25), a = Math.abs(p.a + (k === N - 1 ? 0 : t.a)) / 2;
-    const tongue = s > 6.4 && (k < 2 || k > N - 3), step = s > 6.4 && (k === 2 || k === N - 3);
-    const c = tongue ? (i % 2 ? TONGUE : TONGUE2) : step ? WET : mid.y < .075 && s < 3 && a > 2.3 ? INSIDE : i === 5 ? lerp(STITCH, SILT, .45) : s > 17 ? lerp(leather(mid, s, a), WET, .45) : leather(mid, s, a);
-    b.quad(p.p, q.p, r.p, t.p, c);
-  }
-  for (let k = 1; k < N - 1; k++) b.tri(rings[0][0].p, rings[0][k].p, rings[0][k + 1].p, HIDE2, V(1, 0, 0));
-  // inside: the lining turns over the collar and goes down to the water, which lies level
-  const rim = rings.at(-1).map((o) => o.p), LEVEL = .345, mid = rim.reduce((m, p) => m.add(p), V(0, 0, 0)).multiplyScalar(1 / N);
-  const lip = rim.map((p) => p.clone().lerp(mid, .13).setY(p.y - .004)), pool = lip.map((p) => { const q = p.clone().lerp(mid, .1); q.x += (p.x > mid.x ? -.008 : .012); return q.setY(Math.min(LEVEL, p.y - .006)); });
-  const eye = V(mid.x, LEVEL, mid.z);
-  for (let k = 0; k < N; k++) {
-    const j = (k + 1) % N;
-    b.quad(rim[k], lip[k], lip[j], rim[j], k % 3 ? HIDE2 : lerp(HIDE2, PALE, .3), V(0, 1, 0));
-    b.quad(lip[k], pool[k], pool[j], lip[j], k % 2 ? INSIDE : INSIDE2, mid.clone().sub(lip[k]).setY(.02));
-    b.tri(eye, pool[k], pool[j], k % 5 < 2 ? WATER2 : WATER, V(0, 1, 0));
-  }
-  for (const [x, z, r] of [[.035, .012, .0075], [.022, .02, .006], [-.045, -.022, .0075], [-.034, -.03, .0055], [-.03, .024, .0065]])   // duckweed on it
-    for (let k = 0; k < 6; k++) { const at = (n) => V(eye.x + x + Math.cos(n / 6 * TAU) * r, LEVEL + .0035, eye.z + z + Math.sin(n / 6 * TAU) * r); b.tri(V(eye.x + x, LEVEL + .005, eye.z + z), at(k), at(k + 1), DUCK, V(0, 1, 0)); }
-  // a thin flap with two faces, from rows of points across it
-  const flap = (rows, tone, thick) => {
-    const up = rows.map((r, i) => r.map((p, k) => { const n = rows[Math.min(i + 1, rows.length - 1)][k].clone().sub(rows[Math.max(i - 1, 0)][k]), w = r.at(-1).clone().sub(r[0]); return n.cross(w).normalize().multiplyScalar(thick); }));
-    const low = rows.map((r, i) => r.map((p, k) => p.clone().sub(up[i][k]))), m = rows[0].length - 1;
-    for (let i = 0; i < rows.length - 1; i++) {
-      for (let k = 0; k < m; k++) { b.quad(rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1], tone(i, k), up[i][k]); b.quad(low[i][k], low[i + 1][k], low[i + 1][k + 1], low[i][k + 1], lerp(tone(i, k), WET, .5), up[i][k].clone().negate()); }
-      for (const [k, o] of [[0, 1], [m, m - 1]]) b.quad(rows[i][k], rows[i + 1][k], low[i + 1][k], low[i][k], WET, rows[i][k].clone().sub(rows[i][o]));
-    }
-    for (let k = 0; k < m; k++) b.quad(rows.at(-1)[k], rows.at(-1)[k + 1], low.at(-1)[k + 1], low.at(-1)[k], WET, rows.at(-1)[k].clone().sub(rows.at(-2)[k]));
-  };
-  // the tongue lolls out over the front
-  const root = skin(17.6, 0, -.006), wide = .036;
-  flap([[-.004, -.02, 1], [.014, .02, 1.08], [.04, .032, 1.14], [.064, .017, 1.1], [.074, -.012, .85]].map(([x, y, w], i) => [-1, -.35, .35, 1].map((k) => V(root.x + x - .004 * k * k, root.y + y + (i ? .005 * k * side : 0), root.z + k * wide * w + side * .003 * i))), (i, k) => (i + k) % 3 ? TONGUE : lerp(TONGUE, PALE, .3), .006);
-  // the pull tab at the back, folded over
-  const heel = skin(17.2, Math.PI, .003);
-  flap([[.006, .012], [-.008, .022], [-.017, .012], [-.017, -.02]].map(([x, y]) => [-.013, .013].map((z) => V(heel.x + x, heel.y + y, heel.z + z))), (i) => i % 2 ? LACE2 : WELT2, .004);
+  const face = (p, q, r, t, tone, out) => b.quad(p, q, r, t, tone, out);
+  const middle = (...p) => p.reduce((m, q) => m.add(q), V(0, 0, 0)).multiplyScalar(1 / p.length);
 
-  // the sole: a welt all round, then lugged rubber under the ball of the foot and the heel
-  const HALF = [[.298, 0], [.293, .029], [.277, .054], [.251, .077], [.212, .091], [.167, .094], [.12, .088], [.07, .078], [.02, .073], [-.04, .074], [-.09, .075], [-.126, .067], [-.147, .044], [-.156, 0]];
+  // ---- the sole: a stitched welt, a thin worn sole and a low heel ----
+  const HALF = [[.316, 0], [.31, .032], [.292, .06], [.262, .086], [.222, .1005], [.18, .1], [.135, .0935], [.085, .0885], [.03, .08], [-.04, .08], [-.09, .08], [-.132, .069], [-.157, .043], [-.165, 0]];
   const line = [...HALF, ...HALF.slice(1, -1).reverse().map(([x, z]) => [x, -z])].map(([x, z]) => [x, z + inward(x)]);
-  const droop = (x) => .004 * sm(.2, .3, x);   // (its toe hangs a little lower than the rest)
   const slab = (pts, y0, y1, tone, top, under) => {
-    const c = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]), at = ([x, z], y) => V(x, y ? y - droop(x) : 0, z);
+    const c = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]), at = ([x, z], y) => V(x, y, z);
     pts.forEach((p, i) => {
       const q = pts[(i + 1) % pts.length], out = V(q[1] - p[1], 0, p[0] - q[0]); if (out.x * ((p[0] + q[0]) / 2 - c[0]) + out.z * ((p[1] + q[1]) / 2 - c[1]) < 0) out.negate();
-      b.quad(at(p, y0), at(q, y0), at(q, y1), at(p, y1), tone(i, p), out);
+      face(at(p, y0), at(q, y0), at(q, y1), at(p, y1), tone(i), out);
       if (top) b.tri(at(c, y1), at(p, y1), at(q, y1), top(i, p), V(0, 1, 0));
       if (under) b.tri(at(c, y0), at(p, y0), at(q, y0), under, V(0, -1, 0));
     });
   };
-  slab(line, .02, .031, (i, p) => hash(i, 1, 2) > .6 ? lerp(WELT, ALGAE, .55) : hash(i, 4, 2) > .5 ? WELT2 : WELT, (i, [x]) => x > .2 ? INSIDE2 : i % 3 ? WELT2 : SILT, SOLE);
-  const lugs = (keep) => {   // the outline again, notched
-    const edge = [], pts = line.filter(([x]) => keep(x)), n = pts.length, from = pts.findIndex((p, i) => { const q = pts[(i + 1) % n]; return line.indexOf(q) !== (line.indexOf(p) + 1) % line.length; }), run = from < 0 ? pts : [...pts.slice(from + 1), ...pts.slice(0, from + 1)];
-    const c = run.reduce((m, [x, z]) => [m[0] + x / n, m[1] + z / n], [0, 0]), pull = ([x, z], k) => { const l = Math.hypot(x - c[0], z - c[1]); return [x - (x - c[0]) / l * k, z - (z - c[1]) / l * k]; };
-    run.forEach((p, i) => {
-      if (i === n - 1) { edge.push(pull(p, .003)); return; }
-      const q = run[i + 1], on = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-      edge.push(pull(on(0), .003), pull(on(.62), .003), pull(on(.68), .011), pull(on(.94), .011));
-    });
-    return edge;
-  };
-  for (const keep of [(x) => x > .06, (x) => x < -.03]) slab(lugs(keep), 0, .02, (i) => i % 4 === 0 ? SOLE2 : i % 7 ? SOLE : lerp(SOLE, ALGAE, .4), null, SOLE);
-  // rusty tacks standing in the gap where the toe's come away
-  for (const [x, z] of [[.268, -.034], [.283, -.004], [.27, .028]]) tube(b, [V(x, .025, z), V(x + .003, .042, z)], { sides: 4, radius: () => .0022, tone: () => RUST });
+  const inset = (pts, d) => { const c = [.07, 0]; return pts.map(([x, z]) => { const l = Math.hypot(x - c[0], z) || 1; return [x - (x - c[0]) / l * d, z - z / l * d]; }); };
+  slab(line, .015, YB, (i) => hash(i, 1, 2) > .55 ? lerp(WELT, SILT, .6) : hash(i, 4, 2) > .5 ? WELT2 : WELT, (i) => i % 3 ? WELT2 : WELT, SOLE);
+  slab(inset(line.filter(([x]) => x > .06), .004), 0, .015, (i) => i % 4 === 1 ? SOLE2 : SOLE, null, SOLE);
+  slab(inset(line.filter(([x]) => x < -.03), .003), 0, .015, (i) => i % 3 === 1 ? SOLE2 : SOLE, null, SOLE);
+  { const n = 30, ring = new THREE.CatmullRomCurve3(line.map(([x, z]) => V(.07 + (x - .07) * .972, YB + .0012, z * .957)), true, 'centripetal').getPoints(n * 2);   // the welt's stitches
+    for (let i = 0; i < n * 2; i += 2) { const p = ring[i], q = ring[i + 1], d = q.clone().sub(p).cross(V(0, 1, 0)).normalize().multiplyScalar(.0012); if (p.x > .1) face(p.clone().add(d), q.clone().add(d), q.clone().sub(d), p.clone().sub(d), STITCH, V(0, 1, 0)); } }
 
-  // eyelets, and the laces: slack across the instep, undone above
-  const holes = [7.3, 8.9, 10.7, 12.7, 14.7, 16.5], hook = (i, d, out = .003) => skin(holes[i], d * (gap(holes[i]) + .13), out);
-  for (let i = 0; i < 6; i++) for (const d of [1, -1]) {
-    const o = hook(i, d, .0005), n = hook(i, d, .02).sub(o).normalize(), t = V(0, 0, 1).cross(n).normalize(), w = n.clone().cross(t), at = (k, r, h) => o.clone().addScaledVector(n, h).addScaledVector(t, Math.cos(k / 6 * TAU) * r).addScaledVector(w, Math.sin(k / 6 * TAU) * r);
-    for (let k = 0; k < 6; k++) { b.quad(at(k, .0085, 0), at(k + 1, .0085, 0), at(k + 1, .0062, .0032), at(k, .0062, .0032), k % 2 ? RUST : RUST2, at(k + .5, .02, .01).sub(o)); b.tri(o.clone().addScaledVector(n, .0022), at(k, .0062, .0032), at(k + 1, .0062, .0032), HOLE, n); }
+  // ---- the foot: the sunken vamp, and the toe cap standing proud of it ----
+  const M = 16, TOE = 4.35, RIP = [4.7, 7.6];   // (where the cap ends; where the vamp has come away from the sole)
+  const foot = (s, k, out = 0) => {   // k: 0 at the sole on +z, over the top, to M
+    const [x, h, w] = spline(FOOT, s), a = k / M * Math.PI, sn = Math.sin(a), cs = Math.cos(a), capped = s <= TOE + .001;
+    const o = V(-(FOOT[Math.min(10, Math.floor(s) + 1)][0] - x) * 0, sn, cs).normalize();
+    let d = out + (capped ? .0035 * sm(0, 1, s) : 0);
+    if (!capped) d += .0055 * crease(s + .16 * cs, .95) * sn * (1 - sm(8, 9, s)) - .007 * bump(s, 5.7, .8) * bump(cs, -side * .25, .5);
+    else d -= .009 * bump(s, 2.6, .8) * bump(cs, side * .45, .35);   // a dent in the cap
+    const torn = side * cs > .55 ? bump(s, (RIP[0] + RIP[1]) / 2, .95) * sm(.55, .9, side * cs) : 0;
+    const p = V(x, YB + h * Math.abs(sn) ** .62, w * Math.sign(cs) * Math.abs(cs) ** .8).addScaledVector(o, d - .016 * torn);
+    p.z += inward(x);
+    if (k === 0 || k === M) p.y = YB;
+    return p;
+  };
+  const F = [0, .35, .8, 1.3, 1.9, 2.5, 3.1, 3.7, 4.1, TOE, TOE + .002, 4.75, 5.05, 5.6, 6.1, 6.6, 7.15, 7.7, 8.2, 9, 10];
+  for (let i = 0; i < F.length - 1; i++) for (let k = 0; k < M; k++) {
+    const [p, q, r, t] = [foot(F[i], k), foot(F[i + 1], k), foot(F[i + 1], k + 1), foot(F[i], k + 1)], m = middle(p, q, r, t), s = (F[i] + F[i + 1]) / 2, cs = Math.cos((k + .5) / M * Math.PI) * side;
+    const hole = s > RIP[0] && s < RIP[1] && cs > .72;
+    let c = hole ? (k % 2 ? INSIDE : INSIDE2) : s < TOE ? leather(m, [CAPS, CAPS2, CAPS]) : i === 9 ? WET : leather(m);
+    if (s < TOE && noise(m, .05) > .62 && m.y > .06) c = lerp(c, SCUFF, .55);
+    b.quad(p, q, r, t, c, V(i < 3 ? .6 : i === 9 ? -1 : 0, Math.sin((k + .5) / M * Math.PI), Math.cos((k + .5) / M * Math.PI)));
   }
-  const lace = (pts, n, r = .0036) => tube(b, new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(n), { sides: 4, radius: () => r, tone: (t) => Math.floor(t * n) % 3 ? LACE : LACE2 });
-  const over = (i, d, j, e, h) => lace([hook(i, d), skin((holes[i] + holes[j]) / 2, d * .02, h), hook(j, e)], 5);
-  over(0, 1, 0, -1, .004);
-  for (let i = 0; i < 4; i++) { over(i, 1, i + 1, -1, .004); over(i, -1, i + 1, 1, .0115); }
-  // one end trails down the side to the ground, the other flops over the toes
-  const low = skin(8, side * 1.6, .012);
-  lace([hook(4, side), skin(14.6, side * .85, .011), skin(13, side * 1.2, .011), skin(11, side * 1.35, .009), skin(9, side * 1.5, .009), V(low.x + .02, .04, side * .094), V(.07, .0045, side * .118), V(.115, .0045, side * .135), V(.15, .0045, side * .118)], 22);
-  lace([hook(4, -side), skin(13.6, -side * .75, .012), skin(11.5, -side * .8, .012), skin(9, -side * .75, .009), skin(7, -side * .5, .009), skin(5.6, -side * .15, .008), skin(4.6, side * .2, .008), skin(3.7, side * .15, .007)], 20);
-
-  // pondweed hung over the collar and down one side, a scrap of it on the toe
-  const weed = (pts, n, leaf) => {
-    const path = new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(n);
-    tube(b, path, { sides: 4, radius: (t) => .0034 * (1 - .5 * t), tone: (t) => Math.floor(t * 9) % 2 ? WEED : WEED2 });
-    for (let i = 1; i < n; i++) for (const d of i % 2 ? [1] : [-1]) {
-      const p = path[i], along = path[i + 1].clone().sub(path[i - 1]).normalize(), off = V(p.x + .05, 0, p.z).normalize(), w = along.clone().cross(off).normalize().multiplyScalar(d);
-      const tip = p.clone().addScaledVector(w, leaf).addScaledVector(along, leaf * .5).addScaledVector(off, .004), belly = p.clone().addScaledVector(w, leaf * .5).addScaledVector(along, leaf * .6).addScaledVector(off, .005), c = i % 3 ? WEED2 : WEED;
-      for (const f of [1, -1]) b.quad(p, belly, tip, p.clone().addScaledVector(w, leaf * .55), c, off.clone().multiplyScalar(f));
-    }
+  { const nose = V(.3045, YB + .013, inward(.3)); for (let k = 0; k < M; k++) b.tri(nose, foot(0, k), foot(0, k + 1), lerp(CAPS, SCUFF, .3), V(1, 0, 0)); }
+  { const back = V(.035, YB + .05, inward(.035)); for (let k = 0; k < M; k++) b.tri(back, foot(10, k), foot(10, k + 1), INSIDE, V(-1, 0, 0)); }
+  for (const at of [3.98, 4.18]) for (let k = 1.2; k < M - 1.2; k += .8) {   // the cap's two rows of stitches
+    const [p, q] = [foot(at, k, .0012), foot(at, k + .45, .0012)], w = V(.0011, 0, 0); face(p.clone().add(w), q.clone().add(w), q.clone().sub(w), p.clone().sub(w), STITCH, V(0, Math.sin(k / M * Math.PI), Math.cos(k / M * Math.PI)));
+  }
+  // torn leather: a shard with two faces, from its root (two points) out to a ragged tip
+  const shard = (p, q, tip, bend, tone) => {
+    const m = middle(p, q).lerp(tip, .5).add(bend), a = p.clone().lerp(tip, .5).add(bend), c = q.clone().lerp(tip, .55).add(bend), n = bend.clone().normalize(), thin = n.clone().multiplyScalar(-.0018);
+    for (const [o, t, w] of [[V(0, 0, 0), tone, n], [thin, INSIDE2, n.clone().negate()]]) { const g = (x) => x.clone().add(o); b.quad(g(p), g(q), g(c), g(a), t, w); b.tri(g(a), g(c), g(tip), t === tone ? lerp(tone, WORN, .3) : t, w); }
+    return m;
   };
-  const W = -side;
-  weed([V(eye.x - .01, LEVEL + .004, eye.z + W * .02), lip[side > 0 ? N - 7 : 7].clone().add(V(0, .008, 0)), skin(17.8, W * 1.9, .009), skin(16.4, W * 1.95, .008), skin(14.8, W * 1.85, .01), skin(13, W * 1.95, .009), skin(11.6, W * 1.8, .009)], 13, .024);
-  weed([skin(2.2, W * 1.3, .004), skin(2.8, W * .7, .005), skin(3.3, W * .1, .006), skin(3, side * .6, .004)], 6, .018);
-  // a pond snail on the heel
-  const at = skin(11.8, side * 2.25, .006), off = skin(11.8, side * 2.25, .03).sub(at).normalize(), up = V(0, 1, 0).addScaledVector(off, -off.y).normalize(), ac = up.clone().cross(off);
-  tube(b, Array.from({ length: 15 }, (_, i) => { const k = i / 14, a = k * TAU * 2.2, r = .0135 * (1 - k) ** 1.1; return at.clone().addScaledVector(up, Math.cos(a) * r).addScaledVector(ac, Math.sin(a) * r).addScaledVector(off, .004 + .014 * k); }), { sides: 5, radius: (t) => .0088 * (1 - .8 * t), tone: (t) => Math.floor(t * 14) % 3 ? SHELL : SHELL2 });
+  for (let i = 0; i < 8; i++) {   // along the rip: frayed bits hanging off the vamp, some lying out over the welt
+    const s = RIP[0] + .1 + i * .35, k0 = side > 0 ? 3.9 : M - 3.9, p = foot(s, k0, .001), q = foot(s + .3, k0, .001), m = middle(p, q), long = .55 + .6 * hash(i, 3, 1);
+    shard(p, q, V(m.x + .012 * (hash(i, 1, 1) - .5), Math.max(YB + .004, m.y - .03 * long), m.z + side * (.012 + .016 * long)), V(0, .003, side * .008), leather(m));
+  }
+  { const p = foot(5.0, side > 0 ? 3.4 : M - 3.4, .003), q = foot(6.7, side > 0 ? 3.6 : M - 3.6, .003);   // and the big flap, turned out over the edge of the sole
+    const o = side * .124, A = V(p.x + .01, .05, side * .112), C = V(q.x - .012, .052, side * .108), D = V(p.x + .002, .034, o), E = V(p.x - .012, .028, side * .139), G = V(q.x - .02, .038, side * .117), lo = V(0, -.003, 0);
+    for (const [d, up] of [[V(0, 0, 0), 1], [lo, -1]]) { const g = (x) => x.clone().add(d), t = up > 0 ? leather(p) : CANVAS3; b.quad(g(p), g(q), g(C), g(A), up > 0 ? HIDE2 : t, V(0, up, side * up)); b.quad(g(A), g(C), g(G), g(D), up > 0 ? lerp(HIDE, WORN, .35) : t, V(0, up, 0)); b.tri(g(D), g(G), g(E), up > 0 ? HIDE : t, V(0, up, 0)); } }
+
+  // ---- the quarters: one shell from a front edge round the heel to the other; g -1 to 1, 0 at the heel, and up it by rows of QUARTER ----
+  const C = 13, TOPS = QUARTER.length - 1;
+  const quarter = (s, g, out = 0) => {
+    const [hx, hy, sx, sy, sz, ex, ey, ez] = spline(QUARTER, s), a = Math.abs(g), z = Math.sign(g) || 1, slump = z === side ? sm(5, 9, s) : 0;
+    const P = [[ex, ey, -ez * .4], [hx, hy, 0], [hx + .034, hy - .001, sz * .74], [sx, sy, sz], [ex, ey, ez], [ex + .05, ey, ez * .9]];
+    const t = a * 3, i = Math.min(2, Math.floor(t)), f = t - i, at = (j) => j === 0 ? [P[2][0], P[2][1], -P[2][2]] : P[j], [A, B, D, E] = [at(i), at(i + 1), at(i + 2), at(i + 3)];
+    const p = [0, 1, 2].map((k) => B[k] + .5 * f * (D[k] - A[k] + f * (2 * A[k] - 5 * B[k] + 4 * D[k] - E[k] + f * (3 * (B[k] - D[k]) + E[k] - A[k])))), n = V(p[0] + .03, 0, p[2]).normalize();
+    let d = out + .0095 * bump(s, 5.1, 1.7) * crease(s + .5 * Math.sin(g * 4 + v), .75) * (1 - .6 * sm(.8, 1, a)) + .006 * (noise(V(s * .4, g * 1.6 + 5, 2), .5) - .5);   // folded at the ankle, and lumpy
+    d -= .016 * bump(s, 7, 1.3) * bump(g, -side * .55, .22);                             // stoved in
+    const o = V(p[0], p[1], z * p[2]).addScaledVector(n.setZ(n.z * z), d);
+    o.y += .009 * Math.sin(g * 7 + v * 2) * sm(6.5, 9, s) - .03 * slump * sm(.2, .7, a); // the top edge has gone wavy, and one side flops out and down
+    o.z += side * .012 * sm(4, 9, s) + z * .02 * slump * sm(.2, .7, a) + inward(o.x); o.x -= .01 * slump * sm(.6, 1, a);
+    if (s < .01) o.y = YB;
+    return o;
+  };
+  const Q = [0, .5, 1, 1.6, 2.2, 2.7, 3.1, 3.6, 4.1, 4.55, 5, 5.45, 5.9, 6.35, 6.9, 7.5, 8.1, 8.65, 9], G = Array.from({ length: 2 * C + 1 }, (_, k) => (k - C) / C), THICK = -.006;
+  for (let i = 0; i < Q.length - 1; i++) for (let k = 0; k < 2 * C; k++) {
+    const [s, w, g, h] = [Q[i], Q[i + 1], G[k], G[k + 1]], out = [quarter(s, g), quarter(w, g), quarter(w, h), quarter(s, h)], m = middle(...out), n = V(m.x + .03, 0, m.z - inward(m.x)), a = Math.abs(g + h) / 2;
+    const heel = a < .3 && s < 4.6, bound = i === Q.length - 2;
+    face(...out, bound ? HIDE2 : heel ? lerp(leather(m), HIDE2, .5) : leather(m), n);
+    if (s < 1.5) continue;
+    const inn = [quarter(s, g, THICK), quarter(w, g, THICK), quarter(w, h, THICK), quarter(s, h, THICK)];   // the canvas lining, darker further down
+    const c = bound || a > .88 ? HIDE2 : a < .075 ? HIDE : lerp(hash(i, k, 5) > .6 ? CANVAS2 : CANVAS, INSIDE2, clamp((5.2 - s) * .3 + (noise(m, .05) - .5) * .8, 0, .92));
+    face(...inn, c, n.clone().negate());
+  }
+  for (let k = 0; k < 2 * C; k++) face(quarter(TOPS, G[k]), quarter(TOPS, G[k + 1]), quarter(TOPS, G[k + 1], THICK), quarter(TOPS, G[k], THICK), k % 3 ? WORN : HIDE3, V(0, 1, 0));
+  for (const e of [1, -1]) for (let i = 0; i < Q.length - 1; i++) face(quarter(Q[i], e), quarter(Q[i + 1], e), quarter(Q[i + 1], e, THICK), quarter(Q[i], e, THICK), i % 3 ? HIDE3 : WORN, V(1, .3, -e * .4));   // the raw front edges
+  // the pull loop, stitched inside the back
+  { const w = .016, P = [[8.8, -.0085], [8.1, -.014], [7.3, -.013], [6.6, -.0085]].map(([s, d]) => quarter(s, 0, d)); for (let i = 0; i < 3; i++) for (const [o, n] of [[0, 1], [-.002, -1]]) face(...[[P[i], -w], [P[i + 1], -w], [P[i + 1], w], [P[i], w]].map(([p, z]) => V(p.x + o, p.y, p.z + z)), i === 1 ? HIDE3 : HIDE, V(n, .2, 0)); }
+
+  // ---- the tongue, sagging back inside ----
+  { const T = [[.128, .118, .03], [.1, .142, .027], [.07, .165, .029], [.04, .196, .033], [.016, .232, .036], [.004, .268, .037], [.012, .298, .03]], K = [-1, -.4, .3, 1];
+    const at = (i, k, d) => { const [x, y, w] = T[i]; return V(x + .007 * K[k] ** 2 + .004 * (hash(i, k, 7) - .5) + d, y + d * .5, K[k] * w + side * .0022 * i + inward(x)); };
+    for (let i = 0; i < T.length - 1; i++) { for (let k = 0; k < 3; k++) { face(at(i, k, 0), at(i + 1, k, 0), at(i + 1, k + 1, 0), at(i, k + 1, 0), hash(i, k, 9) > .5 ? TONGUE : TONGUE2, V(1, .6, 0)); face(at(i, k, -.005), at(i + 1, k, -.005), at(i + 1, k + 1, -.005), at(i, k + 1, -.005), CANVAS3, V(-1, -.6, 0)); } for (const [k, z] of [[0, -1], [3, 1]]) face(at(i, k, 0), at(i + 1, k, 0), at(i + 1, k, -.005), at(i, k, -.005), TONGUE2, V(0, 0, z)); }
+    for (let k = 0; k < 3; k++) face(at(6, k, 0), at(6, k + 1, 0), at(6, k + 1, -.005), at(6, k, -.005), HIDE3, V(0, 1, 0)); }
+
+  // ---- eyelets down both edges, and a bit of string through the middle ones, tied in a bow ----
+  const holes = [3.35, 4.05, 4.8, 5.6, 6.45, 7.35, 8.3], eye = (i, e, out = .002) => quarter(holes[i], e * .925, out);
+  for (let i = 0; i < holes.length; i++) for (const e of [1, -1]) {
+    const o = eye(i, e, .0006), n = eye(i, e, .02).sub(o).normalize(), t = quarter(holes[i] + .2, e * .925).sub(quarter(holes[i] - .2, e * .925)); t.addScaledVector(n, -t.dot(n)).normalize();
+    const w = n.clone().cross(t), at = (k, r, h) => o.clone().addScaledVector(n, h).addScaledVector(t, Math.cos(k / 7 * TAU) * r).addScaledVector(w, Math.sin(k / 7 * TAU) * r);
+    for (let k = 0; k < 7; k++) { b.quad(at(k, .0068, -.001), at(k + 1, .0068, -.001), at(k + 1, .0047, .0024), at(k, .0047, .0024), k % 3 ? RING : RING2, at(k + .5, .02, .01).sub(o)); b.tri(o.clone().addScaledVector(n, .0016), at(k, .0047, .0024), at(k + 1, .0047, .0024), HOLE, n); }
+  }
+  const string = (pts, n, r = .0027) => tube(b, new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(n), { sides: 4, radius: () => r, tone: (t) => Math.floor(t * n) % 2 ? LACE : LACE2 });
+  const mid = (i, j, up) => middle(eye(i, 1), eye(j, -1)).add(V(up, up * .5, 0));
+  string([eye(2, 1), mid(2, 3, .004), eye(3, -1)], 5); string([eye(2, -1), mid(3, 2, .01), eye(3, 1)], 5);
+  string([eye(3, 1), mid(3, 4, .005), eye(4, -1)], 5); string([eye(3, -1), mid(4, 3, .011), eye(4, 1)], 5);
+  const knot = mid(4, 4, .012); string([eye(4, 1), knot], 3); string([eye(4, -1), knot], 3);
+  for (let i = 0; i < 2; i++) string([V(-.004, -.005, -.006), V(.005, .003, 0), V(-.003, .006, .006)].map((p) => knot.clone().add(i ? V(p.x + .003, -p.y, p.z) : p)), 3, .0036);
+  const from = (list) => list.map(([x, y, z]) => V(knot.x + x, knot.y + y, knot.z + side * z));
+  string(from([[0, 0, 0], [.02, .012, .03], [.034, -.012, .062], [.032, -.05, .066], [.024, -.04, .036], [.006, -.004, .002]]), 14);        // its loops,
+  string(from([[0, 0, 0], [.022, .008, -.028], [.036, -.02, -.05], [.036, -.055, -.046], [.026, -.036, -.022], [.006, -.004, -.002]]), 14);
+  string([...from([[.002, -.002, .002], [.03, -.03, .022]]), foot(7.7, side > 0 ? 6 : M - 6, .012), foot(6.8, side > 0 ? 5 : M - 5, .006), foot(6, side > 0 ? 6 : M - 6, .006)], 14);   // and its two ends
+  string([...from([[.002, -.002, -.002], [.024, -.03, -.014], [.034, -.068, -.024]]), foot(7.4, side > 0 ? 10.5 : 5.5, .006), foot(6.4, side > 0 ? 11.5 : 4.5, .006)], 14);
   return b.geometry();
 }
