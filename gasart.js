@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Builder, tube } from './models.js';
 
-export const ORANGE = 0xe0701e, RUSSET = 0xb0561c, BLUE = 0x4169e1, NAVY = 0x223a94, CREAM = 0xc8bda4, IVORY = 0xf4ead2;
+export const YELLOW = 0xffcf1c, GOLD = 0xc99a1c, GREEN = 0x2f9a4c, FOREST = 0x14532b, CREAM = 0xc8bda4, IVORY = 0xf4ead2, WHITE = 0xffffff;
 const STEEL = 0x625c50;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const tone = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
@@ -52,44 +52,51 @@ function box(b, hex, [x, y, z], [w, h, d]) {
 const circle = (r, n, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(a0 + i / n * TAU), y + r * Math.sin(a0 + i / n * TAU)]);
 const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos(a) - v * Math.sin(a)), y + k * (u * Math.sin(a) + v * Math.cos(a))]);
 
-// ---- the logo: a hare at full stretch, running to the right, over a disc that's blue above and orange below ----
+// ---- the logo: a white hare in full run, legs gathered under it (traced from a photo), over a disc that's green above and yellow below (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
 const HARE = [
-  [.98, .3], [.94, .22], [.84, .165], [.74, .11], [.68, 0], [.79, -.09], [.95, -.155], [1.09, -.185], [1.13, -.225], [1.06, -.258], [.92, -.235], [.75, -.195], [.63, -.17],
-  [.7, -.25], [.82, -.34], [.86, -.4], [.8, -.425], [.66, -.345], [.5, -.215], [.3, -.165], [.08, -.125], [-.12, -.125], [-.23, -.2], [-.39, -.275], [-.59, -.35], [-.8, -.45], [-.95, -.515],
-  [-1.01, -.48], [-.96, -.42], [-.8, -.325], [-.68, -.23], [-.62, -.15], [-.74, -.19], [-.9, -.255], [-1.09, -.32], [-1.14, -.28], [-1.08, -.235], [-.9, -.15], [-.77, -.06], [-.71, .04],
-  [-.69, .12], [-.77, .14], [-.85, .21], [-.82, .285], [-.73, .29], [-.62, .245], [-.46, .31], [-.25, .33], [0, .275], [.2, .215], [.38, .215], [.52, .27], [.56, .33],
-  [.42, .375], [.24, .43], [.09, .47], [.22, .525], [.42, .52], [.56, .475], [.46, .575], [.38, .68], [.35, .77], [.5, .715], [.64, .61], [.74, .47], [.85, .43], [.94, .37],
-].map(([x, y]) => [x - .02, y - .11]);
+  [371, 173], [370, 182], [360, 187], [350, 190], [343, 196], [335, 207], [325, 218], [312, 229], [296, 239], [278, 247], [261, 254],
+  [276, 256], [295, 256], [311, 260], [318, 267], [311, 273], [296, 273], [276, 269], [256, 267], [270, 277], [289, 283], [307, 289], [317, 296], [312, 303], [298, 304], [277, 300], [257, 294], [242, 284],
+  [234, 294], [225, 307], [218, 319], [209, 326], [200, 321], [198, 311], [205, 299], [213, 287], [219, 274], [204, 278], [186, 283], [168, 284], [157, 277], [160, 269], [174, 266], [192, 264], [208, 256], [219, 245],
+  [213, 235], [204, 226], [192, 222], [175, 222], [155, 220], [139, 215], [126, 208], [112, 199], [98, 188], [86, 176], [92, 170], [109, 173], [122, 180], [131, 183],
+  [136, 169], [146, 155], [161, 143], [182, 134], [207, 130], [232, 133], [256, 142], [280, 153], [297, 159], [307, 150], [313, 138],
+  [310, 118], [307, 97], [309, 80], [316, 74], [322, 82], [325, 101], [327, 84], [332, 72], [338, 79], [339, 95], [336, 114], [332, 132], [344, 138], [354, 146], [362, 156], [369, 165],
+].map(([x, y]) => [(x - 232) / 136, (195 - y) / 136]);
 function hare(fine) {
   if (!fine) return HARE;
   return new THREE.CatmullRomCurve3(HARE.map(([x, y]) => V(x, y, 0)), true, 'centripetal').getPoints(HARE.length * 2).slice(0, -1).map((p) => [p.x, p.y]);
 }
 // the badge: radius R, its middle at (x, y), standing from z0 out to z1
-function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, fine = true } = {}) {
+function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, fine = true, back = false } = {}) {
   const d = z1 - z0, ring = circle(R, n, x, y), rim = circle(R * .94, n, x, y), field = circle(R * .885, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
   const f0 = z0 + d * .55, f1 = z0 + d * .6;   // the rim's face, and the field's just behind it
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, up = i < n / 2;
-    b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(NAVY, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
-    b.quad(P(ring[i], f1), P(ring[j], f1), P(rim[j], f1), P(rim[i], f1), tone(NAVY), out);
-    b.quad(P(rim[i], f1), P(rim[j], f1), P(field[j], f1), P(field[i], f1), tone(IVORY), out);
+    b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(FOREST, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
+    b.quad(P(ring[i], f1), P(ring[j], f1), P(rim[j], f1), P(rim[i], f1), tone(FOREST), out);
+    b.quad(P(rim[i], f1), P(rim[j], f1), P(field[j], f1), P(field[i], f1), tone(IVORY, 2.6), out);
     b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(IVORY, .6), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
-    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), tone(up ? BLUE : ORANGE), out);
+    if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(FOREST, .8), facing(at, 0, 0, -1));
+    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? tone(GREEN, 2) : [2.7, 1.6, .04], out);
   }
-  const k = R * .7;
-  raised(b, hare(fine).map(([u, v]) => [x + u * k, y + v * k]), IVORY, f0, z1, at, .55);
-  flat(b, circle(.032 * k, 6, x + .775 * k, y + .24 * k), NAVY, z1 + d * .04, at);
+  const k = R * .7, body = hare(fine).map(([u, v]) => [x + u * k, y + v * k]), w = .035 * k;
+  body.forEach(([u, v], i) => {   // a thin dark edge round it, so its white legs stand out from the yellow
+    const [p, q] = body[(i + 1) % body.length], l = Math.hypot(p - u, q - v), c = (p - u) / l * w, s = (q - v) / l * w;
+    flat(b, [[u - c * .5 + s, v - s * .5 - c], [p + c * .5 + s, q + s * .5 - c], [p + c * .5 - s, q + s * .5 + c], [u - c * .5 - s, v - s * .5 + c]], FOREST, f0 + d * .12, at);
+  });
+  raised(b, body, tone(WHITE, 4), f0, z1, at, .55);
+  flat(b, circle(.036 * k, 8, x + .815 * k, y + .3 * k), FOREST, z1 + d * .04, at);
 }
-// ---- the store's tall sign: a blue slab, an orange face, the logo and three bars, all one piece ----
+// ---- the store's tall sign: a green slab with a yellow face, 24 Hours on it, and the round logo standing clear at the top; all one piece ----
 export const PYLON = { size: [1.78, 2.9, 1.15], at: [-.574, 4.4, 2.75] };
-function pylon() {
-  const b = new Builder(), [X, Y, Z] = PYLON.at, on = (hex, x, y, z, w, h, d) => box(b, hex, [x - X, y - Y, z - Z], [w, h, d]);
-  on(BLUE, X, 4.28, 2.535, 1.432, 2.62, .701);
-  on(ORANGE, X, 4.519, 2.928, 1.228, 2.931, .237);
-  on(CREAM, X, 4.586, 3.056, .965, 2.558, .059);
-  for (const x of [-1.103, -.045]) on(STEEL, x, 4.51, 3.081, .055, 2.84, .074);
-  for (const y of [3.49, 3.69, 3.89]) on(BLUE, X, y, 3.101, .768, .085, .056);
-  badge(b, .875, 0, 4.97 - Y, 3.05 - Z, 3.325 - Z);
+function pylon(letters) {
+  const b = new Builder(), [X, Y, Z] = PYLON.at, on = (hex, x, y0, y1, z, w, d) => box(b, hex, [x - X, (y0 + y1) / 2 - Y, z - Z], [w, y1 - y0, d]);
+  on(GREEN, X, 2.97, 4.9, 2.535, 1.432, .701);   // (all of it stops behind the logo, so only the circle shows above)
+  on(YELLOW, X, 3.054, 4.95, 2.928, 1.228, .237);
+  on(CREAM, X, 3.307, 4.86, 3.056, .965, .059);
+  for (const x of [-1.103, -.045]) on(STEEL, x, 3.09, 4.8, 3.081, .055, .074);
+  const word = (text, y, w, h) => { const P = letters(text).attributes.position; for (let i = 0; i < P.count; i += 3) b.tri(...[0, 1, 2].map((j) => V(P.getX(i + j) * w, y - Y + P.getY(i + j) * h, 3.0955 - Z + P.getZ(i + j) * .05)), tone(GREEN)); };
+  word('24', 3.845, .6, .35); word('Hours', 3.49, .86, .235);
+  badge(b, .875, 0, 4.97 - Y, 3.05 - Z, 3.325 - Z, { back: true });
   return fit(b, PYLON.size, CREAM);
 }
 // ---- the roadside sign: the logo on both sides, with its wings; and the GAS board under it, lettered on both sides ----
@@ -97,17 +104,17 @@ export const MEDAL = [4.7, 3, .44], BOARD = [2.02, .692, .486];
 function medal() {
   const b = new Builder();
   for (const at of [FRONT, BACK]) badge(b, 1.5, 0, 0, 0, .22, { at, n: 40 });
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) box(b, [ORANGE, CREAM, BLUE][i], [s * (1.833 - i * .138), .157 - i * .226, 0], [1.012 - i * .249, .167, .092]);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) box(b, [YELLOW, CREAM, GREEN][i], [s * (1.833 - i * .138), .157 - i * .226, 0], [1.012 - i * .249, .167, .092]);
   return fit(b, MEDAL, CREAM);
 }
 function board(letters) {
   const b = new Builder(), P = letters.attributes.position, t = tone(IVORY);
-  box(b, BLUE, [0, 0, 0], [2.02, .692, .314]);
+  box(b, GREEN, [0, 0, 0], [2.02, .692, .314]);
   for (const s of [1, -1]) {
     for (const y of [-.29, .29]) box(b, IVORY, [0, y, s * .16], [1.9, .028, .014]);
     for (let i = 0; i < P.count; i += 3) b.tri(...[0, 1, 2].map((j) => V(s * P.getX(i + j) * 1.3, P.getY(i + j) * .43, s * (P.getZ(i + j) * .092 + .197))), t);
   }
-  return fit(b, BOARD, BLUE);
+  return fit(b, BOARD, GREEN);
 }
 
 // ---- the OPEN sign: red neon letters in a blue neon border on a black board, and the chain it hangs by ----
@@ -284,7 +291,7 @@ export const AWNINGS = 3;
 export function gasShapes(letters) {
   const list = [
     ['hareBadge', () => { const b = new Builder(); badge(b, .5, 0, 0, -.5, .5, { n: 20, fine: false }); return b.geometry(); }, .7],
-    ['harePylon', pylon, .6], ['hareSign', medal, .31], ['gasBoard', () => board(letters('GAS')), .66], ['neonOpen', neon, .5], ['gasChain', chain, .2], ['windowBars', bars, .06], ['doorGlass', doorGlass, .5], ['kickPlate', kickPlate, .7],
+    ['harePylon', () => pylon(letters), .55], ['hareSign', medal, .31], ['gasBoard', () => board(letters('GAS')), .66], ['neonOpen', neon, .5], ['gasChain', chain, .2], ['windowBars', bars, .06], ['doorGlass', doorGlass, .5], ['kickPlate', kickPlate, .7],
     ['drumBlack', () => drum(0x2b2c2e, 0), .75, { round: true }], ['drumRed', () => drum(0xb02a1f, 3), .75, { round: true }], ['rustPost', rustPost, .785, { round: true }], ['brokenFoot', footing, .9],
     ['clearPane', () => new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), 1, { clear: true }],
     ...Array.from({ length: AWNINGS }, (_, i) => ['awningTop' + i, () => canvas('top', i), 1]), ...Array.from({ length: AWNINGS }, (_, i) => ['awningEdge' + i, () => canvas('edge', i), 1]),
