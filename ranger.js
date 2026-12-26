@@ -6,7 +6,7 @@ import { CREST, SHIELD, crestArt } from './crest.js';
 import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, JOINTS, Skinned, one, mix, sculptor, blendVal, bend, tailor, skeleton } from './people.js';
 
 const SHIRT = [0x9a9ea3, 0x91959b, 0xa4a8ad, 0x767a81].map(hue), [SHIRTSEAM, BUTTON] = [0x666a71, 0x4c4f56].map(hue);
-const GREEN = [0x2f4232, 0x2a3c2d, 0x35493a, 0x212f24].map(hue), CREASE = hue(0x3f5544);
+const GREEN = [0x2f4232, 0x2a3c2d, 0x35493a, 0x212f24].map(hue);
 const SNOW = hue(0xf0ece0);
 const [BELT, BELT2, BRASS, BRASS2] = [0x33221a, 0x271912, 0xd9ae4a, 0xa67e2c].map(hue);
 const [SKIN, SKIN2, FLUSH, LIP, LIP2] = [0xe4b18f, 0xd8a181, 0xdc7f6a, 0xc05f58, 0xcf7a6f].map(hue);
@@ -30,11 +30,11 @@ const TOP = [
   [1.235, .008, .134, .114, .166, .85], [1.28, .006, .121, .116, .17, .84], [1.325, .003, .106, .114, .172, .84], [1.365, 0, .093, .108, .164, .86], [1.4, -.002, .077, .093, .132, .92], [1.428, 0, .062, .072, .088, 1],
 ];
 const SEAT = [
-  [.74, .002, .08, .09, .142, .88], [.79, .002, .1, .116, .172, .88], [.85, 0, .108, .132, .18, .87], [.91, 0, .104, .123, .17, .86], [.96, .001, .097, .107, .153, .86], [1.0, .002, .093, .098, .14, .86],
+  [.85, 0, .108, .132, .18, .87], [.91, 0, .104, .123, .17, .86], [.96, .001, .097, .107, .153, .86], [1.0, .002, .093, .098, .14, .86],
 ];
 const lerpRow = (rows, y) => { let i = 1; while (i < rows.length - 1 && rows[i][0] < y) i++; const A = rows[i - 1], C = rows[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
 const waist = (y) => { const k = clamp((y - .93) / .19, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
-const seatAt = (y, z) => { const k = .75 * ease((.93 - y) / .18) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : waist(y); };
+const seatAt = (y, z) => { const k = ease((.93 - y) / .18) * Math.max(ease(Math.abs(z) / .08), ease((.8 - y) / .05)); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : waist(y); };
 
 export function rangerGeometry() {
   const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), shirt = tailor(b, TOP, (y) => waist(y), SHIRTSEAM);
@@ -51,7 +51,13 @@ export function rangerGeometry() {
 
   const worn = [];   // where in b.pos what the strap lies on begins and ends
   // ---- trousers to the waist, the shirt tucked into them, and her belt ----
-  loft(SEAT.map(([y, cx, f, bk, w, sq]) => { const R = ring(y, cx, 0, f, bk, w, waist(y), 20, sq); for (const p of R.pts) p.s = seatAt(y, p.z); return R; }), wool, [true, false]);
+  // (one piece: rings down to FORK, where each half carries on as a leg, closed by the seam that runs under from back to front)
+  const FORK = .872, UNDER = .062, HALF = 14, SEAM = 8, cloth = (p, i, k) => lerp3(GREEN[0], wool(p, i, k), .3);
+  const hipAt = (y, a) => { const [, cx, f, bk, w, sq] = lerpRow(SEAT, y), co = Math.cos(a), si = Math.sin(a), pw = (v) => Math.abs(v) < 1e-9 ? 0 : Math.sign(v) * Math.abs(v) ** sq, z = pw(si) * w; return at(cx + pw(co) * (co > 0 ? f : bk), y, z, seatAt(y, z)); };
+  // the corners round a leg, evenly spaced, and round the hips each straight above its own, so the weave runs straight down through the join
+  const pow = (v, q) => Math.abs(v) < 1e-9 ? 0 : Math.sign(v) * Math.abs(v) ** q, LEAN = Math.PI / 3, turns = Array.from({ length: HALF + SEAM }, (_, j) => j <= HALF ? -LEAN + (Math.PI + 2 * LEAN) * j / HALF : Math.PI + LEAN + (Math.PI - 2 * LEAN) * (j - HALF) / SEAM);
+  const over = turns.slice(0, HALF + 1).map((a, j) => { const v0 = Math.sin(LEAN) ** .92, h = Math.asin(clamp(((pow(Math.sin(a), .92) + v0) / (1 + v0)), 0, 1) ** (1 / .87)); return j === 0 ? 0 : j === HALF ? Math.PI : j <= HALF / 2 ? h : Math.PI - h; });
+  loft([1.0, .975, .95, .925, .9, FORK].map((y) => ({ c: V(0, y, 0), pts: Array.from({ length: HALF * 2 }, (_, j) => hipAt(y, j <= HALF ? over[j] : -over[HALF * 2 - j])) })), cloth, [false, false]);
   worn.push(b.pos.length);
   loft(TOP.slice(0, -1).map(([y, cx, f, bk, w, sq]) => ring(y, cx, 0, f, bk, w, waist(y), 24, sq)), twill, [false, false]);
   { const at2 = (y, o) => { const [, cx, f, bk, w, sq] = lerpRow(TOP, y); return ring(y, cx, 0, f + o, bk + o, w + o, waist(y), 24, sq); };
@@ -126,11 +132,33 @@ export function rangerGeometry() {
     const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, arm = 'arm' + S, fore = 'fore' + S, hand = 'hand' + S;
     // ---- leg: straight dark green trousers with a pressed crease, breaking over her boots ----
     const LEG = [
-      [.89, 0, .098, .118, .079, mix('hips', thigh, .35), .088], [.83, .003, .1, .118, .087, mix('hips', thigh, .65), .09], [.75, .004, .095, .107, .085, one(thigh), .091], [.65, .005, .085, .092, .078, one(thigh), .092],
+      [.75, .004, .095, .107, .085, one(thigh), .091], [.65, .005, .085, .092, .078, one(thigh), .092],
       [.565, .008, .079, .08, .072, mix(thigh, shin, .15), .092], [.525, .011, .078, .075, .07, mix(thigh, shin, .35), .092], [.485, .012, .076, .074, .069, mix(thigh, shin, .55), .092], [.435, .007, .072, .08, .068, mix(thigh, shin, .85), .093],
-      [.35, .001, .068, .08, .067, one(shin), .094], [.24, .001, .068, .073, .065, one(shin), .094], [.145, .003, .071, .072, .065, mix(shin, foot, .1), .095], [.105, .008, .08, .072, .067, mix(shin, foot, .3), .095], [.072, .007, .078, .074, .067, mix(shin, foot, .35), .095], [.078, .007, .066, .062, .056, mix(shin, foot, .35), .095],
+      [.35, .001, .068, .08, .067, one(shin), .094], [.24, .001, .068, .075, .065, one(shin), .094], [.145, .003, .071, .079, .065, mix(shin, foot, .1), .095], [.105, .008, .08, .078, .067, mix(shin, foot, .3), .095], [.072, .007, .078, .074, .067, mix(shin, foot, .35), .095], [.078, .007, .066, .062, .056, mix(shin, foot, .35), .095],
     ];
-    loft(LEG.map(([y, x, f, bk, w, sk, z]) => { const R = ring(y, x, s * z, f, bk, w, sk, 14, .92); return R; }), (p, i, k, n) => i >= 12 ? GREEN[3] : front(k, n) === 0 && i > 1 && i < 11 && k === 0 ? CREASE : wool(p, i + (s > 0 ? 2 : 6), k), [false, false]);
+    const round = ([y, x, f, bk, w, sk, z]) => ({ c: V(x, y, s * z), pts: turns.map((a) => {
+      const co = Math.cos(a), si = Math.sin(a), pw = (v) => Math.sign(v) * Math.abs(v) ** .92;
+      return at(x + pw(co) * (co > 0 ? f : bk), y, s * (z + pw(si) * w), sk); }) });
+    const [, , front0, back0] = lerpRow(SEAT, FORK), top = { c: V(0, FORK - .02, s * .088), pts: Array.from({ length: HALF + SEAM }, (_, j) => {
+      if (j <= HALF) return hipAt(FORK, s * over[j]);
+      const a = Math.PI * (j - HALF) / SEAM, x = -Math.cos(a); return at(x * (x > 0 ? front0 : back0), FORK - UNDER * Math.sin(a) ** .8, 0, seatAt(FORK, 0)); }) };
+    // (easing from the seat's outline to the thigh's, so neither end of it shows as a ledge)
+    const thighTop = round(LEG[0]), between = (k) => ({ pts: top.pts.map((p, j) => { const e = thighTop.pts[j], h = ease(k); return at(p.x + (e.x - p.x) * h, p.y + (e.y - p.y) * k, p.z + (e.z - p.z) * h, null); }) });
+    const legs = [top, ...[1, 2, 3, 4, 5].map((k) => between(k / 6)), thighTop, ...LEG.slice(1).map(round)];
+    // (then settled like cloth, each corner toward the middle of its neighbours, which takes out the puckers by the seam)
+    const near = legs.slice(0, 7).map((R) => R.pts.map((p, j) => j > HALF ? 1 : 1 - ease((Math.abs(p.z) - .03) / .06)));   // (by the seam only: the hips keep their shape)
+    for (let pass = 0; pass < 10; pass++) for (let i = 1; i < 7; i++) {
+      const n = HALF + SEAM, P = legs[i].pts, was = P.map((p) => p.clone());
+      P.forEach((p, j) => p.lerp(was[(j + 1) % n].clone().add(was[(j + n - 1) % n]).add(legs[i - 1].pts[j]).add(legs[i + 1].pts[j]).multiplyScalar(.25), .5 * near[i][j]));
+    }
+    for (let i = 1; i < 7; i++) for (const p of legs[i].pts) p.s = seatAt(p.y, p.z);
+    // (each face's way out comes from the way the rings run: the folds by the seam face every which way)
+    for (let i = 1; i < legs.length; i++) for (let k = 0, n = HALF + SEAM; k < n; k++) {
+      const A = legs[i - 1].pts, C = legs[i].pts, j = (k + 1) % n, out = A[j].clone().add(C[j]).sub(A[k]).sub(C[k]).cross(C[k].clone().add(C[j]).sub(A[k]).sub(A[j])).multiplyScalar(s);
+      const tone = i >= 16 ? GREEN[3] : i < 8 ? cloth(A[k], i, k) : wool(A[k], i + (s > 0 ? 2 : 6), k), facing = (p, q, r) => q.clone().sub(p).cross(r.clone().sub(p)).normalize();
+      // (split across whichever corners leave the flatter fold)
+      if (facing(A[k], A[j], C[j]).dot(facing(A[k], C[j], C[k])) >= facing(A[j], C[j], C[k]).dot(facing(A[j], C[k], A[k]))) b.quad(A[k], A[j], C[j], C[k], tone, out); else b.quad(A[j], C[j], C[k], A[k], tone, out);
+    }
     for (const d of [1, -1]) { const R = [.93, .9, .872]; strap(R.map((y, i) => { const z = s * (.128 + .012 * i), row = lerpRow(SEAT, y), v = Math.min(.97, Math.abs(z) / row[4]) ** (1 / row[5]); return [at(row[1] + d * ((d > 0 ? row[2] : row[3]) * Math.sqrt(1 - v * v) ** row[5] + .003), y, z, seatAt(y, z)), V(d, 0, s * .5)]; }), .0025, .0016, R.map((y, i) => seatAt(y, s * (.128 + .012 * i))), () => GREEN[3]); }   // pocket welts
     // ---- hiking boot: a padded cuff, a rounded toe with a cap, red laces and a lugged sole ----
     const fz = s * .095, fs = one(foot), hide = (p, i, k) => [BOOT, BOOT2, BOOT3][fleck(i, k) % 3];
