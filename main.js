@@ -8243,7 +8243,7 @@ function discharge() {
   kickSlot('discharge');   // the button presses in on every press, cooldown or not
   if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
   const pools = [ammo, big, kept], total = ammo.length + big.length + kept.length;
-  if (!total) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
+  if (!total) { toast('Nothing to discharge', 'cooldown'); return; }
   const { count, range: d } = st.lvl >= DISCHARGE.big.lvl ? DISCHARGE.big : DISCHARGE, n = Math.min(count, total), turn = Math.random() * Math.PI * 2;
   for (let k = 0; k < n; k++) {
     const counts = new Map();
