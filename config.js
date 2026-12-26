@@ -6,13 +6,13 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, miner: 1.0, drifter: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, miner: 1.0, drifter: 1.0, ranger: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   liftMult: 1,   // scales every lift threshold above
   nudge: 1.5,    // metres a vehicle too heavy to lift can be dragged from where it stood (VEHICLES in main.js)
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
-    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4,
+    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4, ranger: 2,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4, camcorder: 0.3,
     coal: 0.6, grain: 0.9, crate: 0.8, tnt: 1.4, plunger: 0.4, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
     gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, stormchaser: 12, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
@@ -200,6 +200,12 @@ export const MINER = {
 // from the storm's edge at which he stops and asks it for one; stands: seconds he stops for it before walking on; portrait: ground squares from it at which you're shown his portrait; again: seconds it must have been gone before he asks again; next: seconds
 // after he's walked off the map before he's back at the tunnel, and back: after the storm has had him, or something's hit him.
 export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stands: 5, again: 10, next: 20, back: 300, drawn: 190 };
+
+// The Lonely Lookout (ranger.js), no enemy: she lives up on a fire lookout's deck, strolling round it, stopping to look about, and watching the storm through her
+// binoculars. walk: metres a second; pause: seconds between strolls, least and most; watch: metres from the storm at which she keeps her binoculars on it; portrait: ground
+// squares from it at which you're shown her portrait; reach: the storm level that can take her off the deck (1 = EF0; on the ground it's PHYS.lift.ranger); back: seconds before
+// she's up there again after the storm has had her or she's been hit, if the lookout still stands.
+export const RANGER = { walk: 1, pause: [5, 14], watch: 170, portrait: 5, reach: 2, back: 300, drawn: 190 };
 
 // The Stormchasers (stormchaser.js), who do no harm: a van that comes onto the map once the storm is an EF0, from the tunnel or the east edge, drives
 // up the highway till it's near, then leaves the road and follows the storm to film it. first: seconds after the storm reaches EF0 before it comes,

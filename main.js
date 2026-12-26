@@ -5,7 +5,7 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, STORMCHASER, TNT, POND_SPEED } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -15,6 +15,7 @@ import * as miner from './miner.js';
 import { tntGeometry, plungerGeometry } from './explosives.js';
 import { soggyBootGeometry } from './soggyboot.js';
 import * as drifter from './drifter.js';
+import * as ranger from './ranger.js';
 import * as chase from './stormchaser.js';
 import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
@@ -2180,7 +2181,7 @@ function updateKnocked(dt) {
 // take the shortest way round to where they can see it; one way is worked out a frame, so a whole crew doesn't cost a stutter
 let cover = null, plannedAt = -1;
 const walls = () => cover ??= makeCover({ THREE, structures: D.structures, things, ground: (x, z) => Math.max(0, heightAt(x, z)),
-  skip: (o) => { const u = o.userData; return GUARDS[u.type] || u.type === 'drifter' || u.type === 'stormchaser' || u.car || u.roll || u.cow || u.type === 'coyote' || u.type === 'bear' || u.editorHidden; },
+  skip: (o) => { const u = o.userData; return GUARDS[u.type] || FRIENDS[u.type] || u.type === 'stormchaser' || u.car || u.roll || u.cow || u.type === 'coyote' || u.type === 'bear' || u.editorHidden; },
   pond: (x, z) => ponds.some((o) => inPond(o, x, z, .3)) });
 const aimY = () => st.base + Math.min(H * .45, 2 + H * .12);
 // a thrown thing (or a shot, or the gas) has met a wall between where it was and where it is
@@ -2635,17 +2636,18 @@ function placeBubbles() {
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(${-9 - (marks.has(b.g) ? marks.get(b.g).h + 3 : 0)}px)`;
   }
 }
-// The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
+// The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter or the Lonely Lookout: theirs are blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 // The first time you pick up each kind of special item (SPECIAL_ITEMS) it's shown the same way, in hot pink.
 const SPECIAL_ITEMS = new Set(['camcorder']);
+const FRIENDS = { drifter: drifter.poseDrifter, ranger: ranger.poseRanger };   // people who mean no harm, and how each is posed
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const chaser = { g: null, wait: STORMCHASER.first, n: 0, warm: 0, footage: 0 };   // the Stormchasers' van, seconds till the next, how many so far, how much of it is built, and the seconds of footage it has (updateChasers)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
   const crew = (who, at, face) => ({ geometry: BASE[shape('vanrest:' + who, () => chase.manGeometry(who))], pose: (m, u) => chase.posePortrait(m, u, who), at, face });
-  try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)], ...Object.fromEntries([...SPECIAL_ITEMS].map((k) => [k, { geometry: bake(TYPES[k].build({})) }])) }); } catch (e) { console.warn('No enemy portraits:', e); }
+  try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), ...Object.keys(FRIENDS)].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? FRIENDS[k] }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)], ...Object.fromEntries([...SPECIAL_ITEMS].map((k) => [k, { geometry: bake(TYPES[k].build({})) }])) }); } catch (e) { console.warn('No enemy portraits:', e); }
 }
 // The items' pictures in the Fling, Hurl and Special wheels (icons.js): of everything the storm can throw or use. Taken on the
 // start screen, a few each frame; one that's needed sooner is taken there and then.
@@ -2656,7 +2658,7 @@ function itemIcon(type) {
     iconCam ??= iconMaker();
     let pic = null;
     try {
-      const bust = (GUARDS[type] || type === 'drifter') && [...(portraits[type]?.querySelectorAll('canvas') || [])].find((c) => !c.classList.contains('glow'));
+      const bust = (GUARDS[type] || FRIENDS[type]) && [...(portraits[type]?.querySelectorAll('canvas') || [])].find((c) => !c.classList.contains('glow'));
       pic = bust ? iconCam.bust(bust) : iconCam.make(type, bake(type === 'post' ? TYPES.post.build({}) : modelBuild(WHOLE[type] || 'type:' + type, { variant: 0 }).parts));
     } catch (e) { console.warn('No icon for', type, e); }
     icons.set(type, pic);
@@ -2677,7 +2679,7 @@ function updateMeet(dt) {
     const name = document.createElement('div');
     name.className = 'name'; name.textContent = (SPECIAL_ITEMS.has(meeting.type) ? 'Special Item: ' : '') + NAMES[meeting.type];
     el.replaceChildren(name, portraits[meeting.type]);
-    el.classList.toggle('friend', meeting.type === 'drifter'); el.classList.toggle('special', SPECIAL_ITEMS.has(meeting.type)); el.classList.add('on');
+    el.classList.toggle('friend', !!FRIENDS[meeting.type]); el.classList.toggle('special', SPECIAL_ITEMS.has(meeting.type)); el.classList.add('on');
   }
   meeting.t += dt;
   if (meeting.t > PORTRAIT.hold) el.classList.remove('on');
@@ -2688,7 +2690,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { keepers.clear(); hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -2717,6 +2719,7 @@ const TYPES = {
   bumpkin: { req:PHYS.lift.bumpkin, gain:5, r:.48, large:true, shape:bumpkin.bumpkinGeometry, build:()=>[P(shape('bumpkin',bumpkin.bumpkinGeometry),0xffffff,0,0,0,1,1,1)] },
   miner: { req:PHYS.lift.miner, gain:5, r:.48, large:true, shape:miner.minerGeometry, build:()=>[P(shape('miner',miner.minerGeometry),0xffffff,0,0,0,1,1,1)] },
   drifter: { req:PHYS.lift.drifter, gain:5, r:.5, large:true, shape:drifter.drifterGeometry, build:()=>[P(shape('drifter',drifter.drifterGeometry),0xffffff,0,0,0,1,1,1)] },
+  ranger: { req:PHYS.lift.ranger, gain:5, r:.45, large:true, shape:ranger.rangerGeometry, build:()=>[P(shape('ranger',ranger.rangerGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -7151,7 +7154,7 @@ const _o = { x: 0, z: 0 };
 PHYS.weight.frog ??= 0.1; PHYS.weight.turtle ??= 0.4;   // (pond animals: light, like the fish)
 const weightOf = (type) => PHYS.weight[type] ?? 1;
 const classOf = (type) => { const w = weightOf(type); return PHYS.classes.find((c) => w < c.max) || PHYS.classes.at(-1); };
-const liftLevel = (type) => Math.max((PHYS.lift[type] ?? 0) * PHYS.liftMult, type === 'drifter' ? 1 : 0);   // (nothing smaller than an EF0 ever takes the Dusty Drifter)
+const liftLevel = (type) => Math.max((PHYS.lift[type] ?? 0) * PHYS.liftMult, FRIENDS[type] ? 1 : 0);   // (nothing smaller than an EF0 ever takes the Dusty Drifter or the Lonely Lookout)
 const pulled = [];                    // being dragged along the ground toward the funnel
 const CATCH_AFTER = 0.5, DRAG_MAX = 2;   // s after lift-off it counts; most s a heavy thing is dragged before it lifts
 const held = [], HELD_SHOWN = 60;     // swirling; past this many light ones, the oldest fade out (they stay in the inventory)
@@ -7583,7 +7586,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
 const pickEl = $('pickups'), picks = new Map();
@@ -7943,7 +7946,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
@@ -8030,7 +8033,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'meat', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'meat', 'grain']],
   ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
@@ -8599,6 +8602,7 @@ function updateShots(dt) {
       else { m.position.addScaledVector(u.vel, move / n / SHOT_SPEED); u.gone += move / n; }
       // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
       if (m.position.y < 3) for (const o of things) {
+        if (o.userData.post) continue;   // (high over its head)
         if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
         if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { hit = true; break; }
       }
@@ -8614,7 +8618,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 // TNT thrown with Fling explodes (TNT in config.js): a ball of fire that rolls up into black smoke, one mesh for all of it.
 const FIRE_MAX = 240, fires = [], fireMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), FIRE_MAX);
@@ -8671,7 +8675,7 @@ function smash(m, u) {
   for (let k = things.length - 1; k >= 0; k--) {
     const o = things[k], ou = o.userData;
     const d = Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) - ou.r;
-    if (d > far) continue;
+    if (d > far || ou.post && Math.abs(o.position.y + 1 - m.position.y) > far) continue;   // (post: the Lonely Lookout, up on her tower)
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
     if (B?.hits) {
@@ -8900,6 +8904,85 @@ function updateTraffic(dt) {
   }
 }
 
+// ---------- The Lonely Lookout: a ranger up on each fire lookout (her shape and moves: ranger.js; numbers: RANGER in config.js) ----------
+// She strolls back and forth round three sides of the deck and the far corners (the stairs come up through the back of it), and stops to look
+// about, now and then through her binoculars. When there's a storm about she goes to the side nearest it and keeps them on it. If the
+// boards go from under her she drops to the ground, unhurt, and watches from there. One set down anywhere else (World Builder, dev menu)
+// has no `post`: she stands where she is.
+const keepers = new Map();   // each lookout, and who's on it: { g, wait: seconds till she's back }
+const DECK = 10.2, ROUND = [[-2.43, -2.72], [-2.43, 2.58], [2.43, 2.58], [2.43, -2.72]], LAPS = [0, 5.3, 10.16, 15.46];   // the deck's height, her way round it, and how far along that each corner is (structures.js: lookout)
+const roundAt = (s) => { let i = 1; while (i < 3 && LAPS[i] < s) i++; const k = (s - LAPS[i - 1]) / (LAPS[i] - LAPS[i - 1]), [a, c] = [ROUND[i - 1], ROUND[i]]; return [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k]; };
+const onDeck = (S, x, z) => [S.origin.x + x * Math.cos(S.yaw) + z * Math.sin(S.yaw), S.origin.z - x * Math.sin(S.yaw) + z * Math.cos(S.yaw)];
+const boards = (S) => S.floor ??= S.pieces.filter((p) => p.kind.name === 'deck' && Math.abs(p.p.y - S.origin.y - DECK) < .3);
+// is there a board under this spot of the deck?
+const footing = (S, x, z) => boards(S).some((p) => p.state === 0 && Math.abs((p.p.x - x) * Math.cos(S.yaw) - (p.p.z - z) * Math.sin(S.yaw)) < p.dims.x / 2 + .1 && Math.abs((p.p.x - x) * Math.sin(S.yaw) + (p.p.z - z) * Math.cos(S.yaw)) < p.dims.z / 2 + .1);
+function updateKeepers(dt) {
+  if (!started) return;
+  for (const S of D.structures) {
+    if (S.name !== 'lookout') continue;
+    const K = keepers.get(S) ?? { g: null, wait: 0, n: 0 };
+    keepers.set(S, K);
+    if (K.g && !things.includes(K.g)) { K.g = null; K.wait = RANGER.back; }   // the storm has her, or something hit her
+    if (K.g || S.done || (K.wait -= dt) > 0) continue;
+    const s = 7.7, [x, z] = onDeck(S, ...roundAt(s));
+    if (!footing(S, x, z)) { K.wait = 5; continue; }
+    const keep = seed, m = K.g = spawn('ranger', x, z, 0);
+    seed = keep; placed.pop();
+    m.userData.mapId = 'ranger' + [...keepers.keys()].indexOf(S) + '-' + (++K.n);
+    m.userData.post = { S, s, to: s, wait: 3 };
+    m.position.set(x, m.userData.y0 = S.origin.y + DECK, z);
+    m.rotation.y = S.yaw - Math.PI / 2;
+  }
+}
+function moveRanger(g, u, dt, t) {
+  const p = g.position, post = u.post, far = Math.hypot(st.p.x - p.x, st.p.z - p.z), storm = started && far < RANGER.watch;
+  u.skin ??= BASE.ranger.userData.skin;
+  if (started && far - W * 1.3 <= RANGER.portrait * CELL) meet('ranger');
+  const face = Math.atan2(p.z - st.p.z, st.p.x - p.x);
+  let speed = 0, want = storm ? face : g.rotation.y, looking = storm;
+  if (post && !footing(post.S, p.x, p.z)) { delete u.post; u.drop = 0; }
+  else if (post) {
+    if (storm && (post.look = (post.look ?? 0) - dt) <= 0) {   // the side nearest the storm
+      post.look = 1.5;
+      let best = Infinity, to = post.to;
+      for (let s = .3; s < LAPS[3]; s += .7) { const [x, z] = onDeck(post.S, ...roundAt(s)), d = Math.hypot(x - st.p.x, z - st.p.z); if (d < best && footing(post.S, x, z)) { best = d; to = s; } }
+      if (Math.abs(to - post.s) > 1.6) post.to = to;
+    }
+    const left = post.to - post.s;
+    if (Math.abs(left) > .06) {
+      const [x, z] = onDeck(post.S, ...roundAt(clamp(post.s + Math.sign(left) * .25, 0, LAPS[3])));
+      if (footing(post.S, x, z)) { speed = RANGER.walk; looking = false; want = Math.atan2(p.z - z, x - p.x); }
+      else post.to = post.s;   // (the boards ahead are gone)
+    } else if (!storm) {
+      if (post.out === undefined) { const [x, z] = roundAt(post.s), side = Math.abs(x) > 2.4 && z < 2.5 ? Math.sign(x) : 0; post.out = post.S.yaw + (side ? (side > 0 ? 0 : Math.PI) : -Math.PI / 2) + (Math.random() - .5) * .9; post.spy = Math.random() < .6; post.wait = RANGER.pause[0] + Math.random() * (RANGER.pause[1] - RANGER.pause[0]); }
+      want = post.out; looking = post.spy && post.wait > 1.5;
+      if ((post.wait -= dt) <= 0) post.to = Math.random() * LAPS[3];
+    }
+    if (speed) delete post.out;
+  }
+  if (u.drop !== undefined) {   // falling
+    const land = Math.max(0, heightAt(p.x, p.z));
+    u.drop += 14 * dt; p.y -= u.drop * dt; looking = false;
+    if (p.y <= land) { p.y = land; if (u.drop > 2) D.fx('dust', p, 3); delete u.drop; }
+    u.y0 = p.y;
+  }
+  const off = angleTo(g.rotation.y, want);
+  g.rotation.y += clamp(off, -3 * dt, 3 * dt);
+  u.speed = (u.speed ?? 0) + (speed * Math.max(0, Math.cos(off)) ** 2 - (u.speed ?? 0)) * (1 - Math.exp(-7 * dt));
+  if (u.speed < .02) u.speed = 0;
+  if (u.post && u.speed) {
+    post.s = clamp(post.s + clamp(post.to - post.s, -u.speed * dt, u.speed * dt), 0, LAPS[3]);
+    [p.x, p.z] = onDeck(post.S, ...roundAt(post.s));
+    u.ph += u.speed * dt / ranger.STRIDE.walk;
+  }
+  u.move = (u.move ?? 0) + (Math.min(1, u.speed / RANGER.walk) - (u.move ?? 0)) * (1 - Math.exp(-6 * dt));
+  u.look = clamp((u.look ?? 0) + (looking && Math.abs(off) < .6 ? dt : -dt) * 1.6, 0, 1);
+  const away = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+  if (away > RANGER.drawn || away > RANGER.drawn * .4 && (u.skip = !u.skip)) return;   // too far off to see her move, or to see every frame of it
+  u.up = (u.up ?? 0) + ((storm ? clamp(Math.atan2(st.base + H * .45 - p.y - 1.6, Math.max(far, 4)), -.45, .5) : 0) - (u.up ?? 0)) * (1 - Math.exp(-3 * dt));
+  ranger.poseRanger(g, u, { t, moving: u.move, looking: u.look, up: u.up });
+}
+
 // ---------- The Dusty Drifter: a hitchhiker (his shape and moves: drifter.js; numbers: DRIFTER in config.js) ----------
 // He comes out of the tunnel and walks east along the right-hand shoulder, `way.s` metres up the road and `way.off` out from its
 // middle, waits for trains, stands with his thumb out just before the gas station, then goes on to the edge of the map; a while
@@ -8924,7 +9007,7 @@ const HITCH_AT = roadNear(...GAS.SITE.at(0, 0)).p.s + DRIFTER.stop[0];
 function shoulder(way) {
   if (Math.abs(way.s - crossing.road) < 14) return 3.25;       // (inside the signal posts)
   if (way.s > ROAD_LEN - 8) return 3.7;                     // (inside the tunnel mouth)
-  const c = roadAt(way.s - 3), solid = things.filter((o) => o.userData.r >= .3 && !o.userData.car && !GUARDS[o.userData.type] && o.userData.type !== 'drifter' && Math.hypot(o.position.x - c.x, o.position.z - c.z) < 14 + o.userData.r);
+  const c = roadAt(way.s - 3), solid = things.filter((o) => o.userData.r >= .3 && !o.userData.car && !GUARDS[o.userData.type] && !FRIENDS[o.userData.type] && Math.hypot(o.position.x - c.x, o.position.z - c.z) < 14 + o.userData.r);
   const clear = (off) => { for (let k = 0; k <= 6; k++) {
     const R = roadAt(way.s - k), x = R.x + R.dz * off, z = R.z - R.dx * off;
     if (solid.some((o) => Math.hypot(o.position.x - x, o.position.z - z) < o.userData.r + .45) || D.blocks(_sv2.set(x, Math.max(0, heightAt(x, z)) + 1, z), .4) || ponds.some((o) => inPond(o, x, z, .4))) return false;
@@ -9283,6 +9366,7 @@ function step(dt, t) {
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
     if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.type === 'drifter') { moveDrifter(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
+    if (u.type === 'ranger') { moveRanger(g, u, dt, t); if (u.post ? st.lvl < RANGER.reach : liftLevel(u.type) > st.lvl) continue; }   // (up on the lookout she's out of a small storm's reach)
     if (u.type === 'stormchaser') moveChaser(g, u, dt, t);
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
@@ -9312,7 +9396,7 @@ function step(dt, t) {
         storageFull(t);
       }
       if (u.car) continue;   // (one on the move is only tugged off its line: tugCar)
-      if (GUARDS[u.type] || u.type === 'drifter') continue;   // (no room for him: he stands his ground)
+      if (GUARDS[u.type] || FRIENDS[u.type]) continue;   // (no room for him: he stands his ground)
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
         if (stripBranch(g, t)) continue;
@@ -9358,6 +9442,7 @@ function step(dt, t) {
   signal(crossing,train,dt,g=>things.includes(g));
   updateTraffic(dt);
   updateHitcher(dt);
+  updateKeepers(dt);
   updateChasers(dt);
   updateTossed(dt);
   updateAfloat(dt, t);
@@ -9731,7 +9816,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
@@ -9807,7 +9892,7 @@ function modelRig(id, opt = {}) {
   if (kind !== 'thing' || !T) return null;
   const { parts } = modelBuild(id, opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
-  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name] && name !== 'drifter') return null;
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name] && !FRIENDS[name]) return null;
   const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
   if (name === 'stormchaser') {   // driving along with the storm going by on the passenger's side
     const joints = hinge(m, parts, T.pivots), men = manVan(joints);
@@ -9831,6 +9916,17 @@ function modelRig(id, opt = {}) {
   if (name==='windmill'){
     u.pivots=hinge(m,parts,T.pivots);
     return {object:m,what:'Turning wind wheel',tick:dt=>turnMill(u,dt)};
+  }
+  if (name === 'ranger') {   // 5 s standing, 6 s walking, 6 s at her binoculars
+    u.skin = BASE[name].userData.skin;
+    let time = 0, moving = 0, looking = 0;
+    return { object: m, what: 'Idle, walk, binoculars', tick: (dt) => {
+      time = (time + dt) % 17;
+      const k = 1 - Math.exp(-6 * dt);
+      moving += (+(time > 5 && time < 11) - moving) * k; looking = clamp(looking + (time > 11.5 ? dt : -dt) * 1.5, 0, 1);
+      u.ph += dt * RANGER.walk * moving / ranger.STRIDE.walk;
+      ranger.poseRanger(m, u, { t: time, moving, looking });
+    } };
   }
   if (name === 'drifter') {   // 6 s thumbing a lift, 2 s standing, 6 s walking
     u.skin = BASE[name].userData.skin;

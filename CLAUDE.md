@@ -22,6 +22,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
   `roughneck.js`, `hayseed.js`, `trailertrash.js`, `bumpkin.js` and `miner.js`: the Raging Roughneck, Hysterical Hayseed, Trailer Trash, Backwoods Bumpkin and Malevolent Miner enemies, their shapes and moves (what they do is `moveGuard` in `main.js`).
 - `stormchaser.js`: the Stormchaser, a van with a driver and a passenger filming from his window (where it drives is `updateChasers` and `moveChaser` in `main.js`).
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
+  `ranger.js`: the Lonely Lookout, a friendly ranger up on the fire lookout, on a skeleton of her own (`updateKeepers` and `moveRanger` in `main.js`).
 - `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.
 - `explosives.js`: the miners' stack of TNT and its plunger, by each mine entrance. TNT thrown with Fling explodes (`TNT` in `config.js`, `explode()` in `main.js`).
 - `portraits.js`: head-and-shoulders pictures of those enemies, taken from their models at load, for `meet()` in `main.js` (the first time you meet one).

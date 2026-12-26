@@ -1,6 +1,6 @@
 // What the game's people share: a skeleton, the tools for sculpting a body on it, and the walking, running and skinning.
-// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js, trailertrash.js, bumpkin.js, miner.js).
-// Everyone is one mesh, 6 feet tall without the hat, facing +X, right hand on +Z. Every corner follows one or two
+// Each person has a file of their own for looks and moves (roughneck.js, hayseed.js, trailertrash.js, bumpkin.js, miner.js, drifter.js, ranger.js).
+// Everyone is one mesh, 6 feet tall without the hat (the Lonely Lookout, on a skeleton of her own, 5 foot 7), facing +X, right hand on +Z. Every corner follows one or two
 // bones, so knees and elbows bend without gaps and each person still costs a single draw call.
 import * as THREE from 'three';
 import { Builder } from './models.js';
@@ -27,7 +27,16 @@ export const JOINTS = [
   ['tool', 5, GRIP], ['gripR', 5, [.018, .955, .282]],   // (gripR: a second right hand, shaped to a trigger; only one of the two shows, see grasp())
 ];
 export const B = Object.fromEntries(JOINTS.map(([n], i) => [n, i]));
-const THIGH = .41, SHIN = .42;
+
+// A skeleton: joints as above (each hangs off the one its number names) and what follows from them. crown: how far over the head's joint
+// the top of the hat is. Everyone has MAN's unless his `u.sk` says otherwise (ranger.js has one of her own); keeps: what's on the
+// `tool` bone is part of them, so it shows even in a portrait.
+export function skeleton(joints, { crown = .42, keeps = false } = {}) {
+  const at = (n) => joints[B[n]][2], long = (a, c) => Math.hypot(at(a)[0] - at(c)[0], at(a)[1] - at(c)[1]);
+  return { joints, crown, keeps, thigh: long('thighR', 'shinR'), shin: long('shinR', 'footR'), hip: at('thighR')[1], ankle: at('footR')[1],
+    offset: joints.map(([, p, j]) => p < 0 ? V(...j) : V(...j).sub(V(...joints[p][2]))) };
+}
+const MAN = skeleton(JOINTS);
 
 // A Builder that also notes which bones each corner follows: points carry .s = [bone, other bone, the other's share].
 export class Skinned extends Builder {
@@ -142,7 +151,6 @@ export function keyed(keys, t) {
 
 const bones = JOINTS.map(() => new THREE.Matrix4()), world = JOINTS.map(() => new THREE.Matrix4());
 const turn = JOINTS.map(() => new THREE.Euler()), _m = new THREE.Matrix4();
-const OFFSET = JOINTS.map(([, p, j]) => p < 0 ? V(...j) : V(...j).sub(V(...JOINTS[p][2])));
 
 // One foot over a stride: planted and sliding back exactly as fast as he moves, heel off, swung through, heel down.
 export function footAt(phase, stance, length, height) {
@@ -154,6 +162,7 @@ export function footAt(phase, stance, length, height) {
 // Put mesh m in a pose: arms [out, forward, and if need be round to the side], chest and head [tip, turn, lean], hipsY, step (feet apart), and what he holds:
 // `tool`, its tilt in the hand, or `aim`, its angle up from straight ahead (aimY turns that). The legs come from the stride.
 export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) {
+  const K = u.sk ?? MAN, J = K.joints, THIGH = K.thigh, SHIN = K.shin, shown = u.armed !== false || K.keeps;
   // legs: solved from where each foot is, so nothing slides
   const step = pose.step * still, dip = pose.legs ? 0 : -.005 - .02 * alert * still - .035 * step - w * (.03 - .016 * Math.cos(2 * TAU * (cycle - .29))) - r * (.075 - .05 * Math.cos(2 * TAU * (cycle - .52)));
   for (const e of turn) e.set(0, 0, 0);
@@ -167,24 +176,25 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
     if (pose.legs) { const [a, c, d] = pose.legs[S]; turn[B['thigh' + S]].z = a; turn[B['shin' + S]].z = c; turn[B['foot' + S]].z = d; continue; }   // (sitting: hip, knee and ankle just as given)
     const ph = (cycle + off) % 1, a = footAt(ph, .6, stride.walk, .085), g = footAt(ph, .34, stride.run, .3);
     const x = w * a.x + r * g.x + side * (.2 * step + .025 * still), y = w * a.y + r * g.y, tilt = w * a.tilt + r * g.tilt;
-    const dy = .93 + dip - .1 - y, d = Math.min(Math.hypot(x, dy), THIGH + SHIN - .002);
+    const dy = K.hip + dip - K.ankle - y, d = Math.min(Math.hypot(x, dy), THIGH + SHIN - .002);
     const lift = Math.atan2(x, dy) + Math.acos(clamp((THIGH ** 2 + d * d - SHIN ** 2) / (2 * THIGH * d), -1, 1));
     const knee = Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN), -1, 1)) - Math.PI;
     turn[B['thigh' + S]].set(0, -pose.hipsY, lift); turn[B['shin' + S]].z = knee; turn[B['foot' + S]].z = tilt - lift - knee;
   }
   if (pose.hold) takeHold(pose.hold);
-  for (let i = 0; i < JOINTS.length; i++) {
-    const p = JOINTS[i][1];
-    if (pose.hold && grabs[i]) { world[i].multiplyMatrices(world[B.chest], grabs[i]); if (i === B.tool && u.armed === false) world[i].scale(_s.set(1e-4, 1e-4, 1e-4)); bones[i].copy(world[i]).multiply(_m.makeTranslation(-JOINTS[i][2][0], -JOINTS[i][2][1], -JOINTS[i][2][2])); continue; }
-    _m.makeRotationFromEuler(turn[i]).setPosition(OFFSET[i]);
-    if (i === B.tool && u.armed === false) _m.scale(_s.set(1e-4, 1e-4, 1e-4));
+  for (let i = 0; i < J.length; i++) {
+    const p = J[i][1];
+    if (pose.hold && grabs[i]) { world[i].multiplyMatrices(world[B.chest], grabs[i]); if (i === B.tool && u.armed === false) world[i].scale(_s.set(1e-4, 1e-4, 1e-4)); bones[i].copy(world[i]).multiply(_m.makeTranslation(-J[i][2][0], -J[i][2][1], -J[i][2][2])); continue; }
+    _m.makeRotationFromEuler(turn[i]).setPosition(K.offset[i]);
+    if (i === B.tool && pose.toolMove) { _m.elements[12] += pose.toolMove[0]; _m.elements[13] += pose.toolMove[1]; }   // (carried to somewhere else on what it hangs from)
+    if (i === B.tool && !shown) _m.scale(_s.set(1e-4, 1e-4, 1e-4));
     if (i === B.tool && pose.aim !== undefined) {   // (held at this angle whatever the arm does)
       _s.setFromMatrixPosition(_m).applyMatrix4(world[p]); const q = u.armed === false ? 1e-4 : 1;
       world[i].makeRotationFromEuler(_e.set(0, pose.aimY ?? 0, pose.aim, 'YXZ')).scale(_s2.set(q, q, q)).setPosition(_s);
     } else if (p < 0) { world[i].copy(_m); world[i].elements[13] += dip; } else world[i].multiplyMatrices(world[p], _m);
-    bones[i].copy(world[i]).multiply(_m.makeTranslation(-JOINTS[i][2][0], -JOINTS[i][2][1], -JOINTS[i][2][2]));
+    bones[i].copy(world[i]).multiply(_m.makeTranslation(-J[i][2][0], -J[i][2][1], -J[i][2][2]));
   }
-  (u.crown ??= new THREE.Vector3()).set(0, .42, 0).applyMatrix4(world[B.head]);   // just over his hat, in his own space: what hangs over his head follows it
+  (u.crown ??= new THREE.Vector3()).set(0, K.crown, 0).applyMatrix4(world[B.head]);   // just over his hat, in his own space: what hangs over his head follows it
   const at = m.geometry.attributes.position, P = at.array, skin = u.skin;
   if (!u.rest) { u.rest = P.slice(); m.geometry.boundingSphere.radius += .9; }   // (room for a raised arm)
   const R = u.rest;
