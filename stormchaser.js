@@ -50,6 +50,7 @@ const kitTools = (b) => {
 const AXLES = [1.42, -1.4], WHEEL = .345, ARCH = .43, HALF = .8;   // (HALF: the middle of a tyre from the middle of the van)
 export const PIVOTS = { front: [AXLES[0], WHEEL, HALF], frontL: [AXLES[0], WHEEL, -HALF], rear: [AXLES[1], WHEEL, 0], radar: [-.34, 2.06, 0], driver: [.3, -.16, -.43], passenger: [.36, -.05, .6] };
 export const TYRE_R = WHEEL;
+const RIM = .185, STEER = put(.775, 1.09, -.43).multiply(put(0, 0, 0, 0, -Math.PI / 2, 0)).multiply(put(0, 0, 0, -.5));   // the steering wheel: its radius, and where it sits (its face toward the driver)
 
 // dents [x, y, side, radius, depth]; rust [x, y, side, radius]
 const DENTS = [[-.62, .9, -1, .3, .05], [.62, .62, -1, .2, .035], [1.86, .84, -1, .22, .04], [-1.95, .88, 1, .24, .05], [-.35, .58, 1, .24, .035], [.72, .92, 1, .17, .028], [1.93, .7, 1, .2, .045], [-1.92, .62, -1, .2, .04]];
@@ -220,8 +221,8 @@ export function vanGeometry() {
   box(.96, 1.0, .02, .04, .2, .24, BLACK, .008); for (let i = 0; i < 3; i++) box(.937, 1.06 - i * .055, .02, .008, .034, .2, i === 1 ? SCREEN2 : TRIM, .003);
   box(.98, .8, .02, .16, .2, .2, TRIM, .02); rod([[.9, .86, .1], [.86, .72, .13], [.88, .62, .09], [.93, .72, .06], [.93, .84, .05]], .006, b.s, () => CABLE, 5); box(.895, .87, .1, .04, .07, .05, BLACK, .01);   // a CB and its curly lead
   b.through(put(1.1, 1.2, .5, 0, 0, 0), () => { box(-.02, -.02, 0, .22, .022, .3, TRIM, .006); b.through(put(.1, 0, 0, 0, 0, -.3), () => { box(0, .1, 0, .014, .2, .3, TRIM, .005); box(-.0085, .1, 0, .003, .17, .26, SCREEN, .001); for (const [y, z, r, t] of [[.1, .02, .06, SCREEN2], [.115, .04, .035, ECHO], [.12, .045, .016, REDL]]) disc(-.0105 - r * .001 - (t === REDL ? .002 : t === ECHO ? .001 : 0), y, z, r, 9, t, V(-1, 0, 0)); }); });   // laptop showing the storm
-  b.through(put(.775, 1.09, -.43, 0, 0, 0).multiply(put(0, 0, 0, 0, -Math.PI / 2, 0)).multiply(put(0, 0, 0, -.5, 0, 0)), () => {   // steering wheel
-    const N = 28, r = .185; for (let k = 0; k < N; k++) rod([0, .5, 1].map((q) => { const a = (k + q) / N * TAU; return [Math.cos(a) * r, Math.sin(a) * r, 0]; }), .0145, b.s, () => k % 4 ? BLACK : TRIM, 6);
+  b.through(STEER, () => {   // steering wheel
+    const N = 28, r = RIM; for (let k = 0; k < N; k++) rod([0, .5, 1].map((q) => { const a = (k + q) / N * TAU; return [Math.cos(a) * r, Math.sin(a) * r, 0]; }), .0145, b.s, () => k % 4 ? BLACK : TRIM, 6);
     for (const a of [-.15, Math.PI + .15, -Math.PI / 2]) rod([[0, 0, -.03], [Math.cos(a) * .09, Math.sin(a) * .09, -.018], [Math.cos(a) * r, Math.sin(a) * r, 0]], [.02, .014, .012], b.s, () => TRIM, 6);
     blob(0, 0, -.022, .055, .045, .022, b.s, TRIM, 12, 5);
   });
@@ -433,11 +434,12 @@ export function manGeometry(who) {
     for (const [y0, h] of [[1.673, .003], [1.6455, .0036]]) { const d = y0 > 1.66 ? 1 : -1; loft([-1, -.6, 0, .6, 1].map((u) => box(u * .0235, y0 - d * .0115 * u * u, .1035 - .0085 * u * u, .005, h * (1 - .3 * u * u))), () => LIP); }
   }
   // hair round the sides and back, below his hat
-  loft([[1.8, .006, .06, .114, .084], [1.77, .004, .052, .121, .0885], [1.745, -.012, .04, .108, .0895], [1.72, -.034, .036, .088, .0895], [1.69, -.045, .034, .077, .087], [1.66, -.05, .032, .069, .083], [1.63, -.052, .026, .062, .074], ...(drives ? [[1.612, -.052, .018, .054, .062]] : [[1.6, -.056, .024, .064, .077], [1.575, -.062, .018, .06, .072]])]
+  loft((drives ? [[1.79, .006, .05, .088, .078], [1.772, .004, .052, .095, .084], [1.757, -.004, .046, .094, .088], [1.74, -.014, .04, .0885, .0885], [1.72, -.034, .036, .07, .0885], [1.69, -.045, .034, .0605, .086], [1.66, -.05, .032, .0555, .082], [1.63, -.052, .026, .051, .073], [1.612, -.052, .018, .045, .062]]   // (all of it inside his cap's rim)
+    : [[1.8, .006, .06, .114, .084], [1.77, .004, .052, .121, .0885], [1.745, -.012, .04, .108, .0895], [1.72, -.034, .036, .088, .0895], [1.69, -.045, .034, .077, .087], [1.66, -.05, .032, .069, .083], [1.63, -.052, .026, .062, .074], [1.6, -.056, .024, .064, .077], [1.575, -.062, .018, .06, .072]])
     .map(([y, x, f, bk, w]) => { const R = ring(y, x, 0, f, bk, w, hd, 26, .95); R.pts.forEach((p, j) => { if (j % 2) { p.z *= 1.022; if (y < 1.62) p.y -= .011; } }); return R; }), (p, i, k) => HAIR[(k * 5 + (k >> 2)) % 3]);
   for (const s of [1, -1]) loft([[1.775, .03, .0795, .004, .022], [1.745, .031, .079, .0045, .017], [1.715, .034, .078, .004, .012], [1.692, .037, .0765, .002, .006]].map(([y, x, z, w, l]) => { const c = at(x, y, s * z, hd); return slab(c, V(l, 0, 0), V(0, 0, w), hd); }), (p, i, k) => HAIR[(i + k) % 3]);
 
-  if (drives) cap(b, at, slab, ring); else { bucket(b, ring); camcorder(b); }
+  if (drives) cap(b, at, slab, ring, HAIR); else { bucket(b, ring); camcorder(b); }
   const g = b.geometry();
   g.userData.skin = b.skin;
   return g;
@@ -562,7 +564,7 @@ function glasses(b, at, hd, rod) {
 }
 
 // an old beige cap: washed soft, sweat-stained, its bill's edge worn pale, a tornado embroidered on the front
-function cap(b, at, slab, ring) {
+function cap(b, at, slab, ring, HAIR) {
   const { loft, blob, rod } = kitTools(b), hd = one('head'), [C0, C1, C2, STAIN, FRAY] = [0xcdb68a, 0xc2aa7d, 0xd8c49b, 0x8f7850, 0xeee3c8].map(hue), F = .124, K = .111, W = .099, N = 24;
   const ROW = [[1.762, .97], [1.766, 1], [1.785, 1.012], [1.806, 1], [1.826, .955], [1.843, .865], [1.856, .71], [1.864, .46], [1.867, .12]];
   const size = (y) => { let i = 2; while (i < ROW.length - 1 && ROW[i][0] < y) i++; const [a, c] = [ROW[i - 1], ROW[i]]; return a[1] + (c[1] - a[1]) * clamp((y - a[0]) / (c[0] - a[0]), 0, 1); };
@@ -574,6 +576,23 @@ function cap(b, at, slab, ring) {
   const TH = [0x4a5a6b, 0x64778a, 0x364452].map(hue), line = (y, z0, z1, h, tone, off) => { const n = Math.max(1, Math.round((z1 - z0) / .014)); for (let i = 0; i < n; i++) { const a = z0 + (z1 - z0) * i / n, c = z0 + (z1 - z0) * (i + 1) / n; b.quad(spot(y, a, off), spot(y, c, off), spot(y + h, c, off), spot(y + h, a, off), tone, V(1, 0, 0)); } };
   for (const [i, [z, w]] of [[-.002, .0385], [.003, .034], [-.001, .0275], [.004, .022], [.001, .0165], [-.003, .0125], [.001, .009], [.005, .0065], [.0025, .0045]].entries()) { line(1.8425 - i * .0064, z - w, z + w, .0049, TH[i % 3], .004); if (i < 6) line(1.8437 - i * .0064, z - w * .55, z + w * .3, .0018, C2, .0062); }
   line(1.785, -.016, .021, .004, hue(0x8a5a34), .0042);
+  // the back: a half-moon opening with his hair showing, bound round its edge, and under it a leather strap with a brass buckle
+  const [HOLED, STRAP, STRAP2, WORNL, BRASS, BRASS2] = [0x2a1d14, 0x6e4122, 0x57321a, 0x8d5c34, 0xc79a3c, 0x94702a].map(hue);
+  const nape = (y, z, off) => { const r = size(y), si = Math.min(.97, (Math.abs(z) / (W * r)) ** (1 / .96)), co = Math.sqrt(1 - si * si) ** .96, n = V(-co / K, 0, z / W / W).normalize(); return at(.004 - K * r * co + n.x * off, y, z + n.z * off, hd); };
+  const arch = (a, r, off) => nape(1.7745 + Math.sin(a) * .037 * r, Math.cos(a) * .036 * r, off), A = 16, away = V(-1, .1, 0);
+  for (let i = 0; i < A; i++) { const p = i / A * Math.PI, q = (i + 1) / A * Math.PI; for (const [r0, r1] of [[0, .4], [.4, .75], [.75, 1]]) b.quad(arch(p, r0, .003), arch(q, r0, .003), arch(q, r1, .003), arch(p, r1, .003), r1 === 1 ? HOLED : lerp3(HAIR[(i * 5 + (r1 > .5 ? 1 : 0)) % 3], HOLED, .3), away); }
+  rod(Array.from({ length: A + 1 }, (_, i) => { const p = arch(i / A * Math.PI, 1, .0035); return [p.x, p.y, p.z]; }), .0028, hd, (p, i) => i % 4 ? C1 : STAIN, 6);
+  const band = (z0, z1, y0, y1, o, thick, tone, n) => {   // a strip lying round the back of his head
+    const P = (i, y, d) => nape(y, z0 + (z1 - z0) * i / n, o + d);
+    for (let i = 0; i < n; i++) { b.quad(P(i, y0, thick), P(i + 1, y0, thick), P(i + 1, y1, thick), P(i, y1, thick), tone(i), away); b.quad(P(i, y1, 0), P(i + 1, y1, 0), P(i + 1, y1, thick), P(i, y1, thick), WORNL, V(0, 1, 0)); b.quad(P(i, y0, 0), P(i + 1, y0, 0), P(i + 1, y0, thick), P(i, y0, thick), STRAP2, V(0, -1, 0)); }
+    for (const [i, d] of [[0, z0 - z1], [n, z1 - z0]]) b.quad(P(i, y0, 0), P(i, y1, 0), P(i, y1, thick), P(i, y0, thick), WORNL, V(0, 0, d));
+  };
+  band(-.052, .05, 1.7645, 1.7775, .003, .003, (i) => i % 4 === 1 ? STRAP2 : STRAP, 14);   // the strap
+  band(-.036, .014, 1.766, 1.776, .0068, .0025, (i) => i % 3 ? STRAP : WORNL, 7);            // its loose end, laid back over it
+  for (const z of [-.027, -.0185, -.01]) { const p = nape(1.771, z, .0098); blob(p.x, p.y, z, .0008, .0016, .0016, hd, HOLED, 6, 3); }
+  { const c = (y, z) => { const p = nape(y, z, .0105); return [p.x, p.y, p.z]; }; rod([c(1.7615, .008), c(1.7805, .008), c(1.7805, .026), c(1.7615, .026), c(1.7615, .008)], .0019, hd, (p, i) => i % 2 ? BRASS : BRASS2, 5); rod([c(1.771, .025), c(1.771, .0065)], .0014, hd, () => BRASS, 5); }   // the buckle and its prong
+  band(-.0325, -.0295, 1.7625, 1.7795, .0065, .0052, () => STRAP2, 1);   // the keeper the end tucks through
+  for (const z of [-.047, .045]) for (const y of [1.7675, 1.7745]) { const p = nape(y, z, .0062); blob(p.x, y, z, .001, .0013, .0022, hd, C2, 5, 3); }   // stitched down at both ends
   // the bill, curved from years of being squeezed
   const M = 5, Q = 14, up = [], dn = [];
   for (let i = 0; i <= Q; i++) { const u = i / Q * 2 - 1, a = u * 1.14, x0 = .004 + (F + .001) * Math.cos(a) ** .96, z0 = Math.sign(u) * (W + .001) * Math.abs(Math.sin(a)) ** .96, x1 = .142 + .078 * Math.sqrt(1 - (.95 * u) ** 2), z1 = u * .086; for (const [R, d] of [[up, .0035], [dn, -.0035]]) R.push(Array.from({ length: M + 1 }, (_, j) => { const v = j / M; return at(x0 - .004 * (1 - v) + (x1 - x0) * v, 1.773 + d - .01 * v - .034 * u * u * v ** .7, z0 + (z1 - z0) * v, hd); })); }
@@ -656,23 +675,35 @@ function toEye(head, up) {
 }
 
 // ---------- how they sit and move ----------
+// The driver's two hands on the wheel, at ten and two and going round with it as he steers; worked out in the chest's own space, so
+// they stay on the rim however he leans and turns.
+function onWheel(chest, steer) {
+  const undo = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...chest)).invert(), P = PIVOTS.driver, to = (x, y, z) => V(x, y, z).transformDirection(STEER), hands = {};
+  const toward = to(0, 0, 1), turned = clamp(steer * .7, -.4, .4);
+  for (const [S, s] of [['R', 1], ['L', -1]]) {
+    const a = (s > 0 ? .5 : Math.PI - .5) + turned, out = to(Math.cos(a), Math.sin(a), 0);
+    hands[S] = { g: V(Math.cos(a) * RIM, Math.sin(a) * RIM, 0).applyMatrix4(STEER).sub(V(P[0], P[1] + 1.07, P[2])).applyMatrix4(undo).add(V(0, 1.07, 0)),
+      along: to(-Math.sin(a) * s, Math.cos(a) * s, 0).transformDirection(undo), wrist: toward.clone().multiplyScalar(.9).addScaledVector(out, .35).add(V(0, -.55, 0)).transformDirection(undo) };
+  }
+  return { hands, poleR: [.05, -1, .55], poleL: [.05, -1, -.55] };
+}
 const SIT = { R: [1.75, -1, -.4], L: [1.72, -1.05, -.45] }, PERCH = { R: [1.4, -2.4, .7], L: [1.45, -2.35, .6] };
 // Pose one of them. t: a clock; yaw: how far round to his left the storm is from straight ahead (radians); up: how high to look;
 // jolt: how rough the ground is (0..1); steer: how far the wheel is turned
 export function poseMan(m, u, who, { t = 0, yaw = 0, up = 0, jolt = 0, steer = 0 }) {
   const breath = Math.sin(t * 1.9), rock = jolt * Math.sin(t * 9.3) * .05, nod = jolt * Math.sin(t * 12.7 + 1) * .05, still = { cycle: 0, w: 0, r: 0, alert: 0, still: 0, moving: 0, stride: { walk: 1.2, run: 2.4 } };
   if (who === 'driver') {
-    const glance = clamp(yaw, -1.15, 1.15) * clamp(.72 + .5 * Math.sin(t * .7), 0, 1), S = steer * .3;   // eyes on the storm, with looks back at the road
-    bend(m, u, { armR: [.54, .9 + S * .5 + nod * .3, 0], foreR: .45 - S * .3, handR: -.1, armL: [-.54, .9 - S * .5 + nod * .3, 0], foreL: .45 + S * .3, handL: -.1, chest: [rock, glance * .15, .1 + .008 * breath], head: [-rock * .8, glance * .8, .02 + up * .5 + nod * .5], tool: 0, hipsY: 0, step: 0, legs: SIT }, still);
+    const glance = clamp(yaw, -1.15, 1.15) * clamp(.72 + .5 * Math.sin(t * .7), 0, 1), chest = [rock, glance * .15, .1 + .008 * breath];   // eyes on the storm, with looks back at the road
+    bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest, head: [-rock * .8, glance * .8, .02 + up * .5 + nod * .5], tool: 0, hipsY: 0, step: 0, legs: SIT, hold: onWheel(chest, steer) }, still);
   } else {
     const turn = clamp(yaw, -1.75, .2), far = clamp((-turn - .7) / .8, 0, 1), sway = .04 * Math.sin(t * 1.3) + rock, head = [-.42 - (.04 * Math.sin(t * 1.3) + rock) * .6, turn * .28, .02 + up * .4];   // out of the window from the chest up, swinging round to keep it in the picture
     bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest: [.72 + sway, turn * .72, .05 + .01 * breath], head, tool: 0, hipsY: turn * .25, step: 0, legs: PERCH,
       hold: { ...toEye(head, up * .5 + .015 * Math.sin(t * 1.7) + nod * .5), fore: .1, left: 0, free: [.3 - .09 * far, 1.2 + .15 * far, -.2 + .1 * far], poleR: [.25, -1, .5], poleL: [.1, -1, -.5] } }, still);
   }
 }
-// how each holds himself for their portrait: the driver as he is, the passenger upright with the camera to his eye
+// how each holds himself for their portrait: the driver as if at the wheel, the passenger upright with the camera to his eye
 export function posePortrait(m, u, who) {
-  if (who === 'driver') { poseMan(m, u, who, { t: 0 }); return; }
+  if (who === 'driver') { bend(m, u, { armR: [.54, .9, 0], foreR: .45, handR: -.1, armL: [-.54, .9, 0], foreL: .45, handL: -.1, chest: [0, 0, .1], head: [0, 0, .02], tool: 0, hipsY: 0, step: 0, legs: SIT }, { cycle: 0, w: 0, r: 0, alert: 0, still: 0, moving: 0, stride: { walk: 1.2, run: 2.4 } }); return; }
   const head = [-.05, 0, 0];
   bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest: [0, 0, 0], head, tool: 0, hipsY: 0, step: 0, legs: PERCH,
     hold: { ...toEye(head, 0), fore: .1, left: 0, free: [.2, 1.1, -.2], poleR: [.25, -1, .5], poleL: [.1, -1, -.5] } }, { cycle: 0, w: 0, r: 0, alert: 0, still: 0, moving: 0, stride: { walk: 1.2, run: 2.4 } });

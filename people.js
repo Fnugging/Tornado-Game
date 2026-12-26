@@ -106,12 +106,13 @@ const grabs = {};
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _b1 = new THREE.Matrix4(), _b2 = new THREE.Matrix4();
 function across(v, d) { const o = v.clone().addScaledVector(d, -v.dot(d)); return o.lengthSq() < 1e-8 ? V(0, 0, 1) : o.normalize(); }
 function takeHold(h) {
-  const chest = V(...JOINTS[B.chest][2]), gun = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, h.yaw, h.pitch, 'YXZ')), along = V(1, 0, 0).applyQuaternion(gun);
+  const chest = V(...JOINTS[B.chest][2]), gun = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, h.yaw ?? 0, h.pitch ?? 0, 'YXZ')), barrel = V(1, 0, 0).applyQuaternion(gun);
   const put = (n, rot, at) => grabs[B[n]].makeRotationFromQuaternion(rot).setPosition(at.clone().sub(chest));
   for (const [S, s] of [['R', 1], ['L', -1]]) {
-    const joint = (n) => V(...JOINTS[B[n + S]][2]), A = joint('arm'), E = joint('fore').sub(A), F = joint('hand').sub(joint('fore')), pole = V(...h['pole' + S]).normalize(), on = s > 0 ? 1 : h.left;
-    const fist = V(...h.g).addScaledVector(along, s > 0 ? 0 : h.fore), palm = V(GRIP[0], GRIP[1], s * GRIP[2]).sub(joint('hand'));
-    const up = across(s > 0 && h.wrist ? V(...h.wrist) : A.clone().addScaledVector(pole, .27).sub(fist), along);   // from fist to wrist
+    const joint = (n) => V(...JOINTS[B[n + S]][2]), A = joint('arm'), E = joint('fore').sub(A), F = joint('hand').sub(joint('fore')), pole = V(...h['pole' + S]).normalize(), on = s > 0 ? 1 : h.left ?? 1;
+    const own = h.hands?.[S], along = own ? own.along : barrel;   // (own: each hand has its own hold, like on a steering wheel: where, which way the thumb's end of the fist points, and the way to the wrist)
+    const fist = own ? own.g.clone() : V(...h.g).addScaledVector(along, s > 0 ? 0 : h.fore), palm = V(GRIP[0], GRIP[1], s * GRIP[2]).sub(joint('hand'));
+    const up = across(own ? own.wrist : s > 0 && h.wrist ? V(...h.wrist) : A.clone().addScaledVector(pole, .27).sub(fist), along);   // from fist to wrist
     const grip = _q.setFromRotationMatrix(_b1.makeBasis(along, up, along.clone().cross(up))), wrist = fist.sub(palm.applyQuaternion(grip));
     const over = s > 0 && h.grasp ? h.grasped : 0;
     if (over > 0) { wrist.lerp(h.grasp.wrist.clone().applyQuaternion(gun).add(V(...h.g)), over); grip.slerp(_q2.copy(gun).multiply(h.grasp.turn), over); }
@@ -126,7 +127,7 @@ function takeHold(h) {
     put('arm' + S, arm, A); put('fore' + S, fore, E.applyQuaternion(arm).add(A)); put('hand' + S, on < 1 ? fore.clone().slerp(grip, on) : grip, d.multiplyScalar(len).add(A));
     if (s > 0) { grabs[B.gripR].copy(grabs[B.handR]); grabs[over > .5 ? B.handR : B.gripR].scale(_s.set(1e-4, 1e-4, 1e-4)); }   // the hand not in use shrinks away inside the cuff
   }
-  put('tool', gun, V(...h.g));
+  put('tool', gun, h.g ? V(...h.g) : chest);
 }
 
 // ---- animation ----
