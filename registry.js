@@ -35,7 +35,7 @@ export const MODELS = [
   { id: 'struct:gasStore', name: 'Gas station store', cat: 'Structures', sub: 'Gas station', ...DECAY },
   { id: 'struct:gasCanopy', name: 'Pump canopy', cat: 'Structures', sub: 'Gas station', ...DECAY },
   { id: 'struct:gasSign', name: 'Gas sign', cat: 'Structures', sub: 'Gas station', ...DECAY },
-  { id: 'thing:gaspump', name: 'Gas pump', cat: 'Structures', sub: 'Gas station', variants: 3, labels: ['Yellow', 'Green', 'Ochre'] },
+  { id: 'thing:gaspump', name: 'Gas pump', cat: 'Structures', sub: 'Gas station', variants: 3, labels: ['Red', 'Blue', 'Ochre'] },
   { id: 'thing:icebox', name: 'Ice freezer', cat: 'Structures', sub: 'Gas station', variants: 2, labels: ['White', 'Grey'] },
   { id: 'struct:shack', name: 'Fishing shack', cat: 'Structures', sub: 'Cabins & sheds', ...DECAY },
   { id: 'thing:barn', name: 'Barn (carried whole)', cat: 'Structures', sub: 'Carried whole', ...BARN },
