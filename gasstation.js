@@ -69,7 +69,7 @@ const SIDING = [0xbeb59f,0xc6bda9,0xbab09a,0xc3b9a6];
 const BARE = [0x8a8274, 0x948a7a, 0x7e766a];             // grey weathered boards where the paint has flaked off
 const PRIMER = 0xb4b0a4;                                  // a pale undercoat showing through
 const OFFWHITE = 0xc8c2b2, FRAME = 0x5e4c3c, GLASS = 0xa9c6cc, CONCRETE = 0x8a8478;
-const SHEETS = [0x8a8c88, 0x7e807c, 0x868884, 0x8a5a3a, 0x7a4a2a];   // galvanised roofing, some of it rusted through
+const SHEETS = [0x8a8c88, 0x7e807c, 0x868884, 0x82847f, 0x8c8e89];   // galvanised roofing
 
 // The store's size, for main.js (where the freezer and tires go against it): half width and half depth to the frame,
 // and how far the boards' outer faces stand out from it
