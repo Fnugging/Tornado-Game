@@ -718,6 +718,7 @@ export function createDestruction(ctx) {
   const GEO = SHAPES.map((s) => s.make());   // pc.g indexes these (0 is always the box)
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   const painted = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
+  const clear = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, opacity: 0.2, depthWrite: false });   // window glass you can see through (a shape marked clear)
   let meshes = [], built = false;
   let now = 0;
   const tune = { ...TUNE_DEFAULTS };
@@ -1036,8 +1037,8 @@ export function createDestruction(ctx) {
     for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
       const cap = geo.attributes.color ? Math.max(1, counts[g]) : counts[g] + (g ? 48 : 320);
-      const M = new THREE.InstancedMesh(geo, geo.attributes.color ? painted : mat, cap);
-      M.castShadow = M.receiveShadow = true;
+      const M = new THREE.InstancedMesh(geo, SHAPES[g].clear ? clear : geo.attributes.color ? painted : mat, cap);
+      M.castShadow = M.receiveShadow = !SHAPES[g].clear;
       M.frustumCulled = false;
       M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       M.userData = { spare: [], dirty: true, next: 0 };

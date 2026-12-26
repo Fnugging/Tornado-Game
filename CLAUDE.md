@@ -23,6 +23,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `stormchaser.js`: the Stormchaser, a van with a driver and a passenger filming from his window (where it drives is `updateChasers` and `moveChaser` in `main.js`).
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
   `ranger.js`: the Lonely Lookout, a friendly ranger up on the fire lookout, on a skeleton of her own (`updateKeepers` and `moveRanger` in `main.js`).
+- `gasart.js`: the gas station's one-piece parts: the running hare logo and its signs, the neon OPEN sign, window bars, drums, stained awning (`gasstation.js` puts them together).
 - `crest.js`: the lookout's burning-tree crest, on the ranger's sleeve and the front of her tower.
 - `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.
 - `explosives.js`: the miners' stack of TNT and its plunger, by each mine entrance. TNT thrown with Fling explodes (`TNT` in `config.js`, `explode()` in `main.js`).

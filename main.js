@@ -2926,7 +2926,7 @@ const TYPES = {
   // with the price dial, a glass globe on top, the hose hanging in a loop to the nozzle in its holster on the side.
   // Faded paint, rusted through low down. Three paint looks (variant).
   gaspump: { req: 0, gain: 3, r: 0.6, large: true, noSpawn: true, build: ({ variant } = {}) => {
-    const look = variant ?? LOOKS.gaspump++ % 3, paint = [0x904739,0x4d5c50,0x9e8053][look];
+    const look = variant ?? LOOKS.gaspump++ % 3, paint = [GAS.PAINT.orange,GAS.PAINT.blue,0x9e8053][look];
     const chrome = 0x99978c, ivory = 0xe0d4b7, iron = 0x363730, V = (x,y,z) => new THREE.Vector3(x,y,z);
     const parts = [
       P('box',iron,0,.062,0,.696,.124,.55),
@@ -2951,8 +2951,7 @@ const TYPES = {
       box(paint,0,1.507,s*.318,.31,.019,.009);
       box(chrome,0,.723,s*.238,.487,.85,.018);
       box(shade(paint,.82),0,.723,s*.25,.453,.813,.014);
-      parts.push(P('cyl16',ivory,0,.877,s*.262,.186,.028,.186,Math.PI/2),
-        P('enamelbadge',0x8a4337,0,.878,s*.284,.293,.293,.024));
+      parts.push(P('hareBadge',0xffffff,0,.877,s*.276,.38,.38,.046,0,s>0?0:Math.PI));   // (the station's running hare)
       for(let i=0;i<4;i++) box(iron,0,.411+i*.056,s*.264,.294,.019,.015);
       for(const x of [-.242,.148,.206]) box(0x73412b,x,.234,s*.241,.041,x<0?.129:.076,.023);
       for(const y of [.24,1.185]) box(ivory,0,y,s*.242,.45,.028,.013);
@@ -2960,8 +2959,7 @@ const TYPES = {
     parts.push(P('cyl8',iron,0,2.014,0,.077,.092,.077),
       P('cyl16',paint,0,2.254,0,.219,.137,.219,Math.PI/2));
     for (const s of [-1,1]) {
-      parts.push(P('cyl16',0xf1e6bf,0,2.254,s*.076,.19,.032,.19,Math.PI/2),
-        P('enamelbadge',paint,0,2.254,s*.101,.3,.3,.025));
+      parts.push(P('hareBadge',0xffffff,0,2.254,s*.09,.41,.41,.05,0,s>0?0:Math.PI));
     }
     // Hose hangs in a slack loop, up to a nozzle in the side cradle.
     box(iron,.335,1.125,.066,.111,.226,.139);
@@ -7977,7 +7975,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#e0701e', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
