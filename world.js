@@ -740,8 +740,8 @@ export function buildLand(scene) {
   const palette={
     plains:[1,0xc9a85a],grass:[4.36,0x859452],hills:[4.5,0x958f53],rock:[5,0x897b70],snow:[6,0xe7eaef]
   };
-  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshPhongMaterial({
-    vertexColors:true,shininess:38,specular:0x536c70,side:THREE.DoubleSide
+  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshLambertMaterial({
+    vertexColors:true,side:THREE.DoubleSide   // (matte, like the ground: it's painted dirt; lakes and streams are drawn by api.ponds)
   }));
   water.visible=false;water.receiveShadow=true;scene.add(water);
   const changed=new Set();
