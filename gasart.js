@@ -49,7 +49,7 @@ const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos
 const BOLT = [[-1, 0], [.2, .36], [.07, .085], [1, 0], [-.2, -.36], [-.07, -.085]];   // (in radii of the disc)
 const BOLTEDGE = [[-1, 0], [-.07, -.085], [-.2, -.36], [1, 0], [.988, -.0715], [-.321, -.4641], [-.1685, -.1413], [-.989, -.0665]];   // (a white line under it, between the red and the blue)
 // the badge: radius R, its middle at (x, y), standing from z0 out to z1
-function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false } = {}) {
+function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false, raise = R * .1 } = {}) {
   const d = z1 - z0, ring = circle(R, n, x, y), field = circle(R * .925, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
   const f0 = z0 + d * .88, f1 = z0 + d * .92;   // the field, and the rim just proud of it
   for (let i = 0; i < n; i++) {
@@ -60,7 +60,12 @@ function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false } = {}) {
     if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(NAVY, .8), facing(at, 0, 0, -1));
     b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? [4, 4, 4] : tone(BLUE, 1.7), out);
   }
-  for (const [shape, t] of [[BOLT, tone(RED, 2)], [BOLTEDGE, [4, 4, 4]]]) flat(b, shape.map(([u, v]) => [x + u * R * .925, y + v * R * .925]), t, f0 + d * .08, at);
+  // the bolt stands out like the enamel lettering, in the same red as BOLT, so its edges catch the sun as the letters' do
+  const on = (shape) => shape.map(([u, v]) => [x + u * R * .925, y + v * R * .925]), bolt = on(BOLT), red = tone(RED, 2.2), z2 = f0 + raise;
+  flat(b, on(BOLTEDGE), [4, 4, 4], f0 + d * .08, at);
+  flat(b, bolt, red, z2, at);
+  const turn = Math.sign(THREE.ShapeUtils.area(bolt.map(([u, v]) => new THREE.Vector2(u, v))));
+  bolt.forEach((p, i) => { const q = bolt[(i + 1) % bolt.length]; b.quad(P(p, f0), P(q, f0), P(q, z2), P(p, z2), red, facing(at, (q[1] - p[1]) * turn, (p[0] - q[0]) * turn, 0)); });
 }
 // ---- the store's tall sign: a blue slab with a red face, 24 Hours on it, and the round sign standing clear at the top; all one piece ----
 export const PYLON = { size: [1.78, 2.9, 1.15], at: [-.574, 4.4, 2.75] };
@@ -266,7 +271,7 @@ function footing() {
 export const AWNINGS = 3;
 export function gasShapes(letters) {
   const list = [
-    ['roundBadge', () => { const b = new Builder(); badge(b, .5, 0, 0, -.5, .5, { n: 20 }); return b.geometry(); }, .7],
+    ['roundBadge', () => { const b = new Builder(); badge(b, .5, 0, 0, -.5, .5, { n: 20, raise: .4 }); return b.geometry(); }, .7],
     ['signPylon', () => pylon(letters), .55], ['signDisc', medal, .31], ['gasBoard', () => board(letters('GAS')), .66], ['neonOpen', neon, .5], ['gasChain', chain, .2], ['windowBars', bars, .06], ['doorGlass', doorGlass, .5], ['kickPlate', kickPlate, .7],
     ['drumBlack', () => drum(0x2b2c2e, 0), .75, { round: true }], ['drumRed', () => drum(0xb02a1f, 3), .75, { round: true }], ['rustPost', rustPost, .785, { round: true }], ['brokenFoot', footing, .9],
     ['clearPane', () => new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), 1, { clear: true }],
