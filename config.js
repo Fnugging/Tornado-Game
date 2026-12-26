@@ -111,6 +111,11 @@ export const HOUSE = { planks: 24, roofShare: 3, cabinRoof: 8 };
 // of the building's planks. Those past the building's usual number can be flung but don't grow the storm.
 export const PLANK_EACH = { below: 1, names: ['barn', 'farmhouse', 'cabin'] };
 
+// How much of a building the wind alone can strip (not fences, and not what's flung, hurled or blown up: that breaks things at any size).
+// devil: the most pieces a dust devil ever takes off one building. swoop: from EF0 on, the share of its boards, roof and trim that can
+// go each time the storm comes over it (it has to leave and come back for more). frameFrom: below this level (4 = EF3) the frame stands.
+export const WIND_STRIP = { devil: 5, swoop: [0.25, 0.5, 1], frameFrom: 4 };
+
 // Dust as a structure comes down, by its name (`other`: all the rest). cloud: how many big puffs burst out when a large part
 // of it gives way (it was 34; none now, so you can see it come apart); piece: the size of the small puffs where each piece breaks off or lands (1 = full size).
 export const COLLAPSE_DUST = {

@@ -3323,7 +3323,7 @@ const TYPES = {
   // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
   // an old water tower. Placed in the world as a destructible structure (structures.js); this is the same model in one
   // piece, for when it's carried off whole and thrown.
-  watertower: { req: 1.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', strMult: 0.4, draws: towerDraws,   // (weak enough for an EF0 to bring down)
+  watertower: { req: 1.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', strMult: 0.4, draws: towerDraws,   // (weak enough for an EF0 to strip, as far as WIND_STRIP in config.js lets it)
     build: ({ variant, decay = TOWER_AGES[variant] ?? rand() } = {}) => defsToParts(STRUCT.waterTower(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
   // an old grain silo, likewise
   silo: { req: 2.0, gain: 20, r: 2.4, structure: 'silo', whole: 's0_0', draws: siloDraws,   // (carried off whole from EF1)
@@ -3396,7 +3396,7 @@ const TYPES = {
     }
     return p;
   }},
-  shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
+  shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil pulls bits off it; EF0 carries it off whole
   gasstore: { req: 1.6, gain: 14, r: 5.6, structure: 'gasStore', planks: 8, noSpawn: true, build: () => [] },   // the gas station (gasStation())
   gascanopy: { req: 1.2, gain: 6, r: 3.2, structure: 'gasCanopy', noSpawn: true, build: () => [] },
   gassign: { req: 1.2, gain: 4, r: 1.6, structure: 'gasSign', noSpawn: true, build: () => [] },

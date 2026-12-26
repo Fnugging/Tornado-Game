@@ -1,6 +1,6 @@
 import { Builder, tube } from './models.js';
 import * as THREE from 'three';
-import { PIECES, PHYS, COLLAPSE_DUST, STURDY, PLANK_EACH } from './config.js';
+import { PIECES, PHYS, COLLAPSE_DUST, STURDY, PLANK_EACH, WIND_STRIP } from './config.js';
 
 // ---------- Destructible structures ----------
 // Things made of separate pieces (structures.js). Attached pieces sit frozen
@@ -805,6 +805,7 @@ export function createDestruction(ctx) {
     }
     S.total = massSum;
     S.breakN = S.pieces.filter((pc) => pc.str !== Infinity).length; S.brokenN = 0;   // pieces that can come off, and how many have
+    S.skinN = S.pieces.filter((pc) => pc.str !== Infinity && !isFrame(pc)).length; S.swept = 0; S.nibbled = 0;   // its boards, roof and trim; how many the wind has taken this visit, and ever
     S.attached = S.pieces.length;
     S.center.divideScalar(S.pieces.length);
     for (const pc of S.pieces) {
@@ -1091,9 +1092,20 @@ export function createDestruction(ctx) {
   }
 
   // ---------- attached pieces: stress ----------
+  // The wind's limits by storm size (WIND_STRIP in config.js). isFrame: posts, beams, rafters, the ridge. mayStrip: has this visit any left to take?
+  const isFrame = (pc) => pc.kind.role === 'frame' || pc.kind.name === 'rafter' || pc.kind.name === 'ridge';
+  function mayStrip(S, L) {
+    if (S.units) return true;
+    if (L < 1) return S.nibbled < WIND_STRIP.devil;
+    const share = WIND_STRIP.swoop[Math.min(WIND_STRIP.swoop.length, Math.floor(L)) - 1];
+    return share >= 1 || S.swept < share * S.skinN;
+  }
+  // would anything still standing come down without it?
+  const holdsUp = (pc) => pc.S.pieces.some((o) => o.state === 0 && o !== pc && (o.req.includes(pc.i) || o.sup.includes(pc.i) && o.sup.reduce((n, i) => n + (i !== pc.i && pc.S.pieces[i].state === 0), 0) < o.need));
   function stress(S, dt, t) {
     let hint = false;
     const go = ctx.started();
+    const L = ctx.level(), whole = S.units || WIND_STRIP.swoop[Math.floor(L) - 1] >= 1 || L >= WIND_STRIP.swoop.length;
     for (const pc of S.pieces) {
       if (pc.state !== 0 || pc.str === Infinity) continue;
       if (windAt(pc.p) <= 0) {
@@ -1109,10 +1121,14 @@ export function createDestruction(ctx) {
       if (D < Rin) face = Math.max(face, 0.9);   // inside the funnel the wind comes from every side
       let ratio = PQ * expo * face / (pc.str * tune.strength);
       if (ctx.level() < pc.holds) ratio = Math.min(ratio, 0.9);   // (it rattles, but it's fast)
+      else if (ratio > 0.9 && (!mayStrip(S, L) || !S.units && L < WIND_STRIP.frameFrom && isFrame(pc))) ratio = 0.9;
       pc.ratio = ratio;
       if (go && ratio > 1) {
         pc.dmg += dt * (0.6 + 2 * (ratio - 1)) * 1.2 / (1 + 0.3 * pc.mass);
-        if (pc.dmg >= 1) { snap(pc, t); S.check = true; continue; }
+        if (pc.dmg >= 1) {
+          if (whole || !holdsUp(pc)) { snap(pc, t); S.check = true; S.swept++; S.nibbled++; continue; }
+          pc.dmg = 0.5;   // (a small storm only takes what isn't holding anything up, so the rest never comes down with it)
+        }
         if (pc.dmg > 0.3 && pc.mass > 0.4) creak(0.6);
       } else pc.dmg = Math.max(0, pc.dmg - dt * 0.15);
       const rat = Math.max(ratio > 0.3 ? Math.min(1, (ratio - 0.3) / 0.7) : 0, pc.dmg);
@@ -1940,7 +1956,7 @@ export function createDestruction(ctx) {
       const dx = S.center.x - tp.x, dz = S.center.z - tp.z, reach = Rmax + S.radius + 2;
       if (dx * dx + dz * dz > reach * reach) {
         if (S.near) for (const pc of S.pieces) if (pc.state === 0 && pc.rat) { pc.rat = 0; pc.ratio = 0; draw(pc); }
-        S.near = false;
+        S.near = false; S.swept = 0;
         continue;
       }
       S.near = true;
