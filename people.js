@@ -183,6 +183,7 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
     } else if (p < 0) { world[i].copy(_m); world[i].elements[13] += dip; } else world[i].multiplyMatrices(world[p], _m);
     bones[i].copy(world[i]).multiply(_m.makeTranslation(-JOINTS[i][2][0], -JOINTS[i][2][1], -JOINTS[i][2][2]));
   }
+  (u.crown ??= new THREE.Vector3()).set(0, .42, 0).applyMatrix4(world[B.head]);   // just over his hat, in his own space: what hangs over his head follows it
   const at = m.geometry.attributes.position, P = at.array, skin = u.skin;
   if (!u.rest) { u.rest = P.slice(); m.geometry.boundingSphere.radius += .9; }   // (room for a raised arm)
   const R = u.rest;

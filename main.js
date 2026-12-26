@@ -2597,13 +2597,20 @@ function angry(g) {
   }
   m.on = true;
 }
+// the point just over someone's head as he's now posed, leaning and bobbing with him
+function overHead(g, out) {
+  const c = g.userData.crown;
+  if (!c) { out.copy(g.position); out.y += 2; return out; }
+  g.updateWorldMatrix(true, false);
+  return out.copy(c).applyMatrix4(g.matrixWorld);
+}
 function placeMarks(still) {   // still: the game is paused, so nobody has had his say
   for (const [g, m] of marks) {
     if (!m.on && !still || !g.parent) { m.el.remove(); marks.delete(g); continue; }   // (he's given up, or been carried off)
     m.on = false;
-    _bv.copy(g.position); _bv.y += 2.05; _bv.project(camera);
+    overHead(g, _bv).project(camera);
     const x = _bv.x, y = _bv.y, away = _bv.z > 1 || Math.hypot(g.position.x - st.p.x, g.position.z - st.p.z) > MARK[2];
-    _bv.copy(g.position); _bv.y += 2.95; _bv.project(camera);
+    overHead(g, _bv).y += .9; _bv.project(camera);
     m.h = Math.round(clamp((_bv.y - y) * .5 * innerHeight, MARK[0], MARK[1]));
     m.el.style.visibility = away ? 'hidden' : '';
     m.el.style.fontSize = m.h + 'px';
@@ -2622,7 +2629,7 @@ function placeBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
     if (performance.now() > b.until || !b.g.parent) { b.el.remove(); bubbles.splice(i, 1); continue; }
-    _bv.copy(b.g.position); _bv.y += 2.15; _bv.project(camera);
+    overHead(b.g, _bv).project(camera);
     b.el.style.visibility = _bv.z > 1 ? 'hidden' : '';
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(${-9 - (marks.has(b.g) ? marks.get(b.g).h + 3 : 0)}px)`;
   }
@@ -9635,6 +9642,7 @@ renderer.setAnimationLoop(() => {
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   if (!dt) D.drawDebug();   // (paused: the debug views still show and follow their switches)
   updateCamera(real);
+  camera.updateMatrixWorld();   // (what's pinned over the world below goes by where the camera is now, not a frame ago)
   hooks.mapFrame?.();hooks.room?.frame(real,now);
   land.animateCurrent(now*.001);
   placePickups();
