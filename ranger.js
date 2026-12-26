@@ -60,7 +60,7 @@ export function rangerGeometry() {
     rod([q(-.0165, -.021), q(-.0165, .021), q(.0165, .021), q(.0165, -.021), q(-.0165, -.021)], .0032, c.s, (p, i, k) => k % 2 ? BRASS : BRASS2, 6); rod([q(0, -.02), q(0, .004)], .0024, c.s, () => BRASS, 5); }
 
   // ---- the shirt's front: placket and buttons, pleated pockets under pointed flaps, a gold badge, a name plate ----
-  shirt.panel([1.022, 1.07, 1.12, 1.165, 1.2, 1.24, 1.29, 1.34, 1.372].map((y) => [y, -.0135, .0135]), 1, .0055, (p, i, j) => SHIRT[j === 1 ? 0 : 2], 2);
+  shirt.panel([1.022, 1.07, 1.12, 1.165, 1.2, 1.24, 1.29, 1.342].map((y) => [y, -.0135, .0135]), 1, .0055, (p, i, j) => SHIRT[j === 1 ? 0 : 2], 2);
   for (const y of [1.05, 1.105, 1.16, 1.215, 1.27, 1.325]) { const c = shirt.on(y, 0, 1, .0085); blob(c.x, c.y, c.z, .003, .0056, .0056, c.s, BUTTON, 8, 3); }
   for (const s of [1, -1]) {
     const c = s * .079, w = .034;
@@ -84,8 +84,16 @@ export function rangerGeometry() {
     shirt.panel([[1.2665, .058, .1], [1.279, .058, .1]], 1, .0055, () => BRASS, 3); shirt.panel([[1.2705, .064, .094], [1.275, .064, .094]], 1, .0095, () => BELT, 3);   // the name plate
   }
   // the open neck, and the collar: a stand round the back of it, folded over into two pointed wings
-  loft([ring(1.385, .002, 0, .068, .076, .082, one('chest'), 16), ring(1.42, .002, 0, .05, .057, .056, one('chest'), 16), ring(1.46, .005, 0, .0425, .049, .0445, mix('chest', 'head', .5), 16), ring(1.51, .01, 0, .0405, .048, .0425, one('head'), 16), ring(1.56, .013, 0, .04, .049, .043, one('head'), 16)], (p, i, k) => fleck(i, k) < 4 ? SKIN2 : SKIN, [false, false]);
-  { const V0 = [[1.335, .0025], [1.36, .012], [1.38, .021], [1.398, .029]]; tailor(b, TOP, (y) => waist(y), SKIN2).panel(V0.map(([y, w]) => [y, -w, w]), 1, .0065, (p, i) => i < 2 ? SKIN2 : SKIN, 4); }
+  {
+    // her neck, widening down into her chest in one sweep: [height, middle, front, back, half-width, how square]
+    const NECK = [[1.385, .001, .0855, .074, .084, .9], [1.398, .001, .0795, .07, .079, .9], [1.411, .002, .0715, .064, .072, .92], [1.425, .0025, .063, .058, .065, .95], [1.44, .0035, .0545, .053, .058, 1], [1.456, .005, .0475, .05, .0515, 1], [1.474, .0065, .0435, .049, .0465, 1], [1.51, .01, .0405, .048, .0425, 1], [1.56, .013, .04, .049, .043, 1]];
+    const tone = (y) => lerp3(SKIN2, SKIN, .35 + .65 * ease((y - 1.33) / .1)), sk = (y) => { const k = clamp((y - 1.43) / .07, 0, 1); return k === 0 ? one('chest') : k === 1 ? one('head') : mix('chest', 'head', k); };
+    loft(NECK.map(([y, cx, f, bk, w, sq]) => ring(y, cx, 0, f, bk, w, sk(y), 28, sq)), (p, i, k) => lerp3(tone(p.y), SKIN2, fleck(i, k) < 4 ? .18 : 0), [false, false]);
+    // and the skin in the shirt's open V, running up into it with no edge
+    const [, cx, f, , w, sq] = NECK[1], top = (z) => { const v = Math.abs(z / w) ** (1 / sq); return cx + f * Math.sqrt(1 - v * v) ** sq + .0003; };
+    const G = [[1.335, .0025], [1.348, .0072], [1.36, .012], [1.373, .018], [1.386, .0235], [1.398, .029]].map(([y, h], i) => Array.from({ length: 7 }, (_, j) => { const z = h * (j / 3 - 1), p = shirt.on(y, z, 1, .0062); p.x += (top(z) - shirt.on(1.398, z, 1, .0062).x) * ease((y - 1.348) / .05); return p; }));
+    for (let i = 1; i < G.length; i++) for (let j = 1; j < 7; j++) b.quad(G[i - 1][j - 1], G[i - 1][j], G[i][j], G[i][j - 1], lerp3(tone(G[i][j].y), SKIN2, fleck(i, j) < 4 ? .18 : 0), V(1, .3, 0));
+  }
   {
     const sk = one('chest'), on = (y, z, off) => { const p = shirt.on(y, z, 1, off); return V(p.x, p.y, p.z); };
     const half = [   // from the middle of her back round to the front: [foot inside, the fold, the outer edge]
