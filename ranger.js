@@ -89,12 +89,16 @@ export function rangerGeometry() {
   {
     const sk = one('chest'), on = (y, z, off) => { const p = shirt.on(y, z, 1, off); return V(p.x, p.y, p.z); };
     const half = [   // from the middle of her back round to the front: [foot inside, the fold, the outer edge]
-      [V(-.066, 1.415, 0), V(-.072, 1.467, 0), V(-.1, 1.412, 0)], [V(-.06, 1.415, .034), V(-.065, 1.467, .038), V(-.092, 1.41, .052)], [V(-.036, 1.415, .058), V(-.039, 1.465, .064), V(-.056, 1.409, .092)], [V(-.002, 1.413, .068), V(-.002, 1.46, .0745), V(-.004, 1.408, .112)],
-      [V(.03, 1.408, .06), V(.033, 1.45, .067), on(1.392, .102, .012)], [V(.052, 1.4, .044), V(.058, 1.434, .051), on(1.36, .094, .0125)], [on(1.385, .026, .006), on(1.398, .031, .02), on(1.327, .073, .0125)], [on(1.362, .014, .006), on(1.37, .018, .0165), on(1.338, .041, .0115)], [on(1.345, .008, .004), on(1.348, .01, .013), on(1.342, .02, .0105)],
+      [V(-.066, 1.415, 0), V(-.072, 1.467, 0), V(-.0985, 1.416, 0)], [V(-.06, 1.415, .034), V(-.065, 1.467, .038), V(-.0915, 1.414, .05)], [V(-.036, 1.415, .058), V(-.039, 1.465, .064), V(-.056, 1.409, .092)], [V(-.002, 1.413, .068), V(-.002, 1.46, .0745), V(-.004, 1.408, .112)],
+      [V(.03, 1.408, .06), V(.033, 1.45, .067), on(1.392, .102, .006)], [V(.052, 1.4, .044), V(.058, 1.434, .051), on(1.36, .094, .006)], [on(1.385, .026, .003), on(1.398, .031, .0125), on(1.327, .073, .006)], [on(1.362, .014, .003), on(1.37, .018, .0105), on(1.338, .041, .006)], [on(1.345, .008, .003), on(1.348, .01, .0095), on(1.342, .02, .008)],
     ];
-    const K = [0, .3, .62, .9, 1], lay = (i, k) => { const [, R, E] = half[i], p = R.clone().lerp(E, k), puff = Math.sin(Math.PI * k); if (i > 5) return on(p.y, p.z, .012 + .005 * puff + (1 - k) * .006); const out = V(p.x, 0, p.z).normalize(); return p.addScaledVector(out, .009 * puff).add(V(0, .007 * puff, 0)); }, flip = (p, s) => at(p.x, p.y, p.z * s, sk);
+    const K = [0, .3, .62, .9, 1], lay = (i, k) => { const [, R, E] = half[i], p = R.clone().lerp(E, k), soft = Math.sin(Math.PI * k); if (i > 5) return on(p.y, p.z, .006 + .001 * soft + (1 - k) ** 2 * .005 + (Math.abs(p.z) < .02 ? .002 : 0));
+      p.addScaledVector(V(p.x, 0, p.z).normalize(), .0015 * soft);   // pressed flat: hardly any roundness to it
+      const sunk = () => { const [, cx, f, bk, w, sq] = lerpRow(TOP, p.y), o = .005; return (Math.abs(p.x - cx) / ((p.x > cx ? f : bk) + o)) ** (2 / sq) + (Math.abs(p.z) / (w + o)) ** (2 / sq) < 1; };
+      for (let n = 0; n < 16 && p.y < 1.428 && sunk(); n++) p.y += .0015;   // (but never sunk into the shirt: it rides up over the shoulder)
+      return p; }, flip = (p, s) => at(p.x, p.y, p.z * s, sk);
     for (const s of [1, -1]) for (let i = 1; i < half.length; i++) {
-      const [A, C] = [i - 1, i].map((h) => { const [F, R] = half[h]; return [flip(F, s), flip(F.clone().lerp(R, .55), s), ...K.map((k) => flip(lay(h, k), s)), flip(lay(h, .97).add(h > 5 ? V(-.007, 0, 0) : V(0, -.007, 0)), s)]; });
+      const [A, C] = [i - 1, i].map((h) => { const [F, R] = half[h]; return [flip(F, s), flip(F.clone().lerp(R, .55), s), ...K.map((k) => flip(lay(h, k), s)), flip(lay(h, .97).add(h > 5 ? V(-.0035, 0, 0) : V(0, -.003, 0)), s)]; });
       for (let k = 1; k < A.length; k++) { const mid = A[k].clone().add(C[k - 1]).multiplyScalar(.5), out = V(mid.x, 0, mid.z * 1.1).normalize(), dir = k <= 2 ? (i > 6 ? V(-1, 0, -s) : out.clone().negate()) : k === A.length - 1 ? V(out.x, -1.4, out.z) : out.setY(i > 6 ? .1 : .7);
         b.quad(A[k - 1], C[k - 1], C[k], A[k], k <= 2 ? SHIRT[3] : k === A.length - 1 ? SHIRTSEAM : k === 6 ? SHIRTSEAM : k === 3 ? SHIRT[2] : twill(mid, i, k), dir); }
     }
