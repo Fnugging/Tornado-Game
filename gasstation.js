@@ -213,9 +213,9 @@ export function gasStore(rng, decay = 0.4) {
   for (const y of [3.197,4.091]) detail(GOLD,2.434,y,2.778,4.686,.049,.028);
   // The tall sign, logo and all, is one piece: the logo only goes when the whole sign does.
   add('sheet',CREAM,PYLON.at,PYLON.size,{...front,geo:'harePylon'});
-  // Striped canvas over the shop, yellow valance and old triangular brackets, brown tide marks on it from the rain.
+  // Striped canvas over the shop, green valance and old triangular brackets, brown tide marks on it from the rain.
   for (let i=0;i<13;i++) {
-    const x=-4.34+i*.36, color=i%2 ? 0xbdb29a : (i===4 ? 0xc0a030 : YELLOW);
+    const x=-4.34+i*.36, color=i%2 ? 0xbdb29a : (i===4 ? 0x5f8a58 : GREEN);
     detail(color,x,2.762,3.054,.36,.069,1.083,{...front,geo:'awningTop'+i%AWNINGS,rot:[.288,0,0]});
     detail(color,x,2.518,3.557,.359,.177,.055,{...front,geo:'awningEdge'+i%AWNINGS,rot:[i===9?.21:0,0,0]});
   }
