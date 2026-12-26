@@ -38,7 +38,7 @@ function flat(b, pts, hex, z, at = FRONT, k = 1) {
 function raised(b, pts, hex, z0, z1, at = FRONT, edge = .72) {
   flat(b, pts, hex, z1, at);
   let area = 0; pts.forEach(([x, y], i) => { const [u, v] = pts[(i + 1) % pts.length]; area += x * v - u * y; });
-  const side = Array.isArray(hex) ? hex.map((v) => v * edge) : tone(hex, edge);
+  const side = Array.isArray(edge) ? edge : Array.isArray(hex) ? hex.map((v) => v * edge) : tone(hex, edge);
   pts.forEach(([x, y], i) => { const [u, v] = pts[(i + 1) % pts.length]; b.quad(at(x, y, z0), at(u, v, z0), at(u, v, z1), at(x, y, z1), side, facing(at, (v - y) * Math.sign(area), (x - u) * Math.sign(area), 0)); });
 }
 function box(b, hex, [x, y, z], [w, h, d]) {
@@ -53,21 +53,16 @@ const circle = (r, n, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) 
 const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos(a) - v * Math.sin(a)), y + k * (u * Math.sin(a) + v * Math.cos(a))]);
 
 // ---- the logo: a plain white hare at full stretch, over a disc that's green above and yellow below (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
-const HARE = [
-  [469, 207], [461, 223], [446, 230], [430, 226], [418, 226], [409, 240], [401, 256], [402, 268],
-  [430, 274], [464, 281], [492, 286], [507, 296], [502, 308], [484, 309], [460, 303], [432, 296], [416, 294], [440, 308], [468, 321], [490, 329], [497, 340], [484, 348], [463, 343], [438, 331], [408, 314], [380, 303], [354, 297],
-  [312, 288], [270, 279], [240, 265], [218, 254], [198, 268], [170, 282], [140, 291], [112, 300], [86, 316], [62, 332], [43, 336], [33, 327], [38, 311], [54, 298], [72, 282], [84, 266], [62, 277], [40, 295], [20, 307], [4, 306], [0, 293], [14, 279], [36, 264], [56, 243], [77, 231], [100, 232], [121, 228],
-  [124, 217], [107, 212], [97, 195], [100, 174], [114, 158], [137, 149], [137, 164], [146, 178], [166, 166], [200, 157], [240, 159], [280, 170], [318, 180], [350, 182], [371, 177], [376, 167],
-  [350, 157], [318, 141], [294, 121], [285, 104], [302, 100], [328, 107], [352, 119], [334, 101], [318, 84], [324, 75], [346, 80], [373, 100], [393, 126], [404, 150], [424, 158], [446, 174], [462, 191],
+const HARE = [   // (straight cuts, so it stays crisp)
+  [468, 204], [460, 226], [420, 227], [403, 250], [404, 268], [488, 284], [507, 297], [500, 309], [460, 304], [414, 294], [488, 326], [497, 340], [484, 348], [440, 334], [380, 304],
+  [270, 281], [218, 254], [172, 283], [112, 300], [48, 336], [33, 326], [40, 308], [84, 268], [22, 306], [2, 304], [2, 290], [50, 246], [78, 230], [122, 229],
+  [124, 217], [102, 206], [98, 176], [114, 157], [138, 148], [146, 178], [200, 156], [246, 158], [320, 181], [368, 180], [376, 168],
+  [312, 138], [285, 105], [302, 99], [352, 120], [316, 84], [324, 74], [350, 82], [388, 118], [404, 150], [446, 173],
 ].map(([x, y]) => [(x - 253) / 231, (212 - y) / 231]);
-function hare(fine) {
-  if (!fine) return HARE;
-  return new THREE.CatmullRomCurve3(HARE.map(([x, y]) => V(x, y, 0)), true, 'centripetal').getPoints(HARE.length * 2).slice(0, -1).map((p) => [p.x, p.y]);
-}
 // the badge: radius R, its middle at (x, y), standing from z0 out to z1
-function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, fine = true, back = false } = {}) {
+function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false } = {}) {
   const d = z1 - z0, ring = circle(R, n, x, y), rim = circle(R * .94, n, x, y), field = circle(R * .885, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
-  const f0 = z0 + d * .55, f1 = z0 + d * .6;   // the rim's face, and the field's just behind it
+  const f0 = z0 + d * .88, f1 = z0 + d * .92;   // the field, and the rim just proud of it: all but flat, like a painted sign
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, up = i < n / 2;
     b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(FOREST, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
@@ -77,12 +72,12 @@ function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, fine = true, back = fal
     if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(FOREST, .8), facing(at, 0, 0, -1));
     b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? tone(GREEN, 2) : [2.7, 1.6, .04], out);
   }
-  const k = R * .7, body = hare(fine).map(([u, v]) => [x + u * k, y + v * k]), w = .035 * k;
+  const k = R * .7, body = HARE.map(([u, v]) => [x + u * k, y + v * k]), w = .035 * k;
   body.forEach(([u, v], i) => {   // a thin dark edge round it, so its white legs stand out from the yellow
     const [p, q] = body[(i + 1) % body.length], l = Math.hypot(p - u, q - v), c = (p - u) / l * w, s = (q - v) / l * w;
-    flat(b, [[u - c * .5 + s, v - s * .5 - c], [p + c * .5 + s, q + s * .5 - c], [p + c * .5 - s, q + s * .5 + c], [u - c * .5 - s, v - s * .5 + c]], FOREST, f0 + d * .12, at);
+    flat(b, [[u - c * .5 + s, v - s * .5 - c], [p + c * .5 + s, q + s * .5 - c], [p + c * .5 - s, q + s * .5 + c], [u - c * .5 - s, v - s * .5 + c]], FOREST, f0 + d * .055, at);
   });
-  raised(b, body, tone(WHITE, 4), f0, z1, at, .55);
+  raised(b, body, tone(WHITE, 4), f0, z1, at, tone(FOREST));
   flat(b, circle(.032 * k, 8, x + .77 * k, y + .125 * k), FOREST, z1 + d * .04, at);
 }
 // ---- the store's tall sign: a green slab with a yellow face, 24 Hours on it, and the round logo standing clear at the top; all one piece ----
@@ -289,7 +284,7 @@ function footing() {
 export const AWNINGS = 3;
 export function gasShapes(letters) {
   const list = [
-    ['hareBadge', () => { const b = new Builder(); badge(b, .5, 0, 0, -.5, .5, { n: 20, fine: false }); return b.geometry(); }, .7],
+    ['hareBadge', () => { const b = new Builder(); badge(b, .5, 0, 0, -.5, .5, { n: 20 }); return b.geometry(); }, .7],
     ['harePylon', () => pylon(letters), .55], ['hareSign', medal, .31], ['gasBoard', () => board(letters('GAS')), .66], ['neonOpen', neon, .5], ['gasChain', chain, .2], ['windowBars', bars, .06], ['doorGlass', doorGlass, .5], ['kickPlate', kickPlate, .7],
     ['drumBlack', () => drum(0x2b2c2e, 0), .75, { round: true }], ['drumRed', () => drum(0xb02a1f, 3), .75, { round: true }], ['rustPost', rustPost, .785, { round: true }], ['brokenFoot', footing, .9],
     ['clearPane', () => new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), 1, { clear: true }],
