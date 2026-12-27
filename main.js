@@ -7343,6 +7343,8 @@ function hold(g, count) {
   knockOut(g);
   // cattails are whisked straight in and out of sight: never left swirling
   if (QUICK.has(u.type)) { Object.assign(u.held, { rise: QUICK_TIME, top: 0.35, quick: true }); u.fading = QUICK_TIME; return; }
+  // what can't be flung or hurled is drawn into the vortex and is gone: only its place in the inventory is left
+  if (neverThrown(u.type)) { u.held.absorb = true; u.fading = ABSORB_TIME; return; }
   // only so many of each kind swirl in view (dust devil 1, EF0 2, EF1 and up 3): the oldest of its kind fades out
   const same = held.filter((h) => h.userData.type === u.type && !h.userData.fading);
   for (let k = 0; k < same.length - shownPerType(); k++) same[k].userData.fading = PHYS.fadeTime;
@@ -7351,6 +7353,8 @@ function hold(g, count) {
   if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
 }
 const QUICK = new Set(['cattail']), QUICK_TIME = 0.35;   // seconds from the ground to gone
+const ABSORB_TIME = 0.8;   // seconds from the ground to gone, shrinking away over the last PHYS.fadeTime of them
+const neverThrown = (type) => NO_AMMO.has(type) || NOT_HELD.has(type) || SPECIAL_ITEMS.has(type);
 const shownPerType = () => Math.min(3, Math.floor(st.lvl) + 1);
 // Structures that go whole once the storm is big enough (water towers, from EF1): below that the wind strips them
 // piece by piece; from then on it leaves them standing and carries the lot off into large storage. Thrown things
@@ -7383,7 +7387,7 @@ function caught(g) {
   grow(u.gain || 0);
   const entry = { type: u.type, mesh: g, large: !!u.large };
   u.entry = entry;
-  if (NOT_HELD.has(u.type)) { g.userData.fading = PHYS.fadeTime; if (u.count) collected(u.type, entry); return; }   // never stored
+  if (NOT_HELD.has(u.type)) { if (u.count) collected(u.type, entry); return; }   // never stored
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type, !!u.large);
@@ -7440,7 +7444,7 @@ function pluck(g, reach) {
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
 // (barns and the like only count: the storm keeps their planks, never the building itself, so they can't be flung or hurled)
 const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack', 'gasstore', 'gascanopy', 'gassign', 'motel', 'motelsign', 'diner', 'lodge', 'dock', 'mine']);
-// small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
+// small stuff that only feeds the storm: it grows you, vanishes into the vortex, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
 const kept = [];
@@ -7464,8 +7468,8 @@ function updateHeld(dt, t) {
     const hf = clamp(q.y0 / H + (top - q.y0 / H) * e, 0, 1);
     const fr = funnelR(hf);
     // light things ride in the funnel; bigger ones go round its outside at full size instead of squeezing in
-    const want = q.quick ? fr * 0.4 : fr * 0.85 + 0.2 + (c.name === 'light' ? 0 : u.r * 0.7);
-    q.r += (want - q.r) * Math.min(1, dt * (q.quick ? 10 : 3));
+    const want = q.quick || q.absorb ? fr * (q.quick ? 0.4 : 0.25) : fr * 0.85 + 0.2 + (c.name === 'light' ? 0 : u.r * 0.7);
+    q.r += (want - q.r) * Math.min(1, dt * (q.quick ? 10 : q.absorb ? 6 : 3));
     q.a += dt * c.spin * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
     axisAt(hf, t, _o);
     g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H + st.base, _o.z + Math.sin(q.a) * q.r);
