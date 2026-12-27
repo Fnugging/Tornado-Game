@@ -464,10 +464,14 @@ function nameBoard() {
   }
   return piece(b);
 }
-function fin() {   // the swept end
+// the far end: four steps coming down toward the upright, each with a round corner. k: how far in from its edge (for the neon)
+const STEPS = [[736, 342], [694, 387], [650, 432], [606, 478]];   // each step's right side and underside, on the drawing
+const stepped = (k, left) => [[left, 297 + k], ...STEPS.flatMap(([x, y], i) => [
+  [x - k, (i ? STEPS[i - 1][1] : 297) + (i ? -k : k)], ...curve(x - 28, y - 28, 28 - k, 28 - k, 0, 90, 6)]), [left, 478 - k]].map((p) => px(...p));
+function fin() {
   const b = new Builder();
-  slab(b, [px(545, 478), px(628, 478), px(732, 297), px(545, 297)], -HALF, HALF, SIGNPINK, tone(0xb98593, 1.4));
-  border(b, [px(556, 473.5), px(625.5, 473.5), px(724, 301.5), px(556, 301.5)]);
+  slab(b, stepped(0, 545), -HALF, HALF, SIGNPINK, tone(0xb98593, 1.4));
+  border(b, stepped(4.5, 556));
   return piece(b);
 }
 function ring(at, lit, z, s) {   // the O, the green showing through the middle of it
