@@ -10105,22 +10105,18 @@ function addStructure(name, defs, m, origin) {
   return D.add(defs, m, { name, origin, gain: spec.gain ?? 15, tall: !!spec.structure,
     whole: spec.whole, salvType: spec.salvType, planks: spec.planks ?? (name === 'farmhouse' ? HOUSE.planks : 15), wreckAt: name === 'farmhouse' ? 0.6 : 0.75 });
 }
-// The motel comes with its lot, sign, parking stones, vending machines and bench, laid out in motel.js. motelGrounds: the parts of all that, for a
+// The motel comes with its lot, parking stones, vending machines and bench (its sign is placed separately), laid out in motel.js. motelGrounds: the parts of all that, for a
 // picture of the whole place; setOutMotel: the real thing, the lot draped over the ground and everything else its own object.
 const lots = [];   // { mesh, back }: back takes a spot on the map into the motel's own metres
 function motelGrounds() {
   const parts = [P(shape('motelLot', () => MOTEL.lotGeometry()), 0xffffff, 0, 0, 0, 1, 1, 1)];
   const put = (list, x, y, z, ry) => { const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), q = new THREE.Quaternion().setFromRotationMatrix(m); for (const p of list) { p.pos.applyMatrix4(m); p.quat.premultiply(q); parts.push(p); } };
-  const [sx, sz, sr] = MOTEL.LAYOUT.sign;
-  put(defsToParts(STRUCT.motelSign(seeded(7), .4)), sx, 0, sz, sr);
   for (const [type, x, z, ry, y, variant] of MOTEL.LAYOUT.things) put(TYPES[type].build({ variant }), x, y, z, ry);
   return parts;
 }
 function setOutMotel(defs, m, pos, uid) {
   const yaw = Math.atan2(m.elements[8], m.elements[10]), flat = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos), back = flat.clone().invert(), v = new THREE.Vector3();
   const at = (x, z) => v.set(x, 0, z).applyMatrix4(flat), S = addStructure('motel', defs, m, pos);
-  const [sx, sz, sr] = MOTEL.LAYOUT.sign, s = at(sx, sz), spot = new THREE.Vector3(s.x, land.surfaceY(s.x, s.z), s.z);
-  addStructure('motelsign', STRUCT.motelSign(seeded(7), .4), new THREE.Matrix4().makeRotationY(yaw + sr).setPosition(spot), spot);
   MOTEL.LAYOUT.things.forEach(([type, x, z, ry, y, variant], i) => {
     const p = at(x, z), g = spawn(type, p.x, p.z, yaw + ry, { variant, mapParts: TYPES[type].build({ variant }) });
     g.position.y = g.userData.y0 = (type === 'parkstone' ? land.surfaceY(p.x, p.z) : pos.y) + y;

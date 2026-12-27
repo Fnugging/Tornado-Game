@@ -1,9 +1,9 @@
 // ---------- The Green Dolphin Motel: a musty old seaside motel, two storeys of six rooms and an office ----------
 // Placed from the World Builder as one thing ('motel'), which main.js sets out with everything in LAYOUT (motelSite()):
 //   motel      the building: rooms behind a sidewalk and a balcony, stairs at one end, the office with its folded roof at the other
-//   motelSign  the neon sign on its tall post, by the edge of the lot
 //   the lot (lotGeometry), draped over the ground, with a stall for every room and a parking stone in each
 //   one-piece things: parking stones, two vending machines and a bench (TYPES in main.js)
+// Its neon sign on a tall post is an item of its own ('motelsign'), placed separately.
 // Everything is in metres, y up, the front +z, x along the building.
 import * as THREE from 'three';
 import { SHAPES } from './destruct.js';
@@ -576,7 +576,6 @@ export function parkStoneGeometry() {   // a concrete wheel stop: sloped sides, 
 const STALL = 2.4, LOT = { x0: X0 - 4.9, x1: XE + .9, z0: 4.93, z1: 16.7, deep: 5.1 };
 const STALLS = [...Array.from({ length: BAYS * 2 }, (_, i) => X0 + (i + .5) * STALL), X1 + 1.6, X1 + 4.8];   // one for each room, two by the office
 export const LAYOUT = {
-  sign: [XE - 3.2, LOT.z1 + .9, -.5],                                          // [x, z, turned]
   things: [                                                                    // [type, x, z, turned, height, variant]
     ...STALLS.map((x, i) => ['parkstone', x, LOT.z0 + .62, (hash(i, 6) - .5) * .09, .045]),
     ['vending', X1 + .62, 3.72, 0, .14, 0], ['vending', X1 + 1.64, 3.7, 0, .14, 1], ['bench', X1 + 4.55, 3.66, 0, .14],

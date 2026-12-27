@@ -24,7 +24,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
   `ranger.js`: the Lonely Lookout, a friendly ranger up on the fire lookout, on a skeleton of her own (`updateKeepers` and `moveRanger` in `main.js`).
 - `gasart.js`: the gas station's one-piece parts: the running hare logo and its signs, the neon OPEN sign, window bars, drums, stained awning (`gasstation.js` puts them together).
-- `motel.js`: the Green Dolphin Motel: the building, its neon sign, parking lot, vending machines, bench and parking stones, and where each goes (`LAYOUT`; `setOutMotel()` in `main.js` puts them out).
+- `motel.js`: the Green Dolphin Motel: the building, parking lot, vending machines, bench and parking stones, and where each goes (`LAYOUT`; `setOutMotel()` in `main.js` puts them out), and its neon sign, a separate item.
 - `woodfence.js`: the old wood fence and its gate, drawn with the World Builder's Paint tools (a fence item with `look: 'wood'` or `'gate'`; `woodDefs()` in `main.js` places them).
 - `crest.js`: the lookout's burning-tree crest, on the ranger's sleeve and the front of her tower.
 - `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.
