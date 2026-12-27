@@ -122,14 +122,14 @@ make('Wheel', .4, (b) => {
 // River rock: boulders, cobbles and pebbles laid big ones first, the small ones dropped in the gaps. Each grows until it meets its
 // neighbours, so no two are one shape and they lock together with only a thin line of mortar, then its corners are worn round.
 const TONES = [0x9c9484, 0x7d7a74, 0xb5a78e, 0x96735a, 0xc6b99e, 0x6a645c, 0x8b9089, 0xa58b6c], MORTAR = 0x857a68;
-const cobbles = (x0, x1, y0, y1, k) => {
+const cobbles = (x0, x1, y0, y1, k, half) => {   // half(y): for a face that narrows upward, half its width at y (the flagpole's base)
   const at = [], flat = 1.22;   // (they lie on their sides: wider than they're tall)
   for (let i = 0; i < 420; i++) {
     const r = i < 60 ? .2 + .1 * hash(i, k) : i < 200 ? .13 + .07 * hash(i, k) : .075 + .04 * hash(i, k), x = x0 + r * .6 + (x1 - x0 - r * 1.2) * hash(i, k + 1), y = y0 + r * .6 + (y1 - y0 - r * 1.2) * hash(i, k + 2);
-    if (at.every((o) => Math.hypot((o.x - x) / flat, o.y - y) > (o.r + r) * .92)) at.push({ x, y, r });
+    if ((!half || Math.abs(x) < half(y) - r * .45) && at.every((o) => Math.hypot((o.x - x) / flat, o.y - y) > (o.r + r) * .92)) at.push({ x, y, r });
   }
   return at.map((a, i) => {
-    let poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    let poly = half ? [[-half(y0), y0], [half(y0), y0], [half(y1), y1], [-half(y1), y1]] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
     for (const o of at) if (o !== a) {   // cut back to the line halfway to each neighbour, nearer the smaller of the two
       const nx = (o.x - a.x) / flat ** 2, ny = o.y - a.y, d = ((o.x ** 2 - a.x ** 2) / flat ** 2 + o.y ** 2 - a.y ** 2 + a.r ** 2 - o.r ** 2) / 2, side = (p) => p[0] * nx + p[1] * ny - d, next = [];
       poly.forEach((p, j) => { const q = poly[(j + 1) % poly.length], A = side(p), B = side(q); if (A <= 0) next.push(p); if (A < 0 !== B < 0 && A !== B) { const f = A / (A - B); next.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]); } });
@@ -143,8 +143,8 @@ const cobbles = (x0, x1, y0, y1, k) => {
     return { cx, cy, r: rim.reduce((s, v) => s + v) / N, an, rim, i };
   }).filter((q) => q && q.r > .04);
 };
-const stones = (b, x0, x1, y0, y1, z, k, to = (x, y, d) => V(x, y, d), n = V(0, 0, 1), up = V(0, 1, 0), across = V(1, 0, 0)) => {
-  for (const { cx, cy, r, an, rim, i } of cobbles(x0, x1, y0, y1, k)) {
+export const stones = (b, x0, x1, y0, y1, z, k, to = (x, y, d) => V(x, y, d), n = V(0, 0, 1), up = V(0, 1, 0), across = V(1, 0, 0), half) => {
+  for (const { cx, cy, r, an, rim, i } of cobbles(x0, x1, y0, y1, k, half)) {
     const N = an.length, high = .035 + .3 * r + .03 * hash(i, k + 6), t = tone(TONES[Math.floor(hash(i, k + 5) * 8)], .84 + .3 * hash(i, k + 7));
     const ring = (f, d) => an.map((a, j) => to(cx + Math.cos(a) * rim[j] * f, cy + Math.sin(a) * rim[j] * f, d)), A = ring(1, z - .015), B = ring(.84, z + high * .66);
     const top = to(cx + r * .3 * (hash(i, k + 8) - .5), cy + r * .3 * (hash(i, k + 9) - .5), z + high);

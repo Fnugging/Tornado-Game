@@ -7,7 +7,7 @@ export const catalog={
   Farm:'windmill stocktank tractor hay trough crate wheel',
   Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull deerskull ribs bone',
   Vehicles:'pickup truck semi sedan junkcar rowboat orecart',
-  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire vending dumpster lawnchair picnictable bench parkstone'
+  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire vending dumpster flagpole lawnchair picnictable bench parkstone'
 };
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
 const GATE=[2,4.7];   // how wide a gate can be (m): one span, whatever the fence

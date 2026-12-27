@@ -30,6 +30,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `diner.js`: Bob's Good Grub, the diner across from the gas station: the building, its sign and its parking lot (`LAYOUT`, put out by `setOutSite()` in `main.js`). `drivewayRoute()` joins the lot to the nearest road within 45 m, in the game and in the World Builder (`joinRoad()` in `motel.js`, which the motel's lot uses too, from the `gates` in its `LAYOUT`). Its sign letters are Fling items of their own (`LETTERS`).
 - `lodge.js`: the lodge, a big log building with galleries and two stone chimneys, the gravel in front of it and its red lawn chairs (`LAYOUT`, put out by `setOutSite()` in `main.js`).
 - `woodfence.js`: the old wood fence and its gate, drawn with the World Builder's Paint tools (a fence item with `look: 'wood'` or `'gate'`; `woodDefs()` in `main.js` places them).
+- `flagpole.js`: the flagpole, a stone pyramid holding a pole with a flag that ripples (`flyFlag()`); plain grey until its design is chosen.
 - `crest.js`: the lookout's burning-tree crest, on the ranger's sleeve and the front of her tower.
 - `cover.js`: what those enemies can't walk, see or throw through (buildings, trailers, trucks, trains), and their way round it.
 - `explosives.js`: the miners' stack of TNT and its plunger, by each mine entrance. TNT thrown with Fling explodes (`TNT` in `config.js`, `explode()` in `main.js`).

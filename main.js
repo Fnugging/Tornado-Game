@@ -4,6 +4,7 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 import { greaseBucketGeometry } from './gasart.js';
+import * as FLAG from './flagpole.js';
 import * as FENCE from './woodfence.js';
 import * as MOTEL from './motel.js';
 import * as DINER from './diner.js';
@@ -2734,7 +2735,7 @@ function placeBubbles() {
 // The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter or the Lonely Lookout: theirs are blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 // The first time you pick up each kind of special item (SPECIAL_ITEMS) it's shown the same way, in hot pink.
-const SPECIAL_ITEMS = new Set(['camcorder']);
+const SPECIAL_ITEMS = new Set(['camcorder', 'greasebucket']);
 const FRIENDS = { drifter: drifter.poseDrifter, ranger: ranger.poseRanger, sasquatch: sasquatch.poseSasquatch };   // people who mean no harm, and how each is posed
 const between2 = ([a, b]) => a + Math.random() * (b - a);
 const giant = { g: null, wait: between2(SASQUATCH.first), n: 0, haunts: null, last: null };   // the Sasquatch, seconds till he shows up, how many visits so far, and the places he has (updateGiant)
@@ -3560,6 +3561,8 @@ const TYPES = {
   gasstore: { req: 1.6, gain: 14, r: 5.6, structure: 'gasStore', planks: 8, noSpawn: true, build: () => [] },   // the gas station (gasStation())
   gascanopy: { req: 1.2, gain: 6, r: 3.2, structure: 'gasCanopy', noSpawn: true, build: () => [] },
   gassign: { req: 1.2, gain: 4, r: 1.6, structure: 'gasSign', noSpawn: true, build: () => [] },
+  // a flagpole in a stone base (flagpole.js), its flag flying: lifted whole from EF1 up, broken into loose stones by a hurled truck or a few lighter hits (BREAKS)
+  flagpole: { req: 2, gain: 4, r: 1, large: true, noSpawn: true, pivots: { flag: FLAG.FLAG_AT }, build: () => [P(shape('flagpole', FLAG.flagpoleGeometry), 0xffffff, 0, 0, 0, 1, 1, 1), Object.assign(P(shape('flag', FLAG.flagGeometry), 0xffffff, ...FLAG.FLAG_AT, 1, 1, 1), { pivot: 'flag' })] },
   // the Green Dolphin Motel (motel.js), its sign, and what stands about it
   motel: { req: 2, gain: 26, r: 20, structure: 'motel', planks: 24, noSpawn: true, build: () => [] },
   lodge: { req: 2.2, gain: 30, r: 13, structure: 'lodge', planks: 24, salvType: 'log', noSpawn: true, build: () => [] },   // (lodge.js; its walls come apart into logs)
@@ -7791,7 +7794,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', sasquatch: 'Sasquatch', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer',
-  lodge: 'Lodge', lawnchair: 'Lawn Chair', diner: "Bob's Good Grub", motel: 'Motel', motelsign: 'Motel Sign', vending: 'Vending Machine', bench: 'Bench', picnictable: 'Picnic Table', dumpster: 'Dumpster', parkstone: 'Parking Stone' };
+  flagpole: 'Flagpole', lodge: 'Lodge', lawnchair: 'Lawn Chair', diner: "Bob's Good Grub", motel: 'Motel', motelsign: 'Motel Sign', vending: 'Vending Machine', bench: 'Bench', picnictable: 'Picnic Table', dumpster: 'Dumpster', parkstone: 'Parking Stone' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -8152,7 +8155,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', sasquatch: '#6a3720', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
-  lodge: '#8a4a30', lawnchair: '#c0342c', diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', dumpster: '#a5342a', picnictable: '#9a8468', parkstone: '#a39d92',
+  flagpole: '#9c9484', lodge: '#8a4a30', lawnchair: '#c0342c', diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', dumpster: '#a5342a', picnictable: '#9a8468', parkstone: '#a39d92',
   ...Object.fromEntries(Object.keys(DINER.LETTERS).map((type) => [type, '#a8392f'])) };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
@@ -8340,7 +8343,7 @@ const MAKEUP = [
   ['Plastic', ['buoy', 'camcorder']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
   ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'sasquatch', 'meat', 'grain']],
-  ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'parkstone', 'coal']],
+  ['Stone', ['flagpole', 'boulder', 'fieldstone', 'cinderblock', 'parkstone', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed', 'armchair']],
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
@@ -8763,6 +8766,7 @@ const BREAKS = {
   // an oil pump knocked down by thrown things comes apart into 5 scrap metal, lying there for the storm to come and take
   pumpjack: { hp: 3, contents: ['scrap', 'scrap', 'scrap', 'scrap', 'scrap'], msg: 'OIL PUMP WRECKED!' },
   // and an oil derrick into its 8
+  flagpole: { hp: 3, contents: Array(6).fill('fieldstone'), msg: 'FLAGPOLE WRECKED!' },
   windmill: { hp:3, contents:Array(6).fill('scrap'), msg:'WINDMILL WRECKED!' },
   derrick: { hp: 3, contents: Array(8).fill('scrap'), msg: 'OIL DERRICK WRECKED!' },
 };
@@ -9831,6 +9835,10 @@ function step(dt, t) {
     if (u.type === 'stormchaser') moveChaser(g, u, dt, t);
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
+    if (u.pivots && u.type === 'flagpole' && away < 220 ** 2) {   // in the breeze, or round and in toward the storm when it's close
+      const d = Math.sqrt(away) || 1, k = 4 * clamp(1.3 - d / (W * 2 + 14), 0, 1), dx = (g.position.x - st.p.x) / d, dz = (g.position.z - st.p.z) / d;
+      FLAG.flyFlag(u.pivots.flag, g.rotation.y, dt, WIND.x + k * (-dz - .5 * dx), WIND.z + k * (dx - .5 * dz));
+    }
     if (u.pivots && u.type === 'pumpjack') pump(u, dt);
     if (u.roll) {
       g.position.addScaledVector(WIND, u.roll * dt);
@@ -10291,7 +10299,7 @@ const SPAWNABLE = {
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
   shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', sasquatch: 'Sasquatch', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
-  gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', diner: "Bob's Good Grub", lodge: 'Lodge', lawnchair: 'Lawn chair', motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', picnictable: 'Picnic table', dumpster: 'Dumpster', parkstone: 'Parking stone',
+  gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', diner: "Bob's Good Grub", lodge: 'Lodge', flagpole: 'Flagpole', lawnchair: 'Lawn chair', motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', picnictable: 'Picnic table', dumpster: 'Dumpster', parkstone: 'Parking stone',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
 function spawnAt(type, x, z) {
@@ -10391,6 +10399,10 @@ function modelRig(id, opt = {}) {
       m.rotation.x=.009*Math.sin(metres*1.43);
       m.position.y=.013*Math.sin(metres*2.11);
     }};
+  }
+  if (name === 'flagpole') {
+    const j = hinge(m, parts, T.pivots);
+    return { object: m, what: 'Flying flag', tick: (dt) => FLAG.flyFlag(j.flag, 0, dt, WIND.x, WIND.z) };
   }
   if (name==='windmill'){
     u.pivots=hinge(m,parts,T.pivots);

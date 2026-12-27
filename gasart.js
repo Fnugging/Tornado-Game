@@ -277,15 +277,15 @@ function footing() {
   return fit(b, FOOT, 0x8a8478, [0, .15, 0]);
 }
 
-// ---- the bucket of heavy-duty grease on the mechanic's toolbox: a dented yellow pail, GREASE round it in black, the lid off and the stuff heaped up and smeared down the side. Its foot at y 0 ----
+// ---- the bucket of heavy-duty grease on the mechanic's toolbox: a yellow pail, GREASE round it in black, a steel lid pressed down on it and some of the stuff run down the side. Its foot at y 0 ----
 export const BUCKET = [.38, .39, .38];
 export function greaseBucketGeometry() {
   const b = new Builder(), n = 14, paint = tone(YELLOW), steel = tone(0x8f8d86), black = tone(0x1d1b1a), R = (y) => .13 + .03 * y / .34;
   turned(b, [[0, 0], [.13, 0], [.132, .012], [R(.09), .09], [R(.105), .105], [R(.25), .25], [R(.265), .265], [R(.33), .33], [.172, .333], [.172, .35], [.155, .35], [.15, .322]], n, (i, j) => (j < 3 || j > 7 ? steel : j === 4 || j === 6 ? black : j === 5 ? tone(IVORY, .95) : paint).map((v) => v * (.88 + .2 * hash(i, j))));
-  turned(b, [[.152, .322], [.11, .345], [.06, .35], [.035, .378], [0, .388]].map(([r, y]) => [r, y]), 11, (i, j) => tone(0x5a3a1c, .75 + .7 * hash(i * 3 + j, 9)));   // the grease
+  turned(b, [[0, .336], [.183, .336], [.183, .366], [.176, .376], [.16, .376], [.153, .362], [.085, .362], [.078, .37], [0, .37]], n, (i, j) => steel.map((v) => v * ([.6, .85, 1.2, 1.25, .7, 1.05, .8, 1.15][j] ?? 1) * (.95 + .1 * hash(i, j + 20))));   // the lid: a rolled rim, a dished top and a ring pressed in it
   const on = (x, y, d) => { const r = R(y) + d; return V(r * Math.sin(x / .15), y, r * Math.cos(x / .15)); };
-  for (const s of lines('GREASE', -.115, .14, .23, .075)) for (let i = 1; i < s.length; i++) {
-    const [x, y] = s[i - 1], [u, v] = s[i], l = Math.hypot(u - x, v - y) || 1, dx = (v - y) / l * .007, dy = (u - x) / l * .007;
+  for (const s of lines('GREASE', -.13, .14, .26, .075)) for (let i = 1; i < s.length; i++) {
+    const [x, y] = s[i - 1], [u, v] = s[i], l = Math.hypot(u - x, v - y) || 1, dx = (v - y) / l * .0052, dy = (u - x) / l * .0052;
     b.quad(on(x - dx, y + dy, .006), on(x + dx, y - dy, .006), on(u + dx, v - dy, .006), on(u - dx, v + dy, .006), black, V(Math.sin((x + u) / .3), 0, Math.cos((x + u) / .3)));
   }
   for (const [x, y0, w] of [[.27, .12, .02], [.31, .2, .014], [-.3, .23, .016]]) b.quad(on(x - w, .33, .005), on(x + w, .33, .005), on(x + w * .6, y0, .005), on(x - w * .6, y0, .005), tone(0x4a2e16), V(Math.sin(x / .15), 0, Math.cos(x / .15)));
