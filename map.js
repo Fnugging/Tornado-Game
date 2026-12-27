@@ -1307,6 +1307,8 @@ export default {
 ["erase",-137.347,862.314,7,0,0]
 ],
 "changes":{
+"s79:dock":{"x":-166.5,"z":975,"yaw":0,"deleted":true},
+"s81:dock":{"x":282.2,"z":975,"yaw":0,"deleted":true},
 "r5188:mountainrock":{"x":-425.2644348144531,"z":-434.7731018066406,"yaw":0,"deleted":true},
 "r5243:mountainrock":{"x":-427.3598327636719,"z":-442.9893493652344,"yaw":0,"deleted":true},
 "r5299:mountainrock":{"x":-418.7695007324219,"z":-456.3853759765625,"yaw":0,"deleted":true},
