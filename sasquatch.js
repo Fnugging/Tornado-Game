@@ -3,9 +3,11 @@
 import * as THREE from 'three';
 import { V, TAU, clamp, ease, hue, lerp3, JOINTS, Skinned, one, mix, sculptor, bend, skeleton } from './people.js';
 
-const S = 1.018;   // his whole size (set so he stands 2.59 m, 8 ft 6)
-const HAIR = [0x643b27, 0x583321, 0x704430, 0x7c5039, 0x4b2b1c].map(hue), UNDER = hue(0x40261a), DEEP = hue(0x301b12);
-const [SKIN, SKIN2, SKIN3, CREASE] = [0x8d6b50, 0x7c5b44, 0x9c7a5c, 0x4d362a].map(hue), [NAIL, EYE, AMBER, GLINT] = [0xb59a78, 0x140d0a, 0x9a5a1e, 0xf0d9b0].map(hue);
+const BIG = 1.17;   // his head's size, against the drawing below
+const FEET = [1.3, 1.15, 1.24];   // how much longer, deeper and wider his feet are than drawn below
+const S = .986;   // his whole size (set so he stands 2.59 m, 8 ft 6)
+const HAIR = [0x743c23, 0x6b361f, 0x7c4329, 0x844b2f, 0x61301b].map(hue), UNDER = hue(0x5a2d1a), DEEP = hue(0x35190e);
+const [SKIN, SKIN2, SKIN3, CREASE] = [0xa27860, 0x8d6550, 0xb58c72, 0x55352a].map(hue), [LIP, LIP2] = [0x9c5f50, 0x8a5243].map(hue), [NAIL, EYE, AMBER, GLINT] = [0xb59a78, 0x140d0a, 0x9a5a1e, 0xf0d9b0].map(hue);
 
 const HIS = {
   hips: [0, 1.28, 0], chest: [0, 1.48, 0], head: [.08, 2.2, 0], armR: [.01, 2.04, .37], foreR: [-.02, 1.5, .47], handR: [.03, .99, .485],
@@ -20,11 +22,11 @@ const rnd = (a, b = 0) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.54
 const between = (rows, y) => { let i = 1; while (i < rows.length - 1 && rows[i][0] > y) i++; const A = rows[i - 1], C = rows[i], k = clamp((A[0] - y) / (A[0] - C[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
 
 // [height, middle x, middle z, front, back, half width], top to bottom
-const TRUNK = [[2.31, .07, 0, .13, .13, .15], [2.24, .06, 0, .16, .2, .24], [2.15, .04, 0, .21, .27, .35], [2.04, .03, 0, .25, .31, .42], [1.9, .03, 0, .28, .31, .42], [1.74, .03, 0, .28, .28, .385],
-  [1.58, .02, 0, .27, .25, .345], [1.42, .01, 0, .26, .25, .325], [1.28, 0, 0, .24, .27, .325], [1.16, 0, 0, .2, .24, .29], [1.05, 0, 0, .13, .15, .17]];
-const HEAD = [[2.645, .045, 0, .025, .04, .026], [2.615, .05, 0, .065, .085, .058], [2.565, .07, 0, .1, .125, .096], [2.5, .095, 0, .12, .16, .13], [2.43, .115, 0, .135, .175, .15], [2.35, .125, 0, .14, .175, .158], [2.27, .125, 0, .14, .165, .156], [2.2, .12, 0, .125, .15, .14], [2.13, .1, 0, .09, .13, .11]];
-const ARM = [[2.15, .01, .33, .1, .11, .08], [2.07, .01, .38, .145, .15, .115], [1.93, 0, .415, .15, .15, .12], [1.76, -.01, .44, .128, .13, .108], [1.6, -.018, .46, .11, .112, .095], [1.5, -.02, .47, .108, .112, .094], [1.38, -.012, .474, .118, .118, .098], [1.22, .008, .48, .1, .104, .086], [1.08, .022, .484, .075, .08, .064], [.98, .03, .485, .062, .066, .048]];
-const LEG = [[1.25, 0, .15, .2, .23, .165], [1.12, 0, .165, .2, .215, .172], [.97, .005, .17, .18, .185, .158], [.82, .015, .176, .152, .152, .135], [.69, .02, .182, .135, .13, .122], [.56, .01, .184, .112, .148, .118], [.42, 0, .187, .1, .15, .112], [.28, 0, .19, .09, .115, .094], [.17, 0, .19, .088, .095, .084], [.09, 0, .19, .08, .085, .075]];
+const TRUNK = [[2.56, 0, 0, .03, .05, .04], [2.48, -.005, 0, .06, .11, .115], [2.39, .005, 0, .1, .175, .185], [2.31, .03, 0, .11, .24, .25], [2.23, .04, 0, .16, .285, .325], [2.14, .04, 0, .22, .32, .39], [2.04, .03, 0, .25, .335, .42], [1.9, .03, 0, .28, .31, .42], [1.74, .03, 0, .3, .285, .395],
+  [1.58, .025, 0, .315, .262, .375], [1.42, .015, 0, .305, .275, .375], [1.28, 0, 0, .255, .295, .365], [1.16, 0, 0, .22, .265, .34], [1.05, 0, 0, .13, .15, .17]];
+const HEAD = [[2.632, -.045, 0, .025, .035, .026], [2.606, -.035, 0, .055, .07, .06], [2.565, -.008, 0, .09, .1, .1], [2.5, .04, 0, .115, .13, .135], [2.43, .1, 0, .105, .165, .157], [2.35, .125, 0, .05, .175, .165], [2.27, .125, 0, .06, .165, .165], [2.2, .12, 0, .1, .15, .15], [2.13, .1, 0, .09, .13, .12]];
+const ARM = [[2.15, .01, .33, 0.109, 0.12, 0.087], [2.07, .01, .38, 0.158, 0.164, 0.125], [1.93, 0, .415, 0.164, 0.164, 0.131], [1.76, -.01, .44, 0.14, 0.142, 0.118], [1.6, -.018, .46, 0.12, 0.122, 0.104], [1.5, -.02, .47, 0.118, 0.122, 0.102], [1.38, -.012, .474, 0.129, 0.129, 0.107], [1.22, .008, .48, 0.109, 0.113, 0.094], [1.08, .022, .484, .075, .08, .064], [.98, .03, .485, .062, .066, .048]];
+const LEG = [[1.27, 0, .165, .25, .29, .2], [1.12, .005, .19, .262, .28, .222], [.97, .01, .197, .242, .25, .21], [.82, .018, .2, .208, .206, .184], [.69, .022, .2, .18, .174, .162], [.56, .01, .2, .152, .196, .158], [.42, -.002, .2, .138, .2, .15], [.28, 0, .197, .12, .152, .126], [.17, 0, .193, .108, .118, .106], [.09, 0, .19, .094, .098, .09]];
 
 export function sasquatchGeometry() {
   const b = new Skinned(), { ring, loft, blob, rod } = sculptor(b);
@@ -34,11 +36,12 @@ export function sasquatchGeometry() {
   const legSkin = (sd) => (y) => y > .95 ? mix('hips', 'thigh' + sd, ease((1.3 - y) / .26)) : y > .56 ? mix('thigh' + sd, 'shin' + sd, ease((.79 - y) / .2)) : mix('shin' + sd, 'foot' + sd, ease((.24 - y) / .14));
   const spot = ([y, cx, cz, f, bk, w], a, side = 1) => { const c = Math.cos(a), s = Math.sin(a); return V(cx + c * (c > 0 ? f : bk), y, side * cz + s * w); };
 
-  // one lock of hair: rooted across `P`, its ridge standing out, its point hanging down and away
+  // one lock of hair: a soft flat clump rooted across `P`, waving a little to one side, its rounded end lying close over the next
   const lock = (P, down, out, long, wide, lift, tip, tone, s, top = true) => {
-    const across = down.clone().cross(out).normalize().multiplyScalar(wide / 2), pt = (v) => { v.s = s; return v; };
-    const A = pt(P.clone().sub(across).addScaledVector(out, -.012)), C = pt(P.clone().add(across).addScaledVector(out, -.012)), R = pt(P.clone().addScaledVector(out, lift).addScaledVector(down, long * .22)), T = pt(P.clone().addScaledVector(down, long).addScaledVector(out, tip));
-    b.tri(A, R, T, tone, out.clone().sub(across)); b.tri(R, C, T, lerp3(tone, UNDER, .22), out.clone().add(across)); if (top) b.tri(A, C, R, tone, out.clone().sub(down));
+    const across = down.clone().cross(out).normalize(), wave = (rnd(P.x * 90 + P.y * 37, P.z * 53) - .5) * long * .45, pt = (u, v, w) => { const q = P.clone().addScaledVector(across, u).addScaledVector(down, v).addScaledVector(out, w); q.s = s; return q; };
+    const A = pt(-wide / 2, 0, -.012), C = pt(wide / 2, 0, -.012), R = pt(wave * .3, long * .34, lift), T = pt(wave - wide * .17, long * .95, tip), U = pt(wave + wide * .17, long, tip), dim = lerp3(tone, UNDER, .12);
+    b.tri(A, R, T, tone, out.clone().sub(across.clone().multiplyScalar(.2))); b.tri(R, C, U, dim, out.clone().add(across.clone().multiplyScalar(.2))); b.tri(R, U, T, tone, out);
+    if (top) b.tri(A, C, R, tone, out.clone().sub(down));
   };
   // a coat over a body part: rows of locks lapping down it like shingles, every one a little different
   let salt = 0;
@@ -55,34 +58,72 @@ export function sasquatchGeometry() {
   const skinned = (rows, skin, side = 1, n = 14) => rows.map(([y, cx, cz, f, bk, w]) => ring(y, cx, side * cz, f, bk, w, skin(y), n));
 
   // ---- trunk: a barrel chest and sloping shoulders running straight up into the head ----
+  const swell = (from, k) => { for (let i = from; i < b.pos.length; i += 3) { const e = 1 + (BIG - 1) * k(b.pos[i + 1]); b.pos[i] = .06 + (b.pos[i] - .06) * e; b.pos[i + 1] = 2.14 + (b.pos[i + 1] - 2.14) * e; b.pos[i + 2] *= e; } };
   loft(skinned(TRUNK, trunkSkin, 1, 18), fuzz);
-  coat(TRUNK, { from: 2.26, to: 1.04, step: .08, n: 30, long: (y, a) => (y < 1.35 ? .27 : .23) + (Math.cos(a) < -.3 ? .05 : 0), wide: .082, skin: trunkSkin, lift: .026, tip: .036 });
+  coat(TRUNK, { from: 2.52, to: 1.04, step: .092, n: 27, long: (y, a) => (y < 1.35 ? .22 : .19) + (Math.cos(a) < -.3 ? .03 : 0), wide: .12, skin: trunkSkin, lift: .015, tip: .006, bare: (P, a) => P.y > 2.27 && Math.cos(a) > .3 });
+
+  swell(0, (y) => ease((y - 2.14) / .2));
 
   // ---- head: a pointed crown, heavy brow, flat nose and a wide jaw set low and forward ----
-  const face = (p) => p.x > .175 && Math.abs(p.z) < .112 && p.y > 2.2 && p.y < 2.46;
-  loft(skinned(HEAD, () => hd, 1, 18), (p, i, k) => face(p) ? (p.y > 2.4 ? SKIN2 : SKIN) : fuzz(p, i, k));
-  coat(HEAD, { from: 2.63, to: 2.12, step: .058, n: 20, long: (y, a) => .15 + (y < 2.3 ? .09 : 0), wide: .06, skin: () => hd, lift: .016, tip: .024, bare: (P) => P.x > .165 && Math.abs(P.z) < .118 && P.y > 2.17 && P.y < 2.5 });
-  const flesh = (p, i, k) => (rnd(i * 5 + k, 8) < .3 ? SKIN2 : SKIN);
-  blob(.232, 2.262, 0, .062, .058, .09, hd, flesh, 12, 6);   // muzzle
-  blob(.222, 2.215, 0, .05, .042, .068, hd, (p, i, k) => p.y < 2.205 ? UNDER : SKIN2, 12, 6);   // chin
-  rod([[.268, 2.262, -.062], [.29, 2.256, -.034], [.297, 2.254, 0], [.29, 2.256, .034], [.268, 2.262, .062]], .0065, hd, () => CREASE, 5);   // mouth
-  loft([[2.41, .245, .012, .024], [2.375, .262, .02, .025], [2.34, .28, .03, .034], [2.316, .287, .033, .046], [2.296, .275, .022, .04]].map(([y, x, d, w]) => ring(y, x, 0, d, d, w, hd, 8)), flesh);   // nose
-  for (const s of [1, -1]) {
-    blob(.302, 2.306, s * .02, .009, .007, .01, hd, CREASE, 6, 3);
-    blob(.2, 2.318, s * .07, .052, .042, .05, hd, SKIN, 10, 6);   // cheekbones
-    blob(.246, 2.374, s * .052, .014, .0115, .018, hd, EYE, 8, 4); blob(.2595, 2.372, s * .052, .005, .0065, .0065, hd, AMBER, 6, 3); blob(.262, 2.3755, s * .0495, .002, .002, .002, hd, GLINT, 5, 3);
+  const headFrom = b.pos.length;
+  loft(skinned(HEAD, () => hd, 1, 18), fuzz);
+  coat(HEAD, { from: 2.63, to: 2.12, step: .058, n: 20, long: (y, a) => Math.cos(a) > .35 && y > 2.42 ? Math.max(.035, (y - 2.435) * .95) : .15 + (y < 2.36 ? .06 : 0), wide: .088, skin: () => hd, lift: .012, tip: .006, bare: (P) => P.x > .15 && Math.abs(P.z) < .13 && P.y < 2.455 });
+  // his face is one sculpted sheet: how far forward it stands at each height and width. A deep scowl, sunken eyes, a broad flat nose, a long upper lip
+  const hump = (y, z, y0, z0, sy, sz) => Math.exp(-(((y - y0) / sy) ** 2) - ((z - z0) / sz) ** 2);
+  const browAt = (z) => 2.38 + .42 * Math.min(z, .085) - .25 * Math.max(0, z - .085), lipAt = (z) => 2.236 - 3.6 * z * z;
+  const front = (y, z) => {
+    z = Math.abs(z); let x = .25 - 3.6 * z * z - 1.3 * Math.max(0, y - 2.415) - .2 * Math.max(0, 2.215 - y);
+    x += .052 * Math.exp(-(((y - browAt(z)) / .021) ** 2)) * (1 - ease((z - .085) / .05)) - .046 * hump(y, z, 2.358, .055, .02, .032);   // brow, eye sockets
+    x += .013 * hump(y, z, 2.333, .06, .009, .028) + .03 * hump(y, z, 2.315, .092, .02, .024) - .02 * hump(y, z, 2.268, .088, .022, .02);   // bags, cheekbones, hollow cheeks
+    const n = clamp((2.392 - y) / .085, 0, 1) * (y > 2.292 ? 1 : Math.exp(-(((y - 2.292) / .009) ** 2)));   // nose: a wide wedge, flaring at the nostrils
+    x += n * (.012 + .034 * n) * Math.exp(-((z / (.022 + .022 * n)) ** 4)) + .03 * hump(y, z, 2.304, .046, .015, .016) + .016 * hump(y, z, 2.31, 0, .017, .024);
+    x += .034 * hump(y, z, 2.25, 0, .036, .066) + .018 * hump(y, z, 2.216, 0, .012, .046) - .016 * Math.exp(-(((y - lipAt(z)) / .006) ** 2)) * (1 - ease((z - .07) / .02));   // muzzle, lower lip, mouth
+    x += .0045 * Math.sin((y - 2.44) / .022 * TAU + z * 14) * ease((y - 2.43) / .012) * ease((2.48 - y) / .02) * (1 - ease((z - .06) / .05));   // a furrowed forehead
+    return x - .015 * Math.exp(-(((z - .066 - (2.315 - y) * .3) / .0085) ** 2)) * ease((2.335 - y) / .02) * ease((y - 2.24) / .02);   // the fold from nostril to mouth
+  };
+  const on = (y, z, off = 0, slim = 1) => { const v = V(front(y, z * slim) + off, y, z * slim); v.s = hd; return v; };
+  {
+    const Y = [2.488, 2.479, 2.47, 2.4615, 2.453, 2.4445, 2.43, 2.418, 2.406, 2.394, 2.382, 2.37, 2.358, 2.346, 2.335, 2.325, 2.314, 2.304, 2.294, 2.284, 2.272, 2.26, 2.25, 2.241, 2.233, 2.225, 2.215, 2.203, 2.188, 2.17];
+    const Z = [0, .012, .024, .036, .049, .062, .076, .091, .107, .124, .142], W = [...Z.slice(1).reverse().map((z) => -z), ...Z], grid = Y.map((y) => W.map((z) => on(y, z, Math.abs(z) > .14 ? -.06 : 0, 1 - 3.6 * Math.max(0, y - 2.445))));
+    const tone = (y, z, q) => {   // darker where it's sunken, paler where it stands out, lined across the brow
+      const dent = (front(y + .014, z) + front(y - .014, z) + front(y, z + .014) + front(y, z - .014)) / 4 - front(y, z), base = lerp3(SKIN2, SKIN, .35 + .5 * q);
+      return dent > 0 ? lerp3(base, CREASE, clamp(dent * 110, 0, .95)) : lerp3(base, SKIN3, clamp(-dent * 90, 0, .9));
+    };
+    for (let i = 1; i < Y.length; i++) for (let k = 1; k < W.length; k++) b.quad(grid[i - 1][k - 1], grid[i - 1][k], grid[i][k], grid[i][k - 1], tone((Y[i] + Y[i - 1]) / 2, (W[k] + W[k - 1]) / 2, rnd(i * 23 + k, 5)), V(1, 0, 0));
+    const lips = [-.08, -.066, -.05, -.033, -.016, 0, .016, .033, .05, .066, .08];
+    rod(lips.map((z) => on(lipAt(z), z, .003).toArray()), .0036, hd, () => DEEP, 5);
+    for (const [dy, r, c] of [[.0068, .0042, LIP2], [-.0078, .0058, LIP]]) rod(lips.map((z) => { const e = 1 - (z / .086) ** 2; return [front(lipAt(z), z) + .001 + .008 * e, lipAt(z) + dy * (.3 + .7 * e), z]; }), r, hd, () => c, 6);   // the line of his mouth
+    for (const s of [1, -1]) {
+      blob(front(2.361, .053) + .001, 2.3605, s * .053, .013, .0115, .0205, hd, EYE, 10, 5); blob(front(2.361, .053) + .0105, 2.3605, s * .051, .0045, .0068, .0072, hd, AMBER, 7, 3); blob(front(2.361, .053) + .0142, 2.3632, s * .048, .0018, .002, .002, hd, GLINT, 5, 3);
+      for (const [dy, r, c] of [[.0115, .0052, SKIN2], [-.0112, .0042, SKIN3]]) rod([.031, .042, .053, .064, .075].map((z) => { const e = 1 - ((z - .053) / .023) ** 2; return [front(2.361, .053) + .002 + .0085 * e, 2.3605 + dy * (.35 + .65 * e) + (z - .053) * .22, s * z]; }), r, hd, () => c, 5);   // heavy lids
+      blob(front(2.295, .027) - .001, 2.2925, s * .027, .006, .0058, .0135, hd, DEEP, 7, 3);   // nostrils
+      for (const [z0, z1, y0, y1] of [[.011, .009, 2.4, 2.432]]) rod([0, .5, 1].map((k) => on(y0 + (y1 - y0) * k, s * (z0 + (z1 - z0) * k), .0004).toArray()), .0014, hd, () => lerp3(SKIN2, CREASE, .6), 4);   // frown lines
+    }
   }
-  loft([-.125, -.09, -.052, -.016, .016, .052, .09, .125].map((z, i) => { const e = Math.abs(z) / .125, c = V(.258 - .06 * e * e, 2.406 - .01 * (1 - e) + .004 * e, z); c.s = hd; return { c, pts: Array.from({ length: 7 }, (_, k) => { const a = k / 7 * TAU, p = V(c.x + Math.cos(a) * (.044 - .016 * e), c.y + Math.sin(a) * (.027 - .008 * e), z); p.s = hd; return p; }) }; }), (p, i, k) => p.y > 2.415 ? HAIR[1] : lerp3(SKIN2, CREASE, .45));   // brow
-  for (let k = 0; k < 13; k++) {   // beard, and tufts along the brow
-    const z = (k - 6) / 6, q = rnd(k, 44); lock(V(.268 - .085 * z * z, 2.214 + .06 * z * z, z * .1), V(-.12, -1, z * .1).normalize(), V(1, 0, z * .8).normalize(), .16 + .08 * q, .04, .014, .02, HAIR[k % 3], hd);
-    lock(V(.262 - .06 * z * z, 2.432, z * .115), V(-.7, .75, z * .3).normalize(), V(.7, .7, 0).normalize(), .12 + .05 * q, .036, .012, .012, HAIR[(k + 1) % 4], hd);
+  // hair all round it: low on the forehead, wild down the cheeks, and a full beard that hides any neck
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 26; k++) {
+    const q = rnd(k + r * 40, 44), a = (k + (r % 2) / 2 + (q - .5) * .5) / 26 * TAU, up = Math.sin(a), side = Math.cos(a), z = side * (.13 + r * .012) * (up > 0 ? 1 - .1 * up : 1), y = 2.318 + up * (up > 0 ? .135 : .13) - r * .012 * (up < 0 ? 1 : -1), x = Math.max(.12, .25 - 3.6 * z * z - 1.3 * Math.max(0, y - 2.415)) - r * .02 + (up < 0 ? .04 * up * up * up * up : 0);
+    const down = up > .75 ? V(-1, .28, side * .55) : V(-.2 - .1 * q, -1, side * (.4 + .25 * q)), long = up > .75 ? .09 + .05 * q : (.15 + .11 * q) * (up < -.5 ? 1.25 : 1);
+    lock(V(x, y, z), down.normalize(), V(up > .75 ? .35 : .8, up > .75 ? .9 : 0, side * .7).normalize(), long, .064, .014, .012, HAIR[Math.floor(q * 40) % 5], hd);
   }
+
+  // his hairline: uneven locks lying down over the forehead, to just above the brow
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 13; k++) {
+    const q = rnd(k + r * 17, 71), z = (k + (r % 2) / 2 - 6 + (q - .5) * .5) * .0195, y = 2.449 + r * .018 + .12 * Math.abs(z) * .3, P = on(y, z, .003), D = on(y - .03, z, .003).sub(P); D.z += z * .12;
+    const down = D.normalize(), out = V(-down.y, down.x, z * 3).normalize(); lock(P, down, out, .036 + .016 * q + r * .016, .036, .008, .006, HAIR[(k * 3 + r) % 5], hd);
+  }
+  // a moustache in two halves, parted under the nose and drooping past the corners of his mouth
+  for (const s of [1, -1]) for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) {
+    const q = rnd(k + r * 9, 90 + s), z = .04 + k * .0085 + r * .004, y = 2.277 - r * .011 - k * .0022;
+    lock(on(y, s * z, .001), V(-.12, -1, s * (.55 + .09 * k)).normalize(), V(1, .1, s * .35).normalize(), .042 + k * .0125 + .014 * q, .024, .009, .008, HAIR[(k * 2 + r) % 5], hd);
+  }
+  swell(headFrom, () => 1);
 
   // ---- arms, to the knees; leathery hands ----
   for (const [sd, s] of [['R', 1], ['L', -1]]) {
     const sk = armSkin(sd), h = one('hand' + sd), z0 = s * .485;
     loft(skinned(ARM, sk, s, 12), fuzz);
-    coat(ARM, { from: 2.13, to: .97, step: .076, n: 15, long: (y, a) => (y > 1.12 ? .2 : .13) + (y < 1.5 && Math.cos(a) < .2 ? .09 : 0), wide: .07, skin: sk, side: s, lift: .022, tip: .034 });
+    coat(ARM, { from: 2.13, to: .97, step: .084, n: 14, long: (y, a) => (y > 1.12 ? .17 : .12) + (y < 1.5 && Math.cos(a) < .2 ? .06 : 0), wide: .098, skin: sk, side: s, lift: .013, tip: .006 });
     const hand = (p, i, k) => rnd(i * 3 + k, 21) < .35 ? SKIN2 : SKIN;
     loft([[1.0, .03, .052, .036], [.94, .036, .064, .042], [.87, .042, .076, .045], [.81, .046, .076, .038], [.785, .046, .066, .028]].map(([y, x, d, w]) => ring(y, x, z0, d, d, w, h, 10)), hand);
     for (let f = 0; f < 4; f++) {
@@ -95,11 +136,11 @@ export function sasquatchGeometry() {
     // ---- legs, shaggiest down the calf ----
     const lk = legSkin(sd), ft = one('foot' + sd), zf = s * .19;
     loft(skinned(LEG, lk, s, 12), fuzz);
-    coat(LEG, { from: 1.2, to: .13, step: .076, n: 16, long: (y, a) => (y < .3 ? .13 : .22) + (y < .62 && y > .3 && Math.cos(a) < .1 ? .07 : 0), wide: .075, skin: lk, side: s, lift: .024, tip: .034 });
+    coat(LEG, { from: 1.31, to: .13, step: .086, n: 17, long: (y, a) => (y < .3 ? .12 : .18) + (y < .62 && y > .3 && Math.cos(a) < .1 ? .05 : 0), wide: .115, skin: lk, side: s, lift: .014, tip: .007 });
 
-    // ---- feet: more than half a metre long, hair thinning out raggedly over the instep ----
+    // ---- feet: two thirds of a metre long, hair thinning out raggedly over the instep ----
     const FOOT = [[-.155, .03, .028, .035], [-.135, .055, .05, .06], [-.07, .075, .07, .074], [.02, .082, .078, .082], [.1, .07, .066, .092], [.18, .054, .05, .104], [.25, .042, .038, .11], [.3, .034, .03, .104]];
-    const inner = -s, skew = (x) => inner * .02 * clamp((x - .05) / .25, 0, 1), sole = (p) => p.y < .02;
+    const inner = -s, first = b.pos.length, skew = (x) => inner * .02 * clamp((x - .05) / .25, 0, 1), sole = (p) => p.y < .02;
     loft(FOOT.map(([x, cy, hh, w]) => { const c = V(x, cy, zf + skew(x)); c.s = ft; return { c, pts: Array.from({ length: 12 }, (_, k) => { const a = (k + .5) / 12 * TAU, u = Math.cos(a), v = Math.sin(a), p = V(x, Math.max(.004, cy + (v > 0 ? hh * v : cy * 1.25 * v)), zf + skew(x) + w * Math.sign(u) * Math.abs(u) ** .8); p.s = ft; return p; }) }; }),
       (p, i, k) => sole(p) ? SKIN2 : p.x < .125 + .035 * Math.sin(p.z * 70 + 1) ? UNDER : rnd(i * 7 + k, 31) < .3 ? SKIN3 : SKIN);
     const topAt = (x) => { let i = 1; while (i < FOOT.length - 1 && FOOT[i][0] < x) i++; const A = FOOT[i - 1], C = FOOT[i], k = clamp((x - A[0]) / (C[0] - A[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
@@ -112,6 +153,7 @@ export function sasquatchGeometry() {
       const z = zf + skew(.3) + inner * o * .84; blob(x, ry * .96, z, rx, ry, rz, ft, (p, j, k) => p.y < .012 ? SKIN2 : j > 3 ? SKIN3 : SKIN, 8, 5);
       blob(x + rx * .62, ry * 1.5, z, rx * .3, ry * .22, rz * .55, ft, NAIL, 6, 3);
     });
+    for (let i = first; i < b.pos.length; i += 3) { b.pos[i] = (b.pos[i] + .02) * FEET[0] - .02; b.pos[i + 1] *= FEET[1]; b.pos[i + 2] = zf + (b.pos[i + 2] - zf) * FEET[2]; }
   }
 
   if (S !== 1) for (let i = 0; i < b.pos.length; i++) b.pos[i] *= S;
@@ -134,7 +176,7 @@ export function poseSasquatch(m, u, { t, moving, look = 0 }) {
     const ph = (cycle + off) % 1, stance = .62, sw = Math.max(0, (ph - stance) / (1 - stance)), p = ph / stance;
     const x = w * STRIDE * (sw ? stance * (sw - .5) - Math.sin(TAU * sw) / TAU : stance / 2 - ph) + side * .06 * still * S;
     const tilt = w * (sw ? -.46 + ease(sw * 1.2) * .66 : .2 * (1 - ease(p / .18)) - .46 * ease((p - .62) / .38));
-    const y = (w * .13 * Math.sin(Math.PI * sw) ** 2 + .35 * Math.sin(Math.max(0, -tilt)) + .15 * Math.sin(Math.max(0, tilt))) * S;
+    const y = (w * .13 * Math.sin(Math.PI * sw) ** 2 + .35 * FEET[0] * Math.sin(Math.max(0, -tilt)) + .15 * FEET[0] * Math.sin(Math.max(0, tilt))) * S;
     const dy = at('thighR')[1] + dip - at('footR')[1] - y, d = Math.min(Math.hypot(x, dy), THIGH + SHIN - .003);
     const lift = Math.atan2(x, dy) + Math.acos(clamp((THIGH ** 2 + d * d - SHIN ** 2) / (2 * THIGH * d), -1, 1)), knee = Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN), -1, 1)) - Math.PI;
     legs[sd] = [lift, knee, tilt - lift - knee];
