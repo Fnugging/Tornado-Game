@@ -124,6 +124,20 @@ function setPixel(on) {
   resize();
 }
 
+// Most of the map stands still, so an object's matrix is only worked out again once its place, turn, size or parent has changed (same result,
+// several milliseconds a frame less with this many objects).
+{
+  const P = THREE.Object3D.prototype, plain = P.updateMatrix;
+  P.updateMatrix = function () {
+    if (this.pivot) return plain.call(this);
+    const p = this.position, q = this.quaternion, s = this.scale, k = this._was;
+    if (k && k[0] === p.x && k[1] === p.y && k[2] === p.z && k[3] === q._x && k[4] === q._y && k[5] === q._z && k[6] === q._w && k[7] === s.x && k[8] === s.y && k[9] === s.z && k[10] === this.parent) return;
+    const w = k || (this._was = []);
+    w[0] = p.x; w[1] = p.y; w[2] = p.z; w[3] = q._x; w[4] = q._y; w[5] = q._z; w[6] = q._w; w[7] = s.x; w[8] = s.y; w[9] = s.z; w[10] = this.parent;
+    plain.call(this);
+  };
+}
+
 // ---------- Scene: big open sky ----------
 const scene = new THREE.Scene();
 const HAZE = 0xe4d6b4;
@@ -2444,7 +2458,13 @@ function moveGuard(g, u, dt, t) {
     if (N.belchT >= BELCH.release && !N.belched) { N.belched = true; N.gasCd = K.gas.again; belch(K.gas, g); }
     if (N.belchT >= BELCH.time) N.belchT = -1;
   }
-  if (!N.let && (away > K.drawn || away > K.drawn * .4 && (N.skip = !N.skip))) return;   // too far off to see him move, or to see every frame of it
+  if (!N.let) {   // (shaping his body is the dear part) not while he's off the screen or too far off to see move; and the further away, the fewer frames of it
+    _sv2.set(p.x, p.y + .9, p.z).project(camera);
+    if (away > K.drawn || away > 12 && (_sv2.z > 1 || Math.abs(_sv2.x) > 1.2 || Math.abs(_sv2.y) > 1.3)) { N.skip = 0; return; }
+    N.skip = (N.skip || 0) - 1;
+    if (N.skip > 0) return;
+    N.skip = u.owed === undefined || dt > .04 ? 1 : away > K.drawn * .6 ? 4 : away > K.drawn * .35 ? 3 : away > K.drawn * .2 ? 2 : 1;
+  }
   if (N.let) { u.armed = true; }
   guard.pose(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, belching: N.belchT, alert: N.alert });
   if (N.let) { N.let = false; g.updateMatrixWorld(); (guard.gun ? shoot : throwAt)(guard, _wm.multiplyMatrices(g.matrixWorld, toolMatrix(new THREE.Matrix4()))); u.armed = false; }
@@ -8094,9 +8114,10 @@ optsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 // It only scars soil: roads, lots, rails and water break it. One mesh for the groove, one for the clods.
 // wide: half its width, against the funnel's (never under min metres); bank: how high the banks stand, against that half width
 // life: seconds a patch lasts, give or take ragged of that, the last fade of them fading; squares: about the furthest back it reaches, in ground squares, however fast the storm
-// strong: how solid it is at its freshest; toss: the chance of a clod at each cut
-const TRAIL = { squares: 11, life: 2.2, ragged: .5, fade: 1.1, strong: .55, wide: .8, min: .4, bank: .14, clods: 90, toss: .45, clodLife: 1.3 };
-const TRAIL_CUTS = 140, TRAIL_ACROSS = [-1.5, -1.05, -.68, -.3, .3, .68, 1.05, 1.5], TRAIL_RISE = [-.1, .6, 1, 0, 0, 1, .6, -.1];   // the groove's cross-section
+// strong: how solid it is at its freshest; rough: how uneven its edges are (0: clean);
+// broken: how far it breaks up into separate scuffs along its length (0: one ribbon, which looks like a tail being dragged); settle: seconds before a mark shows, so nothing is joined to the funnel; toss: the chance of a clod at each cut
+const TRAIL = { squares: 20, life: 4.5, ragged: .5, fade: 2.6, strong: .62, rough: .8, broken: .75, settle: .3, wide: 1.35, min: .7, bank: .04, clods: 90, toss: .45, clodLife: 1.3 };
+const TRAIL_CUTS = 260, TRAIL_ACROSS = [-1.5, -1.05, -.68, -.3, .3, .68, 1.05, 1.5], TRAIL_RISE = [-.1, .6, 1, 0, 0, 1, .6, -.1];   // the groove's cross-section
 const trailPts = [], trailClods = [], trailGeo = new THREE.BufferGeometry(), trailAt = { n: 0 };
 {
   const A = TRAIL_ACROSS.length, idx = [];
@@ -8105,25 +8126,28 @@ const trailPts = [], trailClods = [], trailGeo = new THREE.BufferGeometry(), tra
   for (let i = 0; i < TRAIL_CUTS - 1; i++) for (let j = 0; j < A - 1; j++) { const a = i * A + j, b = a + A; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   trailGeo.setIndex(idx); trailGeo.setDrawRange(0, 0);
 }
-const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, alphaTest: .03, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, alphaTest: .03, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 trailMesh.frustumCulled = false; trailMesh.receiveShadow = true; trailMesh.visible = false; trailMesh.renderOrder = -1; trailMesh.raycast = () => {};
 const clodMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), TRAIL.clods);
 clodMesh.frustumCulled = false; clodMesh.receiveShadow = true; clodMesh.count = 0; clodMesh.raycast = () => {}; clodMesh.setColorAt(0, new THREE.Color());
 scene.add(trailMesh, clodMesh);
 let pavedAt = () => false;   // under a road drawn in the World Builder, or a parking lot
-const _tc = new THREE.Color(), _soil = new THREE.Color(0x4a3322), _bank = new THREE.Color(0x8a6340);
+const _tc = new THREE.Color(), _soil = new THREE.Color(0x6b4a2c), _bank = new THREE.Color(0x96703f);
 const soilAt = (x, z) => !(seaDepth(x, z) > 0 || land.lakeY(x, z) > land.surfaceY(x, z) || roadDist(x, z) < ROAD_HALF + .3 || railDist(x, z) < 2 || pavedAt(x, z) || ponds.some((o) => inPond(o, x, z, .4)));
 function clearTrail() { trailPts.length = trailClods.length = 0; trailMesh.visible = false; clodMesh.count = 0; }
 // one cut across the groove, square to the way the storm was heading
-const patchy = (n, k) => { const i = Math.floor(n), f = n - i, h = (m) => seeded(m * 131 + k * 977 + 5)(); return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };   // 0 to 1, wandering along the groove
+const patchy = (n, k) => { const i = Math.floor(n), f = n - i, h = (m) => { const s = Math.sin(m * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }; return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };   // 0 to 1, wandering along the groove
 function trailCut(x, z, dx, dz, w, life = TRAIL.life) {
   const n = trailAt.n++, r = seeded(n * 7919 + 11), dug = soilAt(x, z), P = [], C = [], L = [];
+  const spill = [patchy(n / 2.3, 3), patchy(n / 2.3, 4)];   // where dirt has spilled wide of each bank, and where hardly any has
+  const scuff = 1 - TRAIL.broken * (1 - clamp(patchy(n / 4.5, 5) * 2 - .45, 0, 1));   // scoured hard here, barely touched there
   dugColour(x, z, _tc);
   TRAIL_ACROSS.forEach((a, j) => {
-    const edge = j > 1 && j < 6 ? .1 : .3, o = w * (a + (r() - .5) * edge), X = x - dz * o, Z = z + dx * o, k = TRAIL_RISE[j];
+    const s = spill[j < 4 ? 0 : 1], outer = j === 0 || j === 7, rim = j === 1 || j === 6, out = outer ? s * .9 + r() * .3 - .35 : rim ? s * .4 + r() * .16 - .28 : (r() - .5) * .12;
+    const o = w * (a + Math.sign(a) * out * (outer || rim ? TRAIL.rough : 1)), X = x - dz * o, Z = z + dx * o, k = TRAIL_RISE[j];
     P.push([X, land.surfaceY(X, Z) + (k > 0 ? w * TRAIL.bank * k * (.55 + .8 * r()) + .05 : k < 0 ? -.03 : .05), Z]);
     const c = _tc.clone().lerp(k === 0 ? _soil : _bank, k === 0 ? .82 : k > .9 ? .6 : k > 0 ? .5 : .15).multiplyScalar(.88 + .24 * r());
-    C.push([c.r, c.g, c.b]);
+    C.push([c.r, c.g, c.b, outer ? 0 : scuff * (rim ? 1 - TRAIL.rough * (1 - clamp(s * 1.3 - .1 + (r() - .5) * .5, 0, 1)) : k > .9 ? 1 - TRAIL.rough * .45 * r() : 1)]);   // (and how solid: thin and broken towards the edges)
     const m = .55 * patchy(n / 3.5, j < 4 ? 1 : 2) + .45 * r();   // the banks go before the groove
     L.push(life * (1 + TRAIL.ragged * (m * 2 - 1)) * (k === 0 ? 1 : .8));
   });
@@ -8161,7 +8185,7 @@ function updateTrail(dt) {
     const near = q.dug && (cuts[i - 1]?.dug ?? true) && (cuts[i + 1]?.dug ?? true);
     for (let j = 0; j < A; j++) {
       const v = i * A + j, p = q.P[j], c = q.C[j];
-      P.setXYZ(v, p[0], p[1], p[2]); C.setXYZW(v, c[0], c[1], c[2], !near || j === 0 || j === A - 1 ? 0 : TRAIL.strong * clamp((q.L[j] - q.t) / Math.min(TRAIL.fade, q.L[j] * .6), 0, 1));
+      P.setXYZ(v, p[0], p[1], p[2]); C.setXYZW(v, c[0], c[1], c[2], !near ? 0 : c[3] * TRAIL.strong * clamp(q.t / TRAIL.settle, 0, 1) * clamp((q.L[j] - q.t) / Math.min(TRAIL.fade, q.L[j] * .6), 0, 1));
     }
   });
   trailMesh.visible = true; trailGeo.setDrawRange(0, (cuts.length - 1) * (A - 1) * 6);
@@ -9458,7 +9482,10 @@ function edges(dt, t) {
 }
 let cullAt = 0;
 const SPRAY = new THREE.Color(0xe4ecee), SPOUT = new THREE.Color(0x92a4b0);
+const MOVERS = new Set(['coyote', 'bear', 'drifter', 'ranger', ...Object.keys(GUARDS)]);   // who moves about by themselves (with the cattle: u.cow)
+let lazyTurn = 0, lazyNext = 0;
 function step(dt, t) {
+  const dt0 = dt;
   // smooth growth: the visible level eases toward the real one
   st.vis += (st.lvl - st.vis) * (1 - Math.exp(-1.6 * dt));
   if (Math.abs(st.lvl - st.vis) < 1e-3) st.vis = st.lvl;   // (arrive, so a storm held at the start of a category shows that category)
@@ -9502,9 +9529,21 @@ function step(dt, t) {
   liftWhole(t, reach0);
   if(started)updateBirds(dt,t);
   for (const p of ponds) for (const m of p.pads) if (!m.userData.caught) m.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob (until the storm takes them)
+  lazyTurn++;
+  const calm = 100 + W * 2, still = (reach0 + 4) ** 2;
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if(u.editorHidden)continue;
+    const away = (g.position.x - st.p.x) ** 2 + (g.position.z - st.p.z) ** 2;
+    if (u.cow || MOVERS.has(u.type)) {   // those well away from the storm take their turn every few frames, and make up the time
+      const every = away < calm * calm ? 1 : away < 4 * calm * calm ? 3 : 7;
+      u.owed = (u.owed || 0) + dt0;
+      if (every > 1 && (lazyTurn + (u.lazy ??= lazyNext++)) % every && u.owed < .15) continue;
+      dt = u.owed; u.owed = 0;
+    } else {
+      dt = dt0;
+      if (!u.pivots && !u.roll && !u.shaking && away > (Math.sqrt(still) + u.r) ** 2) continue;   // (just lying there, out of reach)
+    }
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
     if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.type === 'drifter') { moveDrifter(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
@@ -9566,6 +9605,7 @@ function step(dt, t) {
       u.shaking = true;
     }
   }
+  dt = dt0;
   herdApart();   // after the cattle have moved, so none is drawn inside another
   D.update(dt, t);
   updatePulled(dt, t);
@@ -9657,7 +9697,9 @@ function updateCamera(dt) {
   const fogR2 = (scene.fog.far + 20) ** 2, cp = camera.position;
   for (let n = Math.min(things.length, 160); n > 0; n--) {
     const g = things[cullAt = (cullAt + 1) % things.length];
-    g.visible = !g.userData.editorHidden && (g.position.x - cp.x) ** 2 + (g.position.z - cp.z) ** 2 < fogR2;
+    const u = g.userData, d2 = (g.position.x - cp.x) ** 2 + (g.position.z - cp.z) ** 2;
+    u.speck = d2 > Math.max(camD * 1.7, 110 + u.r * 260) ** 2 && !u.large && !TUNE.freeCam;   // (a small thing that far off is a dot or two in the haze)
+    g.visible = !u.editorHidden && !u.speck && d2 < fogR2;
   }
 
   // shadows cover what the camera sees
@@ -9762,7 +9804,7 @@ function drawMinimap(dt) {
   // everything else lying about, big things bigger
   for (const g of things) {
     const p = g.position;
-    if (!g.visible || !near(p.x, p.z)) continue;   // (not the train while it's in a tunnel)
+    if (!g.visible && !g.userData.speck || !near(p.x, p.z)) continue;   // (not the train while it's in a tunnel)
     const u = g.userData, col = MM_COL[u.type];
     dot(p.x, p.z, u.large && u.r >= 1.5 ? 5 : u.type === 'deadtree' ? 4 : col ? 3 : 2, col || '#f4ecd0');
   }
@@ -9858,6 +9900,7 @@ function showBounds(on) {
   if (boundsLines) boundsLines.visible = on;
 }
 const hooks = { freeCam: null, frame: null };   // set by the dev menu
+let shadowTurn = 0, shadowWas = -1;
 let last = performance.now(), t = 0, stepOnce = false, framesDrawn = 0;
 renderer.info.autoReset = false;   // count both render passes of a frame
 renderer.setAnimationLoop(() => {
@@ -9883,7 +9926,10 @@ renderer.setAnimationLoop(() => {
   thinBushes();
   updateMeet(real);
   updateHurt(real);
+  // the sun's shadows are drawn afresh every other frame (each time the pixel grid or their reach changes too)
+  const S = renderer.shadowMap; S.autoUpdate = false; S.needsUpdate = ++shadowTurn % 2 === 0 || shadowExt !== shadowWas || !!snapCam; shadowWas = shadowExt;
   lookFx.render(camD);
+  S.autoUpdate = true;   // (the icon and model pictures share the renderer)
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
   if (framesDrawn < 4 && ++framesDrawn === 4) { makePortraits(); startEl?.classList.add('ready'); }
