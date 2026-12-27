@@ -8581,7 +8581,7 @@ function launchShot(entry, dir, d, hurl, low = false, aim = null) {   // low: fr
     land.y = landTop(land.x, land.z);
   }
   if (aim) {   // Fling: always out of the same place, FLING_FROM of the way up the storm on the side it's aimed
-    m.position.copy(st.p).addScaledVector(dir, Math.min(funnelR(FLING_FROM) + .3, d / 2)).setY(groundTop(st.p.x, st.p.z) + H * FLING_FROM);
+    m.position.copy(st.p).addScaledVector(dir, Math.min(funnelR(FLING_FROM) + .3, d / 2)).setY(Math.max(groundTop(st.p.x, st.p.z), st.deck ?? -Infinity) + H * FLING_FROM);
     land.copy(aim.spot);
   }
   const u = m.userData;
@@ -9710,7 +9710,22 @@ const ZOOM_MIN = 0.45, ZOOM_MAX = 2;
 // config.js) and a headwind off it shoves it back. It never crosses the range or
 // reaches deep water, and nothing ever kills or resets it. The east edge is a hard stop, as it always was.
 let edgeWarnAt = -99, sprayT = 0;
-const _ed = new THREE.Vector3();
+const _ed = new THREE.Vector3(), _dq = new THREE.Quaternion();
+// The top of a dock's boards at a spot, while they're still there: the storm rides along on them, clear of the water.
+// DECK_EDGE: how far past a board still counts (metres), so one missing board or a step too near the edge doesn't drop it in the sea.
+const DECK_EDGE = .5;
+function deckAt(x, z) {
+  let top = -Infinity;
+  for (const S of D.structures) {
+    if (S.name !== 'dock' || !S.attached || Math.hypot(S.center.x - x, S.center.z - z) > S.radius + 2) continue;
+    for (const pc of S.pieces) {
+      if (pc.state !== 0 || pc.kind.name !== 'plank') continue;
+      _ed.set(x, pc.p.y, z).sub(pc.p).applyQuaternion(_dq.copy(pc.q).conjugate());
+      if (Math.abs(_ed.x) < pc.size.x / 2 + DECK_EDGE && Math.abs(_ed.z) < pc.size.z / 2 + DECK_EDGE) top = Math.max(top, pc.p.y + pc.size.y / 2);
+    }
+  }
+  return top;
+}
 function edges(dt, t) {
   const p = st.p, v = st.v;
   if (p.x > PLAINS.x1) { p.x = PLAINS.x1; v.x *= -0.5; }
@@ -9735,7 +9750,9 @@ function edges(dt, t) {
   if (passable(p.x, p.z)) lastFree.copy(p);
   const lake = land.lakeY(p.x, p.z);
   const dep = Math.max(seaDepth(p.x, p.z), lake > -Infinity ? Math.max(0.1, lake - heightAt(p.x, p.z)) : 0), out = p.z - SHORE_Z;
-  if (dep > 0 || out > 0) {
+  const deck = deckAt(p.x, p.z), dry = deck > groundTop(p.x, p.z) - .05;   // up on a dock: no wading, no headwind, nothing lost
+  st.deck = dry ? deck : -Infinity;
+  if (!dry && (dep > 0 || out > 0)) {
     const k = EDGES.water.push;
     v.z -= k * 45 * (out > 0 ? 0.15 + smooth(out, 0, 70) ** 1.5 : 0) * dt;   // the headwind off the sea, always some, back to the beach
     if (out > SEA_MAX) { p.z = SHORE_Z + SEA_MAX; if (v.z > 0) v.z *= -0.3; }
@@ -9750,10 +9767,10 @@ function edges(dt, t) {
   st.weak += (weak - st.weak) * (1 - Math.exp(-(weak > st.weak ? 0.35 : 0.6) * dt));
   if (weak > 0.25 && st.weak > 0.1 && started && t - edgeWarnAt > 6) { edgeWarnAt = t; toast('WEAKENING ' + why, 'cooldown'); }
   // the funnel's foot rides up the hills, and on the water's surface at sea
-  const gy = groundTop(p.x, p.z), wide = W * 3;
+  const gy = Math.max(groundTop(p.x, p.z), st.deck), wide = W * 3;
   st.base += (gy - st.base) * (1 - Math.exp(-(gy > st.base ? 22 : 9) * dt));   // (quick to climb, or its foot is buried)
   st.slope = [[wide, 0], [-wide, 0], [0, wide], [0, -wide]].some(([x, z]) => Math.abs(groundTop(p.x + x, p.z + z) - gy) > 0.1);
-  st.wet += ((dep > 0.05 ? 1 : 0) - st.wet) * (1 - Math.exp(-3 * dt));
+  st.wet += ((dep > 0.05 && !dry ? 1 : 0) - st.wet) * (1 - Math.exp(-3 * dt));
   // over the water: a ring of spray at its foot, mist hanging round it, sea water drawn up the funnel
   if (st.wet > 0.3 && started && (sprayT -= dt) <= 0) {
     sprayT = 0.12;
@@ -9788,7 +9805,7 @@ function step(dt, t) {
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
-  const wading = ponds.some((o) => inPond(o, st.p.x, st.p.z));   // the middle of its foot is over a pond
+  const wading = !(st.deck > -Infinity) && ponds.some((o) => inPond(o, st.p.x, st.p.z));   // the middle of its foot is over a pond
   if (st.wading && !wading) st.v.divideScalar(POND_SPEED);   // off the water: straight back to full speed
   st.wading = wading;
   const top = SPEED_BY_LVL[Math.min(6, Math.floor(st.lvl + 0.002))] * TUNE.speed * (surging() ? SURGE_BOOST : 1) * (st.gassed > 0 ? TRAILERTRASH.gas.slow : 1) * (wading ? POND_SPEED : 1) * (1 - 0.45 * st.weak);
