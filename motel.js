@@ -426,13 +426,13 @@ export function motel(rng, decay = .4) {
 const PXM = .0125, px = (x, y) => [(x - 507) * PXM, (407 - y) * PXM], SIGNPINK = tone(0xf2a9c0, 2.8), SIGNGREEN = tone(0x22a04a, 1.7);
 // A bottlenose dolphin from the side, drawn straight first: [how far back from the tip of its beak, up or down from its middle], in body lengths,
 // a 1 where the outline turns sharply. Then bent along the arc of its leap, nose and tail both dropping.
-const PROFILE = [[0, -.008, 1], [.03, .004], [.066, .01, 1], [.08, .032], [.11, .056], [.16, .076], [.24, .092], [.34, .1], [.42, .101, 1],   // beak, forehead, back
-  [.465, .128], [.515, .165], [.56, .19], [.594, .197, 1], [.578, .168], [.574, .138], [.584, .11], [.61, .09, 1],                            // the fin on its back
+const PROFILE = [[.004, -.01], [.032, -.001], [.06, .002], [.084, .007, 1], [.088, .036], [.105, .064], [.137, .083], [.185, .096], [.26, .106], [.34, .111], [.42, .109, 1],   // a short thick beak, the crease behind it, a round forehead, the back
+  [.465, .136], [.515, .172], [.56, .197], [.598, .203, 1], [.578, .168], [.574, .138], [.584, .11], [.61, .09, 1],                            // the fin on its back
   [.7, .067], [.79, .043], [.87, .025], [.925, .02, 1], [.95, .05], [.985, .082], [1.03, .104], [1.075, .11, 1], [1.045, .072], [1.026, .035], [1.004, .004, 1],   // the tail and its flukes
   [1.035, -.024], [1.06, -.058], [1.085, -.098, 1], [1.035, -.09], [.985, -.066], [.95, -.036], [.925, -.018, 1],
-  [.87, -.024], [.79, -.036], [.7, -.054], [.6, -.074], [.5, -.09], [.4, -.098], [.325, -.1, 1], [.342, -.13], [.366, -.168], [.384, -.206, 1], [.335, -.186], [.28, -.146], [.235, -.092, 1],   // belly and flipper
-  [.19, -.084], [.14, -.066], [.095, -.042], [.06, -.03], [.02, -.027], [.002, -.02]];
-const LONG = 4.75, LEAP = [-40, 86], NOSE = px(440, 474);   // its length, the way it's heading at the nose and how much it turns by the tail (degrees), where the nose is
+  [.87, -.024], [.79, -.036], [.7, -.054], [.6, -.078], [.5, -.098], [.4, -.109], [.325, -.111, 1], [.342, -.138], [.366, -.168], [.384, -.206, 1], [.335, -.186], [.28, -.146], [.235, -.104, 1],   // belly and flipper
+  [.19, -.097], [.15, -.084], [.115, -.063], [.085, -.047], [.05, -.042], [.018, -.039], [0, -.027]];
+const LONG = 4.75, LEAP = [-40, 86], NOSE = px(440, 478);   // its length, the way it's heading at the nose and how much it turns by the tail (degrees), where the nose is
 const leap = ([s, h]) => {
   const k = LEAP[1] * Math.PI / 180, a0 = LEAP[0] * Math.PI / 180, a = a0 + k * s;
   return [NOSE[0] - LONG * ((Math.sin(a) - Math.sin(a0)) / k + h * Math.sin(a)), NOSE[1] + LONG * ((Math.cos(a) - Math.cos(a0)) / k + h * Math.cos(a))];
@@ -443,15 +443,18 @@ const smooth = (P) => P.flatMap((p, i) => {   // a point between every two, on a
 });
 const DOLPHIN = smooth(PROFILE).map(leap);
 const HALF = .13, BODY = .2;   // half the thickness of the pink boards, and of the dolphin
+// green neon round a pink board, on both faces (open where the upright covers its end)
+function border(b, pts) { for (const s of [1, -1]) { paint(b, [pts], .06, 0x16512b, s * (HALF + .006), s); neon(b, pts, .024, NEON_GREEN, s * (HALF + .036)); } }
 function nameBoard() {
   const b = new Builder(), edge = tone(0xb98593, 1.4);
-  slab(b, [px(110, 478), px(470, 478), px(470, 304), px(110, 304)], -HALF, HALF, SIGNPINK, edge);
+  slab(b, [px(110, 478), px(470, 478), px(470, 297), px(110, 297)], -HALF, HALF, SIGNPINK, edge);
+  border(b, [px(458, 473.5), px(114.5, 473.5), px(114.5, 301.5), px(458, 301.5)]);
   // the dolphin: a painted board through the sign, dark along its back and pale underneath, with neon round its outline
   slab(b, DOLPHIN, -BODY, BODY, SIGNGREEN, tone(0x14602f, 1.4));
   for (const s of [1, -1]) {
     const z = (d) => s * (BODY + d), on = (pts) => pts.map(leap);
-    flat(b, on([[.07, .008], [.09, .034], [.12, .055], [.17, .073], [.25, .088], [.34, .096], [.42, .097], [.61, .086], [.7, .063], [.79, .04], [.87, .022], [.92, .015], [.86, .008], [.76, .014], [.64, .034], [.5, .048], [.36, .046], [.24, .036], [.15, .022]]), tone(0x15743a, 1.45), z(.005), s);
-    flat(b, on([[.012, -.021], [.06, -.025], [.095, -.037], [.14, -.061], [.19, -.079], [.235, -.087], [.325, -.095], [.4, -.093], [.5, -.085], [.6, -.069], [.7, -.049], [.8, -.031], [.7, -.032], [.58, -.042], [.45, -.05], [.32, -.05], [.2, -.042], [.12, -.026], [.06, -.018]]), tone(0x9adfae, 1.6), z(.005), s);
+    flat(b, on([[.09, .012], [.093, .034], [.109, .06], [.139, .079], [.186, .092], [.26, .102], [.34, .107], [.42, .104], [.61, .086], [.7, .063], [.79, .04], [.87, .022], [.92, .015], [.86, .008], [.76, .014], [.64, .034], [.5, .048], [.36, .046], [.24, .036], [.15, .022]]), tone(0x15743a, 1.45), z(.005), s);
+    flat(b, on([[.016, -.035], [.05, -.038], [.085, -.043], [.115, -.059], [.15, -.08], [.19, -.093], [.235, -.1], [.325, -.107], [.4, -.105], [.5, -.094], [.6, -.074], [.7, -.049], [.8, -.031], [.7, -.032], [.58, -.042], [.45, -.05], [.32, -.05], [.2, -.042], [.12, -.03], [.06, -.025]]), tone(0x9adfae, 1.6), z(.005), s);
     glow(b, [...DOLPHIN, DOLPHIN[0]], .024, NEON_GREEN, z(.03));
     const [x0, y0] = px(122, 344), [x1] = px(440, 0), h = .4;   // its name in neon above it, the right way round from both sides
     for (const l of lines('GREEN', 0, y0, 1.38, h).concat(lines('DOLPHIN', 1.78, y0, x1 - x0 - 1.78, h))) {
@@ -463,7 +466,8 @@ function nameBoard() {
 }
 function fin() {   // the swept end
   const b = new Builder();
-  slab(b, [px(545, 478), px(628, 478), px(728, 304), px(545, 304)], -HALF, HALF, SIGNPINK, tone(0xb98593, 1.4));
+  slab(b, [px(545, 478), px(628, 478), px(732, 297), px(545, 297)], -HALF, HALF, SIGNPINK, tone(0xb98593, 1.4));
+  border(b, [px(556, 473.5), px(625.5, 473.5), px(724, 301.5), px(556, 301.5)]);
   return piece(b);
 }
 function ring(at, lit, z, s) {   // the O, the green showing through the middle of it
