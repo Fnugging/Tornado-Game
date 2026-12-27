@@ -212,10 +212,10 @@ export function diner(rng, decay = .4) {
 // A concrete walk along the front, a stall for each parking stone, a hatched way up to the steps, and room to turn. Placed with the diner by
 // A narrower strip of the same concrete runs down both sides and along the back, out to a pad for two dumpsters (WALK: how high it lies, its outer edges; pad: x0, x1, z).
 // setOutSite() in main.js, which also lays a driveway from one of the GATES to the nearest road (drivewayRoute()).
-const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = [-7.9, -5.2, -2.5], RIGHT = [2.2, 4.9, 7.6], TOP = .125,
-  WALK = { y: .06, l: -8.95, r: 8.95, back: -4.75, pad: [1.3, 7.7, -6.7] };   // (TOP: it lies over the end of the driveway)
+const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = [-7.9, -5.2, -2.5], RIGHT = [2.2, 4.9, 7.6], TOP = .045,
+  WALK = { y: .075, l: -8.95, r: 8.95, front: 10.3, back: -4.75, pad: [1.3, 7.7, -6.7] };   // (TOP: how high the blacktop lies)
 export const LAYOUT = {
-  things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['bench', 5.6, 3.2, 0, TOP + .03],
+  things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['bench', 5.6, 3.2, 0, WALK.y],
     ['dumpster', 3.05, -5.25, Math.PI + .05, WALK.y, 0], ['dumpster', 5.85, -5.35, Math.PI - .07, WALK.y, 1]],   // [type, x, z, turned, height, variant]
   covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && (z > WALK.back - .2 - pad || x > WALK.pad[0] - .3 - pad && x < WALK.pad[1] + .3 + pad && z > WALK.pad[2] - .3 - pad) && z < LOT.z1 + pad,
   lot: LOT,
@@ -280,9 +280,9 @@ export function lotGeometry(ground = () => 0) {
     quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), t);
   }
   // the walk: concrete slabs with dark joints, a kerb down to the blacktop
-  const wy = TOP + .03, sx = (x1 - 1.6 - (x0 + .6)) / 9;
-  for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) { const a = x0 + .6 + i * sx, z = 2.5 + j * 1.77; quad(put(a + .02, z, wy), put(a + sx - .02, z, wy), put(a + sx - .02, z + 1.74, wy), put(a + .02, z + 1.74, wy), tone(0x98928a, .9 + .18 * hash(i, j + 12))); quad(put(a, z, wy - .012), put(a + sx, z, wy - .012), put(a + sx, z + 1.77, wy - .012), put(a, z + 1.77, wy - .012), tone(0x5f5a52)); }
-  const a0 = x0 + .6, a1 = x1 - 1.6, K = tone(0x7d776e);
+  const wy = WALK.y, a0 = WALK.l, a1 = WALK.front, sx = (a1 - a0) / 9;
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) { const a = a0 + i * sx, z = 2.5 + j * 1.77; quad(put(a + .02, z, wy), put(a + sx - .02, z, wy), put(a + sx - .02, z + 1.74, wy), put(a + .02, z + 1.74, wy), tone(0x98928a, .9 + .18 * hash(i, j + 12))); quad(put(a, z, wy - .012), put(a + sx, z, wy - .012), put(a + sx, z + 1.77, wy - .012), put(a, z + 1.77, wy - .012), tone(0x5f5a52)); }
+  const K = tone(0x7d776e);
   quad(put(a0, 6.04, wy - .012), put(a1, 6.04, wy - .012), put(a1, 6.1, .02), put(a0, 6.1, .02), K);
   for (const [x, s] of [[a0, -1], [a1, 1]]) quad(put(x, 2.5, wy - .012), put(x, 6.04, wy - .012), put(x + s * .06, 6.04, -.08), put(x + s * .06, 2.5, -.08), K);
   // the strip round the sides and back, and the dumpsters' pad: slabs over a dark bed that shows in the joints, a few of them cracked or sunk
@@ -299,7 +299,7 @@ export function lotGeometry(ground = () => 0) {
   const kerb = (x, z, u, v, ox, oz, y = low - .02) => quad(put(x, z, y), put(u, v, y), put(u + ox * .06, v + oz * .06, -.08), put(x + ox * .06, z + oz * .06, -.08), K);
   const { l: WL, r: WR, back: BK, pad: [PX0, PX1, PZ] } = WALK;
   pave(WL, BK, -7.5, 2.5, 1, 6, 41); pave(7.5, BK, WR, 2.5, 1, 6, 47); pave(-7.5, BK, 7.5, ZB, 11, 1, 53); pave(PX0, PZ, PX1, BK, 4, 1, 59);
-  kerb(WL, 2.5, a0, 2.5, 0, 1); kerb(WL, BK, WL, 2.5, -1, 0); kerb(WR, BK, WR, 2.5, 1, 0); kerb(a0, 2.5, -7.5, 2.5, 0, -1, wy - .012); kerb(7.5, 2.5, a1, 2.5, 0, -1, wy - .012);   // (and the step up to the front walk)
+  kerb(WL, BK, WL, 2.5, -1, 0); kerb(WR, BK, WR, 2.5, 1, 0); kerb(WR, 2.5, a1, 2.5, 0, -1);
   kerb(WL, BK, PX0, BK, 0, -1); kerb(PX1, BK, WR, BK, 0, -1); kerb(PX0, PZ, PX1, PZ, 0, -1); kerb(PX0, PZ, PX0, BK, -1, 0); kerb(PX1, PZ, PX1, BK, 1, 0);
   // stains, lines and cracks
   const blot = (x, z, r, q, hex, y, k) => { const c = put(x, z, y), ring = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2, f = .7 + .5 * hash(i, k); return put(x + Math.cos(a) * r * f, z + Math.sin(a) * q * f, y); }); ring.forEach((p, i) => tri(c, p, ring[(i + 1) % 9], tone(hex))); };
