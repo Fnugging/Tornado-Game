@@ -445,7 +445,7 @@ function roadCutDist(x, z) {
 // ---------- Colours ----------
 const C = (hex) => new THREE.Color(hex);
 const GRASS = [0xc9a85a, 0xc6a456, 0xcdac5e, 0xc3a253, 0xc9a85a];
-// The prairie: golden grass, dirt patches, greener draws, and worn dirt along the roads.
+// The prairie: golden grass, dirt patches and greener draws. (A road draws its own dirt shoulder: roads.js.)
 // Per-face material codes for the detail masks in look.js. The base
 // colours are also used by the classic renderer and remain unchanged.
 let plainsKind = 0, landKind = 0; // 0 dirt, 1 prairie, 2 dry grass, 3 sand, 4 hill grass, 5 stone, 6 snow
@@ -453,7 +453,6 @@ function plainsColour(x, z, tile) {
   plainsKind = 0;
   const cx = Math.floor((x + TILE / 2) / CELL), cz = Math.floor((z + TILE / 2) / CELL);
   const big = hash2(Math.floor(cx / 3), Math.floor(cz / 3)), small = hash2(cx, cz);
-  if (roadDist(x, z) < ROAD_HALF + 1.8) return (cx % 2) ? 0x9a7a52 : 0x927248;   // worn dirt either side of the road
   plainsKind = 1;   // (dirt patches and draws too: the enhanced look paints its own)
   if ((big < 0.07 && small < 0.6) || small < 0.025) return small < 0.3 ? 0x9a7850 : 0xa58458;   // dirt patch
   if (big > 0.9 && small < 0.6) return 0xbaa556;                                                // greener draw
