@@ -244,9 +244,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const fenceName={fence:'Wire fence',railfence:'Rail fence',woodfence:'Old wood fence',woodgate:'Old wood gate'};
   const fenceLook={railfence:{rails:true},woodfence:{look:'wood'},woodgate:{look:'gate'}};
   const brushKinds=['pine','deadtree','fieldstone','boulder','mountainrock'];
-  const surfaceKinds=['plains','grass','tufts','mow','hills','rock','snow','lake','stream','dirt','restore'];
+  const surfaceKinds=['plains','grass','tufts','tallgrass','mow','hills','rock','snow','lake','stream','dirt','restore'];
   const tools={paint:[['pine','Pine forest'],['deadtree','Dead trees'],['fieldstone','Field stones'],['boulder','Boulders'],['mountainrock','Giant outcrops']],
-    surface:[['plains','Golden plains'],['grass','Grass'],['tufts','Grass tufts'],['mow','Clear tufts'],['hills','Hills'],['rock','Mountain rock'],['snow','Snow'],['lake','Lake'],['stream','Stream · drag downstream'],['dirt','Dirt track'],['restore','Restore original ground']],
+    surface:[['plains','Golden plains'],['grass','Grass'],['tufts','Grass tufts'],['tallgrass','Tall grass'],['mow','Clear grass'],['hills','Hills'],['rock','Mountain rock'],['snow','Snow'],['lake','Lake'],['stream','Stream · drag downstream'],['dirt','Dirt track'],['restore','Restore original ground']],
     erase:[['erase','Objects, grass, rocks, fences and water']],shape:[['raise','Raise','Drag to push the ground up. Hold Shift to lower it.'],['lower','Lower','Drag to dig down. Hold Shift to raise it.'],
       ['smooth','Smooth','Drag to even out bumps and soften edges.'],['flatten','Flatten','Drag to level the ground at the height where you start, or at a height you set.'],
       ['ramp','Ramp','Drag from the bottom to the top and let go: one even slope joins the two.'],['hill','Hill','Click to add a rounded hill. Hold Shift for a crater.'],
@@ -395,7 +395,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         continue;
       }
       ctx.setTransform(3,0,0,184/54,0,0);
-      const base={tufts:'#b39a4e',mow:'#c9a85a',restore:'#c9a85a',grass:'#859452',hills:'#958f53',plains:'#c9a85a',rock:'#897b70',snow:'#e7eaef',lake:color.value,stream:color.value,dirt:'#ae8b5e',road:'#4d4b49'}[type];
+      const base={tufts:'#b39a4e',tallgrass:'#6f7436',mow:'#c9a85a',restore:'#c9a85a',grass:'#859452',hills:'#958f53',plains:'#c9a85a',rock:'#897b70',snow:'#e7eaef',lake:color.value,stream:color.value,dirt:'#ae8b5e',road:'#4d4b49'}[type];
       if(image.dataset.tone===base)continue;
       image.dataset.tone=base;ctx.fillStyle=base;ctx.fillRect(0,0,100,54);
       if(type==='hills')for(let j=0;j<54;j+=2)for(let i=0;i<100;i+=2){
@@ -416,6 +416,11 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         const x=10+(k%5)*20+(k>4?10:0),y=k>4?48:28;
         ctx.strokeStyle=type==='mow'?'#8a744a66':['#5f662c','#7e843e','#8d7a35'][k%3];ctx.lineWidth=2;
         for(const [dx,up] of [[-6,11],[-2,17],[2,16],[7,10]]){ctx.beginPath();ctx.moveTo(x+dx*.3,y);ctx.lineTo(x+dx,y-(type==='mow'?3:up));ctx.stroke();}
+      }
+      if(type==='tallgrass')for(let k=0;k<90;k++){
+        const x=(k*37)%104-2,y=22+k*.4,up=17+rand()*13;
+        ctx.strokeStyle=['#7f8a3c','#97923f','#b39c4e','#c4a85a','#565c28'][k%5];ctx.lineWidth=1.7;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+1,y-up*.6,x+4+rand()*5,y-up);ctx.stroke();
       }
       if(type==='lake'||type==='stream'){
         const g=ctx.createLinearGradient(0,0,0,54);
@@ -474,10 +479,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     if(mode==='fence'){say(type==='woodgate'?'Click where each gatepost goes · Two posts of a fence to put it in that gap':'Click points · Enter to finish · Esc to cancel');return;}
     const scatter=mode==='paint',lake=['lake','stream'].includes(brushSelect.value);
-    waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake||['tufts','mow'].includes(brushSelect.value);sizeControl.step=mode==='erase'||mode==='surface'&&!lake?.25:1;sizeControl.min=scatter?1:minRadius(mode==='erase'?'erase':brushSelect.value,true);radius=Math.max(+sizeControl.min,+sizeControl.value);
+    waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake||['tufts','tallgrass','mow'].includes(brushSelect.value);sizeControl.step=mode==='erase'||mode==='surface'&&!lake?.25:1;sizeControl.min=scatter?1:minRadius(mode==='erase'?'erase':brushSelect.value,true);radius=Math.max(+sizeControl.min,+sizeControl.value);
     sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
-    strengthText.textContent=high?(['valley','crater'].includes(type)?'Depth · ':'Height · ')+strength.value+' m':shaping&&type==='terrace'?'Step height · '+strength.value+' m':shaping&&type==='roughen'?'Bump height · '+strength.value+' m':brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter||brushSelect.value==='tufts'?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
-    powerRow.hidden=!(scatter&&radius>1||lake||mode==='surface'&&brushSelect.value==='tufts'||mode==='shape'&&!['restore','flatten','ramp'].includes(type));
+    strengthText.textContent=high?(['valley','crater'].includes(type)?'Depth · ':'Height · ')+strength.value+' m':shaping&&type==='terrace'?'Step height · '+strength.value+' m':shaping&&type==='roughen'?'Bump height · '+strength.value+' m':brushSelect.value==='smooth'?'Smoothing · '+strength.value:scatter||['tufts','tallgrass'].includes(brushSelect.value)?'Density · '+strength.value:lake?'Depth · '+strength.value+' m':'Strength · '+(+strength.value*.25)+' m';
+    powerRow.hidden=!(scatter&&radius>1||lake||mode==='surface'&&['tufts','tallgrass'].includes(brushSelect.value)||mode==='shape'&&!['restore','flatten','ramp'].includes(type));
     if(shaping){say('');return;}
     say(scatter?'Click or drag to scatter random variations.':brushSelect.value==='stream'?'Drag downstream to set the current.':mode==='erase'?'Drag to erase objects, rocks, fences and water.':lake?'Drag from a low point to fill a lake.':'');
   }
@@ -640,7 +645,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }else{
       if(terrain.length>=MAX_TERRAIN){say('Terrain limit reached. Undo a stroke to continue.');return;}
       const direct=tall.includes(type)||['terrace','roughen'].includes(type);
-      const op=[type,round(x),round(z),radius,direct?+strength.value:['lake','stream','tufts'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,type==='tufts'?0:parseInt(color.value.slice(1),16)];
+      const op=[type,round(x),round(z),radius,direct?+strength.value:['lake','stream','tufts','tallgrass'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,['tufts','tallgrass'].includes(type)?0:parseInt(color.value.slice(1),16)];
       if(type==='stream'||type==='dirt')op.push(...(stroke.dir||[0,0]));
       terrain.push(op);land.stamp(op);
     }
@@ -703,7 +708,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   // the smallest brush each tool takes: paint is drawn at half a metre, a trail at a metre, sculpting at the ground's 4 m
   function minRadius(tool,atLeast){
-    return tool==='erase'?.25:tool==='dirt'?1:tool==='stream'?2:['plains','grass','hills','rock','snow','tufts','mow'].includes(tool)?.5:tool==='restore'?(atLeast&&mode==='shape'?4:.5):4;
+    return tool==='erase'?.25:tool==='dirt'?1:tool==='stream'?2:['plains','grass','hills','rock','snow','tufts','tallgrass','mow'].includes(tool)?.5:tool==='restore'?(atLeast&&mode==='shape'?4:.5):4;
   }
   function validateExtras(doc){
     const ops=doc.terrain??[],edits=doc.changes??{};

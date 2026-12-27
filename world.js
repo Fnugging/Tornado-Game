@@ -808,7 +808,7 @@ export function buildLand(scene) {
     else if(tool==='ramp'||shaping?.tool!==tool||shaping.level!==level)shaping={tool,level,held:new Map()};
     if(tool==='ramp'){x+=fx/2;z+=fz/2;r+=Math.hypot(fx,fz)/2;}   // (from here on, the circle round all of it)
     api.cover?.stamp([tool,x,z,r,strength,tint]);
-    if(tool==='tufts'||tool==='mow')return;
+    if(tool==='tufts'||tool==='tallgrass'||tool==='mow')return;
     if(api.useMask&&(palette[tool]||tool==='restore'))paintWeights(tool,x,z,r,tool==='restore'?0:edge);
     const fill=!!palette[tool]||tool==='dirt'||tool==='erase';
     if(fill){

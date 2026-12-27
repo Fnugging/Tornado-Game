@@ -6,6 +6,7 @@ import * as GAS from './gasstation.js';
 import { greaseBucketGeometry } from './gasart.js';
 import * as FLAG from './flagpole.js';
 import { openLand } from './openland.js';
+import { makeTallGrass } from './tallgrass.js';
 import * as FENCE from './woodfence.js';
 import * as MOTEL from './motel.js';
 import * as DINER from './diner.js';
@@ -5570,6 +5571,7 @@ function forestGrass(){
 // The grass on the ground (the prairie's tufts and the foothills' clumps) under World Builder edits: it rides up and down
 // with the terrain, hides under lakes, goes where it is erased or cleared, and can be planted. Everything is worked out
 // from the strokes alone, so undo, reloading and the other player's screen all end up with the same grass.
+const tall=makeTallGrass({scene,camera,land,bare:(x,z)=>seaDepth(x,z)>0||ponds.some(o=>inPond(o,x,z,.5))||!!land.ponds?.near(x,z)||pavedAt(x,z)||roadDist(x,z)<ROAD_HALF+.6||railDist(x,z)<2.6});
 land.cover=(()=>{
   const CELL=.8,CAP=9000,m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3(),c=new THREE.Color(),up=new THREE.Vector3(0,1,0);
   const planted=new Map(),tints=[0x7e843e,0x949249,0xb09c59,0xb89a4a];
@@ -5620,10 +5622,11 @@ land.cover=(()=>{
     reset(){
       collect();
       for(const t of list)t.cut=false;
-      planted.clear();replant=true;box=[-1e5,-1e5,1e5,1e5];
+      tall.reset();planted.clear();replant=true;box=[-1e5,-1e5,1e5,1e5];
     },
     stamp([tool,x,z,r,strength,tint]){
-      collect();touch(x,z,r+16);
+      collect();touch(x,z,r+16);tall.stamp([tool,x,z,r,strength]);
+      if(tool==='tallgrass')return;
       if(tool==='tufts'){plant(x,z,r,tint?Math.min(1,.06+strength*.22):.015+.705*((strength-1)/11)**1.3);   // (a tint: strokes from before density 1 was sparse)
        replant=true;return;}
       if(!['mow','erase','restore'].includes(tool))return;
@@ -5632,6 +5635,7 @@ land.cover=(()=>{
       for(const [k,t] of planted)if(Math.hypot(t.x-x,t.z-z)<=r){planted.delete(k);replant=true;}
     },
     flush(){
+      tall.flush();
       if(!box||!list)return;
       const [x0,z0,x1,z1]=box,dirty=new Set();box=null;
       for(const t of list){
@@ -9921,6 +9925,7 @@ function step(dt, t) {
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
   updateWrenches(dt); updateTails(dt); updateTrail(dt);
+  tall.update(dt, started && st.base < land.surfaceY(st.p.x, st.p.z) + 1 ? { x: st.p.x, z: st.p.z, r: funnelR(0) } : null);   // (up on a dock it passes over)
   updateGas(dt);
   updateBlasts(dt);
   updateKnocked(dt);
@@ -10255,7 +10260,7 @@ function clearDebris() {
 function resetEnvironment() {
   junctions([highway]);
   for(const m of [...customRoads.splice(0),...lots.splice(0).map(l=>l.mesh)]){scene.remove(m);m.geometry.dispose();}
-  land.cover.roads(null); pavedAt = () => false; clearTrail();
+  land.cover.roads(null); pavedAt = () => false; clearTrail(); tall.regrow();
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
   pulled.length = 0;
@@ -10755,6 +10760,7 @@ function playMap(items){
     for(const l of lots)openLot(l.mesh,customRoads.concat(highway).map(r=>r.geometry.userData.route));
     junctions([highway,...customRoads]);
     clearRoads();
+    tall.settle(makeCover({ THREE, structures: D.structures.filter((S) => S.name !== 'fence'), things, ground: (x, z) => land.surfaceY(x, z), skip: () => false, pond: () => false }));
   }finally{seed=oldSeed;}
 }
 
@@ -10828,4 +10834,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
