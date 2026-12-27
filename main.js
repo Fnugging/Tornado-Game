@@ -3425,7 +3425,7 @@ const TYPES = {
   // ----- the coast and the foothills -----
   // a bleached driftwood log half sunk in the sand: a crooked, tapering trunk, a splayed root end and snapped-off limbs
   // driftwood: one continuous bleached log (short, long, forked or curved, models.js), sunk a little in the sand
-  driftwood: { req: 0, gain: 1.5, r: 1.2, build: ({ variant } = {}) => {
+  driftwood: { req: 0, gain: 1.5, r: 1.2, large: true, build: ({ variant } = {}) => {
     const c = pick([0xb8ab98, 0xa89a86, 0xc4b8a6]), L = rr(1.8, 3) * 1.35, k0 = rr(-0.05, 0.05);
     const kind = variant ?? Math.floor(((L * 1e4) % 1) * 4), k = Math.min(1.25, Math.max(0.8, L / [2.4, 3.6, 3, 3][kind]));
     return [P(shape('drift' + kind, () => driftwoodGeometry(kind, 31 + kind * 7907)), c, 0, 0, 0, k, k, k, 0, k0 * 6, 0)];
@@ -8862,7 +8862,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'driftwood', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 // TNT thrown with Fling explodes (TNT in config.js): a ball of fire that rolls up into black smoke, one mesh for all of it.
 const FIRE_MAX = 240, fires = [], fireMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), FIRE_MAX);
