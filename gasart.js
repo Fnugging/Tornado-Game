@@ -45,7 +45,7 @@ function box(b, hex, [x, y, z], [w, h, d]) {
 const circle = (r, n, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(a0 + i / n * TAU), y + r * Math.sin(a0 + i / n * TAU)]);
 const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos(a) - v * Math.sin(a)), y + k * (u * Math.sin(a) + v * Math.cos(a))]);
 
-// ---- the logo: a red hare at full stretch on a white disc (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
+// ---- the logo: a red hare at full stretch over a disc that's white above and blue below, with a thin white edge between it and the blue (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
 const HARE = [   // (straight cuts, so it stays crisp)
   [468, 204], [460, 226], [420, 227], [403, 250], [404, 268], [488, 284], [507, 297], [500, 309], [460, 304], [414, 294], [488, 326], [497, 340], [484, 348], [440, 334], [380, 304],
   [270, 281], [218, 254], [172, 283], [112, 300], [48, 336], [33, 326], [40, 308], [84, 268], [22, 306], [2, 304], [2, 290], [50, 246], [78, 230], [122, 229],
@@ -57,15 +57,19 @@ function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false, raise = R
   const d = z1 - z0, ring = circle(R, n, x, y), field = circle(R * .925, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
   const f0 = z0 + d * .88, f1 = z0 + d * .92;   // the field, and the rim just proud of it
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
+    const j = (i + 1) % n, up = i < n / 2;
     b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(NAVY, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
     b.quad(P(ring[i], f1), P(ring[j], f1), P(field[j], f1), P(field[i], f1), tone(NAVY), out);
     b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(NAVY), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
     if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(NAVY, .8), facing(at, 0, 0, -1));
-    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), [4, 4, 4], out);
+    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? [4, 4, 4] : tone(BLUE, 1.7), out);
   }
   // the hare stands out like the enamel lettering, in the same red as BOLT, so its edges catch the sun as the letters' do
   const k = R * .77, body = HARE.map(([u, v]) => [x + u * k, y + v * k]), red = tone(RED, 2.2), z2 = f0 + raise;
+  body.forEach(([u, v], i) => {   // the white edge: a strip along each side of its outline, run on a little at the corners
+    const [p, q] = body[(i + 1) % body.length], l = Math.hypot(p - u, q - v), w = .045 * k, c = (p - u) / l * w, s = (q - v) / l * w;
+    flat(b, [[u - c * .5 + s, v - s * .5 - c], [p + c * .5 + s, q + s * .5 - c], [p + c * .5 - s, q + s * .5 + c], [u - c * .5 - s, v - s * .5 + c]], [4, 4, 4], f0 + d * .08, at);
+  });
   flat(b, body, red, z2, at);
   const turn = Math.sign(THREE.ShapeUtils.area(body.map(([u, v]) => new THREE.Vector2(u, v))));
   body.forEach((p, i) => { const q = body[(i + 1) % body.length]; b.quad(P(p, f0), P(q, f0), P(q, z2), P(p, z2), red, facing(at, (q[1] - p[1]) * turn, (p[0] - q[0]) * turn, 0)); });
