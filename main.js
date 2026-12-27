@@ -9617,6 +9617,15 @@ const mmBg = (() => {
   g.putImageData(img, 0, 0);
   return cv;
 })();
+// the highway and any road drawn in the World Builder, on either map: grey blacktop, then a yellow dashed line down the middle
+function mapRoads(g, wide, line, dash) {
+  const paths = [ROAD_PTS, ...customRoads.map((r) => r.geometry.userData.route)];
+  g.beginPath();
+  for (const pts of paths) pts.forEach((p, i) => (i ? g.lineTo(p.x, p.z) : g.moveTo(p.x, p.z)));
+  g.strokeStyle = '#46423e'; g.lineWidth = wide; g.setLineDash([]); g.stroke();
+  g.strokeStyle = '#d8b43a'; g.lineWidth = line; g.setLineDash(dash); g.stroke();
+  g.setLineDash([]);
+}
 function drawMinimap(dt) {
   if ((mmT -= dt) > 0) return;
   mmT = 1 / 15;
@@ -9644,6 +9653,7 @@ function drawMinimap(dt) {
     mm.fillStyle = '#465b50'; mm.fill(p.map);
     mm.restore();
   }
+  mapRoads(mm, ROAD_HALF * 2, 1 / k, [3 / k, 4 / k]);
   // the railway: a dark line with ties across it
   if (MM_RAIL.length) {
     mm.beginPath(); mm.moveTo(MM_RAIL[0].x, MM_RAIL[0].z);
@@ -9696,13 +9706,7 @@ function drawZoneMap(dt) {
     zm.fillStyle = '#465b50'; zm.fill(p.map);
     zm.restore();
   }
-  {   // the road: grey blacktop with a yellow dashed line
-    zm.beginPath();
-    ROAD_PTS.forEach((p, i) => (i ? zm.lineTo(p.x, p.z) : zm.moveTo(p.x, p.z)));
-    zm.strokeStyle = '#46423e'; zm.lineWidth = ROAD_HALF * 2.4; zm.setLineDash([]); zm.stroke();
-    zm.strokeStyle = '#d8b43a'; zm.lineWidth = 1.2; zm.setLineDash([6, 8]); zm.stroke();
-  }
-  zm.setLineDash([]);
+  mapRoads(zm, ROAD_HALF * 2.4, 1.2, [6, 8]);
   if (MM_RAIL.length) {   // the railway
     zm.beginPath(); zm.moveTo(MM_RAIL[0].x, MM_RAIL[0].z);
     for (const p of MM_RAIL) zm.lineTo(p.x, p.z);
