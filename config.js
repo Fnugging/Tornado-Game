@@ -117,7 +117,8 @@ export const PLANK_EACH = { below: 1, names: ['barn', 'farmhouse', 'cabin'] };
 // How much of a building the wind alone can strip (not fences, and not what's flung, hurled or blown up: that breaks things at any size).
 // devil: the most pieces a dust devil ever takes off one building. swoop: from EF0 on, the share of its boards, roof and trim that can
 // go each time the storm comes over it (it has to leave and come back for more). frameFrom: below this level (4 = EF3) the frame stands.
-export const WIND_STRIP = { devil: 5, swoop: [0.25, 0.5, 1], frameFrom: 4 };
+// tin: a tin barn roof keeps this share of its sheets, scattered over it, however often a storm below that level (2 = EF1) goes through.
+export const WIND_STRIP = { devil: 5, swoop: [0.25, 0.5, 1], frameFrom: 4, tin: { keep: 0.4, below: 2 } };
 
 // Dust as a structure comes down, by its name (`other`: all the rest). cloud: how many big puffs burst out when a large part
 // of it gives way (it was 34; none now, so you can see it come apart); piece: the size of the small puffs where each piece breaks off or lands (1 = full size).
@@ -125,6 +126,9 @@ export const COLLAPSE_DUST = {
   fence: { cloud: 0, piece: 1 },
   other: { cloud: 0, piece: 0.6 }
 };
+
+// An oil derrick comes apart from the top down. A storm below this level (2 = EF1) leaves at least this share of it standing, however often it goes over.
+export const RIG_STRIP = { keep: 0.5, below: 2 };
 
 // ---------- The edges of the world (world.js has where they are) ----------
 // In the foothills (north and west) and out in the sea (south) the storm weakens: thinner, slower, wobbly, its wind

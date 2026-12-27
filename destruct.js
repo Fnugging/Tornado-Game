@@ -811,6 +811,8 @@ export function createDestruction(ctx) {
     S.total = massSum;
     S.breakN = S.pieces.filter((pc) => pc.str !== Infinity).length; S.brokenN = 0;   // pieces that can come off, and how many have
     S.skinN = S.pieces.filter((pc) => pc.str !== Infinity && !isFrame(pc)).length; S.swept = 0; S.nibbled = 0;   // its boards, roof and trim; how many the wind has taken this visit, and ever
+    const sheets = S.pieces.filter((pc) => pc.scrap), odd = (pc) => Math.abs(Math.sin(pc.i * 78.233 + S.center.x * 1.7 + S.center.z * 2.3) * 43758.5453) % 1;
+    sheets.sort((a, b) => odd(a) - odd(b)).slice(0, Math.round(sheets.length * WIND_STRIP.tin.keep)).forEach((pc) => { pc.firm = true; });   // (the ones a small storm leaves)
     S.attached = S.pieces.length;
     S.center.divideScalar(S.pieces.length);
     for (const pc of S.pieces) {
@@ -1129,7 +1131,7 @@ export function createDestruction(ctx) {
       else if (pc.n && pc.kind.face === 'roof') face = 0.6 + 0.4 * Math.max(0, (pc.n.x * IN.x + pc.n.z * IN.z) / Math.max(0.3, Math.hypot(pc.n.x, pc.n.z)));
       if (D < Rin) face = Math.max(face, 0.9);   // inside the funnel the wind comes from every side
       let ratio = PQ * expo * face / (pc.str * tune.strength);
-      if (ctx.level() < pc.holds) ratio = Math.min(ratio, 0.9);   // (it rattles, but it's fast)
+      if (ctx.level() < pc.holds || pc.firm && L < WIND_STRIP.tin.below) ratio = Math.min(ratio, 0.9);   // (it rattles, but it's fast)
       else if (ratio > 0.9 && !pc.free && (!mayStrip(S, L) || !S.units && L < WIND_STRIP.frameFrom && isFrame(pc))) ratio = 0.9;   // (free: any storm may take it, however much of the building it has had)
       pc.ratio = ratio;
       if (go && ratio > 1) {

@@ -13,7 +13,7 @@ import * as DINER from './diner.js';
 import * as LODGE from './lodge.js';
 const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge };   // (the gas station and the motel have files of their own)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { ROOM_GAIN, PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, TNT, POND_SPEED } from './config.js';
+import { ROOM_GAIN, PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, TNT, POND_SPEED, RIG_STRIP } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -8710,10 +8710,19 @@ function shedPart(g) {
 }
 // Oil derricks and pumpjacks: from EF0 the storm tears them apart bit by bit, each bit coming away as scrap metal.
 // With the last piece of scrap the rest of the wreck falls apart. The machine itself never goes into the inventory.
-const TEAR_EVERY = 0.22;
+const TEAR_EVERY = 0.22, _pt = new THREE.Vector3();
+// how high a part reaches, give or take a metre
+function partTop(p) {
+  if (p.reach === undefined) {
+    let top = 0;
+    for (let i = 0; i < 8; i++) top = Math.max(top, _pt.set(i & 1 ? .5 : -.5, i & 2 ? .5 : -.5, i & 4 ? .5 : -.5).multiply(p.scale).applyQuaternion(p.quat).y);
+    p.reach = p.pos.y + top + Math.random();
+  }
+  return p.reach;
+}
 function tearScrap(g, t, i) {
   const u = g.userData;
-  if (t - (u.tearAt || 0) < TEAR_EVERY) { shakeThing(g, t); return; }
+  if (t - (u.tearAt || 0) < TEAR_EVERY || u.type === 'derrick' && st.lvl < RIG_STRIP.below && (u.torn || 0) >= Math.floor(u.scrap * (1 - RIG_STRIP.keep))) { shakeThing(g, t); return; }
   u.tearAt = t;
   u.torn = (u.torn || 0) + 1;
   g.updateMatrixWorld();
@@ -8736,14 +8745,15 @@ function tearScrap(g, t, i) {
   }
   const body = u.parts.filter((p) => !p.pivot);
   const n = Math.max(1, Math.ceil(body.length / (left + 1)));
+  if (u.type === 'derrick') body.sort((a, b) => partTop(a) - partTop(b));   // (the top goes first, a little raggedly, so what's left still stands on its feet)
   let at = null;
   for (let k = 0; k < n && body.length > 1; k++) {
-    const p = body.splice(Math.floor(rand() * body.length), 1)[0];
+    const j = Math.floor(rand() * body.length), p = body.splice(u.type === 'derrick' ? body.length - 1 : j, 1)[0];
     u.parts.splice(u.parts.indexOf(p), 1);
     at = p.pos.clone().applyMatrix4(g.matrixWorld);
   }
   g.geometry.dispose();
-  g.geometry = bake(body);
+  g.geometry = bake(body); tops.delete(g);
   gather('scrap', at || g.position.clone().setY(1.5));
 }
 function shakeThing(g, t) {
@@ -8960,6 +8970,15 @@ function updateBursts(dt) {
     b.flash.material.opacity = Math.max(0, 0.4 - k * 0.9);
   }
 }
+// How far a flung thing is from something, over the ground. An 18-wheeler is far longer than it is wide, so it's measured from its real
+// sides: a circle round one takes in the truck parked beside it too.
+const LONG = new Set(['semi']), _lp = new THREE.Vector3();
+function offFrom(o, p) {
+  const g = o.geometry;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const b = g.boundingBox, l = o.worldToLocal(_lp.copy(p));
+  return Math.hypot(Math.max(b.min.x - l.x, 0, l.x - b.max.x), Math.max(b.min.z - l.z, 0, l.z - b.max.z));
+}
 function updateShots(dt) {
   flingCd = Math.max(0, flingCd - dt);
   updateHurlCd(dt);
@@ -8984,7 +9003,7 @@ function updateShots(dt) {
         for (const o of things) {   // (as tall as each thing really is, and tall ones narrower toward the top)
           const ou = o.userData, dx = Math.abs(o.position.x - m.position.x), dz = Math.abs(o.position.z - m.position.z);
           if (dx > 8 || dz > 8 || ou.post) continue;
-          const wide = ou.r + u.r * .6, off = Math.hypot(dx, dz);
+          const long = LONG.has(ou.type), wide = (long ? 0 : ou.r) + u.r * .6, off = long ? offFrom(o, m.position) : Math.hypot(dx, dz);
           if (off >= wide) continue;
           const top = topOf(o), up = y - o.position.y;
           if (up - rad * .5 > top || top > 4 && (o === u.aimed || off > wide * (1 - .6 * clamp(up / top, 0, 1)))) continue;   // (one it's aimed at, it goes all the way to the spot)
@@ -9064,7 +9083,9 @@ function smash(m, u) {
   let hits = 0;
   for (let k = things.length - 1; k >= 0; k--) {
     const o = things[k], ou = o.userData;
-    let d = Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) - ou.r;
+    const long = u.flung && !boom && LONG.has(ou.type);
+    let d = long ? offFrom(o, m.position) : Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) - ou.r;
+    if (long && d > R) continue;   // (only the truck it hits)
     if (u.flung && !boom && d <= far) { const over = m.position.y - o.position.y - topOf(o); if (over > 0) d = Math.hypot(Math.max(d, 0), over); }   // (it hit something up above this)
     if (d > far || ou.post && Math.abs(o.position.y + 1 - m.position.y) > far) continue;   // (post: the Lonely Lookout, up on her tower)
     const L = load * (d <= R ? 1 : PHYS.nearShare);
