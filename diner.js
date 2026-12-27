@@ -1,7 +1,7 @@
 // ---------- Bob's Good Grub: a low 1950s diner with glass walls over orange panels, a sandstone base, and neon letters on its flat roof ----------
 // Metres, y up, the front +z, x along the building. A bay stands forward of the front, with the door in the corner beside it.
 import * as THREE from 'three';
-import { V, tone, blend, hash, step, box, flat, rect, piece, addShape, neon, glow, lines, soft, slab, circle, cloud } from './motel.js';
+import { V, tone, blend, hash, step, box, flat, rect, piece, addShape, neon, glow, lines, soft, slab, circle, cloud, joinRoad } from './motel.js';
 import { Builder, tube } from './models.js';
 
 const ORANGE = 0xe07a2a, STEEL = 0xaeb0aa, STONE = 0xc9a470, CREAM = 0xd6cfbf, DARK = 0x2a2c2a, RED = 0xa8392f, CONCRETE = 0x98928a;
@@ -361,23 +361,4 @@ export function lotGeometry(ground = () => 0) {
   g.computeVertexNormals(); g.computeBoundingSphere();
   return g;
 }
-// The way from the lot to the nearest road within REACH metres: points on the map for a road item, or null when there's none, or when a road
-// already runs into the lot. flat: the diner's place (a matrix, standing level); routes: every road there, as lists of { x, z }.
-const REACH = 45;
-export function drivewayRoute(flat, routes) {
-  const v = new THREE.Vector3(), back = flat.clone().invert(), out = (p, w = 1) => { v.set(p[0], 0, p[1]); if (w) v.applyMatrix4(flat); else v.transformDirection(flat); return [v.x, v.z]; };
-  let best = null;
-  for (const r of routes) for (const p of r) if (Math.hypot(p.x - flat.elements[12], p.z - flat.elements[14]) < 30) { v.set(p.x, 0, p.z).applyMatrix4(back); if (LAYOUT.covers(v.x, v.z, .5)) return null; }
-  LAYOUT.gates.forEach(({ at, out: o }, k) => {
-    const G = out(at), w = out(o, 0);
-    for (const r of routes) for (let i = 0; i < r.length; i++) {
-      const dx = r[i].x - G[0], dz = r[i].z - G[1], d = Math.hypot(dx, dz), score = d * (k ? 1.4 : 1);
-      if (d < REACH && dx * w[0] + dz * w[1] > d * .3 && (!best || score < best.score)) best = { score, d, G, w, r, i };
-    }
-  });
-  if (!best) return null;
-  const { d, G, w, r, i } = best, P = r[i], a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-  let n = [-(b.z - a.z) / l, (b.x - a.x) / l]; if (n[0] * (G[0] - P.x) + n[1] * (G[1] - P.z) < 0) n = [-n[0], -n[1]];
-  const on = (p, q, t) => [p[0] + q[0] * t, p[1] + q[1] * t], E = [P.x, P.z];
-  return d < 7 ? [on(G, w, -.4), E] : [on(G, w, -.4), on(G, w, Math.min(3, d * .3)), on(E, n, Math.min(6, d * .45)), E];
-}
+export const drivewayRoute = (flat, routes) => joinRoad(LAYOUT, flat, routes);   // (motel.js)

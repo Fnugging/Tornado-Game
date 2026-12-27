@@ -577,24 +577,30 @@ export function parkStoneGeometry() {   // a concrete wheel stop: sloped sides, 
 }
 
 // ---------- How the place is laid out ----------
-const STALL = 2.4, LOT = { x0: X0 - 4.9, x1: XE + .9, z0: 4.93, z1: 16.7, deep: 5.1 };
+// Two rows of spaces face each other across a lane each way (AISLE wide). Cars come in at either end of the aisle, or through the gap in the middle of
+// the far row: a road drawn into any of these joins up, and if none is, a driveway is laid from one of them to the nearest road (drivewayRoute()).
+const STALL = 2.4, AISLE = 7.2, DEEP = 5.1, LOT = { x0: X0 - 4.9, x1: XE + .9, z0: 4.93, z1: 4.93 + 2 * DEEP + AISLE + .5, deep: DEEP };
+const FAR = LOT.z0 + DEEP + AISLE, MID = LOT.z0 + DEEP + AISLE / 2, GAP = 4.8, FAR_ROW = 5;   // where the far row starts, the middle of the aisle, half the gap, spaces each side of it
 const STALLS = [...Array.from({ length: BAYS * 2 }, (_, i) => X0 + (i + .5) * STALL), X1 + 1.6, X1 + 4.8];   // one for each room, two by the office
+const FAR_STALLS = [-1, 1].flatMap((s) => Array.from({ length: FAR_ROW }, (_, i) => s * (GAP + (i + .5) * STALL)));
 export const LAYOUT = {
   things: [                                                                    // [type, x, z, turned, height, variant]
     ...STALLS.map((x, i) => ['parkstone', x, LOT.z0 + .62, (hash(i, 6) - .5) * .09, .045]),
     ['vending', X1 + .62, 3.72, 0, .14, 0], ['vending', X1 + 1.64, 3.7, 0, .14, 1], ['bench', X1 + 4.55, 3.66, 0, .14],
+    ...FAR_STALLS.map((x, i) => ['parkstone', x, FAR + DEEP - .62, (hash(i, 7) - .5) * .09, .045]),   // (last, so that saved maps' numbers for the others still hold)
   ],
   // is (x, z) within `pad` of the building or its lot? (nothing grows there)
   covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && z > ZB - .6 - pad && z < LOT.z1 + pad,
   lot: LOT,   // (roads stop at it: setRoadLots() in roads.js)
+  gates: [{ at: [0, LOT.z1], out: [0, 1] }, { at: [LOT.x0, MID], out: [-1, 0] }, { at: [LOT.x1, MID], out: [1, 0] }],   // front, left, right
 };
-// The parking lot: old blacktop gone grey, cracked and patched, a stall marked out for each room, drips of oil in the middle of each.
+// The parking lot: old blacktop gone grey, cracked and patched, a stall marked out for each room and another row opposite, drips of oil in the middle of each.
 // ground(x, z): how high the ground is there; it lies a few centimetres over it, its ragged edge tucked in.
 export function lotGeometry(ground = () => 0) {
   const pos = [], col = [], tops = [0x6b6760, 0x716c64, 0x66625b, 0x77726a].map((h) => tone(h));
   const put = (x, z, y) => [x, ground(x, z) + y, z];
   const tri = (a, b, c, t) => { if ((b[2] - a[2]) * (c[0] - a[0]) < (b[0] - a[0]) * (c[2] - a[2])) [b, c] = [c, b]; for (const p of [a, b, c]) { pos.push(...p); col.push(...t); } };
-  const { x0, x1, z0, z1, deep } = LOT, nx = 52, nz = 15, at = (i, j) => {
+  const { x0, x1, z0, z1, deep } = LOT, nx = 52, nz = 23, at = (i, j) => {
     const rough = (k) => (hash(i * 3 + j * 57, k) - .5), out = i === 0 || i === nx || j === nz, x = x0 + (x1 - x0) * i / nx + (i === 0 || i === nx ? rough(1) * .7 : rough(1) * .3), z = z0 + (z1 - z0) * j / nz + (j ? j === nz ? rough(2) * .7 : rough(2) * .3 : 0);
     return put(x, z, out ? -.05 : .045);
   };
@@ -604,11 +610,14 @@ export function lotGeometry(ground = () => 0) {
   }
   const blot = (x, z, r, q, hex, y, k) => { const c = put(x, z, y), ring = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * TAU, f = .7 + .5 * hash(i, k); return put(x + Math.cos(a) * r * f, z + Math.sin(a) * q * f, y); }); ring.forEach((p, i) => tri(c, p, ring[(i + 1) % 9], tone(hex))); };
   const strip = (x, z, u, v, w, t, y) => { const l = Math.hypot(u - x, v - z), a = (v - z) / l * w / 2, c = (u - x) / l * w / 2; const p = [put(x - a, z + c, y), put(x + a, z - c, y), put(u + a, v - c, y), put(u - a, v + c, y)]; tri(p[0], p[1], p[2], t); tri(p[0], p[2], p[3], t); };
-  for (const [i, [x, z, r, q]] of [[-19.6, 9, 1.3, .8], [-6, 13.4, 1.7, .9], [5.4, 12.2, 1, 1.2], [14.6, 14, 1.4, .7], [-13, 14.6, 1.1, .6]].entries()) blot(x, z, r, q, i % 2 ? 0x57534d : 0x5d5851, .062, i);
+  for (const [i, [x, z, r, q]] of [[-19.6, 9, 1.3, .8], [-6, 13.4, 1.7, .9], [5.4, 12.2, 1, 1.2], [14.6, 14, 1.4, .7], [-13, 14.6, 1.1, .6], [9.4, 19.2, 1.2, .8], [-1.6, 20.4, 1.3, .7]].entries()) blot(x, z, r, q, i % 2 ? 0x57534d : 0x5d5851, .062, i);
   STALLS.forEach((x, i) => { blot(x + (hash(i, 1) - .5) * .5, z0 + 2.2 + hash(i, 2), .24 + .3 * hash(i, 3), .3 + .3 * hash(i, 5), 0x4d4943, .064, i + 20); });
+  FAR_STALLS.forEach((x, i) => { blot(x + (hash(i, 11) - .5) * .5, FAR + DEEP - 2.2 - hash(i, 12), .24 + .3 * hash(i, 13), .3 + .3 * hash(i, 15), 0x4d4943, .064, i + 40); });
   // the lines, scuffed away in places
-  const marks = [...Array.from({ length: BAYS * 2 + 1 }, (_, i) => X0 + i * STALL), X1 + 3.2, XE];
-  for (const [i, x] of marks.entries()) for (let k = 0; k < 9; k++) { const h = hash(i * 11 + k, 3); if (h < .14) continue; const a = z0 + .35 + (deep - .4) * k / 9; strip(x, a, x, a + (deep - .4) / 9 - (h > .75 ? .12 : 0), h > .6 ? .11 : .085, tone(0xd0c9b8, .72 + .3 * h), .068); }
+  const marks = [...Array.from({ length: BAYS * 2 + 1 }, (_, i) => X0 + i * STALL), X1 + 3.2, XE].map((x) => [x, z0 + .35]);
+  for (const s of [-1, 1]) for (let i = 0; i <= FAR_ROW; i++) marks.push([s * (GAP + i * STALL), FAR + .05]);
+  for (const [i, [x, from]] of marks.entries()) for (let k = 0; k < 9; k++) { const h = hash(i * 11 + k, 3); if (h < .14) continue; const a = from + (deep - .4) * k / 9; strip(x, a, x, a + (deep - .4) / 9 - (h > .75 ? .12 : 0), h > .6 ? .11 : .085, tone(0xd0c9b8, .72 + .3 * h), .068); }
+  for (let i = 0; i < 13; i++) for (let k = 0; k < 3; k++) { const h = hash(i * 7 + k, 23), x = x0 + 2.2 + i * 3 + k * .5; if (h > .3 && x < x1 - 1.2) strip(x, MID, x + .5, MID, h > .65 ? .1 : .075, tone(0xc9a646, .6 + .35 * h), .068); }   // what's left of the dashes between the lanes
   // cracks wander across it, dry weeds in the widest
   const crack = (x, z, dir, n, k, w) => {
     for (let i = 0; i < n; i++) {
@@ -619,9 +628,30 @@ export function lotGeometry(ground = () => 0) {
       x = u; z = v;
     }
   };
-  [[-21, 8, .4], [-15, 15, -.3], [-9, 10.6, .3], [-2, 15.3, -.5], [1, 9.6, .7], [8, 14.8, -.4], [12, 8.4, .8], [16.4, 11, 2]].forEach(([x, z, a], i) => crack(x, z, a, 9 + i % 5, i + 3, .05));
+  [[-21, 8, .4], [-15, 15, -.3], [-9, 10.6, .3], [-2, 15.3, -.5], [1, 9.6, .7], [8, 14.8, -.4], [12, 8.4, .8], [16.4, 11, 2], [-14, 20.6, -.3], [2.4, 18.2, .5], [11, 21.2, -.5]].forEach(([x, z, a], i) => crack(x, z, a, 9 + i % 5, i + 3, .05));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals(); g.computeBoundingSphere();
   return g;
 }
+// The way from the lot to the nearest road within REACH metres: points on the map for a road item, or null when there's none, or when a road
+// already runs into the lot. LAYOUT: the building's, with its gates; flat: its place (a matrix, standing level); routes: every road there, as lists of { x, z }.
+const REACH = 45;
+export function joinRoad(LAYOUT, flat, routes) {
+  const v = new THREE.Vector3(), back = flat.clone().invert(), out = (p, w = 1) => { v.set(p[0], 0, p[1]); if (w) v.applyMatrix4(flat); else v.transformDirection(flat); return [v.x, v.z]; };
+  let best = null;
+  for (const r of routes) for (const p of r) if (Math.hypot(p.x - flat.elements[12], p.z - flat.elements[14]) < 45) { v.set(p.x, 0, p.z).applyMatrix4(back); if (LAYOUT.covers(v.x, v.z, .5)) return null; }
+  LAYOUT.gates.forEach(({ at, out: o }, k) => {
+    const G = out(at), w = out(o, 0);
+    for (const r of routes) for (let i = 0; i < r.length; i++) {
+      const dx = r[i].x - G[0], dz = r[i].z - G[1], d = Math.hypot(dx, dz), score = d * (k ? 1.4 : 1);
+      if (d < REACH && dx * w[0] + dz * w[1] > d * .3 && (!best || score < best.score)) best = { score, d, G, w, r, i };
+    }
+  });
+  if (!best) return null;
+  const { d, G, w, r, i } = best, P = r[i], a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  let n = [-(b.z - a.z) / l, (b.x - a.x) / l]; if (n[0] * (G[0] - P.x) + n[1] * (G[1] - P.z) < 0) n = [-n[0], -n[1]];
+  const on = (p, q, t) => [p[0] + q[0] * t, p[1] + q[1] * t], E = [P.x, P.z];
+  return d < 7 ? [on(G, w, -.4), E] : [on(G, w, -.4), on(G, w, Math.min(3, d * .3)), on(E, n, Math.min(6, d * .45)), E];
+}
+export const drivewayRoute = (flat, routes) => joinRoad(LAYOUT, flat, routes);
