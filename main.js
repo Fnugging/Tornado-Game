@@ -8105,10 +8105,11 @@ optBtn.addEventListener('click', (e) => { if (e.detail === 0) setOptions(!optsOp
 $('optsClose').addEventListener('click', () => { setOptions(false); optBtn.focus(); });
 optsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 // The groove the storm digs as it goes: a shallow trough of dark earth between two low banks of clods, with fresh dirt still being
-// thrown out to the sides. It reaches TRAIL.squares ground squares back from the edge of the debris round its foot, fading over the last of them.
+// thrown out to the sides. It settles almost at once (life seconds), so it marks where the storm has just been without trailing after it, and never reaches TRAIL.squares ground squares back from the edge of the debris round its foot.
 // It only scars soil: roads, lots, rails and water break it. One mesh for the groove, one for the clods.
 // wide: half its width, against the funnel's (never under min metres); bank: how high the banks stand, against that half width
-const TRAIL = { squares: 4, fade: 1.5, wide: .95, min: .55, bank: .24, clods: 110 };
+// strong: how solid it is at its freshest; toss: the chance of a clod at each cut
+const TRAIL = { squares: 4, life: .55, strong: .55, wide: .8, min: .4, bank: .14, clods: 60, toss: .45 };
 const TRAIL_CUTS = 90, TRAIL_ACROSS = [-1.5, -1.05, -.68, -.3, .3, .68, 1.05, 1.5], TRAIL_RISE = [-.1, .6, 1, 0, 0, 1, .6, -.1];   // the groove's cross-section
 const trailPts = [], trailClods = [], trailGeo = new THREE.BufferGeometry(), trailAt = { x: 0, z: 0, s: 0, n: 0 };
 {
@@ -8137,13 +8138,13 @@ function trailCut(x, z, dx, dz, w) {
     const c = _tc.clone().lerp(k === 0 ? _soil : _bank, k === 0 ? .82 : k > .9 ? .6 : k > 0 ? .5 : .15).multiplyScalar(.88 + .24 * r());
     C.push([c.r, c.g, c.b]);
   });
-  return { x, z, s: trailAt.s, w, dug, P, C };
+  return { x, z, s: trailAt.s, t: 0, w, dug, P, C };
 }
 function throwClod(q, dx, dz) {
   const side = Math.random() < .5 ? -1 : 1, w = q.w, X = q.x, Z = q.z, out = (.9 + Math.random() * 1.1) * Math.sqrt(w), c = q.C[Math.random() < .4 ? 3 : 1];
   if (trailClods.length >= TRAIL.clods) trailClods.shift();
-  trailClods.push({ s: q.s, x: X - dz * side * w * .6, y: land.surfaceY(X, Z) + .1, z: Z + dx * side * w * .6, vx: -dz * side * out * 1.6 + dx * .6, vz: dx * side * out * 1.6 + dz * .6, vy: 2.2 + Math.random() * 2.2 * Math.sqrt(w),
-    size: (.05 + Math.random() ** 2 * .13) * Math.sqrt(w) * 1.3, a: Math.random() * 6.28, spin: 4 + Math.random() * 6, down: false, c });
+  trailClods.push({ t: 0, x: X - dz * side * w * .6, y: land.surfaceY(X, Z) + .1, z: Z + dx * side * w * .6, vx: -dz * side * out * 1.6 + dx * .6, vz: dx * side * out * 1.6 + dz * .6, vy: 2.2 + Math.random() * 2.2 * Math.sqrt(w),
+    size: (.05 + Math.random() ** 2 * .13) * Math.sqrt(w), a: Math.random() * 6.28, spin: 4 + Math.random() * 6, down: false, c });
 }
 function updateTrail(dt) {
   if (!started) { if (trailPts.length || clodMesh.count) clearTrail(); return; }
@@ -8160,14 +8161,15 @@ function updateTrail(dt) {
     let hx = dx + bx / bl * .6, hz = dz + bz / bl * .6; const hl = Math.hypot(hx, hz);   // turning gently from one heading to the next
     if (hl < .3) { hx = dx; hz = dz; } else { hx /= hl; hz /= hl; }
     const q = trailCut(last.x + dx * d, last.z + dz * d, hx, hz, w); trailPts.push(q);
-    if (q.dug) for (let i = 0; i < 2; i++) if (Math.random() < .8) throwClod(q, hx, hz);
+    if (q.dug && Math.random() < TRAIL.toss) throwClod(q, hx, hz);
   }
   const tip = trailPts[trailPts.length - 1], head = tip.s + Math.hypot(x - tip.x, z - tip.z);   // how far the storm has come in all
-  while (trailPts.length > TRAIL_CUTS || (trailPts.length > 2 && head - trailPts[1].s > full)) trailPts.shift();
-  const fade = (s) => clamp((full - (head - s)) / (TRAIL.fade * CELL), 0, 1);
+  for (const q of trailPts) q.t += dt;
+  while (trailPts.length > TRAIL_CUTS || (trailPts.length > 2 && (head - trailPts[1].s > full || trailPts[1].t > TRAIL.life))) trailPts.shift();
+  const fade = (q) => TRAIL.strong * Math.min(clamp(1 - q.t / TRAIL.life, 0, 1) ** 1.3, clamp((full - (head - q.s)) / (TRAIL.squares * CELL), 0, 1));
   const P = trailGeo.attributes.position, C = trailGeo.attributes.color, A = TRAIL_ACROSS.length;
   trailPts.forEach((q, i) => {
-    const near = q.dug && (trailPts[i - 1]?.dug ?? true) && (trailPts[i + 1]?.dug ?? true), k = near ? fade(q.s) : 0;
+    const near = q.dug && (trailPts[i - 1]?.dug ?? true) && (trailPts[i + 1]?.dug ?? true), k = near ? fade(q) : 0;
     for (let j = 0; j < A; j++) {
       const v = i * A + j, p = q.P[j], c = q.C[j];
       P.setXYZ(v, p[0], p[1], p[2]); C.setXYZW(v, c[0], c[1], c[2], j === 0 || j === A - 1 ? 0 : k);
@@ -8178,7 +8180,7 @@ function updateTrail(dt) {
   // the clods: up and out, down on the banks, then gone with the groove
   let n = 0;
   for (let i = trailClods.length - 1; i >= 0; i--) {
-    const c = trailClods[i], k = fade(c.s);
+    const c = trailClods[i], k = clamp((TRAIL.life * 1.6 - (c.t += dt)) / (TRAIL.life * .5), 0, 1);
     if (k <= 0) { trailClods.splice(i, 1); continue; }
     if (!c.down) {
       c.vy -= 14 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.a += c.spin * dt;
