@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Builder, tube } from './models.js';
 
-export const RED = 0xa8443a, WINE = 0x74302b, BRONZE = 0x9e8053, UMBER = 0x57422a, CREAM = 0xc8bda4, IVORY = 0xf4ead2;
+export const RED = 0xa8443a, WINE = 0x74302b, YELLOW = 0xf0b414, AMBER = 0xb67c0c, CREAM = 0xc8bda4, IVORY = 0xf4ead2;
 const STEEL = 0x625c50;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const tone = (hex, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
@@ -45,7 +45,7 @@ function box(b, hex, [x, y, z], [w, h, d]) {
 const circle = (r, n, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(a0 + i / n * TAU), y + r * Math.sin(a0 + i / n * TAU)]);
 const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos(a) - v * Math.sin(a)), y + k * (u * Math.sin(a) + v * Math.cos(a))]);
 
-// ---- the logo: a red hare at full stretch over a disc that's white above and bronze below, with a thin white edge between it and the bronze (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
+// ---- the logo: a red hare at full stretch over a disc that's white above and yellow below, with a thin white edge between it and the yellow (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
 const HARE = [   // (straight cuts, so it stays crisp)
   [468, 204], [460, 226], [420, 227], [403, 250], [404, 268], [488, 284], [507, 297], [500, 309], [460, 304], [414, 294], [488, 326], [497, 340], [484, 348], [440, 334], [380, 304],
   [270, 281], [218, 254], [172, 283], [112, 300], [48, 336], [33, 326], [40, 308], [84, 268], [22, 306], [2, 304], [2, 290], [50, 246], [78, 230], [122, 229],
@@ -59,11 +59,11 @@ function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false, raise = R
   const f0 = z0 + d * .88, f1 = z0 + d * .92;   // the field, and the rim just proud of it
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, up = i < n / 2;
-    b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(UMBER, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
-    b.quad(P(ring[i], f1), P(ring[j], f1), P(field[j], f1), P(field[i], f1), tone(UMBER), out);
-    b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(UMBER), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
-    if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(UMBER, .8), facing(at, 0, 0, -1));
-    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? DUSTY : tone(BRONZE, 1.15), out);
+    b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(AMBER, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
+    b.quad(P(ring[i], f1), P(ring[j], f1), P(field[j], f1), P(field[i], f1), tone(AMBER), out);
+    b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(AMBER), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
+    if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(AMBER, .8), facing(at, 0, 0, -1));
+    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? DUSTY : tone(YELLOW, 1.15), out);
   }
   // the hare stands out like the enamel lettering, in the same red as BOLT, so its edges catch the sun as the letters' do
   const k = R * .77, body = HARE.map(([u, v]) => [x + u * k, y + v * k]), red = tone(RED, 2.2), z2 = f0 + raise;
@@ -76,15 +76,15 @@ function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false, raise = R
   body.forEach((p, i) => { const q = body[(i + 1) % body.length]; b.quad(P(p, f0), P(q, f0), P(q, z2), P(p, z2), red, facing(at, (q[1] - p[1]) * turn, (p[0] - q[0]) * turn, 0)); });
   flat(b, circle(.034 * k, 8, x + .77 * k, y + .125 * k), DUSTY, z2 + d * .08, at);   // its eye
 }
-// ---- the store's tall sign: a bronze slab with a red face, 24 Hours on it, and the round sign standing clear at the top; all one piece ----
+// ---- the store's tall sign: a yellow slab with a red face, 24 Hours on it, and the round sign standing clear at the top; all one piece ----
 export const PYLON = { size: [1.78, 2.9, 1.15], at: [-.574, 4.4, 2.75] };
 function pylon(letters) {
   const b = new Builder(), [X, Y, Z] = PYLON.at, on = (hex, x, y0, y1, z, w, d) => box(b, hex, [x - X, (y0 + y1) / 2 - Y, z - Z], [w, y1 - y0, d]);
-  on(BRONZE, X, 2.97, 4.9, 2.535, 1.432, .701);   // (all of it stops behind the round sign, so only the circle shows above)
+  on(YELLOW, X, 2.97, 4.9, 2.535, 1.432, .701);   // (all of it stops behind the round sign, so only the circle shows above)
   on(RED, X, 3.054, 4.95, 2.928, 1.228, .237);
-  on(CREAM, X, 3.307, 4.86, 3.056, .965, .059);
+  on(WINE, X, 3.307, 4.86, 3.056, .965, .059);
   for (const x of [-1.103, -.045]) on(STEEL, x, 3.09, 4.8, 3.081, .055, .074);
-  const word = (text, y, w, h) => { const P = letters(text).attributes.position; for (let i = 0; i < P.count; i += 3) b.tri(...[0, 1, 2].map((j) => V(P.getX(i + j) * w, y - Y + P.getY(i + j) * h, 3.0955 - Z + P.getZ(i + j) * .05)), tone(BRONZE)); };
+  const word = (text, y, w, h) => { const P = letters(text).attributes.position; for (let i = 0; i < P.count; i += 3) b.tri(...[0, 1, 2].map((j) => V(P.getX(i + j) * w, y - Y + P.getY(i + j) * h, 3.0955 - Z + P.getZ(i + j) * .05)), tone(YELLOW)); };
   word('24', 3.845, .6, .35); word('Hours', 3.49, .86, .235);
   badge(b, .875, 0, 4.97 - Y, 3.05 - Z, 3.325 - Z, { back: true });
   return fit(b, PYLON.size, CREAM);
@@ -94,23 +94,23 @@ export const MEDAL = [4.7, 3, .44], BOARD = [2.02, .692, .486];
 function medal() {
   const b = new Builder();
   for (const at of [FRONT, BACK]) badge(b, 1.5, 0, 0, 0, .22, { at, n: 40 });
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) box(b, [RED, CREAM, BRONZE][i], [s * (1.833 - i * .138), .157 - i * .226, 0], [1.012 - i * .249, .167, .092]);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) box(b, [RED, CREAM, YELLOW][i], [s * (1.833 - i * .138), .157 - i * .226, 0], [1.012 - i * .249, .167, .092]);
   return fit(b, MEDAL, CREAM);
 }
 function board(letters) {
-  const b = new Builder(), P = letters.attributes.position, t = tone(IVORY);
-  box(b, BRONZE, [0, 0, 0], [2.02, .692, .314]);
+  const b = new Builder(), P = letters.attributes.position, t = tone(RED);
+  box(b, YELLOW, [0, 0, 0], [2.02, .692, .314]);
   for (const s of [1, -1]) {
-    for (const y of [-.29, .29]) box(b, IVORY, [0, y, s * .16], [1.9, .028, .014]);
+    for (const y of [-.29, .29]) box(b, RED, [0, y, s * .16], [1.9, .028, .014]);
     for (let i = 0; i < P.count; i += 3) b.tri(...[0, 1, 2].map((j) => V(s * P.getX(i + j) * 1.3, P.getY(i + j) * .43, s * (P.getZ(i + j) * .092 + .197))), t);
   }
-  return fit(b, BOARD, BRONZE);
+  return fit(b, BOARD, YELLOW);
 }
 
-// ---- the OPEN sign: red neon letters in an amber neon border on a black board, and the chain it hangs by ----
+// ---- the OPEN sign: red neon letters in an yellow neon border on a black board, and the chain it hangs by ----
 export const NEON = [1.06, .48, .07], CHAIN = [.036, .5, .036];
 function neon() {
-  const b = new Builder(), red = [7, .32, .2], amber = [6, 2.5, .35];
+  const b = new Builder(), red = [7, .32, .2], glow = [6.5, 4.2, .3];
   box(b, 0x14151b, [0, 0, -.022], [1.04, .46, .02]);
   const line = (pts, r, t, z = .012) => tube(b, pts.map(([x, y]) => V(x, y, z)), { sides: 5, radius: () => r, tone: () => t, capTone: t });
   const strip = (pts, w, t) => { for (let i = 1; i < pts.length; i++) { const [x, y] = pts[i - 1], [u, v] = pts[i], l = Math.hypot(u - x, v - y) || 1, p = (y - v) / l * w, q = (u - x) / l * w; b.quad(V(x + p, y + q, -.008), V(x - p, y - q, -.008), V(u - p, v - q, -.008), V(u + p, v + q, -.008), t, V(0, 0, 1)); if (i > 1) flat(b, circle(w, 8, x, y), t, -.008); } };   // (its glow on the board)
@@ -123,7 +123,7 @@ function neon() {
   letters.forEach((strokes, i) => strokes.forEach((s) => { const pts = s.map(([x, y]) => [(i - 1.5) * .208 + (x - .5) * W, (y - .5) * H]); strip(pts, .03, [.9, .02, .02]); line(pts, .0125, red); }));
   const edge = [], hw = .478, hh = .19, r = .06;
   for (const [cx, cy, a] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i < 4; i++) { const q = (a + i / 3) * Math.PI / 2; edge.push([cx * (hw - r) + r * Math.cos(q), cy * (hh - r) + r * Math.sin(q)]); }
-  edge.push(edge[0]); strip(edge, .026, [.75, .27, .03]); line(edge, .011, amber);
+  edge.push(edge[0]); strip(edge, .026, [.8, .5, .03]); line(edge, .011, glow);
   return fit(b, NEON);
 }
 function chain() {
