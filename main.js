@@ -8749,7 +8749,12 @@ function smash(m, u) {
       hits++;
       continue;
     }
-    if ((ou.large && !FRAGILE.has(ou.type)) || (!wide && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
+    if (ou.large && !FRAGILE.has(ou.type)) continue;
+    if (!wide && L < 2 * weightOf(ou.type) + 0.3) {   // too light a hit to smash it (a hurl smashes all of them)...
+      if (!GUARDS[ou.type] || d > R) continue;
+      ou.hp = (ou.hp ?? KNOCKED_OUT.hits) - 1;   // ...but on an enemy, direct hits add up
+      if (ou.hp > 0) continue;
+    }
     things.splice(k, 1);
     knockOut(o);
     shatter(o, m.position, 7);

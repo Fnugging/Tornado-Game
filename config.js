@@ -216,8 +216,9 @@ export const RANGER = { walk: 1, pause: [5, 14], watch: 170, portrait: 5, reach:
 // shoot: metres from the storm's edge within which what they film counts as footage.
 export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 40, slack: 9, portrait: 12, scare: 85, close: 16, aim: .6, off: 1.1, sure: .15, calm: 1, flight: 22, shoot: 60, drawn: 110 };
 
-// Any of them, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
-export const KNOCKED_OUT = { back: 300 };
+// Any of them. hits: direct hits from light things thrown (Fling or Discharge) that knock him out; one heavy enough (about a bed), TNT or a Hurl does it at once.
+// back: seconds, once knocked out, until he's back at his post, as long as what he guards hasn't been wrecked.
+export const KNOCKED_OUT = { hits: 7, back: 300 };
 
 // The red flash round the edge of the screen when something hits the storm: how strong it is for each hundredth of a level's
 // growth lost (1 = full; hits close together add up), the least a hit shows, and seconds to fade from full. Its width: #hurt in index.html.
