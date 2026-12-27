@@ -790,7 +790,7 @@ export function createDestruction(ctx) {
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? (slack ? K.looseStr : K.str),
-        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap, loose: d.loose, holds: d.holds ?? K.holds ?? 0,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap, loose: d.loose, free: !!d.free, holds: d.holds ?? K.holds ?? 0,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
       pc.need = Math.min(d.need || 1, pc.sup.length);
@@ -1130,7 +1130,7 @@ export function createDestruction(ctx) {
       if (D < Rin) face = Math.max(face, 0.9);   // inside the funnel the wind comes from every side
       let ratio = PQ * expo * face / (pc.str * tune.strength);
       if (ctx.level() < pc.holds) ratio = Math.min(ratio, 0.9);   // (it rattles, but it's fast)
-      else if (ratio > 0.9 && (!mayStrip(S, L) || !S.units && L < WIND_STRIP.frameFrom && isFrame(pc))) ratio = 0.9;
+      else if (ratio > 0.9 && !pc.free && (!mayStrip(S, L) || !S.units && L < WIND_STRIP.frameFrom && isFrame(pc))) ratio = 0.9;   // (free: any storm may take it, however much of the building it has had)
       pc.ratio = ratio;
       if (go && ratio > 1) {
         pc.dmg += dt * (0.6 + 2 * (ratio - 1)) * 1.2 / (1 + 0.3 * pc.mass);

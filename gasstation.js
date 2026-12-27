@@ -190,7 +190,7 @@ export function gasStore(rng, decay = 0.4) {
   add('crate',0xb02a1f,[3.48,.64,1.61],[.94,.88,.62],{name:'tools',sup:['base']});
   for (let i=0;i<4;i++) detail(0xaba18b,3.48,.42+i*.17,1.93,.77,.036,.042,{sup:['tools']});
   detail(YELLOW,3.48,1.10,1.61,1.02,.07,.68,{sup:['tools']});
-  add('furniture',0xffffff,[3.62,1.141+BUCKET[1]/2,1.5],BUCKET,{geo:'greaseBucket',rot:[0,-.35,0],loose:'greasebucket',gain:0,sup:['tools'],cov:['walls','roof','shutter']});   // the grease, out of sight until the garage is broken open
+  add('furniture',0xffffff,[3.62,1.141+BUCKET[1]/2,1.5],BUCKET,{geo:'greaseBucket',rot:[0,-.35,0],loose:'greasebucket',gain:0,str:.12,free:true,sup:['tools'],cov:['walls','roof','shutter']});   // the grease, out of sight until the garage is broken open; then any storm can take it, a dust devil too
   for (const [x,hex,geo] of [[1.12,0x2b2c2e,'drumBlack'],[1.72,0xb02a1f,'drumRed']]) add('crate',hex,[x,.662,1.39],[.285,.844,.285],{geo,rot:[0,x*2,0],sup:['base']});
   // The display window: a sill, iron bars bolted across it, and the neon OPEN sign hanging on two chains behind the glass.
   detail(YELLOW,-2.9,.796,2.675,2.87,.084,.28);
