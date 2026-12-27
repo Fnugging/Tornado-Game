@@ -2459,6 +2459,7 @@ function throwAt(guard, from) {
   if (guard.tip) m.quaternion.setFromUnitVectors(_X1, _sv2.copy(m.userData.v).normalize());   // (a fork flies points first)
   scene.add(m);
   wrenches.push(m);
+  tails.push({ m, p: m.position.clone(), v: m.userData.v.clone(), t: 0, off: Infinity, len: 0 });
 }
 const _X1 = new THREE.Vector3(1, 0, 0);
 // Both barrels: a flash and smoke at the muzzle, and a pattern of pellets that flies straight at where the storm will be,
@@ -2556,6 +2557,52 @@ function updateWrenches(dt) {
       scene.remove(m); wrenches.splice(i, 1);
     }
   }
+}
+// The tail behind anything thrown at the storm: a ribbon laid back along the path it has just flown. It stretches out as the
+// thing leaves the hand, and draws in again as it nears the storm (or at once, when it hits something). One mesh for all of them.
+// long: metres at its longest; grow: seconds to stretch out; near: metres from the funnel at which it starts to draw in;
+// wide: metres across at the front; gone: seconds to vanish after a hit
+const TAIL = { long: 8, grow: .25, near: 8, wide: .2, gone: .12, front: [1, .95, .8], back: [1, .42, .12], alpha: .85 };
+const tails = [], TAILS = 24, TAIL_CUTS = 12, tailGeo = new THREE.BufferGeometry();
+{
+  const n = TAILS * (TAIL_CUTS + 1) * 2, idx = [];
+  tailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  tailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  for (let i = 0; i < TAILS; i++) for (let j = 0; j < TAIL_CUTS; j++) { const a = (i * (TAIL_CUTS + 1) + j) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  tailGeo.setIndex(idx); tailGeo.setDrawRange(0, 0);
+}
+const tailMesh = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+tailMesh.frustumCulled = false; tailMesh.visible = false; tailMesh.renderOrder = 1; tailMesh.raycast = () => {};
+scene.add(tailMesh);
+const _tp = new THREE.Vector3(), _td = new THREE.Vector3(), _ts = new THREE.Vector3();
+function updateTails(dt) {
+  if (!tails.length) { tailMesh.visible = false; return; }
+  const P = tailGeo.attributes.position, C = tailGeo.attributes.color;
+  let n = 0;
+  for (let i = tails.length - 1; i >= 0; i--) {
+    const t = tails[i], u = t.m.userData, G = u.guard.K.gravity;
+    if (t.m.parent && !u.spent && !u.stands) {
+      t.p.copy(t.m.position); t.v.copy(u.v); t.t = u.t;
+      const off = Math.hypot(t.p.x - st.p.x, t.p.z - st.p.z) - funnelR(clamp((t.p.y - st.base) / H, 0, 1));
+      t.off = Math.min(t.off, Math.max(0, off));   // (its nearest yet: a tail that has drawn in doesn't stretch again as it flies on past)
+      t.len = TAIL.long * Math.min(1, u.t / TAIL.grow) * Math.min(1, t.off / TAIL.near);
+    } else if ((t.len -= Math.max(t.len, 1) * dt / TAIL.gone) <= .05) { tails.splice(i, 1); continue; }
+    if (n >= TAILS) continue;
+    const back = Math.min(t.t, t.len / Math.max(1, t.v.length()));   // how many seconds of its flight the tail covers
+    for (let j = 0; j <= TAIL_CUTS; j++) {
+      const k = j / TAIL_CUTS, s = back * k, o = (n * (TAIL_CUTS + 1) + j) * 2;
+      _tp.copy(t.p).addScaledVector(t.v, -s); _tp.y -= G * s * s / 2;
+      _td.copy(t.v); _td.y += G * s;
+      _ts.subVectors(camera.position, _tp); const far = _ts.length();
+      _ts.cross(_td).normalize().multiplyScalar(clamp(far * .006, TAIL.wide, .6) / 2 * (1 - k));   // (never too thin to see from far off)
+      P.setXYZ(o, _tp.x + _ts.x, _tp.y + _ts.y, _tp.z + _ts.z); P.setXYZ(o + 1, _tp.x - _ts.x, _tp.y - _ts.y, _tp.z - _ts.z);
+      const c = q => TAIL.front[q] + (TAIL.back[q] - TAIL.front[q]) * k, a = TAIL.alpha * (1 - k * k);
+      C.setXYZW(o, c(0), c(1), c(2), a); C.setXYZW(o + 1, c(0), c(1), c(2), a);
+    }
+    n++;
+  }
+  tailMesh.visible = n > 0; tailGeo.setDrawRange(0, n * TAIL_CUTS * 6);
+  P.needsUpdate = C.needsUpdate = true;
 }
 // Trailer Trash's belch: a cloud of gas that rolls toward where the storm's heading, spreading and slowing. If it touches the
 // storm, the storm moves at K.gas.slow of its speed for K.gas.hold seconds (st.gassed counts down in step())
@@ -2706,7 +2753,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { keepers.clear(); hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { keepers.clear(); hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = tails.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -9504,7 +9551,7 @@ function step(dt, t) {
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
-  updateWrenches(dt);
+  updateWrenches(dt); updateTails(dt);
   updateGas(dt);
   updateBlasts(dt);
   updateKnocked(dt);
