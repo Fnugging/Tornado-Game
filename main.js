@@ -7798,6 +7798,7 @@ function placePickups() {
 }
 
 // ---------- Action bar: Fling throws collected things, newest first, toward the mouse ----------
+const FLING_FROM = .5;   // how far up the storm flung things come out: half way
 const ammo = [], shots = [], SHOT_SPEED = 80;   // ammo: everything small collected, newest last
 // Hurl: tractors, mobile homes and the like, stored out of sight, as many as the storm's size allows
 const big = [];
@@ -8402,6 +8403,57 @@ function groundAt(cx, cy, out = new THREE.Vector3()) {
   }
   return null;
 }
+// How high a thing stands above its own spot (worked out once, when a shot first comes near it)
+const tops = new WeakMap(), _box = new THREE.Box3(), _pick = new THREE.Mesh(new THREE.BufferGeometry(), objMat);
+function standingMatrix(o, out) { const p = o.userData.parts[0]; o.updateMatrix(); return out.compose(p.pos, p.quat, p.scale).premultiply(o.matrix); }   // (a tree drawn with the rest of its stand)
+function topOf(o) {
+  const u = o.userData;
+  if (GUARDS[u.type] || FRIENDS[u.type]) return 1.9;
+  let top = tops.get(o);
+  if (top === undefined) {
+    if (u.standing) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _box.copy(o.geometry.boundingBox).applyMatrix4(standingMatrix(o, _pick.matrixWorld)); }
+    else { o.updateMatrixWorld(true); _box.setFromObject(o); }
+    tops.set(o, top = Math.max(.1, _box.max.y - o.position.y));
+  }
+  return top;
+}
+// What the cursor is on, at whatever height: a building's wall or roof, a derrick, an enemy, or the ground. Puts the spot in `out` and
+// returns { thing, building }, whichever it's on (neither for the ground); null if it's only sky
+const _a0 = new THREE.Vector3(), _a1 = new THREE.Vector3(), _a2 = new THREE.Vector3(), _a3 = new THREE.Vector3(), _am = new THREE.Matrix4(), _ar = new THREE.Ray();
+function aimAt(cx, cy, out) {
+  const onGround = groundAt(cx, cy, out), { origin: a, direction: d } = ray.ray, flat = d.x * d.x + d.z * d.z || 1e-9;
+  let best = onGround ? a.distanceTo(out) : 2500, thing = null, building = null, found = !!onGround;
+  const passes = (x, z, r) => {   // does it go within r of there, seen from above, before what's been found?
+    const k = clamp(((x - a.x) * d.x + (z - a.z) * d.z) / flat, 0, best);
+    return Math.hypot(a.x + d.x * k - x, a.z + d.z * k - z) < r;
+  };
+  for (const S of D.structures) {
+    if (!S.attached || !passes(S.center.x, S.center.z, S.radius + 1)) continue;
+    for (const pc of S.pieces) {
+      if (pc.state !== 0 || ray.ray.distanceSqToPoint(pc.p) > pc.bigDim * pc.bigDim) continue;
+      _ar.copy(ray.ray).applyMatrix4(_am.makeRotationFromQuaternion(pc.q).setPosition(pc.p).invert());
+      _box.min.copy(pc.he).negate(); _box.max.copy(pc.he);
+      if (!_ar.intersectBox(_box, _a0)) continue;
+      const k = _a0.distanceTo(_ar.origin);
+      if (k < best) { best = k; found = true; building = S; out.copy(d).multiplyScalar(k).add(a); }
+    }
+  }
+  for (const o of things) {
+    const u = o.userData, p = o.position;
+    if (u.editorHidden || !passes(p.x, p.z, u.r * 1.6 + 2)) continue;
+    if (GUARDS[u.type] || FRIENDS[u.type]) {   // (a little leeway round someone on foot)
+      if (ray.ray.distanceSqToSegment(_a0.copy(p).setY(p.y + .3), _a1.copy(p).setY(p.y + 1.7), _a2, _a3) > .5 * .5) continue;
+      const k = _a2.distanceTo(a);
+      if (k < best) { best = k; thing = o; building = null; found = true; out.copy(_a3); }
+      continue;
+    }
+    let on = o;
+    if (u.standing) { on = _pick; on.geometry = o.geometry; standingMatrix(o, on.matrixWorld); } else o.updateMatrixWorld();
+    const h = ray.intersectObject(on, true)[0];
+    if (h && h.distance < best) { best = h.distance; thing = o; building = null; found = true; out.copy(h.point); }
+  }
+  return found ? { thing, building } : null;
+}
 function fireAt(cx, cy, mode = 'fling') {
   if (mode === 'special') { useSpecial(); return; }
   if (flingCd > 0) return;
@@ -8409,16 +8461,19 @@ function fireAt(cx, cy, mode = 'fling') {
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
   if (!pool.length) { toast(hurl ? 'Nothing to hurl' : 'Nothing to fling', 'cooldown'); return; }
   const tgt = new THREE.Vector3();
-  if (!groundAt(cx, cy, tgt)) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
+  const aim = hurl ? groundAt(cx, cy, tgt) : aimAt(cx, cy, tgt), spot = tgt.clone();
+  if (!aim) tgt.copy(ray.ray.direction).setY(0).multiplyScalar(1e3).add(st.p);   // aimed at the sky: go that way
   const dir = tgt.sub(st.p).setY(0);
   let d = dir.length();
   if (d < 0.01) { dir.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); d = 0; }
   dir.normalize();
+  const far = d;
   d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
+  if (!aim || far !== d) { spot.copy(st.p).addScaledVector(dir, d); spot.y = groundTop(spot.x, spot.z); }   // out of range: the ground as far that way as it goes
 
   // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
   { const i = (hurl ? hurlMenu : flingMenu).idx(); if (i >= 0 && i !== pool.length - 1) pool.push(pool.splice(i, 1)[0]); }
-  launchShot(pool.pop(), dir, d, hurl);
+  launchShot(pool.pop(), dir, d, hurl, false, hurl ? null : { spot, ...(far === d && aim) });
   flingCd = hurl ? 0.4 : 0.18;
   if (hurl) hurlCd = HURL_COOLDOWN;
   const btn = hurl ? hurlBtn : flingBtn;
@@ -8426,7 +8481,7 @@ function fireAt(cx, cy, mode = 'fling') {
   updateBar();
 }
 // One thing out of the storm (an ammo or big entry, already taken out of its pool), thrown along dir to land d metres out
-function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot of the storm, not from up in the swirl (Discharge)
+function launchShot(entry, dir, d, hurl, low = false, aim = null) {   // low: from the foot of the storm, not from up in the swirl (Discharge); aim: the very spot a Fling is for, and the thing or building it's on
   tally.thrown++;
   const type = entry.type, T = TYPES[type];
   let m = entry.mesh;
@@ -8449,14 +8504,18 @@ function launchShot(entry, dir, d, hurl, low = false) {   // low: from the foot 
     m.position.y = landTop(m.position.x, m.position.z) + Math.max(1, m.userData.r * 0.6);
     land.y = landTop(land.x, land.z);
   }
+  if (aim) {   // Fling: always out of the same place, FLING_FROM of the way up the storm on the side it's aimed
+    m.position.copy(st.p).addScaledVector(dir, Math.min(funnelR(FLING_FROM) + .3, d / 2)).setY(groundTop(st.p.x, st.p.z) + H * FLING_FROM);
+    land.copy(aim.spot);
+  }
   const u = m.userData;
-  u.hurl = hurl; u.flung = !hurl && !low;
+  u.hurl = hurl; u.flung = !hurl && !low; u.aimed = aim?.thing; u.into = aim?.building;
   u.arc = weightOf(type) >= PHYS.heavyShot.min;
   if (u.arc) {   // heavy: a slower launch on a big arc that comes down where you aimed
     const g = PHYS.heavyShot.gravity, T2 = Math.max(0.8, Math.hypot(land.x - m.position.x, land.z - m.position.z) / PHYS.heavyShot.speed);
     // it counts as landed half its size above the ground (updateShots), so aim the arc to reach that height right over
     // the target, or a low, flat throw touches down metres short
-    const touchY = landTop(land.x, land.z) + Math.max(0.3, u.r * 0.6) * 0.5;
+    const touchY = (aim ? land.y : landTop(land.x, land.z)) + Math.max(0.3, u.r * 0.6) * 0.5;
     u.vel = new THREE.Vector3((land.x - m.position.x) / T2, (touchY + 0.5 * g * T2 * T2 - m.position.y) / T2, (land.z - m.position.z) / T2);
   } else {       // light: constant speed, straight line
     const path = land.sub(m.position);
@@ -8833,12 +8892,24 @@ function updateShots(dt) {
       if (u.arc) m.position.addScaledVector(u.vel, dt / n);
       else { m.position.addScaledVector(u.vel, move / n / SHOT_SPEED); u.gone += move / n; }
       // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
-      if (m.position.y < 3) for (const o of things) {
+      if (u.flung) {
+        const y = m.position.y;
+        for (const o of things) {   // (as tall as each thing really is, and tall ones narrower toward the top)
+          const ou = o.userData, dx = Math.abs(o.position.x - m.position.x), dz = Math.abs(o.position.z - m.position.z);
+          if (dx > 8 || dz > 8 || ou.post) continue;
+          const wide = ou.r + u.r * .6, off = Math.hypot(dx, dz);
+          if (off >= wide) continue;
+          const top = topOf(o), up = y - o.position.y;
+          if (up - rad * .5 > top || top > 4 && (o === u.aimed || off > wide * (1 - .6 * clamp(up / top, 0, 1)))) continue;   // (one it's aimed at, it goes all the way to the spot)
+          hit = true; break;
+        }
+        if (y < landTop(m.position.x, m.position.z) - .2) hit = true;   // (a rise in the way)
+      } else if (m.position.y < 3) for (const o of things) {
         if (o.userData.post) continue;   // (high over its head)
         if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
         if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { hit = true; break; }
       }
-      if (!hit && D.blocks(m.position, rad)) hit = true;
+      if (!hit && D.blocks(m.position, rad, u.into)) hit = true;   // (into: the building it's aimed at, which it hits at the very spot)
       if (!hit) hit = u.arc ? m.position.y <= landTop(m.position.x, m.position.z) + rad * 0.5 && u.vel.y < 0 : u.gone >= u.len - 1e-3;
     }
     if (u.arc) u.vel.y -= PHYS.heavyShot.gravity * dt / 2;
@@ -8906,7 +8977,8 @@ function smash(m, u) {
   let hits = 0;
   for (let k = things.length - 1; k >= 0; k--) {
     const o = things[k], ou = o.userData;
-    const d = Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) - ou.r;
+    let d = Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) - ou.r;
+    if (u.flung && !boom && d <= far) { const over = m.position.y - o.position.y - topOf(o); if (over > 0) d = Math.hypot(Math.max(d, 0), over); }   // (it hit something up above this)
     if (d > far || ou.post && Math.abs(o.position.y + 1 - m.position.y) > far) continue;   // (post: the Lonely Lookout, up on her tower)
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
