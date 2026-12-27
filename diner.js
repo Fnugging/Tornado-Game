@@ -210,13 +210,13 @@ export function diner(rng, decay = .4) {
 
 // ---------- Its parking lot ----------
 // A concrete walk along the front, a stall for each parking stone, a hatched way up to the steps, and room to turn. Placed with the diner by
-// A narrower strip of the same concrete runs down both sides and along the back, out to a pad for two dumpsters (WALK: its outer edges; pad: x0, x1, z).
+// A narrower strip of the same concrete runs down both sides and along the back, out to a pad for two dumpsters (WALK: how high it lies, its outer edges; pad: x0, x1, z).
 // setOutSite() in main.js, which also lays a driveway from one of the GATES to the nearest road (drivewayRoute()).
 const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = [-7.9, -5.2, -2.5], RIGHT = [2.2, 4.9, 7.6], TOP = .125,
-  WALK = { l: -8.4, r: 8.6, back: -4.75, pad: [1.3, 7.7, -6.7] };   // (TOP: it lies over the end of the driveway)
+  WALK = { y: .06, l: -8.95, r: 8.95, back: -4.75, pad: [1.3, 7.7, -6.7] };   // (TOP: it lies over the end of the driveway)
 export const LAYOUT = {
   things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['bench', 5.6, 3.2, 0, TOP + .03],
-    ['dumpster', 3.05, -5.25, Math.PI + .05, TOP + .03, 0], ['dumpster', 5.85, -5.35, Math.PI - .07, TOP + .03, 1]],   // [type, x, z, turned, height, variant]
+    ['dumpster', 3.05, -5.25, Math.PI + .05, WALK.y, 0], ['dumpster', 5.85, -5.35, Math.PI - .07, WALK.y, 1]],   // [type, x, z, turned, height, variant]
   covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && (z > WALK.back - .2 - pad || x > WALK.pad[0] - .3 - pad && x < WALK.pad[1] + .3 + pad && z > WALK.pad[2] - .3 - pad) && z < LOT.z1 + pad,
   lot: LOT,
   gates: [{ at: [1.2, LOT.z1], out: [0, 1] }, { at: [LOT.x0, 14], out: [-1, 0] }, { at: [LOT.x1, 14], out: [1, 0] }],                                            // front, left, right
@@ -286,26 +286,26 @@ export function lotGeometry(ground = () => 0) {
   quad(put(a0, 6.04, wy - .012), put(a1, 6.04, wy - .012), put(a1, 6.1, .02), put(a0, 6.1, .02), K);
   for (const [x, s] of [[a0, -1], [a1, 1]]) quad(put(x, 2.5, wy - .012), put(x, 6.04, wy - .012), put(x + s * .06, 6.04, -.08), put(x + s * .06, 2.5, -.08), K);
   // the strip round the sides and back, and the dumpsters' pad: slabs over a dark bed that shows in the joints, a few of them cracked or sunk
-  const bed = tone(0x5a544c), pave = (X0, Z0, X1, Z1, nx, nz, k) => {
+  const bed = tone(0x5a544c), low = WALK.y, pave = (X0, Z0, X1, Z1, nx, nz, k) => {
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      const a = X0 + (X1 - X0) * i / nx, c = X0 + (X1 - X0) * (i + 1) / nx, e = Z0 + (Z1 - Z0) * j / nz, f = Z0 + (Z1 - Z0) * (j + 1) / nz, h = hash(i + 9 * j, k), y = wy - .012 * hash(j + 5 * i, k + 1), t = tone(CONCRETE, .84 + .2 * h);
-      quad(put(a, e, wy - .02), put(c, e, wy - .02), put(c, f, wy - .02), put(a, f, wy - .02), bed);
+      const a = X0 + (X1 - X0) * i / nx, c = X0 + (X1 - X0) * (i + 1) / nx, e = Z0 + (Z1 - Z0) * j / nz, f = Z0 + (Z1 - Z0) * (j + 1) / nz, h = hash(i + 9 * j, k), y = low - .012 * hash(j + 5 * i, k + 1), t = tone(CONCRETE, .84 + .2 * h);
+      quad(put(a, e, low - .02), put(c, e, low - .02), put(c, f, low - .02), put(a, f, low - .02), bed);
       const A = put(a + .018, e + .018, y), B = put(c - .018, e + .018, y), C = put(c - .018, f - .018, y), D = put(a + .018, f - .018, y);
       if (h < .68) { quad(A, B, C, D, t); continue; }
       const u = .3 + .4 * hash(i, k + 2), v = .3 + .4 * hash(j, k + 3), m = (p, q, s) => p.map((n, o) => n + (q[o] - n) * s), g = .012;   // broken across: two pieces with a gap between
       quad(A, m(A, B, u - g), m(D, C, v - g), D, t); quad(m(A, B, u + g), B, C, m(D, C, v + g), t.map((n) => n * .93));
     }
   };
-  const kerb = (x, z, u, v, ox, oz) => quad(put(x, z, wy - .02), put(u, v, wy - .02), put(u + ox * .06, v + oz * .06, -.08), put(x + ox * .06, z + oz * .06, -.08), K);
+  const kerb = (x, z, u, v, ox, oz, y = low - .02) => quad(put(x, z, y), put(u, v, y), put(u + ox * .06, v + oz * .06, -.08), put(x + ox * .06, z + oz * .06, -.08), K);
   const { l: WL, r: WR, back: BK, pad: [PX0, PX1, PZ] } = WALK;
   pave(WL, BK, -7.5, 2.5, 1, 6, 41); pave(7.5, BK, WR, 2.5, 1, 6, 47); pave(-7.5, BK, 7.5, ZB, 11, 1, 53); pave(PX0, PZ, PX1, BK, 4, 1, 59);
-  kerb(WL, BK, WL, 2.5, -1, 0); kerb(WR, BK, WR, 2.5, 1, 0); kerb(WR, 2.5, a1, 2.5, 0, -1);
+  kerb(WL, 2.5, a0, 2.5, 0, 1); kerb(WL, BK, WL, 2.5, -1, 0); kerb(WR, BK, WR, 2.5, 1, 0); kerb(a0, 2.5, -7.5, 2.5, 0, -1, wy - .012); kerb(7.5, 2.5, a1, 2.5, 0, -1, wy - .012);   // (and the step up to the front walk)
   kerb(WL, BK, PX0, BK, 0, -1); kerb(PX1, BK, WR, BK, 0, -1); kerb(PX0, PZ, PX1, PZ, 0, -1); kerb(PX0, PZ, PX0, BK, -1, 0); kerb(PX1, PZ, PX1, BK, 1, 0);
   // stains, lines and cracks
   const blot = (x, z, r, q, hex, y, k) => { const c = put(x, z, y), ring = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2, f = .7 + .5 * hash(i, k); return put(x + Math.cos(a) * r * f, z + Math.sin(a) * q * f, y); }); ring.forEach((p, i) => tri(c, p, ring[(i + 1) % 9], tone(hex))); };
   const strip = (x, z, u, v, w, t, y) => { const l = Math.hypot(u - x, v - z), a = (v - z) / l * w / 2, c = (u - x) / l * w / 2; quad(put(x - a, z + c, y), put(x + a, z - c, y), put(u + a, v - c, y), put(u - a, v + c, y), t); };
   [[-6, 14.2, 1.3, .8], [4.6, 13, 1.1, 1.2], [8.6, 14.6, 1.2, .6]].forEach(([x, z, r, q], i) => blot(x, z, r, q, i % 2 ? 0x57534d : 0x5d5851, TOP + .015, i));
-  [[3.2, -6.25, .42, .32], [5.7, -6.3, .55, .3], [4.5, -5.5, .22, .3]].forEach(([x, z, r, q], i) => blot(x, z, r, q, 0x7b7369, wy + .008, i + 60));   // what's leaked from the dumpsters
+  [[3.2, -6.25, .42, .32], [5.7, -6.3, .55, .3], [4.5, -5.5, .22, .3]].forEach(([x, z, r, q], i) => blot(x, z, r, q, 0x7b7369, low + .008, i + 60));   // what's leaked from the dumpsters
   [...LEFT, ...RIGHT].forEach((x, i) => blot(x + STALL / 2 + (hash(i, 1) - .5) * .5, z0 + 2.2 + hash(i, 2), .24 + .3 * hash(i, 3), .3 + .3 * hash(i, 5), 0x4d4943, TOP + .017, i + 20));
   const PAINT = 0xd0c9b8, line = (x, z, u, v, n, i) => { for (let k = 0; k < n; k++) { const h = hash(i * 11 + k, 3), f = (t) => [x + (u - x) * t, z + (v - z) * t]; if (h > .12) strip(...f(k / n), ...f((k + 1) / n - (h > .75 ? .03 : 0)), h > .6 ? .11 : .09, tone(PAINT, .74 + .3 * h), TOP + .023); } };
   [...LEFT, LEFT[2] + STALL, ...RIGHT, RIGHT[2] + STALL].forEach((x, i) => line(x, z0 + .3, x, z0 + deep, 8, i));
