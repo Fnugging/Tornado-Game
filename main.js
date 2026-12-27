@@ -8589,6 +8589,11 @@ const VEHICLES = new Set(['tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'sem
 // Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
 // and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
 function strain(g, t, dt, need, dx, dz) {
+  if (st.lvl < PHYS.still[g.userData.type]) {
+    const u = g.userData;
+    if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; g.position.y = u.y0; u.shaking = false; }
+    return;
+  }
   const u = g.userData, d = Math.hypot(dx, dz) + 1e-6, k = clamp(1 - (need - st.lvl) / 2, 0.15, 1);
   const amp = 0.02 + 0.04 * k;
   if (!u.from || (u.run && !u.shaking)) u.from = { x: g.position.x, z: g.position.z };   // where it stood
