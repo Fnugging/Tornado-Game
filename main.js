@@ -8105,13 +8105,15 @@ optBtn.addEventListener('click', (e) => { if (e.detail === 0) setOptions(!optsOp
 $('optsClose').addEventListener('click', () => { setOptions(false); optBtn.focus(); });
 optsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 // The groove the storm digs as it goes: a shallow trough of dark earth between two low banks of clods, with fresh dirt still being
-// thrown out to the sides. It settles almost at once (life seconds), so it marks where the storm has just been without trailing after it, and never reaches TRAIL.squares ground squares back from the edge of the debris round its foot.
+// thrown out to the sides. Each patch of it settles in its own time where it lies,
+// so the old end breaks up into scuffs instead of following the storm like a tail.
 // It only scars soil: roads, lots, rails and water break it. One mesh for the groove, one for the clods.
 // wide: half its width, against the funnel's (never under min metres); bank: how high the banks stand, against that half width
+// life: seconds a patch lasts, give or take ragged of that, the last fade of them fading; squares: about the furthest back it reaches, in ground squares, however fast the storm
 // strong: how solid it is at its freshest; toss: the chance of a clod at each cut
-const TRAIL = { squares: 4, life: .55, strong: .55, wide: .8, min: .4, bank: .14, clods: 60, toss: .45 };
-const TRAIL_CUTS = 90, TRAIL_ACROSS = [-1.5, -1.05, -.68, -.3, .3, .68, 1.05, 1.5], TRAIL_RISE = [-.1, .6, 1, 0, 0, 1, .6, -.1];   // the groove's cross-section
-const trailPts = [], trailClods = [], trailGeo = new THREE.BufferGeometry(), trailAt = { x: 0, z: 0, s: 0, n: 0 };
+const TRAIL = { squares: 11, life: 2.2, ragged: .5, fade: 1.1, strong: .55, wide: .8, min: .4, bank: .14, clods: 90, toss: .45, clodLife: 1.3 };
+const TRAIL_CUTS = 140, TRAIL_ACROSS = [-1.5, -1.05, -.68, -.3, .3, .68, 1.05, 1.5], TRAIL_RISE = [-.1, .6, 1, 0, 0, 1, .6, -.1];   // the groove's cross-section
+const trailPts = [], trailClods = [], trailGeo = new THREE.BufferGeometry(), trailAt = { n: 0 };
 {
   const A = TRAIL_ACROSS.length, idx = [];
   trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_CUTS * A * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -8129,16 +8131,19 @@ const _tc = new THREE.Color(), _soil = new THREE.Color(0x4a3322), _bank = new TH
 const soilAt = (x, z) => !(seaDepth(x, z) > 0 || land.lakeY(x, z) > land.surfaceY(x, z) || roadDist(x, z) < ROAD_HALF + .3 || railDist(x, z) < 2 || pavedAt(x, z) || ponds.some((o) => inPond(o, x, z, .4)));
 function clearTrail() { trailPts.length = trailClods.length = 0; trailMesh.visible = false; clodMesh.count = 0; }
 // one cut across the groove, square to the way the storm was heading
-function trailCut(x, z, dx, dz, w) {
-  const n = trailAt.n++, r = seeded(n * 7919 + 11), dug = soilAt(x, z), P = [], C = [];
+const patchy = (n, k) => { const i = Math.floor(n), f = n - i, h = (m) => seeded(m * 131 + k * 977 + 5)(); return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };   // 0 to 1, wandering along the groove
+function trailCut(x, z, dx, dz, w, life = TRAIL.life) {
+  const n = trailAt.n++, r = seeded(n * 7919 + 11), dug = soilAt(x, z), P = [], C = [], L = [];
   dugColour(x, z, _tc);
   TRAIL_ACROSS.forEach((a, j) => {
     const edge = j > 1 && j < 6 ? .1 : .3, o = w * (a + (r() - .5) * edge), X = x - dz * o, Z = z + dx * o, k = TRAIL_RISE[j];
     P.push([X, land.surfaceY(X, Z) + (k > 0 ? w * TRAIL.bank * k * (.55 + .8 * r()) + .05 : k < 0 ? -.03 : .05), Z]);
     const c = _tc.clone().lerp(k === 0 ? _soil : _bank, k === 0 ? .82 : k > .9 ? .6 : k > 0 ? .5 : .15).multiplyScalar(.88 + .24 * r());
     C.push([c.r, c.g, c.b]);
+    const m = .55 * patchy(n / 3.5, j < 4 ? 1 : 2) + .45 * r();   // the banks go before the groove
+    L.push(life * (1 + TRAIL.ragged * (m * 2 - 1)) * (k === 0 ? 1 : .8));
   });
-  return { x, z, s: trailAt.s, t: 0, w, dug, P, C };
+  return { x, z, t: 0, w, dug, P, C, L, end: Math.max(...L) };
 }
 function throwClod(q, dx, dz) {
   const side = Math.random() < .5 ? -1 : 1, w = q.w, X = q.x, Z = q.z, out = (.9 + Math.random() * 1.1) * Math.sqrt(w), c = q.C[Math.random() < .4 ? 3 : 1];
@@ -8149,38 +8154,38 @@ function throwClod(q, dx, dz) {
 function updateTrail(dt) {
   if (!started) { if (trailPts.length || clodMesh.count) clearTrail(); return; }
   const x = st.p.x, z = st.p.z, w = Math.max(TRAIL.min, funnelR(0) * TRAIL.wide), last = trailPts[trailPts.length - 1];
-  const foot = DUST_OUT * W, full = foot + TRAIL.squares * CELL, gap = Math.max(.45, w * .4, (full + 3) / (TRAIL_CUTS - 6));
+  const foot = DUST_OUT * W, full = foot + TRAIL.squares * CELL * (1 + TRAIL.ragged), speed = Math.max(1, Math.hypot(st.v.x, st.v.z)), life = Math.min(TRAIL.life, TRAIL.squares * CELL / speed) + Math.min(1, foot / speed), gap = Math.max(.45, w * .4, (full + 3) / (TRAIL_CUTS - 6));
   if (!last || Math.hypot(x - last.x, z - last.z) > 25) {   // a fresh start, or it was put somewhere else
     clearTrail(); trailPts.push(trailCut(x, z, 0, 1, w)); return;
   }
   // cuts at even steps along the way it came
   const D0 = Math.hypot(x - last.x, z - last.z), dx = (x - last.x) / (D0 || 1), dz = (z - last.z) / (D0 || 1);
   for (let d = gap; d <= D0; d += gap) {
-    trailAt.s += gap;
     const prev = trailPts[trailPts.length - 2], bx = prev ? last.x - prev.x : dx, bz = prev ? last.z - prev.z : dz, bl = Math.hypot(bx, bz) || 1;
     let hx = dx + bx / bl * .6, hz = dz + bz / bl * .6; const hl = Math.hypot(hx, hz);   // turning gently from one heading to the next
     if (hl < .3) { hx = dx; hz = dz; } else { hx /= hl; hz /= hl; }
-    const q = trailCut(last.x + dx * d, last.z + dz * d, hx, hz, w); trailPts.push(q);
+    const q = trailCut(last.x + dx * d, last.z + dz * d, hx, hz, w, life); trailPts.push(q);
     if (q.dug && Math.random() < TRAIL.toss) throwClod(q, hx, hz);
   }
-  const tip = trailPts[trailPts.length - 1], head = tip.s + Math.hypot(x - tip.x, z - tip.z);   // how far the storm has come in all
+  const tip = trailPts[trailPts.length - 1];
   for (const q of trailPts) q.t += dt;
-  while (trailPts.length > TRAIL_CUTS || (trailPts.length > 2 && (head - trailPts[1].s > full || trailPts[1].t > TRAIL.life))) trailPts.shift();
-  const fade = (q) => TRAIL.strong * Math.min(clamp(1 - q.t / TRAIL.life, 0, 1) ** 1.3, clamp((full - (head - q.s)) / (TRAIL.squares * CELL), 0, 1));
+  while (trailPts.length > TRAIL_CUTS - 1 || (trailPts.length > 2 && trailPts[0].t > trailPts[0].end && trailPts[1].t > trailPts[1].end)) trailPts.shift();
+  const lift = land.surfaceY(x, z) - land.surfaceY(tip.x, tip.z), live = { ...tip, P: tip.P.map((p) => [p[0] + x - tip.x, p[1] + lift, p[2] + z - tip.z]) };   // it always starts right under the funnel
+  const cuts = [...trailPts, live];
   const P = trailGeo.attributes.position, C = trailGeo.attributes.color, A = TRAIL_ACROSS.length;
-  trailPts.forEach((q, i) => {
-    const near = q.dug && (trailPts[i - 1]?.dug ?? true) && (trailPts[i + 1]?.dug ?? true), k = near ? fade(q) : 0;
+  cuts.forEach((q, i) => {
+    const near = q.dug && (cuts[i - 1]?.dug ?? true) && (cuts[i + 1]?.dug ?? true);
     for (let j = 0; j < A; j++) {
       const v = i * A + j, p = q.P[j], c = q.C[j];
-      P.setXYZ(v, p[0], p[1], p[2]); C.setXYZW(v, c[0], c[1], c[2], j === 0 || j === A - 1 ? 0 : k);
+      P.setXYZ(v, p[0], p[1], p[2]); C.setXYZW(v, c[0], c[1], c[2], !near || j === 0 || j === A - 1 ? 0 : TRAIL.strong * clamp((q.L[j] - q.t) / Math.min(TRAIL.fade, q.L[j] * .6), 0, 1));
     }
   });
-  trailMesh.visible = trailPts.length > 1; trailGeo.setDrawRange(0, Math.max(0, trailPts.length - 1) * (A - 1) * 6);
+  trailMesh.visible = true; trailGeo.setDrawRange(0, (cuts.length - 1) * (A - 1) * 6);
   P.needsUpdate = C.needsUpdate = true;
-  // the clods: up and out, down on the banks, then gone with the groove
+  // the clods: up and out, down on the banks, then gone
   let n = 0;
   for (let i = trailClods.length - 1; i >= 0; i--) {
-    const c = trailClods[i], k = clamp((TRAIL.life * 1.6 - (c.t += dt)) / (TRAIL.life * .5), 0, 1);
+    const c = trailClods[i], k = clamp((TRAIL.clodLife - (c.t += dt)) / .4, 0, 1);
     if (k <= 0) { trailClods.splice(i, 1); continue; }
     if (!c.down) {
       c.vy -= 14 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.a += c.spin * dt;
