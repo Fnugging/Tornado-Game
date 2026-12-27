@@ -767,7 +767,7 @@ export function buildLand(scene) {
     const ids=[k,k+n,k+1,k+n,k+n+1,k+1];
     const [norm,col,kinds]=s.before.get(first);
     const raised=ids.some(id=>hs[id]!==s.base[id]);
-    if(raised)changed.add(key(xs[i],zs[j]));
+    if(raised)for(let u=Math.floor(xs[i]/CELL);u*CELL<xs[i+1]-1e-6;u++)for(let v=Math.floor(zs[j]/CELL);v*CELL<zs[j+1]-1e-6;v++)changed.add(u*10000+v);   // (every square it covers: the far mountains' cells are bigger than one)
     for(let q=0;q<6;q++)p.setY(first+q,hs[ids[q]]);
     for(const t of [first,first+3]){
       if(raised){

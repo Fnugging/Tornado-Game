@@ -5,6 +5,7 @@ import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 import { greaseBucketGeometry } from './gasart.js';
 import * as FLAG from './flagpole.js';
+import { openLand } from './openland.js';
 import * as FENCE from './woodfence.js';
 import * as MOTEL from './motel.js';
 import * as DINER from './diner.js';
@@ -525,9 +526,9 @@ const EAST_X = LIMIT + EAST_EXTRA;   // the open ground now runs this far east (
 const HILL_MAX = 240, SEA_MAX = 85;   // metres into the hills / past the waterline the storm can never pass (the rock stops it first)
 const SEA_GRACE = 2, SEA_DRAIN = [1, 2, 4, 6];   // squares past the waterline before the sea drains growth; growth lost a second in each square after
 const lastFree = new THREE.Vector3();   // where the storm last stood off the rock
-const passable = (x, z) => hillDepth(x, z) <= HILL_MAX && rockAt(x, z) < 1 || inValley(x, z);
+const grassy = (x, z) => hillDepth(x, z) <= HILL_MAX && rockAt(x, z) < 1 || inValley(x, z), passable = (x, z) => grassy(x, z) || carved(x, z);   // (carved: valleys cut in the World Builder)
 let tuftMesh;   // grass tufts, kept so ponds can clear the ones under their water
-const land = buildLand(scene);
+const land = buildLand(scene), carved = openLand(land, grassy);
 buildRailway(scene);
 const crossing=makeCrossing(scene);   // the old line down the west side (railway.js)
 const highway=buildRoads(scene);     // the two-lane highways across the plains (roads.js)
@@ -9741,7 +9742,7 @@ function edges(dt, t) {
     }
     // right up against the rock, a gentle shove back downhill, and the climb is a little heavy going
     const rk = rockAt(p.x, p.z);
-    if (rk > 0.85 && !inValley(p.x, p.z)) {
+    if (rk > 0.85 && !inValley(p.x, p.z) && !carved(p.x, p.z)) {
       const g = slopeAt(p.x, p.z), l = Math.hypot(g.x, g.z) || 1;
       v.x -= (g.x / l) * 30 * smooth(rk, 0.85, 1) * dt; v.z -= (g.z / l) * 30 * smooth(rk, 0.85, 1) * dt;
     }
@@ -10294,7 +10295,7 @@ function resetAll() {
 }
 function teleport(x, z, yaw) {
   if (yaw !== undefined) camYaw = yaw;
-  if (!inValley(x, z)) { x = clamp(x, BOUNDS.x0, PLAINS.x1); z = clamp(z, BOUNDS.z0, SHORE_Z + SEA_MAX); }
+  if (!inValley(x, z) && !carved(x, z)) { x = clamp(x, BOUNDS.x0, PLAINS.x1); z = clamp(z, BOUNDS.z0, SHORE_Z + SEA_MAX); }
   st.p.set(x, 0, z);
   st.base = groundTop(x, z);
   st.v.set(0, 0, 0);
@@ -10827,4 +10828,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

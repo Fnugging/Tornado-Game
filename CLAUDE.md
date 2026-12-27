@@ -38,6 +38,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `sculpt.js`: what each World Builder terrain tool does to the ground (`world.js` digs with it, `editor.js` draws the tool pictures with it).
 - `world.js`: map layout: tiles, ground height, mountains, sea, ground colours (a new zone is one more `TILES` entry).
   `roads.js` and `railway.js`: the highway and the railway.
+- `openland.js`: valleys carved into the mountains in the World Builder, opened to the storm where they're gentle enough and join ground it can reach (`passable` in `main.js`).
 - `funnel.js`: what the tornado looks like: the twisting funnel, wisps, dust round its foot and storm cloud, all shaders (`SWIRL` and `LAYERS` at the top). It only draws: size, path and lean come from `funnelR` and `axisAt` in `main.js`, whose sums it repeats, so change both together.
 - `look.js`: the low-res render, 16-shade dither and lighting.
 - `gauge.js`: the Composition window's ring chart and the looping tornado clip in its middle.
