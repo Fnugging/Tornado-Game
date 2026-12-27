@@ -24,7 +24,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `stormchaser.js`: the Stormchaser, a van with a driver and a passenger filming from his window (where it drives is `updateChasers` and `moveChaser` in `main.js`).
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
   `ranger.js`: the Lonely Lookout, a friendly ranger up on the fire lookout, on a skeleton of her own (`updateKeepers` and `moveRanger` in `main.js`).
-- `sasquatch.js`: the Sasquatch, his shape and walk, on a long-armed skeleton of his own (a model only so far: nothing in the game places him yet).
+- `sasquatch.js`: the Sasquatch, his shape and walk, on a long-armed skeleton of his own (`updateGiant` and `moveGiant` in `main.js`: rare visits to the mountain woods).
 - `gasart.js`: the gas station's one-piece parts: the running hare logo and its signs, the neon OPEN sign, window bars, drums, stained awning (`gasstation.js` puts them together).
 - `motel.js`: the Green Dolphin Motel: the building, parking lot, vending machines, bench and parking stones, and where each goes (`LAYOUT`; `setOutSite()` in `main.js` puts them out), and its neon sign, a separate item.
 - `diner.js`: Bob's Good Grub, the diner across from the gas station: the building, its sign and its parking lot (`LAYOUT`, put out by `setOutSite()` in `main.js`). `drivewayRoute()` joins the lot to the nearest road within 45 m, in the game and in the World Builder (`joinRoad()` in `motel.js`, which the motel's lot uses too, from the `gates` in its `LAYOUT`). Its sign letters are Fling items of their own (`LETTERS`).

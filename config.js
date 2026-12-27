@@ -202,6 +202,14 @@ export const MINER = {
 // after he's walked off the map before he's back at the tunnel, and back: after the storm has had him, or something's hit him.
 export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stands: 5, again: 10, next: 20, back: 300, drawn: 190 };
 
+// The Sasquatch (sasquatch.js), no enemy, and rare: he turns up in the mountain woods, one place at a time, and is gone again. haunts: how many places he has, at most; apart: metres between
+// them; depth: how far into the hills they are at least, and trees: pines round each (within 16 m); steep: the steepest ground he'll walk. first, away: seconds before he first shows up, and
+// between visits; stay: seconds he stays; back: seconds before the next visit after the storm has had him. nearby: the chance he picks a place within `local` metres of the storm, if there is one.
+// walk: metres a second; roam: metres from the middle of the place he strolls; pause: seconds he stops between strolls. near: metres from the storm's edge at which he notices it; stares: seconds
+// he looks at it; stride, slip: how fast he makes off, and for how many seconds before he's vanished. hidden: metres from the camera beyond which he can come and go without being seen to.
+export const SASQUATCH = { haunts: 14, apart: 60, depth: 14, trees: 6, steep: .62, first: [45, 120], away: [60, 180], stay: [50, 110], back: 420, nearby: .6, local: 200,
+  walk: 1.5, roam: 13, pause: [3, 9], near: 26, stares: 1.6, stride: 4.2, slip: 6, hidden: 130, portrait: 6, drawn: 190 };
+
 // The Lonely Lookout (ranger.js), no enemy: she lives up on a fire lookout's deck, strolling round it, stopping to look about, and watching the storm through her
 // binoculars. walk: metres a second; pause: seconds between strolls, least and most; watch: metres from the storm at which she keeps her binoculars on it; portrait: ground
 // squares from it at which you're shown her portrait; reach: the storm level that can take her off the deck (1 = EF0; on the ground it's PHYS.lift.ranger); back: seconds before

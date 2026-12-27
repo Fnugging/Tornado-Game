@@ -9,7 +9,7 @@ import * as DINER from './diner.js';
 import * as LODGE from './lodge.js';
 const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge };   // (the gas station and the motel have files of their own)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, STORMCHASER, TNT, POND_SPEED } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -2734,7 +2734,9 @@ function placeBubbles() {
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 // The first time you pick up each kind of special item (SPECIAL_ITEMS) it's shown the same way, in hot pink.
 const SPECIAL_ITEMS = new Set(['camcorder']);
-const FRIENDS = { drifter: drifter.poseDrifter, ranger: ranger.poseRanger };   // people who mean no harm, and how each is posed
+const FRIENDS = { drifter: drifter.poseDrifter, ranger: ranger.poseRanger, sasquatch: sasquatch.poseSasquatch };   // people who mean no harm, and how each is posed
+const between2 = ([a, b]) => a + Math.random() * (b - a);
+const giant = { g: null, wait: between2(SASQUATCH.first), n: 0, haunts: null, last: null };   // the Sasquatch, seconds till he shows up, how many visits so far, and the places he has (updateGiant)
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const chaser = { g: null, wait: STORMCHASER.first, n: 0, warm: 0, footage: 0 };   // the Stormchasers' van, seconds till the next, how many so far, how much of it is built, and the seconds of footage it has (updateChasers)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
@@ -2784,7 +2786,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { keepers.clear(); hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = tails.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { keepers.clear(); hitcher.g = null; hitcher.wait = 1; giant.g = giant.haunts = giant.last = null; giant.wait = between2(SASQUATCH.first); chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = tails.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -9064,6 +9066,7 @@ function smash(m, u) {
       hits++;
       continue;
     }
+    if (ou.type === 'sasquatch') spook(o);
     if (ou.large && !FRAGILE.has(ou.type)) continue;
     if (!wide && L < 2 * weightOf(ou.type) + 0.3) {   // too light a hit to smash it (a hurl smashes all of them)...
       if (!GUARDS[ou.type] || d > R) continue;
@@ -9356,6 +9359,120 @@ function moveRanger(g, u, dt, t) {
   ranger.poseRanger(g, u, { t, moving: u.move, looking: u.look, up: u.up });
 }
 
+// ---------- The Sasquatch: now and then, somewhere in the mountain woods (his shape and walk: sasquatch.js; numbers: SASQUATCH in config.js) ----------
+// Every so often he's there among the trees of one of his haunts: he strolls about, stops and looks round, and after a while he isn't there any more.
+// He comes and goes only where you can't see it happen. When the storm comes near, or something thrown hits him, he stares at it a moment, strides off,
+// and slips away behind a puff of dust. One set down anywhere else (World Builder, dev menu) has no `haunt`: he stands there looking about.
+const pineAbout = (pines, x, z, r) => pines.filter((o) => Math.hypot(o.position.x - x, o.position.z - z) < r).length;
+const steep = (x, z) => { const s = slopeAt(x, z, _g2); return Math.hypot(s.x, s.z); };
+const TAU2 = Math.PI * 2, _g2 = { x: 0, z: 0 }, _seen = new THREE.Vector3();
+// his haunts: clearings in the thick of the woods up in the foothills, well apart, away from the mines and buildings and off the rock
+function findHaunts() {
+  const out = [], pines = things.filter((o) => o.userData.type === 'pine' && hillDepth(o.position.x, o.position.z) > SASQUATCH.depth), shut = D.structures.map((S) => S.center);
+  const rnd = seeded(40417), order = pines.map((o) => [rnd(), o]).sort((a, b) => a[0] - b[0]);
+  for (const [, o] of order) {
+    if (out.length >= SASQUATCH.haunts) break;
+    const { x, z } = o.position;
+    if (out.some((h) => Math.hypot(h.x - x, h.z - z) < SASQUATCH.apart) || shut.some((c) => Math.hypot(c.x - x, c.z - z) < 28) || pineAbout(pines, x, z, 16) < SASQUATCH.trees) continue;
+    const spot = openSpot({ x, z }, 9);
+    if (spot) out.push(spot);
+  }
+  return out;
+}
+// somewhere within r of here with room for him to stand, on ground he can walk
+function openSpot(c, r) {
+  for (let i = 0; i < 24; i++) {
+    const a = i * 2.4, d = r * Math.sqrt((i + 1) / 24), x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
+    if (freeFor(x, z, giantWay(x, z, 6)) && steep(x, z) < SASQUATCH.steep) return { x, z };
+  }
+  return null;
+}
+const giantWay = (x, z, r) => things.filter((o) => { const u = o.userData; return u.r >= .3 && !MOVERS.has(u.type) && Math.hypot(o.position.x - x, o.position.z - z) < r + u.r; });
+const freeFor = (x, z, list) => hillDepth(x, z) > 0 && !(seaDepth(x, z) > 0) && !list.some((o) => o.parent && Math.hypot(o.position.x - x, o.position.z - z) < (o.userData.type === 'pine' ? .55 : o.userData.r) + .5) && !D.blocks(_sv2.set(x, Math.max(0, heightAt(x, z)) + 1.2, z), .5);
+// could you see him if he stood here?
+function inSight(x, z) {
+  const y = Math.max(0, heightAt(x, z)) + 1.4, far = Math.hypot(x - camera.position.x, z - camera.position.z);
+  if (far > SASQUATCH.hidden) return false;
+  _seen.set(x, y, z).project(camera);
+  return _seen.z < 1 && Math.abs(_seen.x) < 1.12 && Math.abs(_seen.y) < 1.2;
+}
+function updateGiant(dt) {
+  if (!started) return;
+  const g = giant.g;
+  if (g && !things.includes(g)) { giant.g = null; giant.wait = SASQUATCH.back; }   // the storm has him
+  else if (g) {
+    const u = g.userData, way = u.haunt;
+    way.stay -= dt;
+    const flown = u.flee > 0 && (u.flee -= dt) <= 0;
+    if (flown || way.stay < 0 && !inSight(g.position.x, g.position.z)) {
+      if (flown && inSight(g.position.x, g.position.z)) D.fx('dust', _sv2.copy(g.position).setY(g.position.y + 1), 8);
+      things.splice(things.indexOf(g), 1); dropMesh(g); giant.g = null; giant.wait = between2(SASQUATCH.away);
+    }
+    return;
+  }
+  if ((giant.wait -= dt) > 0) return;
+  giant.wait = 2;   // (try again shortly if nowhere suits)
+  giant.haunts ??= findHaunts();
+  const gap = (h) => Math.hypot(h.x - st.p.x, h.z - st.p.z) - W * 1.3;
+  let can = giant.haunts.filter((h) => h !== giant.last && gap(h) > SASQUATCH.near + 15 && !inSight(h.x, h.z));
+  const by = can.filter((h) => gap(h) < SASQUATCH.local);
+  if (by.length && Math.random() < SASQUATCH.nearby) can = by;
+  if (!can.length) return;
+  const h = can[Math.floor(Math.random() * can.length)], at = openSpot(h, 4) ?? h, keep = seed, m = giant.g = spawn('sasquatch', at.x, at.z, 0);
+  seed = keep; placed.pop();
+  giant.last = h;
+  m.rotation.y = Math.random() * TAU2;
+  m.userData.mapId = 'sasquatch' + (++giant.n);
+  m.userData.haunt = { x: h.x, z: h.z, stay: between2(SASQUATCH.stay), to: null, wait: 2 };
+}
+// something's hit him
+function spook(o) { const u = o.userData; if (u.haunt && !u.flee) { u.flee = SASQUATCH.slip; u.stare = 0; } }
+function moveGiant(g, u, dt, t) {
+  const p = g.position, way = u.haunt, far = Math.hypot(st.p.x - p.x, st.p.z - p.z) - W * 1.3, storm = Math.atan2(p.z - st.p.z, st.p.x - p.x);
+  u.skin ??= BASE.sasquatch.userData.skin;
+  if (started && far <= SASQUATCH.portrait * CELL) meet('sasquatch');
+  let top = 0, want = g.rotation.y, look = 0;
+  if (way) {
+    if (started && !u.flee && far < SASQUATCH.near) { u.flee = SASQUATCH.slip + SASQUATCH.stares; u.stare = SASQUATCH.stares; }
+    if (u.stare > 0) { u.stare -= dt; want = storm; }
+    else if (u.flee > 0) { top = SASQUATCH.stride; want = storm + Math.PI; }
+    else if (way.to) {
+      const dx = way.to.x - p.x, dz = way.to.z - p.z;
+      if (Math.hypot(dx, dz) < .8 || (way.give -= dt) < 0) { way.to = null; way.wait = between2(SASQUATCH.pause); }
+      else { top = SASQUATCH.walk; want = Math.atan2(-dz, dx); }
+    } else if ((way.wait -= dt) <= 0) {
+      const a = Math.random() * TAU2, d = SASQUATCH.roam * Math.sqrt(Math.random()), x = way.x + Math.cos(a) * d, z = way.z + Math.sin(a) * d;
+      if (steep(x, z) < SASQUATCH.steep && freeFor(x, z, giantWay(x, z, 1))) { way.to = { x, z }; way.give = 25; } else way.wait = .3;
+    } else look = Math.sin(t * .9) * .75;
+    if (top) {   // round the trees and rocks, and not up a cliff
+      if ((u.think = (u.think ?? 0) - dt) <= 0) {
+        u.think = .2; u.solid = giantWay(p.x, p.z, 5);
+        let best = -9; u.aim = want;
+        for (let i = 0; i < 20; i++) {
+          const a = want + i * Math.PI / 10, c = Math.cos(a), s = -Math.sin(a), ok = [.9, 1.9].filter((d) => freeFor(p.x + c * d, p.z + s * d, u.solid)).length;
+          const k = Math.cos(a - want) + .3 * Math.cos(a - g.rotation.y) + ok * 1.6 - 2 * Math.max(0, steep(p.x + c * 1.5, p.z + s * 1.5) - SASQUATCH.steep);
+          if (k > best) { best = k; u.aim = a; }
+        }
+      }
+      want = u.aim;
+    }
+  } else look = Math.sin(t * .9) * .75;
+  const off = angleTo(g.rotation.y, want);
+  g.rotation.y += clamp(off, -2.6 * dt, 2.6 * dt);
+  u.speed = (u.speed ?? 0) + (top * Math.max(0, Math.cos(off)) ** 2 - (u.speed ?? 0)) * (1 - Math.exp(-4 * dt));
+  if (u.speed < .03) u.speed = 0;
+  if (u.speed) {
+    const x = p.x + Math.cos(g.rotation.y) * u.speed * dt, z = p.z - Math.sin(g.rotation.y) * u.speed * dt;
+    if (freeFor(x, z, u.solid ?? []) || !freeFor(p.x, p.z, u.solid ?? [])) { p.x = x; p.z = z; u.ph += u.speed * dt / sasquatch.STRIDE; } else u.speed = 0;
+    p.y = u.y0 = Math.max(0, heightAt(p.x, p.z));
+  }
+  u.move = (u.move ?? 0) + (Math.min(1, u.speed / SASQUATCH.walk) - (u.move ?? 0)) * (1 - Math.exp(-5 * dt));
+  u.gaze = (u.gaze ?? 0) + (look - (u.gaze ?? 0)) * (1 - Math.exp(-4 * dt));
+  const away = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+  if (away > SASQUATCH.drawn || away > SASQUATCH.drawn * .4 && (u.skip = !u.skip)) return;   // too far off to see him move, or to see every frame of it
+  sasquatch.poseSasquatch(g, u, { t, moving: u.move, look: u.gaze });
+}
+
 // ---------- The Dusty Drifter: a hitchhiker (his shape and moves: drifter.js; numbers: DRIFTER in config.js) ----------
 // He comes out of the tunnel and walks east along the right-hand shoulder, `way.s` metres up the road and `way.off` out from its
 // middle, waits for trains, stands with his thumb out just before the gas station, then goes on to the edge of the map; a while
@@ -9630,7 +9747,7 @@ function edges(dt, t) {
 }
 let cullAt = 0;
 const SPRAY = new THREE.Color(0xe4ecee), SPOUT = new THREE.Color(0x92a4b0);
-const MOVERS = new Set(['coyote', 'bear', 'drifter', 'ranger', ...Object.keys(GUARDS)]);   // who moves about by themselves (with the cattle: u.cow)
+const MOVERS = new Set(['coyote', 'bear', 'drifter', 'ranger', 'sasquatch', ...Object.keys(GUARDS)]);   // who moves about by themselves (with the cattle: u.cow)
 let lazyTurn = 0, lazyNext = 0;
 function step(dt, t) {
   const dt0 = dt;
@@ -9696,6 +9813,7 @@ function step(dt, t) {
     if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.type === 'drifter') { moveDrifter(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
     if (u.type === 'ranger') { moveRanger(g, u, dt, t); if (u.post ? st.lvl < RANGER.reach : liftLevel(u.type) > st.lvl) continue; }   // (up on the lookout she's out of a small storm's reach)
+    if (u.type === 'sasquatch') { moveGiant(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
     if (u.type === 'stormchaser') moveChaser(g, u, dt, t);
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
@@ -9772,6 +9890,7 @@ function step(dt, t) {
   signal(crossing,train,dt,g=>things.includes(g));
   updateTraffic(dt);
   updateHitcher(dt);
+  updateGiant(dt);
   updateKeepers(dt);
   updateChasers(dt);
   updateTossed(dt);
@@ -10238,7 +10357,7 @@ function modelRig(id, opt = {}) {
   if (kind !== 'thing' || !T) return null;
   const { parts } = modelBuild(id, opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
-  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name] && !FRIENDS[name] && name !== 'sasquatch') return null;
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name] && !FRIENDS[name]) return null;
   const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
   if (name === 'stormchaser') {   // driving along with the storm going by on the passenger's side
     const joints = hinge(m, parts, T.pivots), men = manVan(joints);
@@ -10665,4 +10784,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
