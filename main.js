@@ -3006,7 +3006,7 @@ const TYPES = {
   // with the price dial, a glass globe on top, the hose hanging in a loop to the nozzle in its holster on the side.
   // Faded paint, rusted through low down. Three paint looks (variant).
   gaspump: { req: 0, gain: 3, r: 0.6, large: true, noSpawn: true, build: ({ variant } = {}) => {
-    const look = variant ?? LOOKS.gaspump++ % 3, paint = [GAS.PAINT.red,GAS.PAINT.blue,0x9e8053][look];
+    const look = variant ?? LOOKS.gaspump++ % 3, paint = [GAS.PAINT.red,GAS.PAINT.blue,GAS.PAINT.bronze][look];
     const chrome = 0x99978c, ivory = 0xe0d4b7, iron = 0x363730, V = (x,y,z) => new THREE.Vector3(x,y,z);
     const parts = [
       P('box',iron,0,.062,0,.696,.124,.55),
@@ -9872,7 +9872,7 @@ const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', lookout: '#df533b', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
   windmill: '#756e60', derrick: '#2a2420', pumpjack: '#2a2420',
-  gasstore: '#7d97a8', gascanopy: '#8a8c88', gassign: '#a8322a', motel: '#e6b3b0', motelsign: '#2fae5c', diner: '#d9742f', lodge: '#8a3f2a',
+  gasstore: '#9e8053', gascanopy: '#8a8c88', gassign: '#a8322a', motel: '#e6b3b0', motelsign: '#2fae5c', diner: '#d9742f', lodge: '#8a3f2a',
 };
 let mmT = 0;
 const MM_RAIL = railPath(6);   // the railway, for the map
