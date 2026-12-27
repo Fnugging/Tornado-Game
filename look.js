@@ -200,7 +200,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
       // highlights roll off softly instead of clipping flat (the mid-tones are left as they were)
       vec3 shoulder(vec3 c) { vec3 k = max(c - 0.78, 0.); return min(c, 0.78) + 0.22 * (1. - exp(-k / 0.22)); }
       void main(){
-        vec3 c = max(texture2D(tex, vUv).rgb, 0.);
+        vec4 shot = texture2D(tex, vUv); vec3 c = max(shot.rgb, 0.);
+        float clear = clamp(shot.a, 0., 1.);   // less than 1 behind the tornado's dust (funnel.js): what's drawn from depth mustn't show through it
         if (enh > .5) {
           vec2 px = 1. / res;
           float d = texture2D(tDepth, vUv).r;
@@ -213,12 +214,12 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
               float ww = step(abs(linZ(vUv + o) - z), z * 0.03 + 0.15);
               s += texture2D(tAO, vUv + o).r * ww; w += ww;
             }
-            c *= mix(1., s / max(w, 1.), aoAmt);
+            c *= mix(1., s / max(w, 1.), aoAmt * clear);
             // aerial perspective: further off, paler, cooler, less saturated
-            float f = smoothstep(camD * 1.5, camD * 7., z);
+            float f = smoothstep(camD * 1.5, camD * 7., z) * clear;
             // a thin dark line round anything standing in front of something much further away (up close only)
             float zf = max(max(linZ(vUv + vec2(px.x, 0.)), linZ(vUv - vec2(px.x, 0.))), max(linZ(vUv + vec2(0., px.y)), linZ(vUv - vec2(0., px.y))));
-            c *= 1. - 0.2 * smoothstep(0.1, 0.25, (zf - z) / z) * (1. - f);
+            c *= 1. - 0.2 * smoothstep(0.1, 0.25, (zf - z) / z) * (1. - f) * clear;
             float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
             c = mix(c, mix(vec3(l), c, 0.6) * vec3(0.94, 0.98, 1.05) + vec3(0.03, 0.035, 0.045), f * 0.28);
           }

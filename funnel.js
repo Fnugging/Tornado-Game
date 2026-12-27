@@ -9,13 +9,15 @@ export const SWIRL = {
   spin: 1,          // how fast it all turns
   pitch: .42,       // how steeply the ropes climb (rise over run)
   ropes: .13,       // how far the ropes stand out from the core, against its radius
-  wisps: 190, skirt: 170, grit: 130, puffs: 90, cloud: 230,   // how many of each
+  wisps: 190, more: 260, skirt: 170, grit: 130, puffs: 90, cloud: 340,   // how many of each (more: extra wisps that fill in a storm from EF1 up)
   reach: 2.25,      // how far out the dust round the foot goes, in funnel widths
 };
 // layers: radius against the funnel's, strands wound round it, turning speed, how solid (small storm, big storm), how torn (small, big)
 const LAYERS = [
   { rad: .78, strands: 3, speed: 1, solid: [.88, 1], torn: [.26, -.25], amp: 1, core: true },
+  { rad: .88, strands: 7, speed: 1.12, solid: [0, .9], torn: [.55, .34], amp: 1, big: true },   // (these two only fill in a storm from EF1 up)
   { rad: 1.0, strands: 4, speed: 1.3, solid: [.72, .8], torn: [.42, .42], amp: 1.3 },
+  { rad: 1.09, strands: 6, speed: .95, solid: [0, .7], torn: [.6, .44], amp: 1.5, big: true },
   { rad: 1.2, strands: 5, speed: .85, solid: [.5, .5], torn: [.54, .57], amp: 1.8 },
 ];
 
@@ -75,9 +77,11 @@ const SHELL_F = `
   ${LIGHT}
   void main() {
     vec2 q = vec2(vA, vA * uStrands + vC);
+    float fill = smoothstep(.25, .8, uK);
     float e = .035, broad = texture2D(uTex, q).r, fine = texture2D(uTex, vec2(q.x * 2., q.y * 2.) + .37).g;
     float slope = texture2D(uTex, q + vec2(0., e)).r - texture2D(uTex, q - vec2(0., e)).r;   // which way the rope's side faces
     float rope = broad * .68 + fine * .32;
+    rope = mix(rope, rope * .72 + texture2D(uTex, vec2(q.x * 5., q.y * 4.) + .61).g * .28, fill);   // finer threads between the ropes of a big storm
     vec3 V = normalize(cameraPosition - vX), N = normalize(vN); if (dot(N, V) < 0.) N = -N;
     float face = dot(N, V);
     N = normalize(N - vUp * slope * 3.2);
@@ -88,7 +92,7 @@ const SHELL_F = `
     if (uCore > .5 && uK > .6) { if (a < .4) discard; a = 1.; }
     if (a < .02) discard;
     vec3 c = mix(uTint, uDust, (1. - smoothstep(0., .22, vH)) * .55);   // dust drawn in at the foot
-    c = lit(c, N, .35) * mix(.5, 1.3, smoothstep(.2, .8, rope));
+    c = lit(c, N, .35) * mix(mix(.5, .58, fill), mix(1.3, 1.34, fill), smoothstep(.25, .75, rope));
     gl_FragColor = vec4(fogged(c, vZ), a);
   }`;
 // the same funnel for the sun's shadow
@@ -115,7 +119,8 @@ const WISP_V = AIR + `
     float w = aB.y * uW * mix(1. + 2.2 * h * (.35 + uK), 1. - .4 * h, low);
     vX = p + side * position.y * w;
     vQ = position.xy; vTone = aB.z; vKind = kind;
-    vF = mix(smoothstep(0., .08, h) * (1. - smoothstep(mix(.45, .8, uK), 1., h)), (1. - h) * smoothstep(0., .06, h), low);
+    float extra = kind > .1 && kind < .4 ? smoothstep(.25, .8, uK) : 1.;
+    vF = extra * mix(smoothstep(0., .08, h) * (1. - smoothstep(mix(.45, .8, uK), 1., h)), (1. - h) * smoothstep(0., .06, h), low);
     vec4 m = viewMatrix * vec4(vX, 1.); vZ = -m.z; gl_Position = projectionMatrix * m;
   }`;
 const WISP_F = `
@@ -156,7 +161,7 @@ const PUFF_F = `
 
 // the storm cloud: billows heaped over the funnel's rim, going round with it, slower the further out. They swell as the storm grows into it
 const CLOUD_V = AIR + `
-  uniform float uKc; attribute vec4 aA, aB; varying vec2 vQ; varying float vTone, vZ, vS, vY; varying vec3 vR, vU, vF;
+  uniform float uKc; attribute vec4 aA, aB; varying vec2 vQ; varying float vTone, vZ, vS, vY, vK; varying vec3 vR, vU, vF;
   void main() {
     float rim = R(1.), wide = max(rim * 1.05, uW * 8.2 * (.4 + .6 * uKc)), k = aA.w, r = wide * k;
     float a = aA.x + uSpin * .3 / (.6 + 2.2 * k), size = uW * aB.y * (.55 + .45 * uKc) * smoothstep(0., .25, uKc - aB.x * .55);   // (they gather one after another)
@@ -164,18 +169,19 @@ const CLOUD_V = AIR + `
     vec3 c = axis(1.) + vec3(cos(a) * r, y * uW * mix(.4, 1., uKc), sin(a) * r);
     vR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vF = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
     vec4 m = viewMatrix * vec4(c, 1.); m.xy += position.xy * vec2(1.25, .72) * size; vZ = -m.z;
-    vQ = position.xy; vTone = aB.z; vS = aB.x; vY = aA.y; gl_Position = projectionMatrix * m;
+    vQ = position.xy; vTone = aB.z; vS = aB.x; vY = aA.y; vK = k; gl_Position = projectionMatrix * m;
   }`;
 const CLOUD_F = `
   uniform sampler2D uTex; uniform float uSpin; uniform vec3 uCloud;
-  varying vec2 vQ; varying float vTone, vZ, vS, vY; varying vec3 vR, vU, vF;
+  varying vec2 vQ; varying float vTone, vZ, vS, vY, vK; varying vec3 vR, vU, vF;
   ${LIGHT}
   void main() {
     vec2 q = vQ * vec2(.3, .2) + vec2(vS + uSpin * .004, vS * 2.3);
     float n = texture2D(uTex, q).r, d = length(vQ);
-    if (d + (.5 - n) * .56 > .72) discard;
+    float wisp = texture2D(uTex, q * 3. + .3).g, a = smoothstep(1., .3, d + (.5 - n) * .7 + (.5 - wisp) * .35) * smoothstep(1., .8, d) * mix(.72, .42, vK * vK);   // soft and torn at the edges, thinner towards the rim
+    if (a < .02) discard;
     vec3 N = normalize(vR * vQ.x + vU * (vQ.y + (n - .5) * .9) + vF * sqrt(max(.05, 1. - d * d)));
-    gl_FragColor = vec4(fogged(lit(uCloud * vTone, N, .5) * mix(.7, 1.25, clamp(vY * .7 + n * .6, 0., 1.)), vZ), 1.);
+    gl_FragColor = vec4(fogged(lit(uCloud * vTone, N, .5) * mix(.72, 1.2, clamp(vY * .7 + n * .6, 0., 1.)), vZ), a);
   }`;
 
 export function createFunnel(scene, { sunDir, sun, hemi }) {
@@ -184,18 +190,19 @@ export function createFunnel(scene, { sunDir, sun, hemi }) {
   const U = {
     uT: { value: 0 }, uW: { value: 1 }, uH: { value: 1 }, uK: { value: 0 }, uWob: { value: .06 }, uSpin: { value: 0 }, uRise: { value: 0 }, uPitch: { value: SWIRL.pitch },
     uP: { value: new THREE.Vector3() }, uLean: { value: new THREE.Vector2() }, uSlope: { value: new THREE.Vector2() }, uTex: { value: noiseTile() },
-    uTint: { value: new THREE.Color() }, uDust: { value: new THREE.Color() }, uCloud: { value: new THREE.Color(0x4a4458) }, uOp: { value: 1 }, uWet: { value: 0 }, uKc: { value: 0 }, uReach: { value: SWIRL.reach },
+    uTint: { value: new THREE.Color() }, uDust: { value: new THREE.Color() }, uCloud: { value: new THREE.Color(0x9a9794) }, uOp: { value: 1 }, uWet: { value: 0 }, uKc: { value: 0 }, uReach: { value: SWIRL.reach },
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uEarth: { value: new THREE.Color() },
     fogColor: { value: scene.fog.color }, fogNear: { value: 1 }, fogFar: { value: 2 },
   };
-  const material = (vertexShader, fragmentShader, own = {}, opt = {}) => new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...opt });
+  const material = (vertexShader, fragmentShader, own = {}, opt = {}) => new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, ...opt });
   const group = new THREE.Group(), put = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.raycast = () => {}; group.add(m); return m; };
   const sheet = (nx, ny) => { const g = new THREE.PlaneGeometry(1, 1, nx, ny); g.translate(.5, .5, 0); return g; };
 
   const wall = sheet(56, 60);
   const shells = LAYERS.map((l, i) => {
     const own = { uRad: { value: l.rad }, uStrands: { value: l.strands }, uSpeed: { value: l.speed }, uAmp: { value: SWIRL.ropes * l.amp }, uSeed: { value: i * .37 }, uSolid: { value: 1 }, uTorn: { value: 0 }, uCore: { value: l.core ? 1 : 0 } };
-    const m = put(wall, material(SHELL_V, SHELL_F, own, { forceSinglePass: !!l.core }), -.8 + i * .1);
+    const m = put(wall, material(SHELL_V, SHELL_F, own, { forceSinglePass: !!l.core }), -.8 + i * .07);
     if (l.core) m.customDepthMaterial = new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: SHELL_V, fragmentShader: SHADE_F, side: THREE.DoubleSide });
     return { l, own, m };
   });
@@ -207,12 +214,13 @@ export function createFunnel(scene, { sunDir, sun, hemi }) {
   const strip = new THREE.PlaneGeometry(1, 2, 10, 2); strip.translate(.5, 0, 0);
   const list = [];
   for (let i = 0; i < SWIRL.wisps; i++) list.push([rnd() * 6.283, rnd(), rr(.8, 1.3), rnd(), rr(.7, 2.1), rr(.035, .1), rr(.6, 1.25), 0]);
+  for (let i = 0; i < SWIRL.more; i++) list.push([rnd() * 6.283, rnd(), rr(.75, 1.25), rnd() * .75, rr(.9, 2.3), rr(.045, .12), rr(.6, 1.35), .25]);
   for (let i = 0; i < SWIRL.skirt; i++) list.push([rnd() * 6.283, rnd(), rr(.6, 1.4), rnd(), rr(.5, 1.5), rr(.05, .14), rr(.7, 1.15), 1]);
   for (let i = 0; i < SWIRL.grit; i++) list.push([rnd() * 6.283, rnd(), rr(.7, 1.4), rnd(), rr(.05, .13), rr(.025, .055), rr(.3, .6), 2]);
   const quad = new THREE.PlaneGeometry(2, 2);
   many(quad, Array.from({ length: SWIRL.puffs }, () => [rnd() * 6.283, rnd(), rr(.6, 1.3), rnd(), rnd(), rr(.6, 1.2), rr(.85, 1.15), 0]), material(PUFF_V, PUFF_F), -.4);
   many(strip, list, material(WISP_V, WISP_F), -.3);
-  const cloud = many(quad, Array.from({ length: SWIRL.cloud }, () => [rnd() * 6.283, rnd() ** 1.4, 1, Math.sqrt(rnd()), rnd(), rr(1.1, 2.4), rr(.85, 1.15), 0]), material(CLOUD_V, CLOUD_F, {}, { transparent: false, depthWrite: true }), 0);
+  const cloud = many(quad, Array.from({ length: SWIRL.cloud }, () => [rnd() * 6.283, rnd() ** 1.4, 1, Math.sqrt(rnd()), rnd(), rr(1.3, 2.8), rr(.88, 1.12), 0]).sort((a, b) => a[1] - b[1]), material(CLOUD_V, CLOUD_F), -.2);   // (lowest first: it's nearly always seen from above)
   scene.add(group);
 
   // s: { t, x, z, base, H, W, kT, kc, lean, wob, wet, op, tint, dust, slope: [rise per metre along x, along z] }
@@ -223,7 +231,9 @@ export function createFunnel(scene, { sunDir, sun, hemi }) {
     U.uT.value = s.t; U.uP.value.set(s.x, s.base, s.z); U.uH.value = s.H; U.uW.value = s.W; U.uK.value = s.kT; U.uLean.value.set(s.lean.x, s.lean.z); U.uWob.value = s.wob; U.uWet.value = s.wet; U.uKc.value = s.kc; U.uOp.value = s.op;
     U.uSlope.value.set(s.slope[0], s.slope[1]); U.uTint.value.copy(s.tint); U.uDust.value.copy(s.dust);
     for (const { l, own, m } of shells) {
-      own.uSolid.value = l.solid[0] + (l.solid[1] - l.solid[0]) * s.kT; own.uTorn.value = l.torn[0] + (l.torn[1] - l.torn[0]) * s.kT;
+      const k = l.big ? Math.min(1, Math.max(0, (s.kT - .25) / .5)) : s.kT;
+      own.uSolid.value = l.solid[0] + (l.solid[1] - l.solid[0]) * k; own.uTorn.value = l.torn[0] + (l.torn[1] - l.torn[0]) * k;
+      if (l.big) m.visible = s.kT > .27;
       if (l.core) { m.material.depthWrite = s.kT > .6; m.castShadow = s.op > .6; }
     }
     cloud.visible = s.kc > .01; 
