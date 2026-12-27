@@ -215,6 +215,7 @@ const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = 
 export const LAYOUT = {
   things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['bench', 5.6, 3.2, 0, TOP + .03]],   // [type, x, z, turned, height]
   covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && z > ZB - .9 - pad && z < LOT.z1 + pad,
+  lot: LOT,
   gates: [{ at: [1.2, LOT.z1], out: [0, 1] }, { at: [LOT.x0, 14], out: [-1, 0] }, { at: [LOT.x1, 14], out: [1, 0] }],                                            // front, left, right
 };
 export function lotGeometry(ground = () => 0) {

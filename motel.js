@@ -586,7 +586,7 @@ export const LAYOUT = {
   ],
   // is (x, z) within `pad` of the building or its lot? (nothing grows there)
   covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && z > ZB - .6 - pad && z < LOT.z1 + pad,
-  lot: LOT,
+  lot: LOT,   // (roads stop at it: setRoadLots() in roads.js)
 };
 // The parking lot: old blacktop gone grey, cracked and patched, a stall marked out for each room, drips of oil in the middle of each.
 // ground(x, z): how high the ground is there; it lies a few centimetres over it, its ragged edge tucked in.

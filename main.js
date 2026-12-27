@@ -26,7 +26,7 @@ import { iconMaker, iconBack } from './icons.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
-import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
+import { buildRoads,roadGeometry,junctions,roadMat,setRoadLots,openLot } from './roads.js';
 import { createLook } from './look.js';
 
 // ---------- Seeded random ----------
@@ -10130,7 +10130,7 @@ function setOutSite(name, defs, m, pos, uid) {
   });
   const mesh = new THREE.Mesh(lotGeometry((x, z) => { const p = at(x, z); return land.surfaceY(p.x, p.z) - pos.y; }), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...(drivewayRoute && { polygonOffset: true, polygonOffsetFactor: -2 }) }));   // (over the end of its driveway)
   mesh.position.copy(pos); mesh.rotation.y = yaw; mesh.receiveShadow = true;
-  scene.add(mesh); lots.push({ mesh, back, covers: LAYOUT.covers, flat, drivewayRoute });
+  scene.add(mesh); lots.push({ mesh, back, covers: LAYOUT.covers, rect: LAYOUT.lot, flat, drivewayRoute });
   return S;
 }
 // Map additions use the same seeded geometry in the editor and in play.
@@ -10241,6 +10241,7 @@ function clearRoads(){
 // The same driveways for the World Builder's picture of the map: one hung on each such building's view. Worked out again only when a building or a road changes.
 let drives={key:'',meshes:[]};
 function driveways(items,views){
+  setRoadLots(items.filter(o=>SITES[o.type]).map(o=>({x:o.x,z:o.z,yaw:o.yaw*Math.PI/180,rect:SITES[o.type].LAYOUT.lot})));
   const roads=views.filter(m=>m.geometry.userData?.route),sites=items.map((o,i)=>[o,views[i]]).filter(([o])=>SITES[o.type]?.drivewayRoute);
   const key=sites.map(([o,m])=>[m.id,o.x,o.z,o.yaw]).join()+'/'+roads.map(m=>m.id);
   if(key===drives.key)return drives.meshes;
@@ -10256,7 +10257,7 @@ function driveways(items,views){
   return drives.meshes;
 }
 function playMap(items){
-  junctions([highway]);
+  junctions([highway]);setRoadLots([]);
   if(!items.length)return;
   shareFencePosts(items);
   const oldSeed=seed;
@@ -10305,10 +10306,12 @@ function playMap(items){
         }
       }
     });
+    setRoadLots(lots.map(l=>({x:l.mesh.position.x,z:l.mesh.position.z,yaw:l.mesh.rotation.y,rect:l.rect})));
     for(const l of lots){   // a driveway from the lot to the nearest road, once all the roads are down
       const points=l.drivewayRoute?.(l.flat,[ROAD_PTS,...customRoads.map(r=>r.geometry.userData.route)]);
       if(points){const mesh=new THREE.Mesh(roadGeometry({points},land.surfaceY),roadMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);}
     }
+    for(const l of lots)openLot(l.mesh,customRoads.concat(highway).map(r=>r.geometry.userData.route));
     junctions([highway,...customRoads]);
     clearRoads();
   }finally{seed=oldSeed;}
