@@ -1,4 +1,4 @@
-// The gas station's one-piece parts (gasstation.js puts them up): the lightning bolt logo and the signs it's part of, the neon OPEN
+// The gas station's one-piece parts (gasstation.js puts them up): the running hare logo and the signs it's part of, the neon OPEN
 // sign and its chain, the window bars, the stickered door glass, the scratched kick plate, the drums, the stained awning, and the
 // roadside sign's rusty post and crumbling footing. Each is one shape with its colours on its faces, so it comes off as one piece.
 // They're drawn in metres round their own middle, then scaled into a unit box, as destruct.js draws its pieces.
@@ -45,27 +45,31 @@ function box(b, hex, [x, y, z], [w, h, d]) {
 const circle = (r, n, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(a0 + i / n * TAU), y + r * Math.sin(a0 + i / n * TAU)]);
 const spun = (pts, a, x, y, k = 1) => pts.map(([u, v]) => [x + k * (u * Math.cos(a) - v * Math.sin(a)), y + k * (u * Math.sin(a) + v * Math.cos(a))]);
 
-// ---- the logo: white above and blue below, with a red lightning bolt lying between them, its points touching the ring on each side (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
-const BOLT = [[-1, 0], [.2, .36], [.07, .085], [1, 0], [-.2, -.36], [-.07, -.085]];   // (in radii of the disc)
-const BOLTEDGE = [[-1, 0], [-.07, -.085], [-.2, -.36], [1, 0], [.988, -.0715], [-.321, -.4641], [-.1685, -.1413], [-.989, -.0665]];   // (a white line under it, between the red and the blue)
+// ---- the logo: a red hare at full stretch on a white disc (its colours a little brighter than paint, like a lit sign, so it reads in the shade) ----
+const HARE = [   // (straight cuts, so it stays crisp)
+  [468, 204], [460, 226], [420, 227], [403, 250], [404, 268], [488, 284], [507, 297], [500, 309], [460, 304], [414, 294], [488, 326], [497, 340], [484, 348], [440, 334], [380, 304],
+  [270, 281], [218, 254], [172, 283], [112, 300], [48, 336], [33, 326], [40, 308], [84, 268], [22, 306], [2, 304], [2, 290], [50, 246], [78, 230], [122, 229],
+  [124, 217], [102, 206], [98, 176], [114, 157], [138, 148], [146, 178], [200, 156], [246, 158], [320, 181], [368, 180], [376, 168],
+  [312, 138], [285, 105], [302, 99], [352, 120], [316, 84], [324, 74], [350, 82], [388, 118], [404, 150], [446, 173],
+].map(([x, y]) => [(x - 253) / 231, (212 - y) / 231]);
 // the badge: radius R, its middle at (x, y), standing from z0 out to z1
 function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false, raise = R * .1 } = {}) {
   const d = z1 - z0, ring = circle(R, n, x, y), field = circle(R * .925, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
   const f0 = z0 + d * .88, f1 = z0 + d * .92;   // the field, and the rim just proud of it
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, up = i < n / 2;
+    const j = (i + 1) % n;
     b.quad(P(ring[i], z0), P(ring[j], z0), P(ring[j], f1), P(ring[i], f1), tone(NAVY, .8), facing(at, ring[i][0] + ring[j][0] - 2 * x, ring[i][1] + ring[j][1] - 2 * y, 0));
     b.quad(P(ring[i], f1), P(ring[j], f1), P(field[j], f1), P(field[i], f1), tone(NAVY), out);
     b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(NAVY), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
     if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(NAVY, .8), facing(at, 0, 0, -1));
-    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? [4, 4, 4] : tone(BLUE, 1.7), out);
+    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), [4, 4, 4], out);
   }
-  // the bolt stands out like the enamel lettering, in the same red as BOLT, so its edges catch the sun as the letters' do
-  const on = (shape) => shape.map(([u, v]) => [x + u * R * .925, y + v * R * .925]), bolt = on(BOLT), red = tone(RED, 2.2), z2 = f0 + raise;
-  flat(b, on(BOLTEDGE), [4, 4, 4], f0 + d * .08, at);
-  flat(b, bolt, red, z2, at);
-  const turn = Math.sign(THREE.ShapeUtils.area(bolt.map(([u, v]) => new THREE.Vector2(u, v))));
-  bolt.forEach((p, i) => { const q = bolt[(i + 1) % bolt.length]; b.quad(P(p, f0), P(q, f0), P(q, z2), P(p, z2), red, facing(at, (q[1] - p[1]) * turn, (p[0] - q[0]) * turn, 0)); });
+  // the hare stands out like the enamel lettering, in the same red as BOLT, so its edges catch the sun as the letters' do
+  const k = R * .77, body = HARE.map(([u, v]) => [x + u * k, y + v * k]), red = tone(RED, 2.2), z2 = f0 + raise;
+  flat(b, body, red, z2, at);
+  const turn = Math.sign(THREE.ShapeUtils.area(body.map(([u, v]) => new THREE.Vector2(u, v))));
+  body.forEach((p, i) => { const q = body[(i + 1) % body.length]; b.quad(P(p, f0), P(q, f0), P(q, z2), P(p, z2), red, facing(at, (q[1] - p[1]) * turn, (p[0] - q[0]) * turn, 0)); });
+  flat(b, circle(.034 * k, 8, x + .77 * k, y + .125 * k), [4, 4, 4], z2 + d * .08, at);   // its eye
 }
 // ---- the store's tall sign: a blue slab with a red face, 24 Hours on it, and the round sign standing clear at the top; all one piece ----
 export const PYLON = { size: [1.78, 2.9, 1.15], at: [-.574, 4.4, 2.75] };
