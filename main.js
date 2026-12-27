@@ -3422,6 +3422,7 @@ const TYPES = {
   diner: { req: 1.6, gain: 16, r: 9, structure: 'diner', planks: 8, noSpawn: true, build: () => [] },   // (diner.js)
   motelsign: { req: 1.2, gain: 5, r: 1.6, structure: 'motelSign', noSpawn: true, build: () => [] },
   vending: { req: 0, gain: 2.5, r: 0.8, large: true, noSpawn: true, build: ({ variant } = {}) => { const k = (variant ?? LOOKS.vending++) % MOTEL.VENDING; return [P(shape('vending' + k, () => MOTEL.vendingGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  ...Object.fromEntries(Object.entries(DINER.LETTERS).map(([type, ch]) => [type, { req: 0, gain: 0.8, r: 0.6, noSpawn: true, build: () => [P(shape(type, () => DINER.letterGeometry(ch)), 0xffffff, 0, 0, 0, 1, 1, 1)] }])),   // the letters of the diner's sign
   bench: { req: 0, gain: 1.5, r: 0.9, noSpawn: true, build: () => [P(shape('bench', MOTEL.benchGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
   parkstone: { req: 0.4, gain: 1.2, r: 0.9, noSpawn: true, build: () => [P(shape('parkstone', MOTEL.parkStoneGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
   lookout: { gain:22, r:4.6, structure:'lookout', planks:18, noSpawn:true, build:()=>[] },
@@ -7381,8 +7382,8 @@ function pluck(g, reach) {
   return true;
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
-// (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
-const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack']);
+// (barns and the like only count: the storm keeps their planks, never the building itself, so they can't be flung or hurled)
+const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack', 'gasstore', 'gascanopy', 'gassign', 'motel', 'motelsign', 'diner', 'dock', 'mine']);
 // small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
@@ -7955,6 +7956,7 @@ function updateBar(step = 0, turned = null) {   // (turned: the item picker bein
   document.body.classList.toggle('aimfling', armed === 'fling'); document.body.classList.toggle('aimhurl', armed === 'hurl');   // (the crosshair in the ability's colour, index.html)
   updateInventory();
 }
+for (const [type, ch] of Object.entries(DINER.LETTERS)) NAMES[type] = ch === "'" ? 'Apostrophe' : 'Letter ' + ch;
 const nameOf = (type) => NAMES[type] || type;
 
 // ---------- Surge (Shift): 50% faster for 5 seconds, usable once every 10 seconds ----------
@@ -8008,7 +8010,8 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
-  diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', parkstone: '#a39d92' };
+  diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', parkstone: '#a39d92',
+  ...Object.fromEntries(Object.keys(DINER.LETTERS).map((type) => [type, '#a8392f'])) };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
@@ -8090,7 +8093,7 @@ const stormGif = stormClip($('compStorm'), () => [
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
   ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench']],
-  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending',
+  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending', ...Object.keys(DINER.LETTERS),
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'stormchaser', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],

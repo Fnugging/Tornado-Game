@@ -123,6 +123,10 @@ const letter = (ch, hex) => (b) => {
   for (const loop of [P, ...holes]) neon(b, [...loop, loop[0]].map((p) => [p.x, p.y]), .021, NEON, Z + .016);   // a tube round every edge
 };
 for (const ch of "BO'SGDRU") make('L' + ch, .5, letter(ch, RED));
+// Each letter is a thing of its own once it's off the sign (TYPES in main.js: letterB, letterO and so on), flung like anything small. LETTERS: type -> character
+const SCALE = 1.1, typeOf = (ch) => 'letter' + (ch === "'" ? 'Apostrophe' : ch);   // (SCALE: how high they stand, in metres)
+export const LETTERS = Object.fromEntries([..."BO'SGDRU"].map((ch) => [typeOf(ch), ch]));
+export function letterGeometry(ch) { const { g, size: [w, h, d] } = made['L' + ch]; return g.clone().scale(w * SCALE, h * SCALE, d).translate(0, h * SCALE / 2, 0); }
 
 // ---------- Putting it together ----------
 export function diner(rng, decay = .4) {
@@ -182,7 +186,7 @@ export function diner(rng, decay = .4) {
   put('Vent', 'vent', [5.6, 3.46, -1.4], 0, 1, { sup: ['top6'], n: [0, 1, 0] }); put('Cooler', 'vent', [2.7, 3.46, -1.7], .06, 1, { sup: ['top4'], n: [0, 1, 0] });
   put('BackDoor', 'door', [-4.1, FLOOR, ZB - .045], Math.PI, 1, { sup: ['b1', 'b2'] });
   for (let i = 0; i < 3; i++) add('base', CONCRETE, [-4.1, (.7 - i * .23 - .25) / 2, ZB - .05 - (i ? .8 + (i - .5) * .3 : .4)], [1.3 - i * .006, .7 - i * .23 + .25, i ? .3 : .8], { ground: true });
-  const SZ = 1.9, BY = 3.98, size = 1.1, W0 = 14, SEG = W0 / 6, y0 = BY + .105, BH = 1.72, wide = (ch) => made['L' + ch].size[0];
+  const SZ = 1.9, BY = 3.98, size = SCALE, W0 = 14, SEG = W0 / 6, y0 = BY + .105, BH = 1.72, wide = (ch) => made['L' + ch].size[0];
   for (let k = 0; k < 7; k++) {
     const x = -W0 / 2 + k * SEG + (k ? k === 6 ? -.1 : 0 : .1);
     add('rib', 0x55585a, [x, 3.67, SZ], [.07, .44, .07], { name: 'leg' + k, sup: over(x) });
@@ -198,7 +202,7 @@ export function diner(rng, decay = .4) {
   for (const s of [-1, 1]) add('trim', 0xffffff, [s * (W0 / 2 - .055), y0 + BH / 2, SZ + .01], [.12, BH - .24, .124], { geo: 'dinerBorder', sup: ['board' + (s < 0 ? 0 : 5)], n: [0, 0, 1] });
   const word = (text, names, cx, y, s, gap, holds) => {
     const W = [...text].map((ch, i) => (ch === ' ' ? .55 : wide(names[i]) * s)), L = W.reduce((a, v) => a + v + gap, -gap); let x = cx - L / 2;
-    [...text].forEach((ch, i) => { if (ch !== ' ') { const m = made['L' + names[i]]; add('sheet', wear(0xffffff), [x + W[i] / 2, y + s * m.at[1], SZ + .16], [W[i], s * m.size[1], m.size[2]], { geo: 'dinerL' + names[i], sup: holds(x + W[i] / 2), n: [0, 0, 1] }); } x += W[i] + gap; });
+    [...text].forEach((ch, i) => { if (ch !== ' ') { const m = made['L' + names[i]]; add('sheet', wear(0xffffff), [x + W[i] / 2, y + s * m.at[1], SZ + .16], [W[i], s * m.size[1], m.size[2]], { geo: 'dinerL' + names[i], loose: typeOf(ch), str: 1.3 + 1.5 * hash(i, 3), sup: holds(x + W[i] / 2), n: [0, 0, 1] }); } x += W[i] + gap; });
   };
   word("BOB'S GOOD GRUB", [..."BOB'S GOOD GRUB"], 0, y0 + (BH - size) / 2, size, .11, (x) => ['board' + Math.max(0, Math.min(5, Math.floor((x + W0 / 2) / SEG)))]);
   return out;

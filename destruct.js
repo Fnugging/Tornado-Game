@@ -790,7 +790,7 @@ export function createDestruction(ctx) {
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? (slack ? K.looseStr : K.str),
-        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap, holds: d.holds ?? K.holds ?? 0,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap, loose: d.loose, holds: d.holds ?? K.holds ?? 0,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
       pc.need = Math.min(d.need || 1, pc.sup.length);
@@ -1165,6 +1165,7 @@ export function createDestruction(ctx) {
     if (pc.scrap && ctx.loose) ctx.loose('scrap', pc.p);   // a sheet off a metal barn roof is a piece of scrap metal
     // a hay bale stored inside comes out as a real hay bale (main.js: into the storm if it's there, else onto the ground)
     if (pc.kind.name === 'hay' && ctx.loose) { ctx.loose('hay', pc.p); remove(pc); }
+    else if (pc.loose && ctx.loose) { ctx.loose(pc.loose, pc.p); remove(pc); }   // (so does anything else that names a thing to become: the diner's sign letters)
     // it looks wrecked once three quarters of its pieces (or of its weight) are gone: announce it then, while the heavy
     // frame still stands; it counts as destroyed a little later, at 80% of its weight
     if (!S.units && !S.wreckSaid && (S.brokenN >= S.wreckAt * S.breakN || S.lost >= S.wreckAt * S.total)) { S.wreckSaid = true; if (ctx.wrecked) ctx.wrecked(S.name); }

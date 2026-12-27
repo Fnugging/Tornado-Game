@@ -8,6 +8,7 @@ const SIZE = 180, ROOM = 15, EDGE = 4;   // px: the picture (three times its siz
 const VIEW = {
   speedlimit: { turn: 25, up: 8, near: .6 }, route90: { turn: 25, up: 8, near: .6 },
   post: { tilt: -40 }, wheel: { up: 62 }, tire: { up: 52 }, scrap: { up: 58 }, skull: { up: 34 }, camcorder: { turn: -52 },
+  ...Object.fromEntries(['B', 'O', 'Apostrophe', 'S', 'G', 'D', 'R', 'U'].map((k) => ['letter' + k, { turn: 66, up: 12, room: 20 }])),   // (the diner's sign: seen from the front, a little to one side)
   watertower: { up: 14 }, silo: { up: 14 }, pine: { up: 10, room: 9 }, semi: { turn: 48 }, freightcar: { turn: 48 }, locomotive: { turn: 48 }, mobilehome: { turn: 48 }, stormchaser: { high: .6 },
 };
 
@@ -20,6 +21,7 @@ const HUE = {
   skull: 232, deerskull: 275, fieldstone: 200, boulder: 260, cinderblock: 12, crate: 214, wheel: 180, hay: 258, grain: 250, trough: 205,
   boot: 200, bike: 155, cart: 188, tire: 46, engine: 205, scrap: 186, tv: 185, sofa: 150, bed: 320, fridge: 345, microwave: 235, gaspump: 168, icebox: 350, vending: 185, bench: 205, parkstone: 225,
   semi: 330, tractor: 155, junkcar: 195, pickup: 162, truck: 175, sedan: 28, stormchaser: 230, mobilehome: 14, locomotive: 222, freightcar: 170,
+  letterB: 186, letterO: 216, letterApostrophe: 160, letterS: 200, letterG: 172, letterD: 226, letterR: 192, letterU: 208,
   watertower: 218, silo: 8, rowboat: 285, buoy: 212,
   camcorder: 326,   // (special items: near their hot pink)
 };

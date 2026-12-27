@@ -39,6 +39,7 @@ export const MODELS = [
   { id: 'thing:icebox', name: 'Ice freezer', cat: 'Structures', sub: 'Gas station', variants: 2, labels: ['White', 'Grey'] },
   { id: 'struct:motel', name: 'Green Dolphin Motel', cat: 'Structures', sub: 'Motel', ...DECAY },
   { id: 'struct:diner', name: "Bob's Good Grub", cat: 'Structures', sub: 'Diner', ...DECAY },
+  ...['B', 'O', 'Apostrophe', 'S', 'G', 'D', 'R', 'U'].map((k) => ({ id: 'thing:letter' + k, name: k.length > 1 ? 'Sign apostrophe' : 'Sign letter ' + k, cat: 'Structures', sub: 'Diner' })),
   { id: 'struct:motelSign', name: 'Motel sign', cat: 'Structures', sub: 'Motel', seeds: 1 },
   { id: 'thing:vending', name: 'Vending machine', cat: 'Structures', sub: 'Motel', variants: 2, labels: ['Cold drinks', 'Snacks'] },
   { id: 'thing:bench', name: 'Bench', cat: 'Structures', sub: 'Motel' },
