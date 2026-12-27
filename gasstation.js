@@ -206,9 +206,9 @@ export function gasStore(rng, decay = 0.4) {
   for (let i=0;i<6;i++) detail(0x9db8bd,.66+i*.714,4.504,2.63,.614,.286,.053);
   detail(WINE,-2.891,3.81,2.613,3.91,1.18,.114);
   detail(CREAM,-2.891,3.81,2.689,3.76,.984,.053);
-  detail(RED,-2.971,3.81,2.762,2.944,.682,.094,{...front,geo:'enamelBOLT'});
+  detail(YELLOW,-2.971,3.81,2.762,2.944,.682,.094,{...front,geo:'enamelBOLT'});
   detail(CREAM,2.441,3.645,2.664,4.708,1.013,.208);
-  detail(YELLOW,2.44,3.667,2.826,4.04,.58,.132,{...front,geo:'enamelSERVICE'});
+  detail(RED,2.44,3.667,2.826,4.04,.58,.132,{...front,geo:'enamelSERVICE'});
   for (const y of [3.388,4.23]) detail(WINE,-2.9,y,2.725,3.721,.04,.025);
   for (const y of [3.197,4.091]) detail(WINE,2.434,y,2.778,4.686,.049,.028);
   // The tall sign, round top and all, is one piece: the top only goes when the whole sign does.
