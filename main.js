@@ -9,7 +9,7 @@ import * as DINER from './diner.js';
 import * as LODGE from './lodge.js';
 const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge };   // (the gas station and the motel have files of their own)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, STORMCHASER, TNT, POND_SPEED } from './config.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -2195,6 +2195,11 @@ function knockOut(g, say = true) {
   if (say) wrecked(GUARDS[u.type].out);
   knocked.push({ type: u.type, after: u.after, id: u.mapId, left: KNOCKED_OUT.back });
 }
+// Hit by something thrown: he's after the storm at once, seen or not, and so are his crew and any of his kind within call (ANGERED)
+function enrage(g) {
+  const u = g.userData, { K } = GUARDS[u.type], p = g.position;
+  for (const o of things) if (o === g || o.userData.type === u.type && (u.job?.home?.crew.includes(o) || Math.hypot(o.position.x - p.x, o.position.z - p.z) < K.call * CELL + 2 * u.r)) o.userData.mad = ANGERED.lasts;
+}
 let warmed = 0;
 function updateKnocked(dt) {
   for (let i = knocked.length - 1; i >= 0; i--) {
@@ -2264,7 +2269,9 @@ function moveGuard(g, u, dt, t) {
   const storm = (o) => Math.hypot(st.p.x - o.x, st.p.z - o.z) - foot, sx = st.p.x - p.x, sz = st.p.z - p.z, far = storm(p);
   const here = home.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5);   // those not carried off or knocked out
   const up = (o) => o.userData.job.until > t;
-  const leash = home.r + K.chase * CELL;
+  const mad = u.mad > 0;
+  if (mad) { u.mad -= dt; N.back = false; N.until = Math.max(N.until, t + 3); }
+  const leash = home.r + (K.chase + (mad ? ANGERED.chase : 0)) * CELL;
   if (N.back && r < home.r + K.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
   if (N.back && far < K.alert && storm(home) < (N.balked ? K.alert : leash + K.stand - 3)) N.back = false;   // (he turns on it the moment it's back within his reach)
   // the shout as the storm comes into range, from whichever man of the band it's nearest to. The Roughnecks
@@ -2297,7 +2304,7 @@ function moveGuard(g, u, dt, t) {
     N.until = t + 3;
   }
   // the storm has outrun them (or he can't get any nearer): he turns back
-  if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
+  if (up(g) && !mad && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
   const alert = up(g);
   if (alert) { meet(u.type); angry(g); }
   if (!alert) N.called = false;
@@ -8926,9 +8933,11 @@ function smash(m, u) {
     if (ou.large && !FRAGILE.has(ou.type)) continue;
     if (!wide && L < 2 * weightOf(ou.type) + 0.3) {   // too light a hit to smash it (a hurl smashes all of them)...
       if (!GUARDS[ou.type] || d > R) continue;
+      enrage(o);
       ou.hp = (ou.hp ?? KNOCKED_OUT.hits) - 1;   // ...but on an enemy, direct hits add up
       if (ou.hp > 0) continue;
     }
+    if (GUARDS[ou.type]) enrage(o);   // (the rest of his crew)
     things.splice(k, 1);
     knockOut(o);
     shatter(o, m.position, 7);
