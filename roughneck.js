@@ -3,7 +3,7 @@
 // moveGuard() in main.js, with its numbers in ROUGHNECK (config.js).
 // He is one mesh, 6 feet tall without the hat, facing +X, right hand on +Z. Every corner follows one or two
 // bones, so knees and elbows bend without gaps and he still costs a single draw call.
-import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, toolMatrix } from './people.js';
+import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, toolMatrix, trousers, legFrom, seatShare } from './people.js';
 
 const COVER = [0x82868a, 0x777b7f, 0x6d7175, 0x606468].map(hue);
 const THREAD = hue(0xa9adb0);
@@ -37,9 +37,11 @@ const TRUNK = [
 ];
 const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
 // the seat of his coveralls goes with each leg, more so lower down and further out
-const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
+const seatAt = (y, z, x) => { const k = seatShare(y, z, x); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 // a point on the trunk's front (side 1) or back (-1), `off` out from it
+let pants = null;   // (his trousers, once made: what lies over them rests on them)
 function onTrunk(y, z, side, off) {
+  const worn = pants?.on(y, z, side, off); if (worn) return worn;
   let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++;
   const A = TRUNK[i - 1], C = TRUNK[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1), [, cx, f, bk, w, sq] = A.map((v, j) => v + (C[j] - v) * k);
   const si = Math.min(.97, (Math.abs(z) / w) ** (1 / sq)), co = Math.sqrt(1 - si * si) ** sq;
@@ -48,6 +50,7 @@ function onTrunk(y, z, side, off) {
 
 export function roughneckGeometry() {
   const b = new Skinned();
+  pants = null;
   const { ring, loft, blob, bar, rod } = sculptor(b);
   // a cloth patch laid on the trunk: rows of [height, half width, extra stand-off], its edges turned in
   const panel = (rows, side, off, paint, n = 4, z0 = 0) => {
@@ -113,16 +116,26 @@ export function roughneckGeometry() {
     }
   };
 
-  // ---- body: seat, waist, deep chest and sloping shoulders in one skin ----
-  loft(TRUNK.map(([y, cx, f, bk, w, sq], i) => {
+  // ---- body: waist, deep chest and sloping shoulders in one skin, from under the belt up ----
+  const row = (y) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const A = TRUNK[i - 1], C = TRUNK[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
+  loft([row(1.02), ...TRUNK.slice(5)].map(([y, cx, f, bk, w, sq], i0) => {
+    const i = i0 + 4;
     const R = ring(y, cx, 0, f, bk, w, boneAt(y), 16, sq), low = [.012, .036, .062][i - 11] ?? 0;   // (cut low in front, for the open neck)
     for (const p of R.pts) { p.s = seatAt(y, p.z); p.y -= low * clamp(p.x / .07, 0, 1) * clamp((.078 - Math.abs(p.z)) / .03, 0, 1); }
     R.c.y -= low;
     return R;
-  }), (p, i, k, n) => {
-    const m = front(k, n);   // 0 = front, 7 = back
+  }), (p, i0, k, n) => {
+    const i = i0 + 4, m = front(k, n);   // 0 = front, 7 = back
     return cloth(p, i, m * 3 + (k > 7 ? 1 : 0), p.y < 1.25 && p.x > .05 ? .1 : 0);
-  }, [true, true]);
+  }, [false, true]);
+  // ---- the seat and legs of his coveralls, in one piece: heavy thigh, bagged knee, calf, and a hem bunched over the boot ----
+  pants = trousers(b, { hips: [1.03, 1.005, .98, .955, .93, .9], hip: row, seat: seatAt, under: .065, cap: true, hipPaint: (p) => cloth(p, 1, 1),
+    legPaint: (p, i, k, n, s) => i >= 16 ? GRIME : i < 8 ? cloth(p, 1, 1) : cloth(p, i + (s > 0 ? 3 : 8), k, 0),
+    leg: (s) => { const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, L = (y, x, f, bk, w, sk, z = .102) => [y, x, f, bk, w, sk, z]; return legFrom([
+      L(.81, .004, .122, .136, .104, one(thigh), .107), L(.7, .006, .115, .121, .102, one(thigh), .105),
+      L(.6, .007, .108, .108, .098, mix(thigh, shin, .15)), L(.555, .012, .11, .1, .097, mix(thigh, shin, .35)), L(.515, .014, .109, .095, .096, mix(thigh, shin, .55)), L(.465, .007, .102, .101, .095, mix(thigh, shin, .85)),
+      L(.38, 0, .098, .11, .096, one(shin), .103), L(.28, 0, .098, .109, .098, one(shin), .107), L(.22, .002, .102, .111, .101, one(shin), .11), L(.19, .002, .109, .116, .107, mix(shin, foot, .12), .112), L(.16, .002, .104, .11, .102, mix(shin, foot, .15), .112), L(.175, .002, .056, .059, .057, mix(shin, foot, .15), .109),
+    ], .775, one(thigh)); } });
   // the zip: a raised flap down the front, bright steel teeth, a slider and its pull tab
   for (const [y0, y1, n] of [[.895, 1.006, 4], [1.066, 1.398, 11]]) {
     const ys = Array.from({ length: n + 1 }, (_, i) => y0 + (y1 - y0) * i / n), teeth = n * 5;
@@ -147,9 +160,9 @@ export function roughneckGeometry() {
     const c = onTrunk(1.36, z, 1, .035); blob(c.x, c.y, c.z, .006, .009, .009, c.s, ZIP2, 8, 2);
     // back pockets
     const bz = s * .09, back = (pts) => pts.map(([y, d, o]) => [y, bz + d, o]);
-    panel([[.876, .012, -.008], [.89, .046, -.006], [.93, .052, -.001], [.978, .053]], -1, .024, patchwork(COVER[3]), 4, bz);
-    panel([[.975, .056], [.998, .056]], -1, .029, patchwork(COVER[1]), 4, bz);
-    stitch(back([[.972, -.045], [.93, -.044, -.001], [.896, -.039, -.005], [.885, 0, -.006], [.896, .039, -.005], [.93, .044, -.001], [.972, .045]]), -1, .0245);
+    panel([[.888, .012], [.901, .046], [.918, .049], [.936, .052], [.958, .053], [.978, .053]], -1, .013, patchwork(COVER[3]), 4, bz);
+    panel([[.975, .056], [.998, .056]], -1, .018, patchwork(COVER[1]), 4, bz);
+    stitch(back([[.973, -.045], [.936, -.044], [.906, -.039], [.896, 0], [.906, .039], [.936, .044], [.973, .045]]), -1, .016);
   }
   stitch(Array.from({ length: 9 }, (_, i) => [1.405, -.17 + i * .0425]), -1, .003);   // the yoke across his back
   for (const s of [1, -1]) stitch([[1.4, s * .13], [1.32, s * .125], [1.2, s * .105], [1.075, s * .09]], -1, .003);
@@ -162,20 +175,10 @@ export function roughneckGeometry() {
   bar([[.0075, 0, .003, .021], [.0145, 0, .003, .021]], waist, () => ZIP2, [.133, 1.036, 0]);
   for (const z of [.085, -.085]) for (const side of [1, -1]) { const c = onTrunk(1.036, z, side, .016); bar([[-.006, 0, .029, .009], [.006, 0, .029, .009]], waist, () => COVER[2], [c.x, c.y, c.z]); }   // belt loops
   bar([[-.05, 0, .045, .02], [-.04, 0, .062, .03], [.05, 0, .062, .03], [.06, 0, .045, .02]], one('hips'), (p) => p.y > .985 ? BELT : SEAM, [.01, .965, -.212]);
-  panel([[.85, .012, -.002], [.868, .034], [.915, .043], [.96, .036], [1.006, .03]], -1, .036, (p, i, j) => i === 1 ? OIL : (i + j) % 3 ? RED2 : REDDARK, 4, .085);   // the rag, hanging out of his back pocket
+  panel([[.872, .012], [.887, .034], [.906, .039], [.928, .043], [.949, .04], [.966, .036], [1.006, .03]], -1, .027, (p, i, j) => i === 1 ? OIL : (i + j) % 3 ? RED2 : REDDARK, 4, .085);   // the rag, hanging out of his back pocket
 
   for (const s of [1, -1]) {
     const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, arm = 'arm' + S, fore = 'fore' + S, hand = 'hand' + S;
-    // ---- leg: heavy thigh, bagged knee, calf, and a hem bunched over the boot ----
-    const L = (y, x, f, bk, w, sk, z = .102) => ring(y, x, s * z, f, bk, w, sk, 10, .9);
-    loft([
-      L(.955, 0, .112, .134, .088, mix('hips', thigh, .35), .104), L(.89, .004, .126, .146, .1, mix('hips', thigh, .65), .106), L(.81, .004, .122, .136, .104, one(thigh), .107), L(.7, .006, .115, .121, .102, one(thigh), .105),
-      L(.6, .007, .108, .108, .098, mix(thigh, shin, .15)), L(.555, .012, .11, .1, .097, mix(thigh, shin, .35)), L(.515, .014, .109, .095, .096, mix(thigh, shin, .55)), L(.465, .007, .102, .101, .095, mix(thigh, shin, .85)),
-      L(.38, 0, .098, .11, .096, one(shin), .103), L(.28, 0, .098, .109, .098, one(shin), .107), L(.22, .002, .102, .111, .101, one(shin), .11), L(.19, .002, .109, .116, .107, mix(shin, foot, .12), .112), L(.16, .002, .104, .11, .102, mix(shin, foot, .15), .112), L(.175, .002, .056, .059, .057, mix(shin, foot, .15), .109),
-    ], (p, i, k, n) => {
-      if (i >= 13) return GRIME;
-      return cloth(p, i + (s > 0 ? 3 : 8), k, 0);
-    }, [false, true]);
     // ---- steel-toe boot: black leather, a seam round the capped toe, a welted sole and laces up the instep ----
     const fz = s * .108, fs = one(foot), hide = (p, i, k) => fleck(i, k) < 4 ? BOOT2 : BOOT;
     loft([ring(.2, 0, fz, .054, .058, .053, mix(shin, foot, .3), 12), ring(.13, .002, fz, .06, .062, .054, mix(shin, foot, .75), 12), ring(.085, .008, fz, .075, .07, .055, fs, 12), ring(.034, .006, fz, .09, .078, .056, fs, 12)], hide, [false, false]);

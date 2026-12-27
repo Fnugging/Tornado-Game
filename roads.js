@@ -41,22 +41,80 @@ function pavement(pts,surface){
   return geometry;
 }
 
+// Old blacktop, the same as the motel's and diner's parking lots (lotGeometry() in motel.js and diner.js; the colours are theirs): laid in
+// patches of four greys, with stains, potholes and cracks, its paint scuffed away. roadLots: those lots, where a road stops and the lot carries on.
+const LOTS=8, roadLots={value:Array.from({length:LOTS*2},()=>new THREE.Vector4())};
+// lots: [{ x, z, yaw, rect: { x0, z0, x1, z1 } }], each rect in its lot's own metres
+export function setRoadLots(lots){
+  for(let i=0;i<LOTS;i++){
+    const l=lots[i];
+    if(l){roadLots.value[i*2].set(l.x,l.z,Math.sin(l.yaw),Math.cos(l.yaw));roadLots.value[i*2+1].set(l.rect.x0,l.rect.z0,l.rect.x1,l.rect.z1);}
+    else roadLots.value[i*2+1].set(1,1,-1,-1);
+  }
+}
+setRoadLots([]);
 export const roadMat=new THREE.MeshLambertMaterial({polygonOffset:true,polygonOffsetFactor:-1});
 roadMat.onBeforeCompile=sh=>{
+  sh.uniforms.roadLots=roadLots;
   sh.vertexShader='attribute vec2 line,reach;varying vec2 vLine,vReach,vRoad;\n'+sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\nvLine=line;vReach=reach;vRoad=(modelMatrix*vec4(position,1.)).xz;');
   const c=hex=>{const k=new THREE.Color(hex);return `vec3(${k.r.toFixed(4)},${k.g.toFixed(4)},${k.b.toFixed(4)})`;};
-  sh.fragmentShader=`varying vec2 vLine,vReach,vRoad;
+  sh.fragmentShader=`varying vec2 vLine,vReach,vRoad;uniform vec4 roadLots[${LOTS*2}];
     float rHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float rNoise(vec2 p){vec2 i=floor(p),f=fract(p);return mix(mix(rHash(i),rHash(i+vec2(1,0)),f.x),mix(rHash(i+vec2(0,1)),rHash(i+vec2(1,1)),f.x),f.y);}
+    // how far inside a blot p is (over 0: in it): at most one in each square of this size, some squares without
+    float rBlot(vec2 p,float size,float some,float r0,float r1){
+      vec2 i=floor(p/size),h=vec2(rHash(i+7.3),rHash(i+19.1));
+      if(rHash(i+3.7)>some)return -1.;
+      float r=mix(r0,r1,rHash(i+41.9));vec2 d=p-(i+.5)*size-(h-.5)*(size-2.6*r);
+      return r*(.7+.6*rNoise(p/r*1.3+i))-length(d*vec2(1.,.75+.6*h.x));
+    }
+    // cracks: stretches of the contour lines of a noise. Gives the distance to the nearest, in metres
+    float rBumps(vec2 p){return rNoise(p*.27)+.2*rNoise(p*1.3+5.);}
+    float rCrack(vec2 p){float n=rBumps(p);vec2 g=vec2(rBumps(p+vec2(.06,0))-n,rBumps(p+vec2(0,.06))-n)/.06;return abs(n-.6)/max(length(g),.06);}
   `+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-    float edge=vReach.x;
-    if(edge>4.23+.74*rNoise(vRoad/1.15))discard;
-    bool dash=abs(vLine.x)<.08&&fract(vLine.y/8.)<.5&&vReach.y>4.;
-    vec3 paving=edge>3.55?${c(0x897451)}:edge>3.18&&edge<3.3?${c(0xc2bbaa)}:dash?${c(0xd7af59)}:${c(0x4d4b49)};
-    diffuseColor.rgb=paving*(.93+.14*rNoise(vRoad/1.7+31.));`);
+    float edge=vReach.x,ragged=rNoise(vRoad/1.15),px=length(fwidth(vRoad));
+    if(edge>4.23+.74*ragged)discard;
+    for(int i=0;i<${LOTS};i++){
+      vec4 at=roadLots[i*2],box=roadLots[i*2+1];vec2 d=vRoad-at.xy,q=vec2(d.x*at.w-d.y*at.z,d.x*at.z+d.y*at.w);
+      vec2 in2=min(q-box.xy,box.zw-q);
+      if(min(in2.x,in2.y)>(edge>3.4?0.:.75+.35*ragged))discard;
+    }
+    vec2 cell=floor((vRoad+.7*vec2(ragged,rNoise(vRoad/1.3+60.)))/2.2);
+    float pick=rHash(cell)*4.;
+    vec3 paving=pick<1.?${c(0x6b6760)}:pick<2.?${c(0x716c64)}:pick<3.?${c(0x66625b)}:${c(0x77726a)};
+    paving*=.95+.1*rHash(floor(vRoad/.74));
+    if(rBlot(vRoad,7.,.5,.6,1.5)>0.)paving=rHash(floor(vRoad/7.))<.5?${c(0x57534d)}:${c(0x5d5851)};
+    if(rBlot(vRoad+31.,3.7,.28,.18,.42)>0.)paving=${c(0x4d4943)};
+    // paint: gone altogether in places, thin in others
+    float worn=rHash(floor(vRoad/.62)+11.),scuff=rNoise(vRoad/2.3+90.);
+    bool paint=worn>.1+.45*smoothstep(.55,.85,scuff);
+    if(paint&&edge>3.18&&edge<3.3)paving=${c(0xd0c9b8)}*(.72+.3*worn);
+    if(paint&&abs(vLine.x)<.08&&fract(vLine.y/8.)<.5&&vReach.y>4.)paving=${c(0xcfa95c)}*(.74+.3*worn);
+    // (cracks thin out with distance, where they'd be too fine to draw)
+    float open=smoothstep(.42,.62,rNoise(vRoad/4.1+17.));
+    if(open>0.)paving=mix(paving,rHash(floor(vRoad/1.1)+5.)>.8?${c(0x6f7044)}:${c(0x2d2a27)},step(rCrack(vRoad),max(.034*open,px*.5))*min(1.,.075*open/max(px,.001)));
+    if(edge>3.42+.4*ragged)paving=mix(${c(0x7b6b56)},${c(0x897451)},smoothstep(3.7,4.5,edge));
+    diffuseColor.rgb=paving;`);
 };
-roadMat.customProgramCacheKey=()=>'road';
+roadMat.customProgramCacheKey=()=>'road2';
+
+// A lot's crumbled dirt edge is paved over where a road runs into it. mesh: the lot, standing in place; routes: every road, as lists of { x, z }
+export function openLot(mesh,routes){
+  const p=mesh.geometry.attributes.position,col=mesh.geometry.attributes.color,dirt=new THREE.Color(0x7b6b56),v=new THREE.Vector3(),at=mesh.position;
+  mesh.updateMatrixWorld();
+  const by=routes.flatMap(r=>r.filter(q=>Math.hypot(q.x-at.x,q.z-at.z)<60));
+  if(!by.length)return;
+  for(let i=0;i<p.count;i+=3){
+    if(Math.abs(col.getX(i)-dirt.r)+Math.abs(col.getY(i)-dirt.g)+Math.abs(col.getZ(i)-dirt.b)>.004)continue;
+    v.set(0,0,0);for(let k=0;k<3;k++){v.x+=p.getX(i+k)/3;v.z+=p.getZ(i+k)/3;}
+    v.applyMatrix4(mesh.matrixWorld);
+    if(!by.some(q=>Math.hypot(q.x-v.x,q.z-v.z)<3.7))continue;
+    const t=new THREE.Color([0x6b6760,0x716c64,0x66625b][Math.floor(i/18)%3]);
+    for(let k=0;k<3;k++)col.setXYZ(i+k,t.r,t.g,t.b);
+  }
+  col.needsUpdate=true;
+}
 
 export function roadGeometry(item,surface){
   const curve=new THREE.CatmullRomCurve3(item.points.map(([x,z])=>new THREE.Vector3(x,0,z)));

@@ -6,19 +6,19 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, miner: 1.0, drifter: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, dumpster: 1.5, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, miner: 1.0, drifter: 1.0, ranger: 1.0, gaspump: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, outhouse: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   liftMult: 1,   // scales every lift threshold above
   nudge: 1.5,    // metres a vehicle too heavy to lift can be dragged from where it stood (VEHICLES in main.js)
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
-    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4,
+    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4, ranger: 2,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4, camcorder: 0.3,
     coal: 0.6, grain: 0.9, crate: 0.8, tnt: 1.4, plunger: 0.4, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
-    gaspump: 3, icebox: 3, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, stormchaser: 12, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
+    gaspump: 3, icebox: 3, vending: 4, dumpster: 5, bench: 1.6, picnictable: 2.5, lawnchair: 0.8, parkstone: 2, letterB: 0.7, letterO: 0.7, letterApostrophe: 0.3, letterS: 0.7, letterG: 0.7, letterD: 0.7, letterR: 0.7, letterU: 0.7, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 0.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, stormchaser: 12, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
   },
   // What things are made of, for sparks, splinters and sounds when they hit (anything not listed is wood).
-  metal: ['semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'stormchaser', 'truck', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy', 'scrap', 'derrick', 'windmill', 'pumpjack', 'locomotive', 'freightcar', 'gaspump', 'icebox', 'gascanopy', 'gassign'],
+  metal: ['semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'stormchaser', 'truck', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy', 'scrap', 'derrick', 'windmill', 'pumpjack', 'locomotive', 'freightcar', 'gaspump', 'icebox', 'gascanopy', 'gassign', 'vending', 'dumpster', 'motelsign', 'letterB', 'letterO', 'letterApostrophe', 'letterS', 'letterG', 'letterD', 'letterR', 'letterU'],
 
   // Weight classes, lightest first (a thing belongs to the first class whose max it is under):
   //   drag   how fast it's dragged along the ground toward the funnel (1 = light and quick)
@@ -111,6 +111,11 @@ export const HOUSE = { planks: 24, roofShare: 3, cabinRoof: 8 };
 // of the building's planks. Those past the building's usual number can be flung but don't grow the storm.
 export const PLANK_EACH = { below: 1, names: ['barn', 'farmhouse', 'cabin'] };
 
+// How much of a building the wind alone can strip (not fences, and not what's flung, hurled or blown up: that breaks things at any size).
+// devil: the most pieces a dust devil ever takes off one building. swoop: from EF0 on, the share of its boards, roof and trim that can
+// go each time the storm comes over it (it has to leave and come back for more). frameFrom: below this level (4 = EF3) the frame stands.
+export const WIND_STRIP = { devil: 5, swoop: [0.25, 0.5, 1], frameFrom: 4 };
+
 // Dust as a structure comes down, by its name (`other`: all the rest). cloud: how many big puffs burst out when a large part
 // of it gives way (it was 34; none now, so you can see it come apart); piece: the size of the small puffs where each piece breaks off or lands (1 = full size).
 export const COLLAPSE_DUST = {
@@ -196,6 +201,12 @@ export const MINER = {
 // after he's walked off the map before he's back at the tunnel, and back: after the storm has had him, or something's hit him.
 export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stands: 5, again: 10, next: 20, back: 300, drawn: 190 };
 
+// The Lonely Lookout (ranger.js), no enemy: she lives up on a fire lookout's deck, strolling round it, stopping to look about, and watching the storm through her
+// binoculars. walk: metres a second; pause: seconds between strolls, least and most; watch: metres from the storm at which she keeps her binoculars on it; portrait: ground
+// squares from it at which you're shown her portrait; reach: the storm level that can take her off the deck (1 = EF0; on the ground it's PHYS.lift.ranger); back: seconds before
+// she's up there again after the storm has had her or she's been hit, if the lookout still stands.
+export const RANGER = { walk: 1, pause: [5, 14], watch: 170, portrait: 5, reach: 2, back: 300, drawn: 190 };
+
 // The Stormchasers (stormchaser.js), who do no harm: a van that comes onto the map once the storm is an EF0, from the tunnel or the east edge, drives
 // up the highway till it's near, then leaves the road and follows the storm to film it. first: seconds after the storm reaches EF0 before it comes,
 // and back: seconds after it's lost before another does; road, field: top speed on and off the road, metres a second; leave: metres from the storm at
@@ -205,8 +216,12 @@ export const DRIFTER = { walk: 1.7, stop: [30, 90], near: 24, portrait: 5, stand
 // shoot: metres from the storm's edge within which what they film counts as footage.
 export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 40, slack: 9, portrait: 12, scare: 85, close: 16, aim: .6, off: 1.1, sure: .15, calm: 1, flight: 22, shoot: 60, drawn: 110 };
 
-// Any of them, once knocked out: seconds until he's back at his post, as long as what he guards hasn't been wrecked.
-export const KNOCKED_OUT = { back: 300 };
+// Any of them. hits: direct hits from light things thrown (Fling or Discharge) that knock him out; one heavy enough (about a bed), TNT or a Hurl does it at once.
+// back: seconds, once knocked out, until he's back at his post, as long as what he guards hasn't been wrecked.
+export const KNOCKED_OUT = { hits: 7, back: 300 };
+// One hit by something thrown goes for the storm at once, whether he'd noticed it or not, and so do those near him who'd come when he called.
+// lasts: seconds he stays angry after the last hit; chase: ground squares further than usual he'll follow the storm meanwhile.
+export const ANGERED = { lasts: 15, chase: 12 };
 
 // The red flash round the edge of the screen when something hits the storm: how strong it is for each hundredth of a level's
 // growth lost (1 = full; hits close together add up), the least a hit shows, and seconds to fade from full. Its width: #hurt in index.html.

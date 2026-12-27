@@ -200,7 +200,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
       // highlights roll off softly instead of clipping flat (the mid-tones are left as they were)
       vec3 shoulder(vec3 c) { vec3 k = max(c - 0.78, 0.); return min(c, 0.78) + 0.22 * (1. - exp(-k / 0.22)); }
       void main(){
-        vec3 c = max(texture2D(tex, vUv).rgb, 0.);
+        vec4 shot = texture2D(tex, vUv); vec3 c = max(shot.rgb, 0.);
+        float clear = clamp(shot.a, 0., 1.);   // less than 1 behind the tornado's dust (funnel.js): what's drawn from depth mustn't show through it
         if (enh > .5) {
           vec2 px = 1. / res;
           float d = texture2D(tDepth, vUv).r;
@@ -213,12 +214,12 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
               float ww = step(abs(linZ(vUv + o) - z), z * 0.03 + 0.15);
               s += texture2D(tAO, vUv + o).r * ww; w += ww;
             }
-            c *= mix(1., s / max(w, 1.), aoAmt);
+            c *= mix(1., s / max(w, 1.), aoAmt * clear);
             // aerial perspective: further off, paler, cooler, less saturated
-            float f = smoothstep(camD * 1.5, camD * 7., z);
+            float f = smoothstep(camD * 1.5, camD * 7., z) * clear;
             // a thin dark line round anything standing in front of something much further away (up close only)
             float zf = max(max(linZ(vUv + vec2(px.x, 0.)), linZ(vUv - vec2(px.x, 0.))), max(linZ(vUv + vec2(0., px.y)), linZ(vUv - vec2(0., px.y))));
-            c *= 1. - 0.2 * smoothstep(0.1, 0.25, (zf - z) / z) * (1. - f);
+            c *= 1. - 0.2 * smoothstep(0.1, 0.25, (zf - z) / z) * (1. - f) * clear;
             float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
             c = mix(c, mix(vec3(l), c, 0.6) * vec3(0.94, 0.98, 1.05) + vec3(0.03, 0.035, 0.045), f * 0.28);
           }
@@ -300,7 +301,9 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
             float sand = fine.g*.69 + mid.g*.37;
             float relief = litter;
             bool woodland = kind > 3.5 && kind < 5.5;
-            if ((kind > .5 && kind < 1.5) || woodland) {
+            vec3 beach = mix(${glsl(0xdfcb9d)}, ${glsl(0xd9c593)}, smoothstep(.3,.7,gNoise(gp/22.)));
+            bool dry = kind > 1.5 && kind < 2.5;   // the grass between the prairie and the beach: painted like the prairie, giving way to sand
+            if ((kind > .5 && kind < 1.5) || woodland || dry) {
               vec2 q = gp + bend * 14.;
               vec3 g = gNoise(q / 8.) < .5 ? ${G2} : ${G3};   // (two tones: a run of in-between ones drew thin lines along the edges)
               float green = gNoise(q / 34. + 70.) * .7 + gNoise(q / 9. + 90.) * .3;
@@ -312,6 +315,11 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
               tint = mix(g,tint,cover);
               float floorDetail = mix(grass,litter,smoothstep(-.4,.3,bend.x+.13));
               relief = mix(mix(grass,litter,smoothstep(.76,.82,dirt)),floorDetail,cover);
+              if (dry) {
+                float coast = smoothstep(${prairie.dryZ.toFixed(1)},${prairie.beachZ.toFixed(1)},gp.y+bend.x*6.);
+                tint = mix(g, beach, coast);
+                relief = mix(relief,sand,coast);
+              }
               if(kind>4.5){
                 float stone=clamp(2.*(kind-4.5),0.,1.);
                 // Jagged fingers of turf, scree and fine gravel interrupt
@@ -337,8 +345,8 @@ export function createLook({ renderer, scene, camera, rt, sun, hemi, sky, ground
               relief = sand*.48 + mid.b*.13;
 
             } else if(kind > 1.5) {
-              float coast = smoothstep(${prairie.dryZ.toFixed(1)},${prairie.beachZ.toFixed(1)},gp.y+bend.x*6.);
-              relief = mix(grass,sand,coast);
+              relief = sand;
+              if (kind < 3.5 && gp.y > ${prairie.beachZ.toFixed(1)}) tint = mix(beach, tint, smoothstep(${prairie.beachZ.toFixed(1)},${(prairie.beachZ+14).toFixed(1)},gp.y+bend.x*6.));   // (no line where the sand begins)
             }
             float big = floor(gNoise(gp / 13.) * 5.) / 4. - .5, wide = gNoise(gp / 55. + 7.) - .5;
             float detailLight = clamp(relief,-.38,.34)*(1.-smoothstep(48.,165.,dist));

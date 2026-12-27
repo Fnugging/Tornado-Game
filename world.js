@@ -46,10 +46,17 @@ const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const fract = (v) => v - Math.floor(v);
 const hash2 = (x, z) => fract(Math.sin(x * 127.1 + z * 311.7) * 43758.5453);
 // smooth value noise, 0..1
+const corners = new Float64Array(8192 * 6).fill(NaN);
 function noise(x, z) {
   const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
   const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
-  const a = hash2(xi, zi), b = hash2(xi + 1, zi), c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
+  // (neighbouring spots share the same four corners, so the last ones worked out are kept)
+  const k = (Math.imul(xi, 73856093) ^ Math.imul(zi, 19349663)) & 8191, at = k * 6;
+  if (corners[at] !== xi || corners[at + 1] !== zi) {
+    corners[at] = xi; corners[at + 1] = zi;
+    corners[at + 2] = hash2(xi, zi); corners[at + 3] = hash2(xi + 1, zi); corners[at + 4] = hash2(xi, zi + 1); corners[at + 5] = hash2(xi + 1, zi + 1);
+  }
+  const a = corners[at + 2], b = corners[at + 3], c = corners[at + 4], d = corners[at + 5];
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 const ridged = (x, z) => 1 - Math.abs(2 * noise(x, z) - 1);
@@ -237,15 +244,24 @@ for (let s = -CUT_IN; s <= RAIL_LEN + CUT_IN; s += RAIL_STEP) {
   RAIL_BOX.x0 = Math.min(RAIL_BOX.x0, p.x); RAIL_BOX.x1 = Math.max(RAIL_BOX.x1, p.x);
   RAIL_BOX.z0 = Math.min(RAIL_BOX.z0, p.z); RAIL_BOX.z1 = Math.max(RAIL_BOX.z1, p.z);
 }
+// (the points round each square, gathered the first time it's asked about, in the order the grid gives them)
+const railNearby = new Map();
+function railPoints(cx, cz) {
+  const key = cx * 4096 + cz;
+  let near = railNearby.get(key);
+  if (near === undefined) {
+    const r = Math.ceil(RAIL_FAR / RG), all = [];
+    for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) { const pts = railGrid.get(i * 4096 + j); if (pts) for (const v of pts) all.push(v); }
+    railNearby.set(key, near = all.length ? Float64Array.from(all) : null);
+  }
+  return near;
+}
 export function railDist(x, z) {
   if (x < RAIL_BOX.x0 - RAIL_FAR || x > RAIL_BOX.x1 + RAIL_FAR || z < RAIL_BOX.z0 - RAIL_FAR || z > RAIL_BOX.z1 + RAIL_FAR) return Infinity;
-  const cx = Math.floor(x / RG), cz = Math.floor(z / RG), r = Math.ceil(RAIL_FAR / RG);
+  const pts = railPoints(Math.floor(x / RG), Math.floor(z / RG));
+  if (!pts) return Infinity;
   let best = RAIL_FAR * RAIL_FAR;
-  for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) {
-    const pts = railGrid.get(i * 4096 + j);
-    if (!pts) continue;
-    for (let k = 0; k < pts.length; k += 2) { const d = (pts[k] - x) ** 2 + (pts[k + 1] - z) ** 2; if (d < best) best = d; }
-  }
+  for (let k = 0; k < pts.length; k += 2) { const d = (pts[k] - x) ** 2 + (pts[k + 1] - z) ** 2; if (d < best) best = d; }
   return best < RAIL_FAR * RAIL_FAR ? Math.sqrt(best) : Infinity;
 }
 // Ground height anywhere in the world (with the cuttings dug where the railway and the road run into the hills).
@@ -391,14 +407,18 @@ ROAD_PTS.forEach((p, i) => {
   if (!roadGrid.has(key)) roadGrid.set(key, []);
   roadGrid.get(key).push(i);
 });
+// (the points round each square are gathered the first time it's asked about, in the order the grid gives them)
+const roadNearby = new Map();
 export function roadNear(x, z) {
-  const cx = Math.floor(x / RDG), cz = Math.floor(z / RDG), r = Math.ceil(ROAD_FAR / RDG);
-  let best = ROAD_FAR * ROAD_FAR, bi = -1;
-  for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) {
-    const ids = roadGrid.get(i * 4096 + j);
-    if (!ids) continue;
-    for (const k of ids) { const p = ROAD_PTS[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = k; } }
+  const cx = Math.floor(x / RDG), cz = Math.floor(z / RDG), key = cx * 4096 + cz;
+  let ids = roadNearby.get(key);
+  if (ids === undefined) {
+    const r = Math.ceil(ROAD_FAR / RDG), all = [];
+    for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) { const some = roadGrid.get(i * 4096 + j); if (some) all.push(...some); }
+    roadNearby.set(key, ids = all.length ? all : null);
   }
+  let best = ROAD_FAR * ROAD_FAR, bi = -1;
+  if (ids) for (const k of ids) { const p = ROAD_PTS[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = k; } }
   return bi < 0 ? { d: Infinity, p: null } : { d: Math.sqrt(best), p: ROAD_PTS[bi] };
 }
 export const roadDist = (x, z) => roadNear(x, z).d;
@@ -425,7 +445,7 @@ function roadCutDist(x, z) {
 // ---------- Colours ----------
 const C = (hex) => new THREE.Color(hex);
 const GRASS = [0xc9a85a, 0xc6a456, 0xcdac5e, 0xc3a253, 0xc9a85a];
-// The prairie: golden grass, dirt patches, greener draws, and worn dirt along the roads.
+// The prairie: golden grass, dirt patches and greener draws. (A road draws its own dirt shoulder: roads.js.)
 // Per-face material codes for the detail masks in look.js. The base
 // colours are also used by the classic renderer and remain unchanged.
 let plainsKind = 0, landKind = 0; // 0 dirt, 1 prairie, 2 dry grass, 3 sand, 4 hill grass, 5 stone, 6 snow
@@ -433,7 +453,6 @@ function plainsColour(x, z, tile) {
   plainsKind = 0;
   const cx = Math.floor((x + TILE / 2) / CELL), cz = Math.floor((z + TILE / 2) / CELL);
   const big = hash2(Math.floor(cx / 3), Math.floor(cz / 3)), small = hash2(cx, cz);
-  if (roadDist(x, z) < ROAD_HALF + 1.8) return (cx % 2) ? 0x9a7a52 : 0x927248;   // worn dirt either side of the road
   plainsKind = 1;   // (dirt patches and draws too: the enhanced look paints its own)
   if ((big < 0.07 && small < 0.6) || small < 0.025) return small < 0.3 ? 0x9a7850 : 0xa58458;   // dirt patch
   if (big > 0.9 && small < 0.6) return 0xbaa556;                                                // greener draw
@@ -465,6 +484,12 @@ function landColour(x, z, h, steep, tile) {
   if (z > DRY_Z) { landKind=2; return base.lerp(_c2.setHex(0xdcc79a).lerp(_c3.setHex(0xd4bc88), drift), smooth(z, DRY_Z, BEACH_Z) * 0.85); } // dry grass to the sand
   landKind = plainsKind;
   return base;
+}
+
+// The ground's own colour at a spot, for the groove the storm digs in it.
+export function dugColour(x, z, out) {
+  const h = heightAt(x, z);
+  return out.copy(hillDepth(x, z) > 0 && h / MTN < 115 ? woodlandColour(x, z, h) : landColour(x, z, h, .3, tileAt(x, z)));
 }
 
 // Shared, continuous samples on both sides of the tile edges. Avoid
@@ -720,8 +745,8 @@ export function buildLand(scene) {
   const palette={
     plains:[1,0xc9a85a],grass:[4.36,0x859452],hills:[4.5,0x958f53],rock:[5,0x897b70],snow:[6,0xe7eaef]
   };
-  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshPhongMaterial({
-    vertexColors:true,shininess:38,specular:0x536c70,side:THREE.DoubleSide
+  const water=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshLambertMaterial({
+    vertexColors:true,side:THREE.DoubleSide   // (matte, like the ground: it's painted dirt; lakes and streams are drawn by api.ponds)
   }));
   water.visible=false;water.receiveShadow=true;scene.add(water);
   const changed=new Set();

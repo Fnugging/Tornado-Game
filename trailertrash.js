@@ -2,7 +2,7 @@
 // This file has his shape and his animations (the skeleton is in people.js); what he does is moveGuard() and updateGas() in main.js,
 // with its numbers in TRAILERTRASH (config.js).
 import * as THREE from 'three';
-import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, tailor, blendVal, keyed, bend } from './people.js';
+import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, tailor, trousers, legFrom, seatShare, blendVal, keyed, bend } from './people.js';
 
 const [TAN, TAN2, TAN3, FLUSH] = [0xb9764c, 0xa8683f, 0x955a35, 0xb8503c].map(hue);
 const [HAIR, HAIR2, HAIR3, ROOT] = [0xe0b95a, 0xc99d42, 0xf0d282, 0xa67c34].map(hue);
@@ -25,7 +25,7 @@ const TRUNK = [
 ];
 const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
 // the seat of his sweatpants goes with each leg, more so lower down and further out
-const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
+const seatAt = (y, z, x) => { const k = seatShare(y, z, x); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 
 // his arms, shoulder to wrist: [height, middle, front, back, out, half width]
 const ARM = [[1.531, 0, .032, .034, .19, .038], [1.517, 0, .049, .051, .2, .051], [1.482, 0, .061, .063, .211, .057], [1.432, 0, .064, .065, .222, .057], [1.352, .003, .06, .061, .236, .055], [1.3, .004, .057, .057, .245, .052],
@@ -41,7 +41,8 @@ const tanned = (p, i, k) => fleck(i, k) < 4 ? TAN2 : TAN;
 const shoe = (p, i, k) => lerp3(fleck(i, k) < 4 ? SHOE2 : SHOE, SCUFF, clamp((patch(V(p.x * 2, p.y * 2, p.z * 2), 6) - .33) * 2 + (.055 - p.y) * 9, 0, .8));
 
 export function trailertrashGeometry() {
-  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on } = tailor(b, TRUNK, seatAt, HEM);
+  let pants = null;
+  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on } = tailor(b, TRUNK, seatAt, HEM, () => pants);
   const box = (c, u, v, s) => ({ c, pts: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => { const p = c.clone().addScaledVector(u, i).addScaledVector(v, j); p.s = s; return p; }) });
   const at = (x, y, z, s) => { const p = V(x, y, z); p.s = s; return p; };
   const row = (y) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const A = TRUNK[i - 1], C = TRUNK[i], k = (y - A[0]) / (C[0] - A[0]); return A.map((v, j) => v + (C[j] - v) * k); };
@@ -93,19 +94,22 @@ export function trailertrashGeometry() {
   }
 
   // ---- sweatpants: an elastic waistband under the belly, a drawstring, and a yellow stripe down each side ----
-  loft([shell(.79, .002), shell(.835, .004), shell(.89, .006), shell(.95, .01), shell(.975, .012), shell(.978, .016), shell(1.01, .014), shell(1.013, .002)],
-    (p, i, k) => i === 6 ? (k % 2 ? GREEN[2] : GREEN[1]) : i > 6 || i === 5 ? GREEN[3] : (q) => sweats(q, i, k), [true, false]);
-  for (const s of [1, -1]) rod([[0, .004], [.993, .012], [.95, .02], [.905, s > 0 ? .03 : .018]].slice(1).map(([y, z]) => { const p = on(y, s * z, 1, .021); return [p.x, p.y, p.z]; }), [.0042, .0036, .0042], one('hips'), () => CORD, 4);
+  loft([shell(.976, .008), shell(.978, .017), shell(1.01, .014), shell(1.013, .002)], (p, i, k) => i === 2 ? (k % 2 ? GREEN[2] : GREEN[1]) : GREEN[3], [false, false]);
+  // (seat and legs in one piece: baggy, and gathered at the ankle)
+  const legRows = (s) => { const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S; return legFrom([
+    [.81, .004, .128, .138, .106, one(thigh), .109], [.7, .006, .12, .124, .104, one(thigh), .107],
+    [.6, .007, .112, .111, .1, mix(thigh, shin, .15), .102], [.555, .012, .114, .102, .099, mix(thigh, shin, .35), .102], [.515, .014, .113, .097, .098, mix(thigh, shin, .55), .102], [.465, .007, .106, .103, .097, mix(thigh, shin, .85), .102],
+    [.38, 0, .101, .112, .098, one(shin), .104], [.28, 0, .1, .111, .1, one(shin), .108], [.215, .002, .105, .114, .104, one(shin), .111], [.175, .002, .108, .116, .106, mix(shin, foot, .12), .112], [.14, .002, .09, .096, .088, mix(shin, foot, .2), .11],
+    [.155, .002, .05, .054, .052, mix(shin, foot, .2), .109]], .775, one(thigh)); };
+  pants = trousers(b, { hips: [.977, .95, .925, .9], hip: (y) => { const [, cx, f, bk, w, sq] = row(y); return [y, cx, f + .011, bk + .011, w + .011, sq]; }, seat: seatAt, under: .065, cap: true, leg: legRows,
+    hipPaint: (p, i, k) => (q) => sweats(q, 1, 1), legPaint: (p, i, k, n, s) => i > 15 ? GREEN[3] : (q) => i < 8 ? sweats(q, 1, 1) : sweats(q, i + (s > 0 ? 3 : 8), k) });
+  for (const s of [1, -1]) rod([[0, .004], [.993, .012], [.95, .02], [.905, s > 0 ? .03 : .018]].slice(1).map(([y, z]) => { const p = on(y, s * z, 1, y > .977 ? .021 : .0085); return [p.x, p.y, p.z]; }), [.0042, .0036, .0042], one('hips'), () => CORD, 4);
 
   for (const s of [1, -1]) {
     const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, arm = 'arm' + S, fore = 'fore' + S, hand = 'hand' + S;
-    // ---- leg: baggy, and gathered at the ankle ----
-    const LEG = [
-      [.955, 0, .118, .134, .09, mix('hips', thigh, .35), .104], [.89, .004, .132, .148, .102, mix('hips', thigh, .65), .106], [.81, .004, .128, .138, .106, one(thigh), .109], [.7, .006, .12, .124, .104, one(thigh), .107],
-      [.6, .007, .112, .111, .1, mix(thigh, shin, .15), .102], [.555, .012, .114, .102, .099, mix(thigh, shin, .35), .102], [.515, .014, .113, .097, .098, mix(thigh, shin, .55), .102], [.465, .007, .106, .103, .097, mix(thigh, shin, .85), .102],
-      [.38, 0, .101, .112, .098, one(shin), .104], [.28, 0, .1, .111, .1, one(shin), .108], [.215, .002, .105, .114, .104, one(shin), .111], [.175, .002, .108, .116, .106, mix(shin, foot, .12), .112], [.14, .002, .09, .096, .088, mix(shin, foot, .2), .11]];
-    loft([...LEG.map(([y, x, f, bk, w, sk, z]) => ring(y, x, s * z, f, bk, w, sk, 10, .9)), ring(.155, .002, s * .109, .05, .054, .052, mix(shin, foot, .2), 10, .9)], (p, i, k) => i > 12 ? GREEN[3] : (q) => sweats(q, i + (s > 0 ? 3 : 8), k), [false, true]);
-    const seam = [...[1.008, .97, .93].map((y) => { const [, cx, , , w] = row(y); return [y, cx, w + .013, seatAt(y, s * w), 0]; }), ...LEG.slice(1, 12).map(([y, x, , , w, sk, z]) => [y, x, w, sk, z])].map(([y, x, w, sk, z]) => [-.021, 0, .021].map((d) => at(x + d, y, s * (z + w + (d ? .0035 : .007)), sk)));
+    // ---- the stripe down his leg ----
+    const LEG = legRows(s);
+    const seam = [...[1.008, .979].map((y) => { const [, cx, , , w] = row(y); return [-.021, 0, .021].map((d) => at(cx + d, y, s * (w + (d ? .0165 : .02)), seatAt(y, s * w))); }), ...[.972, .95, .925, .9, .88, .86, .84, .82, .8, .78].map((y) => [-.021, 0, .021].map((d) => pants.beside(.004 + d, y, s, d ? .003 : .0045))), ...LEG.slice(1, 10).map(([y, x, , , w, sk, z]) => [-.021, 0, .021].map((d) => at(x + d, y, s * (z + w + (d ? .0035 : .007)), sk)))];
     for (let i = 1; i < seam.length; i++) for (const j of [0, 1]) b.quad(seam[i - 1][j], seam[i - 1][j + 1], seam[i][j + 1], seam[i][j], fleck(i, j) < 4 ? YELLOW2 : YELLOW, V(0, 0, s));
 
     // ---- 1980s tennis shoe: grubby white leather with a black slash, laces, and a thick pale sole ----
@@ -134,19 +138,21 @@ export function trailertrashGeometry() {
     }
     finger(s > 0 ? [[.045, .925, .282], [.062, .895, .244], [.062, .863, .22], [.058, .834, .218]] : [[.05, .925, .286], [.078, .9, .272], [.08, .872, .264], [.07, .853, .26]], .0115);
 
-    // ---- tattoos, inked onto the outside of the upper arm: points are [across, up] in centimetres from its middle ----
-    const Y0 = 1.392, inked = ([u, v], off) => {
+    // ---- tattoos, inked onto the upper arm: points are [round, up] in centimetres from the middle of its outside ----
+    const Y0 = 1.392, round = (u) => Math.PI / 2 - .3 - u * .01 / .06, inked = ([u, v], off) => {
       const y = Y0 + v * .01; let i = 1; while (i < ARM.length - 1 && ARM[i][0] > y) i++;
-      const A = ARM[i - 1], C = ARM[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1), [, x, f, bk, z, w] = A.map((q, j) => q + (C[j] - q) * k), a = Math.PI / 2 - .3 - u * .01 / .06;
-      return at(x + Math.cos(a) * ((Math.cos(a) > 0 ? f : bk) + off), y, s * (z + Math.sin(a) * (w + off)), one(arm));
+      const A = ARM[i - 1], C = ARM[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1), [, x, f, bk, z, w] = A.map((q, j) => q + (C[j] - q) * k), a = round(u);
+      // (on the flat between two of the arm's twelve corners, as ring() sets them)
+      const g = a / TAU * 12 - .5, n = Math.floor(g), [P, Q] = [n, n + 1].map((j) => { const h = (j + .5) / 12 * TAU, pw = (q) => Math.sign(q) * Math.abs(q) ** .95, co = pw(Math.cos(h)), si = pw(Math.sin(h)); return [co * (co > 0 ? f : bk), si * w]; });
+      return at(x + P[0] + (Q[0] - P[0]) * (g - n) + Math.cos(a) * off, y, s * (z + P[1] + (Q[1] - P[1]) * (g - n) + Math.sin(a) * off), one(arm));
     };
     const ink = (line, off, tone) => {
-      const flat = line.map(([x, y]) => new THREE.Vector2(x, y)), out = V(.3, 0, s);
+      const flat = line.map(([x, y]) => new THREE.Vector2(x, y));
       const cut = (p, q, r, n) => {
         const e = [[p, q, r], [q, r, p], [r, p, q]].sort((a, c) => c[0].distanceTo(c[1]) - a[0].distanceTo(a[1]))[0];
-        if (n && e[0].distanceTo(e[1]) > 2.4) { const m = e[0].clone().add(e[1]).multiplyScalar(.5); cut(e[0], m, e[2], n - 1); cut(m, e[1], e[2], n - 1); } else b.tri(...[p, q, r].map((v) => inked([v.x, v.y], off)), tone, out);
+        if (n && e[0].distanceTo(e[1]) > 1.9) { const m = e[0].clone().add(e[1]).multiplyScalar(.5); cut(e[0], m, e[2], n - 1); cut(m, e[1], e[2], n - 1); } else b.tri(...[p, q, r].map((v) => inked([v.x, v.y], off)), tone, V(Math.cos(round((p.x + q.x + r.x) / 3)), 0, s * Math.sin(round((p.x + q.x + r.x) / 3))));
       };
-      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(flat, [])) cut(flat[i], flat[j], flat[k], 3);
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(flat, [])) cut(flat[i], flat[j], flat[k], 5);
     };
     if (s < 0) {   // left: a red heart, an arrow through it on the slant
       const heart = Array.from({ length: 22 }, (_, i) => { const a = i / 22 * TAU, q = Math.sin(a); return [16 * q ** 3, 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)]; });
@@ -155,12 +161,16 @@ export function trailertrashGeometry() {
       for (const [a0, a1] of [[-5.4, -1.5], [1.5, 4.6]]) ink([along(a0, -.2), along(a1, -.2), along(a1, .2), along(a0, .2)], .0095, SHAFT);
       ink([along(4.3, -1), along(6.2, 0), along(4.3, 1), along(4.7, 0)], .0095, SHAFT);
       for (const w of [1, -1]) for (const a of [-5.6, -4.8]) ink([along(a, w * .15), along(a + .55, w * .15), along(a - .25, w * 1.15), along(a - .8, w * 1.15)], .0095, SHAFT);
-    } else {   // right: black tribal blades, curling round each other
-      for (const line of [
-        [[-3.4, 4.6], [-1.6, 3.9], [-.4, 2.6], [0, .9], [-.6, -.6], [-.9, .8], [-1.6, 2.2], [-2.6, 3.3]], [[3.6, 4.9], [1.9, 4.5], [.7, 3.2], [.5, 1.5], [1.2, .2], [1.3, 1.7], [2, 3.1], [2.8, 4]],
-        [[-3.6, 1.9], [-2.3, 1.2], [-1.8, -.2], [-2.2, -1.7], [-3.5, -2.8], [-2.9, -1.4], [-2.8, .1], [-3, 1]], [[3.7, 1.8], [2.6, .8], [2.3, -.7], [2.9, -2.2], [4, -3], [3.5, -1.5], [3.3, 0]],
-        [[-1.3, -1.2], [.2, -.5], [1.7, -1], [2, -2.4], [1.1, -3.7], [-.1, -4.9], [.4, -3.4], [.9, -2.3], [.6, -1.6], [-.2, -1.6]], [[-1.4, -2.1], [-.4, -2.2], [-.5, -3], [-1.4, -4.1], [-2.6, -4.6], [-1.8, -3.5]],
-      ]) ink(line, .0035, INK);
+    } else {   // right: a black tribal band right round the arm: fangs crossing over a strand that loops from one to the next
+      const TURNS = 4, STEP = TAU * 6 / TURNS, curve = (pts) => new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints((pts.length - 1) * 2);
+      const blades = [   // each from tip to tip along its upper edge, and back along its lower one
+        [[[-2.5, 3.2], [-1.6, 1.75], [-.4, .85], [.9, .35], [2.6, -.4], [5.1, -2]], [[5.1, -2], [3.1, -2.45], [1, -2.3], [-.8, -1.35], [-2, .5], [-2.5, 3.2]]],   // the fang
+        [[[-1.9, 1.7], [-1, 2.75], [.6, 3.4], [2.8, 3.25]], [[2.8, 3.25], [1.2, 2.45], [-.1, 1.75], [-1, .9], [-1.9, 1.7]]],   // the crescent behind it
+        [[[-.5, .1], [.6, .75], [1.8, 1.3], [2.8, 2], [3.5, 2.85], [4.4, 3.4], [6, 3.5]], [[6, 3.5], [5.2, 2.6], [4.7, 1.2], [3.9, .1], [2.6, -.65], [.9, -1], [-.5, .1]]],   // the strand, rising to a hooked spike
+        [[[3.2, 1.7], [5.1, 2.1], [6.9, 1.4], [8.6, -.2]], [[8.6, -.2], [7, -.1], [5.8, .55], [4.4, .6], [3.2, 1.7]]],   // looping over to the next fang
+        [[[3.3, .6], [4.9, -.2], [6.2, -1.05], [8.2, -1.25], [10.2, -1.3]], [[10.2, -1.3], [8.4, -2.75], [6.1, -2.5], [4.3, -1.3], [3.3, .6]]],   // and under
+      ];
+      for (let n = 0; n < TURNS; n++) blades.forEach(([up, down], k) => ink([...curve(up).slice(0, -1), ...curve(down).slice(0, -1)].map((p) => [p.x + n * STEP - 3, p.y]), .0035 + k * .0008, INK));
     }
   }
 

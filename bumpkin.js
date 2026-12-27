@@ -1,7 +1,7 @@
 // The Backwoods Bumpkin: lives in a log cabin, walks the woods round it, and shoots at the storm with a double-barrelled shotgun.
 // This file has his shape and his animations (the skeleton is in people.js); what he does is moveGuard() and shoot() in main.js,
 // with its numbers in BUMPKIN (config.js).
-import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, tailor, grasp } from './people.js';
+import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, tailor, trousers, legFrom, seatShare, grasp } from './people.js';
 
 const JEAN = [0x283b5e, 0x233555, 0x1e2e4a, 0x18253c].map(hue);
 const [FADE, MUD, STITCH, RIVET] = [0x364d72, 0x5c4a36, 0xe0ad35, 0xb87a3e].map(hue);
@@ -33,14 +33,15 @@ const TRUNK = [
   [1.485, 0, .118, .132, .214, .84], [1.527, 0, .092, .106, .182, .9], [1.556, .002, .07, .08, .098, 1],
 ];
 const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
-const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
+const seatAt = (y, z, x) => { const k = seatShare(y, z, x); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 const row = (y) => { let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++; const A = TRUNK[i - 1], C = TRUNK[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
 
 // his right hand on the gun when he aims it (the rest of the time his fist is just closed round it): the wrist behind and to the right of the grip, the thumb over the top, one finger on the trigger
 const HOLDING = grasp([-.072, -.042, .046], [-.91, -.4, .08], [0, 0, 1]);
 
 export function bumpkinGeometry() {
-  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on, panel } = tailor(b, TRUNK, seatAt, HEM), jean = tailor(b, TRUNK, seatAt, JEAN[3]);
+  let pants = null;
+  const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b), { on, panel } = tailor(b, TRUNK, seatAt, HEM, () => pants), jean = tailor(b, TRUNK, seatAt, JEAN[3], () => pants);
   const at = (x, y, z, s) => { const p = V(x, y, z); p.s = s; return p; };
   const shell = (y, n) => { const [, cx, f, bk, w, sq] = row(y), R = ring(y, cx, 0, f, bk, w, boneAt(y), n, sq); for (const p of R.pts) p.s = seatAt(y, p.z); return R; };
   // a line of stitching through points [y, z, extra stand-off]
@@ -53,7 +54,13 @@ export function bumpkinGeometry() {
   };
 
   // ---- jeans to the waist, and the flannel shirt tucked into them, bagging a little over the belt ----
-  loft([.79, .835, .89, .95, 1.01, 1.04].map((y) => shell(y, 20)), denim, [true, false]);
+  // (seat and legs in one piece: thigh, bagged knee, and a straight hem breaking over the boot)
+  pants = trousers(b, { hips: [1.04, 1.01, .98, .955, .93, .9], hip: row, seat: seatAt, under: .065, cap: true, hipPaint: (p) => denim(p, 1, 1), legPaint: (p, i, k, n, s) => i >= 16 ? JEAN[3] : i < 8 ? denim(p, 1, 1) : denim(p, i + (s > 0 ? 3 : 8), k),
+    leg: (s) => { const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, L = (y, x, f, bk, w, sk, z = .102) => [y, x, f, bk, w, sk, z]; return legFrom([
+      L(.81, .004, .121, .135, .103, one(thigh), .107), L(.7, .006, .114, .12, .101, one(thigh), .105),
+      L(.6, .007, .107, .107, .097, mix(thigh, shin, .15)), L(.555, .012, .109, .1, .096, mix(thigh, shin, .35)), L(.515, .014, .108, .095, .095, mix(thigh, shin, .55)), L(.465, .007, .101, .1, .094, mix(thigh, shin, .85)),
+      L(.38, 0, .097, .108, .095, one(shin), .103), L(.29, 0, .097, .107, .096, one(shin), .106), L(.235, .002, .101, .11, .099, one(shin), .108), L(.205, .002, .104, .112, .102, mix(shin, foot, .08), .109), L(.186, .002, .102, .109, .1, mix(shin, foot, .1), .109), L(.2, .002, .06, .063, .06, mix(shin, foot, .1), .109),
+    ], .775, one(thigh)); } });
   loft([1.04, 1.062, 1.085, 1.125, 1.165, 1.205, 1.245, 1.285, 1.325, 1.365, 1.405, 1.443, 1.485, 1.527, 1.556].map((y) => shell(y, 28)), flannel, [false, true]);
   // the button band down his front, and a pocket each side of it with a pointed flap
   panel(Array.from({ length: 10 }, (_, i) => [1.07 + i * .0445, -.019, .019]), 1, .007, (p, i) => CHECK[i & 1 ? 1 : 0][0], 2);
@@ -95,26 +102,18 @@ export function bumpkinGeometry() {
   for (const s of [1, -1]) {
     for (const o of [0, .009]) stitch([[.998, s * (.075 + o * .7)], [.975, s * (.082 + o * .6)], [.952, s * (.102 + o * .3)], [.94 - o, s * .13], [.936 - o, s * .152]], 1, .002);
     for (const [y, z] of [[.992, .068], [.93, .158]]) { const c = on(y, s * z, 1, .003); blob(c.x, c.y, c.z, .004, .005, .005, c.s, RIVET, 6, 2); }
-    stitch([[.99, s * .012], [.982, s * .08], [.97, s * .15]], -1, .002);
+    stitch([[.99, .012], [.986, .045], [.982, .08], [.978, .1], [.974, .125], [.97, .15]].map(([y, z]) => [y, s * z]), -1, .003);
     const z = s * .088;
-    jean.panel([[.852, z - .01, z + .01], [.868, z - .046, z + .046], [.91, z - .05, z + .05], [.962, z - .053, z + .053]], -1, .014, (p, i, j) => denimAt(JEAN[(i + j) % 3 ? 1 : 2]), 4);
-    stitch([[.956, z - .046], [.91, z - .043], [.874, z - .039], [.861, z], [.874, z + .039], [.91, z + .043], [.956, z + .046]], -1, .0145);
-    stitch([[.953, z - .046], [.953, z], [.953, z + .046]], -1, .0145);
-    stitch([[.925, z - .042], [.915, z - .02], [.899, z], [.915, z + .02], [.925, z + .042]], -1, .0145);
+    jean.panel([[.876, z - .01, z + .01], [.889, z - .046, z + .046], [.905, z - .048, z + .048], [.921, z - .05, z + .05], [.942, z - .052, z + .052], [.962, z - .053, z + .053]], -1, .014, (p, i, j) => denimAt(JEAN[(i + j) % 3 ? 1 : 2]), 4);
+    stitch([[.957, z - .046], [.921, z - .043], [.893, z - .039], [.883, z], [.893, z + .039], [.921, z + .043], [.957, z + .046]], -1, .017);
+    stitch([[.955, z - .046], [.955, z], [.955, z + .046]], -1, .017);
+    stitch([[.933, z - .042], [.925, z - .02], [.913, z], [.925, z + .02], [.933, z + .042]], -1, .017);
   }
 
   for (const s of [1, -1]) {
     const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, arm = 'arm' + S, fore = 'fore' + S, hand = 'hand' + S;
-    // ---- leg: thigh, bagged knee, and a straight hem breaking over the boot ----
-    const L = (y, x, f, bk, w, sk, z = .102) => ring(y, x, s * z, f, bk, w, sk, 10, .9);
-    const leg = [
-      L(.955, 0, .11, .132, .086, mix('hips', thigh, .35), .104), L(.89, .004, .125, .145, .099, mix('hips', thigh, .65), .106), L(.81, .004, .121, .135, .103, one(thigh), .107), L(.7, .006, .114, .12, .101, one(thigh), .105),
-      L(.6, .007, .107, .107, .097, mix(thigh, shin, .15)), L(.555, .012, .109, .1, .096, mix(thigh, shin, .35)), L(.515, .014, .108, .095, .095, mix(thigh, shin, .55)), L(.465, .007, .101, .1, .094, mix(thigh, shin, .85)),
-      L(.38, 0, .097, .108, .095, one(shin), .103), L(.29, 0, .097, .107, .096, one(shin), .106), L(.235, .002, .101, .11, .099, one(shin), .108), L(.205, .002, .104, .112, .102, mix(shin, foot, .08), .109), L(.186, .002, .102, .109, .1, mix(shin, foot, .1), .109), L(.2, .002, .06, .063, .06, mix(shin, foot, .1), .109),
-    ];
-    loft(leg, (p, i, k, n) => i >= 13 ? JEAN[3] : denim(p, i + (s > 0 ? 3 : 8), k, n), [false, true]);
     // yellow stitching round the hem
-    const hem = (y, o) => { const R = L(y, .002, .1035 + o, .1115 + o, .1015 + o, mix(shin, foot, .08), .109); return R; };
+    const hem = (y, o) => { const sk = mix(shin, foot, .08); return { c: at(.002, y, s * .109, sk), pts: pants.round([y, .002, .1035 + o, .1115 + o, .1015 + o, sk, .109], s) }; };
     loft([hem(.2085, -.004), hem(.2085, .0035), hem(.2125, .0035), hem(.2125, -.004)], () => STITCH, [false, false]);
     // ---- hiking boot: padded collar, brown leather with a darker toe and heel, thick lugged sole, yellow laces ----
     const fz = s * .108, fs = one(foot), hide = (p, i, k) => fleck(i, k) < 4 ? BOOT2 : BOOT;

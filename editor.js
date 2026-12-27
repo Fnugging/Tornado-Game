@@ -1,19 +1,25 @@
 import { SCULPT, shape, erode } from './sculpt.js';
 // Map documents describe additions to the generated plains in world metres and degrees.
 export const catalog={
-  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign',
+  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign motel motelsign diner lodge',
   Animals:'cow coyote bear crow frog turtle',
-  People:'roughneck hayseed trailertrash bumpkin miner drifter stormchaser',
+  People:'roughneck hayseed trailertrash bumpkin miner drifter ranger stormchaser',
   Farm:'windmill stocktank tractor hay trough crate wheel',
   Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull deerskull ribs bone',
   Vehicles:'pickup truck semi sedan junkcar rowboat orecart',
-  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire'
+  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire vending dumpster lawnchair picnictable bench parkstone'
 };
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
+const GATE=[2,4.7];   // how wide a gate can be (m): one span, whatever the fence
+const fenceStyle=o=>({...(o.rails===true&&{rails:true}),...(['wood','gate'].includes(o.look)&&{look:o.look})});
 const format='tornado-map',version=1,backup='tornado.map.draft.v1';
 const round=v=>Math.round(v*1000)/1000;
+// How many terrain strokes a map can hold. The draft is kept twice in the browser's storage (about 5 million characters
+// in all), so with one short line a stroke this is about as far as it can go.
+const MAX_TERRAIN=30000;
 export function encodeMap(items,terrain=[],changes={},spawn=null){
-  return JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,terrain,changes,spawn},null,2);
+  const text=JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,terrain:[],changes,spawn},null,2);
+  return terrain.length?text.replace('\n  "terrain": []',()=>'\n  "terrain": [\n'+terrain.map(op=>JSON.stringify(op)).join(',\n')+'\n  ]'):text;
 }
 export function readMap(text,bounds){
   const doc=JSON.parse(text);
@@ -30,12 +36,13 @@ export function readMap(text,bounds){
     if(!Number.isInteger(seed)||seed<1||seed>99999)throw Error('Invalid model seed.');
     if(type==='fence'||type==='road'){
       if(!Array.isArray(o.points)||o.points.length<2||o.points.length>256)throw Error('Invalid road or fence path.');
-      const points=o.points.map(point);
+      const points=o.points.map(point),before=length;
       for(let i=1;i<points.length;i++){
         const d=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
         if(d<1 || (length+=d)>8000)throw Error('Road and fence points must be at least 1 m apart. Total limit 8 km.');
       }
-      return type==='fence'&&o.rails===true?{type,seed,points,rails:true,uid:o.uid}:{type,seed,points,uid:o.uid};
+      if(type==='fence'&&o.look==='gate'&&(points.length!==2||length-before>GATE[1]+.01))throw Error('Invalid gate.');
+      return {type,seed,points,...(type==='fence'&&fenceStyle(o)),uid:o.uid};
     }
     if(!allowed.has(type)||typeof o.lock!=='boolean')throw Error('Unknown prop or ground setting.');
     const [x,z]=point([o.x,o.z]);
@@ -233,7 +240,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     highlight();
   }
   let terrain=[],changes={},worldPick=null,grip=[0,0],stroke=null,radius=12;
-  const fences=['fence','railfence'];
+  const fences=['fence','railfence','woodfence','woodgate'];
+  const fenceName={fence:'Wire fence',railfence:'Rail fence',woodfence:'Old wood fence',woodgate:'Old wood gate'};
+  const fenceLook={railfence:{rails:true},woodfence:{look:'wood'},woodgate:{look:'gate'}};
   const brushKinds=['pine','deadtree','fieldstone','boulder','mountainrock'];
   const surfaceKinds=['plains','grass','tufts','mow','hills','rock','snow','lake','stream','dirt','restore'];
   const tools={paint:[['pine','Pine forest'],['deadtree','Dead trees'],['fieldstone','Field stones'],['boulder','Boulders'],['mountainrock','Giant outcrops']],
@@ -247,7 +256,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       ['erode','Erode','Drag over slopes to wear them down and cut gullies.'],['restore','Restore','Drag to bring back the original ground.']]};
   const opposite={raise:'lower',lower:'raise',hill:'crater',crater:'hill',ridge:'valley',valley:'ridge'};
   const tall=['hill','plateau','crater','ridge','valley'],single1=['hill','crater'];   // set by height; placed one at a time
-  const paintList=[...tools.surface,...tools.paint,['fence','Wire fence'],['railfence','Rail fence'],['road','Paved road']];
+  const paintList=[...tools.surface,...tools.paint,...fences.map(k=>[k,fenceName[k]]),['road','Paved road']];
   const color=h('input',{type:'color',value:'#425951'});
   const recent=h('div',{class:'recent-water'});
   const waterKey='tornado.water.colors',defaultWater='#425951';
@@ -371,14 +380,14 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(!samples.has(type)){
         const image=h('canvas',{width:300,height:184});
         const button=btn('',()=>{if(type===brushSelect.value)return;brushSelect.value=type;brushSelect.dispatchEvent(new Event('change'));},{title:name,'aria-label':name});
-        button.append(image,h('span',{},({restore:'Restore',plains:'Plains',rock:'Rock',dirt:'Dirt',road:'Road',stream:'Stream',pine:'Pines',deadtree:'Dead trees',fieldstone:'Stones',boulder:'Boulders',mountainrock:'Outcrops',fence:'Wire fence',railfence:'Rail fence'})[type]||name));
+        button.append(image,h('span',{},({restore:'Restore',plains:'Plains',rock:'Rock',dirt:'Dirt',road:'Road',stream:'Stream',pine:'Pines',deadtree:'Dead trees',fieldstone:'Stones',boulder:'Boulders',mountainrock:'Outcrops',woodfence:'Wood fence',woodgate:'Wood gate'})[type]||name));
         swatches.append(button);samples.set(type,{button,image});
       }
       const {button,image}=samples.get(type);
       button.setAttribute('aria-pressed',String(brushSelect.value===type));
       const ctx=image.getContext?.('2d');if(!ctx)continue;
       if(brushKinds.includes(type)||fences.includes(type)){
-        const source=fences.includes(type)?{type:'fence',rails:type==='railfence',seed:42,points:[[-3,0],[3,0]]}:recipe(type);
+        const source=fences.includes(type)?{type:'fence',...fenceLook[type],seed:42,points:type==='woodgate'?[[-2,0],[2,0]]:[[-3,0],[3,0]]}:recipe(type);
         if(image.dataset.tone===String(source.seed))continue;
         const shown=mapModel(source),geo=shown.geometry||G.models.bake(shown.parts);
         try{drawModel(new T.Mesh(geo,G.models.objMat),image,.58,.36);image.dataset.tone=String(source.seed);}
@@ -463,7 +472,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!paintShelf.hidden){
       textureTiles();
     }
-    if(mode==='fence'){say('Click points · Enter to finish · Esc to cancel');return;}
+    if(mode==='fence'){say(type==='woodgate'?'Click where each gatepost goes · Two posts of a fence to put it in that gap':'Click points · Enter to finish · Esc to cancel');return;}
     const scatter=mode==='paint',lake=['lake','stream'].includes(brushSelect.value);
     waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake||['tufts','mow'].includes(brushSelect.value);sizeControl.step=mode==='erase'||mode==='surface'&&!lake?.25:1;sizeControl.min=scatter?1:minRadius(mode==='erase'?'erase':brushSelect.value,true);radius=Math.max(+sizeControl.min,+sizeControl.value);
     sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
@@ -502,14 +511,33 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
     if(!removed)return null;
     if(run.length>1)runs.push(run);
-    return runs.map(points=>{
+    return runs.map(points=>straighten(o,points));
+  }
+  // the posts of a stretch of fence, kept only where it turns
+  function straighten(o,points){
       const simple=[points[0]];
       for(let j=1;j<points.length-1;j++){
         const [a,b]=points[j-1],[u,v]=points[j],[e,f]=points[j+1];
         if(Math.abs((u-a)*(f-v)-(v-b)*(e-u))>.001)simple.push(points[j]);
       }
-      simple.push(points.at(-1));return {type:'fence',seed:o.seed,...(o.rails&&{rails:true}),points:simple};
-    });
+      simple.push(points.at(-1));return {type:'fence',seed:o.seed,...fenceStyle(o),points:simple};
+  }
+  // A gate put between two neighbouring posts of a drawn fence takes the place of what ran between them.
+  function openFence([[ax,az],[bx,bz]]){
+    const is=(p,x,z)=>Math.hypot(p[0]-x,p[1]-z)<.25;
+    for(let i=items.length-1;i>=0;i--){
+      const o=items[i];if(o.type!=='fence'||o.look==='gate')continue;
+      const posts=[o.points[0]];
+      for(let k=1;k<o.points.length;k++){
+        const [a,b]=o.points[k-1],[u,v]=o.points[k],n=Math.max(1,Math.round(Math.hypot(u-a,v-b)/3.2));
+        for(let j=1;j<=n;j++)posts.push([a+(u-a)*j/n,b+(v-b)*j/n]);
+      }
+      const k=posts.findIndex((p,j)=>j&&(is(posts[j-1],ax,az)&&is(p,bx,bz)||is(posts[j-1],bx,bz)&&is(p,ax,az)));
+      if(k<0)continue;
+      const runs=[posts.slice(0,k),posts.slice(k)].filter(r=>r.length>1).map(r=>straighten(o,r));
+      if(items.length+runs.length-1>2000)continue;
+      dispose(views[i]);items.splice(i,1,...runs);views.splice(i,1,...runs.map(v=>model(v)));
+    }
   }
   // The same for a road, cut along the line it's actually drawn on. A leftover under 8 m goes too.
   function trimRoad(o,mesh,x,z){
@@ -566,7 +594,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function brushDab(x,z){
     const type=stroke?.tool||brushSelect.value;
     if(mode==='erase'){
-      if(terrain.length>=10000){say('Stroke limit reached');return;}
+      if(terrain.length>=MAX_TERRAIN){say('Terrain limit reached. Undo a stroke to continue.');return;}
       const op=['erase',round(x),round(z),radius,0,0];
       terrain.push(op);land.stamp(op);cutBase(x,z,radius);
       const near=(a,b)=>Math.hypot(a-x,b-z)<=radius;
@@ -610,7 +638,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       count.textContent=items.length+' added';
       if(items.length>=2000)say('Map limit reached · 2,000 objects.');
     }else{
-      if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
+      if(terrain.length>=MAX_TERRAIN){say('Terrain limit reached. Undo a stroke to continue.');return;}
       const direct=tall.includes(type)||['terrace','roughen'].includes(type);
       const op=[type,round(x),round(z),radius,direct?+strength.value:['lake','stream','tufts'].includes(type)?+strength.value:+strength.value*.25,stroke.level,+feather.value/100,type==='tufts'?0:parseInt(color.value.slice(1),16)];
       if(type==='stream'||type==='dirt')op.push(...(stroke.dir||[0,0]));
@@ -638,7 +666,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   // One slope from the ground at one end to the ground at the other.
   function layRamp(a,b){
     if(!b||Math.hypot(b[0]-a[0],b[1]-a[1])<4){say('Drag from the bottom of the ramp to the top.');return;}
-    if(terrain.length>=10000){say('Terrain limit reached. Undo a stroke to continue.');return;}
+    if(terrain.length>=MAX_TERRAIN){say('Terrain limit reached. Undo a stroke to continue.');return;}
     const op=['ramp',a[0],a[1],radius,0,round(land.surfaceY(...a)),+feather.value/100,round(land.surfaceY(...b)),round(b[0]-a[0]),round(b[1]-a[1])];
     terrain.push(op);land.stamp(op);
   }
@@ -679,7 +707,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function validateExtras(doc){
     const ops=doc.terrain??[],edits=doc.changes??{};
-    if(!Array.isArray(ops)||ops.length>10000||ops.some(op=>{
+    if(!Array.isArray(ops)||ops.length>MAX_TERRAIN||ops.some(op=>{
       if(!Array.isArray(op)||!(['stream','dirt','ramp'].includes(op[0])?op.length===10:[6,8].includes(op.length)))return true;
       const [tool,x,z,r,s,y]=op;
       return ![...surfaceKinds,'erase',...SCULPT].includes(tool)||!op.slice(1).every(Number.isFinite)||
@@ -1039,7 +1067,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   file.onchange=async()=>{
     try{
       const f=file.files[0];if(!f)return;
-      if(f.size>4000000)throw Error('Map exceeds 4 MB.');
+      if(f.size>8000000)throw Error('Map exceeds 8 MB.');
       const text=await f.text();if(active)load(text);
     }catch(e){say(e.message);}finally{file.value='';}
   };
@@ -1096,7 +1124,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function sync(){
     joinFences();
-    const roads=views.filter(m=>m.geometry.userData?.route);
+    const roads=[...views.filter(m=>m.geometry.userData?.route),...G.map.driveways?.(items,views)||[]];   // (drawn roads, and the driveways that buildings lay to them)
     if(roads.length!==lastRoads.length||roads.some((m,i)=>m!==lastRoads[i])){
       lastRoads=roads;G.map.joinRoads?.(roads);
     }
@@ -1224,6 +1252,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     remember();delete o.uid;items.push(o);views.push(model(o));persist();return true;
   }
   function snap(target){
+    if(mode==='fence'&&target&&brushSelect.value==='woodgate'&&path.length){   // the other gatepost: on a post within reach, or as wide as a gate goes
+      const [a,b]=path[0],p=snapTo(target),d=Math.hypot(p[0]-a,p[1]-b);
+      if(p!==target&&d>=GATE[0]&&d<=GATE[1])return p;
+      const x=target[0]-a,z=target[1]-b,l=Math.hypot(x,z),w=Math.max(GATE[0],Math.min(4,l));
+      return l?[round(a+x/l*w),round(b+z/l*w)]:[round(a+w),b];
+    }
+    return snapTo(target);
+  }
+  function snapTo(target){
     if(mode!=='fence'||!target)return target;
     let best=brushSelect.value==='road'?5:1.6,out=target;
     function test(x,z){const d=Math.hypot(x-target[0],z-target[1]);if(d<best){best=d;out=[x,z]}}
@@ -1258,9 +1295,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     const points=path.slice();
     if(closed&&points.at(-1)!==points[0])points.push(points[0]);
     const type=brushSelect.value==='road'?'road':'fence';
-    if(!add({type,seed:seed(),...(brushSelect.value==='railfence'&&{rails:true}),points}))return;
+    if(!add({type,seed:seed(),...fenceLook[brushSelect.value],points}))return;
+    if(brushSelect.value==='woodgate'){openFence(points);persist();}
     clearPath();sync();
-    say((type==='road'?'Road':brushSelect.value==='railfence'?'Rail fence':'Wire fence')+' added · Click to start another');
+    say((type==='road'?'Road':fenceName[brushSelect.value])+' added · Click to start another');
   }
   function updateLine(end){
     if(!end)previousLine='';
@@ -1464,6 +1502,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(path.length && near(path.at(-1)))return;
       if(path.length>=255){say('Finish this line before drawing another.');return;}
       path.push(target);sync();updateLine();
+      if(brushSelect.value==='woodgate'){if(path.length>1)finishFence(false);else say('Click where the other gatepost goes');return;}
       say(path.length+' points · Enter finish · Esc cancel');return;
     }
     preview();

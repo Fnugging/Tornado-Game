@@ -2,7 +2,7 @@
 // This file has his shape and his animations (the skeleton is in people.js); what he does is moveGuard() in main.js,
 // with its numbers in HAYSEED (config.js).
 import * as THREE from 'three';
-import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend } from './people.js';
+import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, blendVal, keyed, bend, trousers, legFrom, seatShare } from './people.js';
 
 const DENIM = [0x7b98b3, 0x718eaa, 0x67849f, 0x5a7690].map(hue);
 const [WORN, STITCH, DIRT] = [0xa3b8c8, 0xc3a56c, 0x86755a].map(hue);
@@ -33,9 +33,12 @@ const TRUNK = [
 ];
 const boneAt = (y) => { const k = clamp((y - .97) / .2, 0, 1); return k === 0 ? one('hips') : k === 1 ? one('chest') : mix('hips', 'chest', k); };
 // the seat of his overalls goes with each leg, more so lower down and further out
-const seatAt = (y, z) => { const k = .75 * ease((.98 - y) / .19) * ease(Math.abs(z) / .1); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
+const seatAt = (y, z, x) => { const k = seatShare(y, z, x); return k > 0 ? mix('hips', z > 0 ? 'thighR' : 'thighL', k) : boneAt(y); };
 // a point on the trunk's front (side 1) or back (-1), `off` out from it
+let pants = null;   // (his overalls, once made: low down, what lies over them rests on them)
+const LOOSE = .019;   // how far they stand off him
 function onTrunk(y, z, side, off) {
+  const worn = y < 1 && pants?.on(y, z, side, off - LOOSE); if (worn) return worn;
   let i = 1; while (i < TRUNK.length - 1 && TRUNK[i][0] < y) i++;
   const A = TRUNK[i - 1], C = TRUNK[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1), [, cx, f, bk, w, sq] = A.map((v, j) => v + (C[j] - v) * k);
   const si = Math.min(.97, (Math.abs(z) / w) ** (1 / sq)), co = Math.sqrt(1 - si * si) ** sq;
@@ -55,6 +58,7 @@ const FEATHERS = [[[1.8, 7.75], [2.05, 8], [2.35, 7.85], [2.35, 7.5], [2.05, 7.4
 
 
 export function hayseedGeometry() {
+  pants = null;
   const b = new Skinned(), { ring, loft, blob, bar, rod } = sculptor(b);
   const box = (c, u, v, s) => ({ c, pts: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => { const p = c.clone().addScaledVector(u, i).addScaledVector(v, j); p.s = s; return p; }) });
   const at = (x, y, z, s) => { const p = V(x, y, z); p.s = s; return p; };
@@ -79,9 +83,15 @@ export function hayseedGeometry() {
   }
 
   // ---- overalls: a loose shell over the seat and belly, the bib, the back and the straps ----
-  const shell = (y, off) => { const c = TRUNK.slice(0, 8); let i = 1; while (i < 7 && c[i][0] < y) i++; const A = c[i - 1], C = c[i], k = (y - A[0]) / (C[0] - A[0]), [, cx, f, bk, w, sq] = A.map((v, j) => v + (C[j] - v) * k); const R = ring(y, cx, 0, f + off, bk + off, w + off, boneAt(y), 16, sq); for (const p of R.pts) p.s = seatAt(y, p.z); return R; };
-  loft([shell(.79, -.03), shell(.835, -.008), shell(.89, .007), shell(.95, .019), shell(1.01, .019), shell(1.07, .018), shell(1.12, .016), shell(1.145, .015), shell(1.147, .003)],
-    (p, i, k) => i === 7 ? DENIM[3] : i === 8 ? DENIM[2] : denim(p, i, k), [true, false]);
+  // (seat and legs in one piece: baggy all the way, sagging at the knee, the hem rolled over the boot)
+  const OFF = [[.89, .015], [.95, LOOSE], [1.01, LOOSE], [1.07, .018], [1.12, .016], [1.145, .015], [1.147, .003]], between = (rows, y) => { let i = 1; while (i < rows.length - 1 && rows[i][0] < y) i++; const A = rows[i - 1], C = rows[i], k = clamp((y - A[0]) / (C[0] - A[0]), 0, 1); return A.map((v, j) => v + (C[j] - v) * k); };
+  pants = trousers(b, { hips: [1.147, 1.145, 1.12, 1.07, 1.01, .98, .955, .93, .9], hip: (y) => { const [, cx, f, bk, w, sq] = between(TRUNK, y), off = between(OFF, y)[1]; return [y, cx, f + off, bk + off, w + off, sq]; }, seat: seatAt, under: .068,
+    hipPaint: (p, i, k) => i === 1 ? DENIM[2] : i === 2 ? DENIM[3] : denim(p, 1, 1), legPaint: (p, i, k) => i < 8 ? denim(p, 1, 1) : denim(p, i, k),
+    leg: (s) => { const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, L = (y, x, f, bk, w, sk, z = .108) => [y, x, f, bk, w, sk, z]; return legFrom([
+      L(.81, .008, .15, .147, .115, one(thigh), .117), L(.7, .008, .142, .137, .116, one(thigh), .118),
+      L(.61, .01, .134, .129, .115, mix(thigh, shin, .15), .117), L(.56, .014, .135, .121, .114, mix(thigh, shin, .35), .116), L(.515, .016, .134, .116, .114, mix(thigh, shin, .55), .116), L(.46, .01, .126, .12, .114, mix(thigh, shin, .85), .116),
+      L(.38, .004, .122, .125, .115, one(shin), .117), L(.29, .002, .122, .127, .117, one(shin), .119), L(.232, .003, .126, .131, .121, one(shin), .122), L(.2, .002, .12, .125, .117, one(shin), .122),
+    ], .775, one(thigh)); } });
   // a cloth panel laid on the trunk: rows of [height, half width], with its edges turned in
   const panel = (rows, side, off, paint, n = 6, z0 = 0) => {
     const P = rows.map(([y, w, o = 0]) => Array.from({ length: n + 1 }, (_, j) => onTrunk(y, z0 + w * (j / n * 2 - 1), side, off + o)));
@@ -91,8 +101,8 @@ export function hayseedGeometry() {
     for (let i = 1; i <= R; i++) for (const [j, s] of [[0, -1], [n, 1]]) b.quad(P[i - 1][j], P[i][j], I[i][j], I[i - 1][j], DENIM[3], V(0, 0, s));
     for (let j = 1; j <= n; j++) for (const [i, s] of [[0, -1], [R, 1]]) b.quad(P[i][j - 1], P[i][j], I[i][j], I[i][j - 1], DENIM[3], V(0, s, 0));
   };
-  panel([[1.105, .135], [1.16, .128], [1.22, .118], [1.28, .108], [1.33, .102], [1.352, .1], [1.37, .099]], 1, .021, (p, i, j) => i === 6 ? DENIM[2] : i === 5 ? DENIM[1] : denim(p, i, j));
-  panel([[1.105, .135], [1.17, .11], [1.23, .082], [1.29, .056], [1.32, .05]], -1, .021, denim);
+  panel([[1.105, .135], [1.16, .128], [1.22, .118], [1.28, .108], [1.33, .102], [1.352, .1], [1.37, .099]], 1, .024, (p, i, j) => i === 6 ? DENIM[2] : i === 5 ? DENIM[1] : denim(p, i, j));
+  panel([[1.105, .135], [1.17, .11], [1.23, .082], [1.29, .056], [1.32, .05]], -1, .024, denim);
   // a row of tan stitching over a panel, from [y, z] to [y, z]
   const stitch = (pts, side, off) => {
     const E = pts.map(([y, z, o = 0], i) => {
@@ -124,22 +134,17 @@ export function hayseedGeometry() {
     loft([[1.1, .115], [1.065, .148], [1.02, .168]].map(([y, z]) => { const c = onTrunk(y, s * z, 1, .0215); return box(c, V(.003, 0, s * .002), V(0, .006, s * .004), c.s); }), () => STITCH);
     // back pockets: big patches with a pointed foot, a hem and a stitched chevron
     const bz = s * .092;
-    panel([[.9, .012, -.009], [.914, .05, -.007], [.96, .057, -.001], [1.012, .058]], -1, .028, (p) => denimAt(DENIM[3])(p), 4, bz);
-    panel([[1.009, .061], [1.034, .061]], -1, .033, (p) => denimAt(DENIM[1])(p), 4, bz);
-    stitch([[1.006, -.049], [.96, -.048, -.001], [.92, -.042, -.006], [.909, 0, -.007], [.92, .042, -.006], [.96, .048, -.001], [1.006, .049]].map(([y, z, o]) => [y, bz + z, o]), -1, .0295);
-    stitch([[.984, -.044], [.964, 0], [.984, .044]].map(([y, z]) => [y, bz + z]), -1, .0295);
-    stitch([[1.0145, -.057], [1.0145, 0], [1.0145, .057]].map(([y, z]) => [y, bz + z]), -1, .0345);
+    panel([[.9, .012], [.914, .05], [.937, .054], [.96, .057], [.985, .058], [1.012, .058]], -1, .032, (p) => denimAt(DENIM[3])(p), 4, bz);
+    panel([[1.009, .061], [1.034, .061]], -1, .037, (p) => denimAt(DENIM[1])(p), 4, bz);
+    stitch([[1.006, -.049], [.96, -.048], [.92, -.042], [.909, 0], [.92, .042], [.96, .048], [1.006, .049]].map(([y, z]) => [y, bz + z]), -1, .035);
+    stitch([[.984, -.044], [.964, 0], [.984, .044]].map(([y, z]) => [y, bz + z]), -1, .035);
+    stitch([[1.0145, -.057], [1.0145, 0], [1.0145, .057]].map(([y, z]) => [y, bz + z]), -1, .0385);
   }
 
   for (const s of [1, -1]) {
     const S = s > 0 ? 'R' : 'L', thigh = 'thigh' + S, shin = 'shin' + S, foot = 'foot' + S, arm = 'arm' + S, fore = 'fore' + S, hand = 'hand' + S;
-    // ---- leg: baggy all the way, sagging at the knee, the hem rolled over the boot ----
-    const L = (y, x, f, bk, w, sk, z = .108) => ring(y, x, s * z, f, bk, w, sk, 10, .9);
-    loft([
-      L(.955, .004, .152, .14, .094, mix('hips', thigh, .35), .112), L(.89, .008, .157, .155, .11, mix('hips', thigh, .65), .112), L(.81, .008, .15, .147, .115, one(thigh), .117), L(.7, .008, .142, .137, .116, one(thigh), .118),
-      L(.61, .01, .134, .129, .115, mix(thigh, shin, .15), .117), L(.56, .014, .135, .121, .114, mix(thigh, shin, .35), .116), L(.515, .016, .134, .116, .114, mix(thigh, shin, .55), .116), L(.46, .01, .126, .12, .114, mix(thigh, shin, .85), .116),
-      L(.38, .004, .122, .125, .115, one(shin), .117), L(.29, .002, .122, .127, .117, one(shin), .119), L(.232, .003, .126, .131, .121, one(shin), .122), L(.2, .002, .12, .125, .117, one(shin), .122),
-    ], denim, [false, false]);
+    // ---- the rolled hem ----
+    const L = (y, x, f, bk, w, sk, z = .108) => ({ c: at(x, y, s * z, sk), pts: pants.round([y, x, f, bk, w, sk, z], s) });
     const cuff = mix(shin, foot, .12);
     loft([L(.208, .002, .118, .123, .115, cuff, .122), L(.206, .002, .128, .133, .123, cuff, .125), L(.158, .003, .13, .135, .124, cuff, .126), L(.154, .003, .12, .125, .115, cuff, .126), L(.172, .002, .057, .06, .058, cuff, .11)],
       (p, i) => i > 2 ? DENIM[3] : denimAt(WORN)(p), [false, true]);

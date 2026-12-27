@@ -3,9 +3,13 @@ import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
-const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
-import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, bootGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, STORMCHASER, TNT, POND_SPEED } from './config.js';
+import * as FENCE from './woodfence.js';
+import * as MOTEL from './motel.js';
+import * as DINER from './diner.js';
+import * as LODGE from './lodge.js';
+const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge };   // (the gas station and the motel have files of their own)
+import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
+import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -13,17 +17,20 @@ import * as trailertrash from './trailertrash.js';
 import * as bumpkin from './bumpkin.js';
 import * as miner from './miner.js';
 import { tntGeometry, plungerGeometry } from './explosives.js';
+import { soggyBootGeometry } from './soggyboot.js';
 import * as drifter from './drifter.js';
+import * as ranger from './ranger.js';
 import * as chase from './stormchaser.js';
 import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
 import { iconMaker, iconBack } from './icons.js';
 import { drawRing, stormClip } from './gauge.js';
-import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, dugColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
-import { buildRoads,roadGeometry,junctions,roadMat } from './roads.js';
+import { buildRoads,roadGeometry,junctions,roadMat,setRoadLots,openLot } from './roads.js';
 import { createLook } from './look.js';
 import { createTouch } from './touch.js';
+import { createFunnel, SWIRL } from './funnel.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -116,6 +123,20 @@ function setPixel(on) {
   lookFx?.setDither(on);
   rt.texture.minFilter = rt.texture.magFilter = on ? THREE.NearestFilter : THREE.LinearFilter; rt.texture.needsUpdate = true;
   resize();
+}
+
+// Most of the map stands still, so an object's matrix is only worked out again once its place, turn, size or parent has changed (same result,
+// several milliseconds a frame less with this many objects).
+{
+  const P = THREE.Object3D.prototype, plain = P.updateMatrix;
+  P.updateMatrix = function () {
+    if (this.pivot) return plain.call(this);
+    const p = this.position, q = this.quaternion, s = this.scale, k = this._was;
+    if (k && k[0] === p.x && k[1] === p.y && k[2] === p.z && k[3] === q._x && k[4] === q._y && k[5] === q._z && k[6] === q._w && k[7] === s.x && k[8] === s.y && k[9] === s.z && k[10] === this.parent) return;
+    const w = k || (this._was = []);
+    w[0] = p.x; w[1] = p.y; w[2] = p.z; w[3] = q._x; w[4] = q._y; w[5] = q._z; w[6] = q._w; w[7] = s.x; w[8] = s.y; w[9] = s.z; w[10] = this.parent;
+    plain.call(this);
+  };
 }
 
 // ---------- Scene: big open sky ----------
@@ -465,13 +486,26 @@ function bake(parts) {
     const g = BASE[p.geo], A = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;   // C: the shape's own tones (models.js)
     if (p.m) m.copy(p.m); else m.compose(p.pos, p.quat, p.scale);   // m: a ready-made matrix (planted rocks lean, which pos/quat/scale can't)
     nm.getNormalMatrix(m);
+    // (worked straight on the numbers: the same sums as applyMatrix4, applyMatrix3 and normalize, without the calls)
+    const P = A.array, Q = N.array, c = p.color, e = m.elements, f = nm.elements, tones = C && !p.plain;
+    const flat = (a) => a.isBufferAttribute && !a.normalized && a.itemSize === 3;
+    if (flat(A) && flat(N)) for (let i = 0, k = o; i < A.count; i++, k += 3) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      pos[k] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+      pos[k + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+      pos[k + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      const u = Q[i * 3], s = Q[i * 3 + 1], t = Q[i * 3 + 2];
+      const nx = f[0] * u + f[3] * s + f[6] * t, ny = f[1] * u + f[4] * s + f[7] * t, nz = f[2] * u + f[5] * s + f[8] * t;
+      const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      nor[k] = nx * l; nor[k + 1] = ny * l; nor[k + 2] = nz * l;
+    }
+    else for (let i = 0, k = o; i < A.count; i++, k += 3) {
+      v.fromBufferAttribute(A, i).applyMatrix4(m).toArray(pos, k);
+      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().toArray(nor, k);
+    }
     for (let i = 0; i < A.count; i++, o += 3) {
-      v.fromBufferAttribute(A, i).applyMatrix4(m);
-      pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
-      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
-      if (C && !p.plain) { col[o] = p.color.r * C.getX(i); col[o + 1] = p.color.g * C.getY(i); col[o + 2] = p.color.b * C.getZ(i); }
-      else { col[o] = p.color.r; col[o + 1] = p.color.g; col[o + 2] = p.color.b; }
+      if (tones) { col[o] = c.r * C.getX(i); col[o + 1] = c.g * C.getY(i); col[o + 2] = c.b * C.getZ(i); }
+      else { col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b; }
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -737,9 +771,9 @@ function cattailParts(rnd, x, z, h, spike) {
 }
 
 // hay bales: [roll, ends, twine] for each look, and a count to take them in turn
-const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0, hay: 0 };   // take each model's looks in turn (no draws from the map's numbers)
+const LOOKS = { vending: 0, picnictable: 0, dumpster: 0, trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0, hay: 0 };   // take each model's looks in turn (no draws from the map's numbers)
 // where the built-in world starts in each of those turns: the set the saved map (map.js) was laid out with
-const WORLD_LOOKS = { trough: 1, mobilehome: 2, junkcar: 1, gaspump: 2, icebox: 1, sedan: 0, hay: 0 };
+const WORLD_LOOKS = { vending: 0, picnictable: 0, dumpster: 0, trough: 1, mobilehome: 2, junkcar: 1, gaspump: 2, icebox: 1, sedan: 0, hay: 0 };
 const HAY = { looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 // Portable equipment. Local +Z is the working face of each prop.
 function yardEquipment(type,site=0) {
@@ -2162,6 +2196,11 @@ function knockOut(g, say = true) {
   if (say) wrecked(GUARDS[u.type].out);
   knocked.push({ type: u.type, after: u.after, id: u.mapId, left: KNOCKED_OUT.back });
 }
+// Hit by something thrown: he's after the storm at once, seen or not, and so are his crew and any of his kind within call (ANGERED)
+function enrage(g) {
+  const u = g.userData, { K } = GUARDS[u.type], p = g.position;
+  for (const o of things) if (o === g || o.userData.type === u.type && (u.job?.home?.crew.includes(o) || Math.hypot(o.position.x - p.x, o.position.z - p.z) < K.call * CELL + 2 * u.r)) o.userData.mad = ANGERED.lasts;
+}
 let warmed = 0;
 function updateKnocked(dt) {
   for (let i = knocked.length - 1; i >= 0; i--) {
@@ -2180,7 +2219,7 @@ function updateKnocked(dt) {
 // take the shortest way round to where they can see it; one way is worked out a frame, so a whole crew doesn't cost a stutter
 let cover = null, plannedAt = -1;
 const walls = () => cover ??= makeCover({ THREE, structures: D.structures, things, ground: (x, z) => Math.max(0, heightAt(x, z)),
-  skip: (o) => { const u = o.userData; return GUARDS[u.type] || u.type === 'drifter' || u.type === 'stormchaser' || u.car || u.roll || u.cow || u.type === 'coyote' || u.type === 'bear' || u.editorHidden; },
+  skip: (o) => { const u = o.userData; return GUARDS[u.type] || FRIENDS[u.type] || u.type === 'stormchaser' || u.car || u.roll || u.cow || u.type === 'coyote' || u.type === 'bear' || u.editorHidden; },
   pond: (x, z) => ponds.some((o) => inPond(o, x, z, .3)) });
 const aimY = () => st.base + Math.min(H * .45, 2 + H * .12);
 // a thrown thing (or a shot, or the gas) has met a wall between where it was and where it is
@@ -2231,7 +2270,9 @@ function moveGuard(g, u, dt, t) {
   const storm = (o) => Math.hypot(st.p.x - o.x, st.p.z - o.z) - foot, sx = st.p.x - p.x, sz = st.p.z - p.z, far = storm(p);
   const here = home.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5);   // those not carried off or knocked out
   const up = (o) => o.userData.job.until > t;
-  const leash = home.r + K.chase * CELL;
+  const mad = u.mad > 0;
+  if (mad) { u.mad -= dt; N.back = false; N.until = Math.max(N.until, t + 3); }
+  const leash = home.r + (K.chase + (mad ? ANGERED.chase : 0)) * CELL;
   if (N.back && r < home.r + K.chase * CELL / 2) N.back = false;   // (halfway home, he'd turn on a storm that came after them)
   if (N.back && far < K.alert && storm(home) < (N.balked ? K.alert : leash + K.stand - 3)) N.back = false;   // (he turns on it the moment it's back within his reach)
   // the shout as the storm comes into range, from whichever man of the band it's nearest to. The Roughnecks
@@ -2264,7 +2305,7 @@ function moveGuard(g, u, dt, t) {
     N.until = t + 3;
   }
   // the storm has outrun them (or he can't get any nearer): he turns back
-  if (up(g) && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
+  if (up(g) && !mad && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
   const alert = up(g);
   if (alert) { meet(u.type); angry(g); }
   if (!alert) N.called = false;
@@ -2425,7 +2466,13 @@ function moveGuard(g, u, dt, t) {
     if (N.belchT >= BELCH.release && !N.belched) { N.belched = true; N.gasCd = K.gas.again; belch(K.gas, g); }
     if (N.belchT >= BELCH.time) N.belchT = -1;
   }
-  if (!N.let && (away > K.drawn || away > K.drawn * .4 && (N.skip = !N.skip))) return;   // too far off to see him move, or to see every frame of it
+  if (!N.let) {   // (shaping his body is the dear part) not while he's off the screen or too far off to see move; and the further away, the fewer frames of it
+    _sv2.set(p.x, p.y + .9, p.z).project(camera);
+    if (away > K.drawn || away > 12 && (_sv2.z > 1 || Math.abs(_sv2.x) > 1.2 || Math.abs(_sv2.y) > 1.3)) { N.skip = 0; return; }
+    N.skip = (N.skip || 0) - 1;
+    if (N.skip > 0) return;
+    N.skip = u.owed === undefined || dt > .04 ? 1 : away > K.drawn * .6 ? 4 : away > K.drawn * .35 ? 3 : away > K.drawn * .2 ? 2 : 1;
+  }
   if (N.let) { u.armed = true; }
   guard.pose(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, belching: N.belchT, alert: N.alert });
   if (N.let) { N.let = false; g.updateMatrixWorld(); (guard.gun ? shoot : throwAt)(guard, _wm.multiplyMatrices(g.matrixWorld, toolMatrix(new THREE.Matrix4()))); u.armed = false; }
@@ -2442,6 +2489,7 @@ function throwAt(guard, from) {
   if (guard.tip) m.quaternion.setFromUnitVectors(_X1, _sv2.copy(m.userData.v).normalize());   // (a fork flies points first)
   scene.add(m);
   wrenches.push(m);
+  tails.push({ m, p: m.position.clone(), v: m.userData.v.clone(), t: 0, off: Infinity, len: 0 });
 }
 const _X1 = new THREE.Vector3(1, 0, 0);
 // Both barrels: a flash and smoke at the muzzle, and a pattern of pellets that flies straight at where the storm will be,
@@ -2540,6 +2588,52 @@ function updateWrenches(dt) {
     }
   }
 }
+// The tail behind anything thrown at the storm: a ribbon laid back along the path it has just flown. It stretches out as the
+// thing leaves the hand, and draws in again as it nears the storm (or at once, when it hits something). One mesh for all of them.
+// long: metres at its longest; grow: seconds to stretch out; near: metres from the funnel at which it starts to draw in;
+// wide: metres across at the front; gone: seconds to vanish after a hit
+const TAIL = { long: 8, grow: .25, near: 8, wide: .2, gone: .12, front: [1, .95, .8], back: [1, .42, .12], alpha: .85 };
+const tails = [], TAILS = 24, TAIL_CUTS = 12, tailGeo = new THREE.BufferGeometry();
+{
+  const n = TAILS * (TAIL_CUTS + 1) * 2, idx = [];
+  tailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  tailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  for (let i = 0; i < TAILS; i++) for (let j = 0; j < TAIL_CUTS; j++) { const a = (i * (TAIL_CUTS + 1) + j) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  tailGeo.setIndex(idx); tailGeo.setDrawRange(0, 0);
+}
+const tailMesh = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+tailMesh.frustumCulled = false; tailMesh.visible = false; tailMesh.renderOrder = 1; tailMesh.raycast = () => {};
+scene.add(tailMesh);
+const _tp = new THREE.Vector3(), _td = new THREE.Vector3(), _ts = new THREE.Vector3();
+function updateTails(dt) {
+  if (!tails.length) { tailMesh.visible = false; return; }
+  const P = tailGeo.attributes.position, C = tailGeo.attributes.color;
+  let n = 0;
+  for (let i = tails.length - 1; i >= 0; i--) {
+    const t = tails[i], u = t.m.userData, G = u.guard.K.gravity;
+    if (t.m.parent && !u.spent && !u.stands) {
+      t.p.copy(t.m.position); t.v.copy(u.v); t.t = u.t;
+      const off = Math.hypot(t.p.x - st.p.x, t.p.z - st.p.z) - funnelR(clamp((t.p.y - st.base) / H, 0, 1));
+      t.off = Math.min(t.off, Math.max(0, off));   // (its nearest yet: a tail that has drawn in doesn't stretch again as it flies on past)
+      t.len = TAIL.long * Math.min(1, u.t / TAIL.grow) * Math.min(1, t.off / TAIL.near);
+    } else if ((t.len -= Math.max(t.len, 1) * dt / TAIL.gone) <= .05) { tails.splice(i, 1); continue; }
+    if (n >= TAILS) continue;
+    const back = Math.min(t.t, t.len / Math.max(1, t.v.length()));   // how many seconds of its flight the tail covers
+    for (let j = 0; j <= TAIL_CUTS; j++) {
+      const k = j / TAIL_CUTS, s = back * k, o = (n * (TAIL_CUTS + 1) + j) * 2;
+      _tp.copy(t.p).addScaledVector(t.v, -s); _tp.y -= G * s * s / 2;
+      _td.copy(t.v); _td.y += G * s;
+      _ts.subVectors(camera.position, _tp); const far = _ts.length();
+      _ts.cross(_td).normalize().multiplyScalar(clamp(far * .006, TAIL.wide, .6) / 2 * (1 - k));   // (never too thin to see from far off)
+      P.setXYZ(o, _tp.x + _ts.x, _tp.y + _ts.y, _tp.z + _ts.z); P.setXYZ(o + 1, _tp.x - _ts.x, _tp.y - _ts.y, _tp.z - _ts.z);
+      const c = q => TAIL.front[q] + (TAIL.back[q] - TAIL.front[q]) * k, a = TAIL.alpha * (1 - k * k);
+      C.setXYZW(o, c(0), c(1), c(2), a); C.setXYZW(o + 1, c(0), c(1), c(2), a);
+    }
+    n++;
+  }
+  tailMesh.visible = n > 0; tailGeo.setDrawRange(0, n * TAIL_CUTS * 6);
+  P.needsUpdate = C.needsUpdate = true;
+}
 // Trailer Trash's belch: a cloud of gas that rolls toward where the storm's heading, spreading and slowing. If it touches the
 // storm, the storm moves at K.gas.slow of its speed for K.gas.hold seconds (st.gassed counts down in step())
 const gasClouds = [], GAS_TONES = [0xb8741c, 0x9a5a18, 0xc98a2c, 0x7a4a1a];
@@ -2592,22 +2686,29 @@ function angry(g) {
   let m = marks.get(g);
   if (!m) {
     const el = document.createElement('div');
-    el.className = 'mark'; el.style.visibility = 'hidden'; el.append(document.createElement('i'));
+    el.className = 'mark'; el.style.visibility = 'hidden'; el.append(document.createElement('i')); el.firstChild.textContent = '!';
     document.body.append(el);
     marks.set(g, m = { el, h: 0 });
   }
   m.on = true;
 }
+// the point just over someone's head as he's now posed, leaning and bobbing with him
+function overHead(g, out) {
+  const c = g.userData.crown;
+  if (!c) { out.copy(g.position); out.y += 2; return out; }
+  g.updateWorldMatrix(true, false);
+  return out.copy(c).applyMatrix4(g.matrixWorld);
+}
 function placeMarks(still) {   // still: the game is paused, so nobody has had his say
   for (const [g, m] of marks) {
     if (!m.on && !still || !g.parent) { m.el.remove(); marks.delete(g); continue; }   // (he's given up, or been carried off)
     m.on = false;
-    _bv.copy(g.position); _bv.y += 2.05; _bv.project(camera);
+    overHead(g, _bv).project(camera);
     const x = _bv.x, y = _bv.y, away = _bv.z > 1 || Math.hypot(g.position.x - st.p.x, g.position.z - st.p.z) > MARK[2];
-    _bv.copy(g.position); _bv.y += 2.95; _bv.project(camera);
+    overHead(g, _bv).y += .9; _bv.project(camera);
     m.h = Math.round(clamp((_bv.y - y) * .5 * innerHeight, MARK[0], MARK[1]));
     m.el.style.visibility = away ? 'hidden' : '';
-    m.el.style.height = m.h + 'px';
+    m.el.style.fontSize = m.h + 'px';
     m.el.style.transform = `translate(${Math.round((x * .5 + .5) * innerWidth)}px,${Math.round((-y * .5 + .5) * innerHeight)}px) translate(-50%,-100%)`;
   }
 }
@@ -2623,22 +2724,23 @@ function placeBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
     if (performance.now() > b.until || !b.g.parent) { b.el.remove(); bubbles.splice(i, 1); continue; }
-    _bv.copy(b.g.position); _bv.y += 2.15; _bv.project(camera);
+    overHead(b.g, _bv).project(camera);
     b.el.style.visibility = _bv.z > 1 ? 'hidden' : '';
     b.el.style.transform = `translate(${Math.round((_bv.x * .5 + .5) * innerWidth)}px,${Math.round((-_bv.y * .5 + .5) * innerHeight)}px) translate(-50%,-100%) translateY(${-9 - (marks.has(b.g) ? marks.get(b.g).h + 3 : 0)}px)`;
   }
 }
-// The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter: his is blue), his portrait and name pop up between the storm's foot and the action bar, stay
+// The first time each kind of enemy comes for you (or you come near the Stormchasers, or the Dusty Drifter or the Lonely Lookout: theirs are blue), his portrait and name pop up between the storm's foot and the action bar, stay
 // PORTRAIT.hold seconds and slowly fade. If you meet two at once, the second waits for the first to go.
 // The first time you pick up each kind of special item (SPECIAL_ITEMS) it's shown the same way, in hot pink.
 const SPECIAL_ITEMS = new Set(['camcorder']);
+const FRIENDS = { drifter: drifter.poseDrifter, ranger: ranger.poseRanger };   // people who mean no harm, and how each is posed
 const hitcher = { g: null, wait: 1, n: 0 };   // the Dusty Drifter on the road, seconds till the next, how many so far (updateHitcher)
 const chaser = { g: null, wait: STORMCHASER.first, n: 0, warm: 0, footage: 0 };   // the Stormchasers' van, seconds till the next, how many so far, how much of it is built, and the seconds of footage it has (updateChasers)
 const met = new Set(), meetQueue = [], FADE_OUT = 1.2;   // (seconds; #meet in index.html)
 let portraits = {}, meeting = null;
 function makePortraits() {
   const crew = (who, at, face) => ({ geometry: BASE[shape('vanrest:' + who, () => chase.manGeometry(who))], pose: (m, u) => chase.posePortrait(m, u, who), at, face });
-  try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), 'drifter'].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? drifter.poseDrifter }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)], ...Object.fromEntries([...SPECIAL_ITEMS].map((k) => [k, { geometry: bake(TYPES[k].build({})) }])) }); } catch (e) { console.warn('No enemy portraits:', e); }
+  try { portraits = takePortraits({ ...Object.fromEntries([...Object.keys(GUARDS), ...Object.keys(FRIENDS)].map((k) => [k, { geometry: BASE[shape(k, TYPES[k].shape)], pose: GUARDS[k]?.pose ?? FRIENDS[k] }])), stormchaser: [crew('passenger', .21, -.25), crew('driver', -.25, .12)], ...Object.fromEntries([...SPECIAL_ITEMS].map((k) => [k, { geometry: bake(TYPES[k].build({})) }])) }); } catch (e) { console.warn('No enemy portraits:', e); }
 }
 // The items' pictures in the Fling, Hurl and Special wheels (icons.js): of everything the storm can throw or use. Taken on the
 // start screen, a few each frame; one that's needed sooner is taken there and then.
@@ -2649,7 +2751,7 @@ function itemIcon(type) {
     iconCam ??= iconMaker();
     let pic = null;
     try {
-      const bust = (GUARDS[type] || type === 'drifter') && [...(portraits[type]?.querySelectorAll('canvas') || [])].find((c) => !c.classList.contains('glow'));
+      const bust = (GUARDS[type] || FRIENDS[type]) && [...(portraits[type]?.querySelectorAll('canvas') || [])].find((c) => !c.classList.contains('glow'));
       pic = bust ? iconCam.bust(bust) : iconCam.make(type, bake(type === 'post' ? TYPES.post.build({}) : modelBuild(WHOLE[type] || 'type:' + type, { variant: 0 }).parts));
     } catch (e) { console.warn('No icon for', type, e); }
     icons.set(type, pic);
@@ -2670,7 +2772,7 @@ function updateMeet(dt) {
     const name = document.createElement('div');
     name.className = 'name'; name.textContent = (SPECIAL_ITEMS.has(meeting.type) ? 'Special Item: ' : '') + NAMES[meeting.type];
     el.replaceChildren(name, portraits[meeting.type]);
-    el.classList.toggle('friend', meeting.type === 'drifter'); el.classList.toggle('special', SPECIAL_ITEMS.has(meeting.type)); el.classList.add('on');
+    el.classList.toggle('friend', !!FRIENDS[meeting.type]); el.classList.toggle('special', SPECIAL_ITEMS.has(meeting.type)); el.classList.add('on');
   }
   meeting.t += dt;
   if (meeting.t > PORTRAIT.hold) el.classList.remove('on');
@@ -2681,7 +2783,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { keepers.clear(); hitcher.g = null; hitcher.wait = 1; chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = tails.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -2710,6 +2812,7 @@ const TYPES = {
   bumpkin: { req:PHYS.lift.bumpkin, gain:5, r:.48, large:true, shape:bumpkin.bumpkinGeometry, build:()=>[P(shape('bumpkin',bumpkin.bumpkinGeometry),0xffffff,0,0,0,1,1,1)] },
   miner: { req:PHYS.lift.miner, gain:5, r:.48, large:true, shape:miner.minerGeometry, build:()=>[P(shape('miner',miner.minerGeometry),0xffffff,0,0,0,1,1,1)] },
   drifter: { req:PHYS.lift.drifter, gain:5, r:.5, large:true, shape:drifter.drifterGeometry, build:()=>[P(shape('drifter',drifter.drifterGeometry),0xffffff,0,0,0,1,1,1)] },
+  ranger: { req:PHYS.lift.ranger, gain:5, r:.45, large:true, shape:ranger.rangerGeometry, build:()=>[P(shape('ranger',ranger.rangerGeometry),0xffffff,0,0,0,1,1,1)] },
   bear: { req:1, gain:5, r:1.05, pivots:bearJoints, build:bearParts },
   speedlimit: { req:0, gain:1, r:.52, build:({variant=0}={})=>highwaySign(false,variant) },
   route90: { req:0, gain:1, r:.57, build:()=>highwaySign(true,0) },
@@ -2864,13 +2967,10 @@ const TYPES = {
   // never on their own; they only feed the storm (NO_AMMO). The builds here are for the model viewer.
   lilypad: { req: 0, gain: 0.1, r: 0.45, noSpawn: true, build: () => lilyPad(seeded(77), 0, 0.08, 0, 0.5, 0, 0x6a7240) },
   cattail: { req: 0, gain: 0.015, r: 0.8, noSpawn: true, build: () => cattail(seeded(4421),0,0,1.2,true) },
-  // an old work boot (models.js): a sole, the foot lofted from toe cap to heel, an upright shaft open at the top;
-  // a pull tab and a strand of pond weed
+  // an old lace-up workboot that's been in a pond for years (soggyboot.js), one of three
   boot: { req: 0, gain: 0.5, r: 0.35, noSpawn: true, build: () => {
-    const c = pick([0x7a5636, 0x8a6440, 0x5e4634]), V = (x, y, z) => new THREE.Vector3(x, y, z);
-    return [P(shape('boot', bootGeometry), c, 0, 0, 0, 1, 1, 1),
-      P('box', shade(c, 0.8), -0.149, 0.475, 0, 0.012, 0.05, 0.03),                                   // pull tab
-      rod('cyl6', 0x4e5e2e, V(-0.07, 0.44, 0.02), V(0.0, 0.6, 0.06), 0.009), rod('cyl6', 0x56682e, V(0.0, 0.6, 0.06), V(0.07, 0.53, 0.09), 0.008)];   // pond weed
+    const v = pick([0, 1, 2]);
+    return [P(shape(`soggyboot${v}`, () => soggyBootGeometry(v)), 0xffffff, 0, 0, 0, 1, 1, 1)];
   } },
   bike: { req: 0, gain: 2, r: 0.8, noSpawn: true, build: ()=>salvage('bike') },
   cart: { req: 0, gain: 2.5, r: 0.8, noSpawn: true, build: ()=>salvage('cart') },
@@ -2906,7 +3006,7 @@ const TYPES = {
   // with the price dial, a glass globe on top, the hose hanging in a loop to the nozzle in its holster on the side.
   // Faded paint, rusted through low down. Three paint looks (variant).
   gaspump: { req: 0, gain: 3, r: 0.6, large: true, noSpawn: true, build: ({ variant } = {}) => {
-    const look = variant ?? LOOKS.gaspump++ % 3, paint = [0x904739,0x4d5c50,0x9e8053][look];
+    const look = variant ?? LOOKS.gaspump++ % 3, paint = [GAS.PAINT.red,GAS.PAINT.blue,0x9e8053][look];
     const chrome = 0x99978c, ivory = 0xe0d4b7, iron = 0x363730, V = (x,y,z) => new THREE.Vector3(x,y,z);
     const parts = [
       P('box',iron,0,.062,0,.696,.124,.55),
@@ -2931,8 +3031,7 @@ const TYPES = {
       box(paint,0,1.507,s*.318,.31,.019,.009);
       box(chrome,0,.723,s*.238,.487,.85,.018);
       box(shade(paint,.82),0,.723,s*.25,.453,.813,.014);
-      parts.push(P('cyl16',ivory,0,.877,s*.262,.186,.028,.186,Math.PI/2),
-        P('enamelbadge',0x8a4337,0,.878,s*.284,.293,.293,.024));
+      parts.push(P('roundBadge',0xffffff,0,.877,s*.276,.38,.38,.046,0,s>0?0:Math.PI));   // (the station's round sign)
       for(let i=0;i<4;i++) box(iron,0,.411+i*.056,s*.264,.294,.019,.015);
       for(const x of [-.242,.148,.206]) box(0x73412b,x,.234,s*.241,.041,x<0?.129:.076,.023);
       for(const y of [.24,1.185]) box(ivory,0,y,s*.242,.45,.028,.013);
@@ -2940,8 +3039,7 @@ const TYPES = {
     parts.push(P('cyl8',iron,0,2.014,0,.077,.092,.077),
       P('cyl16',paint,0,2.254,0,.219,.137,.219,Math.PI/2));
     for (const s of [-1,1]) {
-      parts.push(P('cyl16',0xf1e6bf,0,2.254,s*.076,.19,.032,.19,Math.PI/2),
-        P('enamelbadge',paint,0,2.254,s*.101,.3,.3,.025));
+      parts.push(P('roundBadge',0xffffff,0,2.254,s*.09,.41,.41,.05,0,s>0?0:Math.PI));
     }
     // Hose hangs in a slack loop, up to a nozzle in the side cradle.
     box(iron,.335,1.125,.066,.111,.226,.139);
@@ -3319,7 +3417,7 @@ const TYPES = {
   // Placed in the world as a destructible structure (structures.js); this one-piece model is what you throw once it's wrecked.
   // an old water tower. Placed in the world as a destructible structure (structures.js); this is the same model in one
   // piece, for when it's carried off whole and thrown.
-  watertower: { req: 1.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', strMult: 0.4, draws: towerDraws,   // (weak enough for an EF0 to bring down)
+  watertower: { req: 1.0, gain: 14, r: 2.6, structure: 'waterTower', planks: 8, whole: 'deck', strMult: 0.4, draws: towerDraws,   // (weak enough for an EF0 to strip, as far as WIND_STRIP in config.js lets it)
     build: ({ variant, decay = TOWER_AGES[variant] ?? rand() } = {}) => defsToParts(STRUCT.waterTower(seeded(1 + Math.floor(rand() * 2147483640)), decay)) },
   // an old grain silo, likewise
   silo: { req: 2.0, gain: 20, r: 2.4, structure: 'silo', whole: 's0_0', draws: siloDraws,   // (carried off whole from EF1)
@@ -3392,10 +3490,22 @@ const TYPES = {
     }
     return p;
   }},
-  shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil tears it down; EF0 carries it off whole
+  shack: { req: 1.0, gain: 12, r: 3, structure: 'shack', planks: 5, whole: 'ridge', strMult: 0.07, noSpawn: true, build: () => [] },   // flimsy: a dust devil pulls bits off it; EF0 carries it off whole
   gasstore: { req: 1.6, gain: 14, r: 5.6, structure: 'gasStore', planks: 8, noSpawn: true, build: () => [] },   // the gas station (gasStation())
   gascanopy: { req: 1.2, gain: 6, r: 3.2, structure: 'gasCanopy', noSpawn: true, build: () => [] },
   gassign: { req: 1.2, gain: 4, r: 1.6, structure: 'gasSign', noSpawn: true, build: () => [] },
+  // the Green Dolphin Motel (motel.js), its sign, and what stands about it
+  motel: { req: 2, gain: 26, r: 20, structure: 'motel', planks: 24, noSpawn: true, build: () => [] },
+  lodge: { req: 2.2, gain: 30, r: 13, structure: 'lodge', planks: 24, salvType: 'log', noSpawn: true, build: () => [] },   // (lodge.js; its walls come apart into logs)
+  lawnchair: { req: 0, gain: 1, r: 0.6, noSpawn: true, build: () => [P(shape('lawnchair', LODGE.lawnChairGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  diner: { req: 1.6, gain: 16, r: 9, structure: 'diner', planks: 8, noSpawn: true, build: () => [] },   // (diner.js)
+  motelsign: { req: 1.2, gain: 5, r: 1.6, structure: 'motelSign', noSpawn: true, build: () => [] },
+  vending: { req: 0, gain: 2.5, r: 0.8, large: true, noSpawn: true, build: ({ variant } = {}) => { const k = (variant ?? LOOKS.vending++) % MOTEL.VENDING; return [P(shape('vending' + k, () => MOTEL.vendingGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  ...Object.fromEntries(Object.entries(DINER.LETTERS).map(([type, ch]) => [type, { req: 0, gain: 0.8, r: 0.6, noSpawn: true, build: () => [P(shape(type, () => DINER.letterGeometry(ch)), 0xffffff, 0, 0, 0, 1, 1, 1)] }])),   // the letters of the diner's sign
+  bench: { req: 0, gain: 1.5, r: 0.9, noSpawn: true, build: () => [P(shape('bench', MOTEL.benchGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  picnictable: { req: 0.4, gain: 2, r: 1, noSpawn: true, build: ({ variant } = {}) => { const k = (variant ?? LOOKS.picnictable++) % 2; return [P(shape('picnictable' + k, () => DINER.picnicTableGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  dumpster: { req: 0, gain: 3.5, r: 1.1, large: true, noSpawn: true, build: ({ variant } = {}) => { const k = (variant ?? LOOKS.dumpster++) % 2; return [P(shape('dumpster' + k, () => DINER.dumpsterGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  parkstone: { req: 0.4, gain: 1.2, r: 0.9, noSpawn: true, build: () => [P(shape('parkstone', MOTEL.parkStoneGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
   lookout: { gain:22, r:4.6, structure:'lookout', planks:18, noSpawn:true, build:()=>[] },
   cabin: { req: 2.2, gain: 16, r: 3.6, roadGap: 4, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs; roadGap: kept 4 m further back from the road than other things
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
@@ -4789,6 +4899,20 @@ function fencePosts(posts, span, rails = false) {
   return defs;
 }
 
+// The old wood fence (woodfence.js), placed the same way, or one gate between two posts.
+function woodDefs(posts, seed, gate = false) {
+  const inv = new THREE.Matrix4(), lean = new THREE.Matrix4(), defs = [];
+  if (!gate) for (const P of posts) { const [x, z] = P.core ? [0, 0] : FENCE.woodLean(P.i, seed); P.m.multiply(lean.makeRotationFromEuler(_e.set(x, 0, z))); }
+  posts.forEach((P, k) => {
+    const N = posts[k + 1] || (P.loop != null ? posts[P.loop] : null);
+    inv.copy(P.m).invert();
+    const next = N && ((y) => new THREE.Vector3(0, y, 0).applyMatrix4(N.m).applyMatrix4(inv));
+    if (gate) defs.push(...placeDefs([FENCE.gatePost(P.i, seed, P.core), ...(N ? FENCE.gateLeaf(seed, next) : [])], P.m));
+    else defs.push(...placeDefs(FENCE.woodPost(P.i, seed, next, P.core), P.m));
+  });
+  return defs;
+}
+
 const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
 const ROLL_AXIS = new THREE.Vector3(WIND.z, 0, -WIND.x).normalize();
 
@@ -5039,7 +5163,8 @@ function populateEdges() {
     if (!free(x, z0 + 8, 4, 30) || !free(x + 5, z0 - 12, 3.5, 2)) continue;
     const piles = [];
     for (let k = 0; k < 7; k++) piles.push(1.0 - heightAt(x, z0 + k * 3) + 0.4);
-    spawn('dock', x, z0, 0, { y: 0, piles, land: heightAt(x, z0 - 3.5), decay: rr(0.2, 0.7) });
+    // (the third laid out is the middle one along the beach: a long pier with a T at its end, out in deeper water)
+    spawn('dock', x, z0, 0, { y: 0, piles, land: heightAt(x, z0 - 3.5), decay: rr(0.2, 0.7), bed: i === 2 && ((u, w) => heightAt(x + u, z0 + w)) });
     for (let k = 1; k < 8; k++) placed.push({ x, z: z0 + k * 2.6, r: 2 });
     spawn('shack', x + 5, z0 - 12, rr(-0.3, 0.3), { decay: rr(0.3, 0.8) });
     i++;
@@ -5375,6 +5500,7 @@ land.cover=(()=>{
   const hash=(i,j,k)=>{const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return v-Math.floor(v);};
   const GRID=16,cells=new Map();   // the tufts by where they stand, so a brush only looks at those near it
   let list=null,mesh=null,box=null,replant=false;
+  let paved=()=>false;   // under a road drawn in the World Builder
   function collect(){   // before the first edit, while everything stands where it was built
     if(list)return;
     list=[];
@@ -5382,7 +5508,7 @@ land.cover=(()=>{
       g.getMatrixAt(i,m);
       if(!m.elements[5]&&!m.elements[0])continue;
       const x=m.elements[12],z=m.elements[14];
-      const t={g,i,x,z,m:m.clone(),y:m.elements[13]-land.surfaceY(x,z),cut:false,hidden:false,moved:false},k=Math.floor(x/GRID)+','+Math.floor(z/GRID);
+      const t={g,i,x,z,m:m.clone(),y:m.elements[13]-land.surfaceY(x,z),cut:false,paved:false,hidden:false,moved:false},k=Math.floor(x/GRID)+','+Math.floor(z/GRID);
       list.push(t);
       if(!cells.has(k))cells.set(k,[]);
       cells.get(k).push(t);
@@ -5409,6 +5535,12 @@ land.cover=(()=>{
   }
   return {
     collect,
+    roads(test){
+      if(!test&&!list)return;
+      collect();paved=test||(()=>false);
+      for(const t of list)t.paved=paved(t.x,t.z);
+      box=[-1e5,-1e5,1e5,1e5];this.flush();
+    },
     reset(){
       collect();
       for(const t of list)t.cut=false;
@@ -5428,7 +5560,7 @@ land.cover=(()=>{
       const [x0,z0,x1,z1]=box,dirty=new Set();box=null;
       for(const t of list){
         if(t.x<x0||t.x>x1||t.z<z0||t.z>z1)continue;
-        const hidden=t.cut||!!land.ponds?.near(t.x,t.z),y=land.surfaceY(t.x,t.z)+t.y,moved=Math.abs(y-t.m.elements[13])>1e-4;
+        const hidden=t.cut||t.paved||!!land.ponds?.near(t.x,t.z),y=land.surfaceY(t.x,t.z)+t.y,moved=Math.abs(y-t.m.elements[13])>1e-4;
         if(hidden===t.hidden&&!moved&&!t.moved)continue;
         m.copy(t.m);m.elements[13]=y;
         if(hidden)m.makeScale(0,0,0);
@@ -5442,7 +5574,7 @@ land.cover=(()=>{
       }
       let n=0;
       for(const {i,j,x,z} of planted.values()){
-        if(land.ponds?.near(x,z))continue;
+        if(land.ponds?.near(x,z)||paved(x,z))continue;
         const w=.85+.8*hash(i,j,4);
         mesh.setMatrixAt(n,m.compose(p.set(x,land.surfaceY(x,z)-.027,z),q.setFromAxisAngle(up,hash(i,j,5)*6.283),s.set(w,w*(.75+.5*hash(i,j,6)),w)));
         mesh.setColorAt(n,c.setHex(tints[Math.floor(hash(i,j,7)*tints.length)]));
@@ -5803,7 +5935,7 @@ function buildWorld() {
   seed=savedSeed;
   D.finalize();
   prepareBirds();
-  things.forEach((g,i)=>{g.userData.mapId="t"+i+":"+g.userData.type;});
+  things.forEach((g,i)=>{g.userData.mapId="t"+i+":"+g.userData.type;g.userData.grewAt=[g.position.x,g.position.z];});
   placeRoughneck();
 }
 
@@ -6956,9 +7088,27 @@ function inPond(p, x, z, margin = 0) {
   const SIZES = { tiny: 0.5, small: 1, medium: 1.7, large: 2.5, huge: 4 };
   const waterArea = (blobs) => {   // area of the union of the ovals, by sampling a grid over it
     const ext = Math.max(...blobs.map(([bx, bz, sx, sz]) => Math.hypot(bx, bz) + Math.max(sx, sz))), step = ext / 60;
+    // (thousands of ponds are measured before all have found room, so each oval's distances across the grid are worked out
+    // once. The sums must stay exactly these: a different last digit would move the ponds, and the map edits by them.)
+    const at = []; for (let v = -ext; v <= ext; v += step) at.push(v);
+    const m = at.length, inside = (v, b, s) => ((v - b) / s) ** 2;
     let n = 0;
-    for (let x = -ext; x <= ext; x += step) for (let z = -ext; z <= ext; z += step)
-      if (blobs.some(([bx, bz, sx, sz]) => ((x - bx) / sx) ** 2 + ((z - bz) / sz) ** 2 <= 1)) n++;
+    for (let i = 0; i < m; i++) {
+      // each oval covers one unbroken run of this row: find its two ends, then count what the runs cover together
+      const runs = [];
+      for (const [bx, bz, sx, sz] of blobs) {
+        const X = inside(at[i], bx, sx);
+        if (X > 1) continue;
+        const wet = (j) => j >= 0 && j < m && X + inside(at[j], bz, sz) <= 1, half = Math.sqrt(1 - X) * sz;
+        let a = Math.max(0, Math.floor((bz - half + ext) / step) - 1), b = Math.min(m - 1, Math.ceil((bz + half + ext) / step) + 1);
+        while (a <= b && !wet(a)) a++;
+        while (b >= a && !wet(b)) b--;
+        if (a <= b) runs.push([a, b]);
+      }
+      runs.sort((p, q) => p[0] - q[0]);
+      let end = -1;
+      for (const [a, b] of runs) if (b > end) { n += b - Math.max(a, end + 1) + 1; end = b; }
+    }
     return n * step * step;
   };
   const SHAPES = {
@@ -7095,34 +7245,17 @@ function pondThings(p) {
 
 // ---------- Tornado ----------
 const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0, weak: 0, wet: 0, base: 0 };
-const N = 900, DUST = 300, CLOUD = 220, DUST_IN = 1.0, DUST_OUT = 2.25;
-const dummy = new THREE.Object3D();
-const fMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, depthWrite: false });
-const dMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, depthWrite: false });
-const cMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, color: 0x4a4458 });
-const funnel = new THREE.InstancedMesh(BASE.box, fMat, N);
-const dust = new THREE.InstancedMesh(BASE.box, dMat, DUST);
-const cloud = new THREE.InstancedMesh(BASE.box, cMat, CLOUD);
-funnel.frustumCulled = dust.frustumCulled = cloud.frustumCulled = false;
-const fp = [], dp = [], cp = [], tc = new THREE.Color();
-for (let i = 0; i < N; i++) {
-  fp.push({ h: rand(), a: rand() * 6.28, s: rr(0.8, 1.3), j: rr(-1, 1), z: rr(0.5, 1.1) });
-  funnel.setColorAt(i, tc.setScalar(rr(0.72, 1.08)));
-}
-for (let i = 0; i < DUST; i++) {
-  dp.push({ y: rand(), a: rand() * 6.28, r: rr(1.2, 4.5), s: rr(0.6, 1.4), z: rr(0.3, 0.9) });
-  dust.setColorAt(i, tc.setScalar(rand() < 0.2 ? rr(0.45, 0.6) : rr(0.8, 1.05)));
-}
-for (let i = 0; i < CLOUD; i++) {
-  cp.push({ a: rand() * 6.28, r: rr(1.2, 5.5), y: rr(-0.4, 0.6), z: rr(0.5, 1.2) });
-  cloud.setColorAt(i, tc.setScalar(rr(0.8, 1.15)));
-}
-scene.add(funnel, dust, cloud);
+const DUST_OUT = SWIRL.reach;   // how far the dust round its foot reaches, in funnel widths
+for (let i = 0; i < 8600; i++) rand();   // (numbers the first funnel drew: everything placed after it stays where it is)
+const storm = createFunnel(scene, { sunDir: () => SUN_DIR, sun, hemi }), stormTint = new THREE.Color(), stormDust = new THREE.Color(), stormCloud = new THREE.Color();   // what it looks like: funnel.js
 
-// look of the funnel by level: tan wispy dust -> dark, solid funnel
-const TINT = [new THREE.Color(0xd2b483), new THREE.Color(0xa8927a), new THREE.Color(0x857c82), new THREE.Color(0x66606c)];
+// colours by level, dust devil then EF0 to EF5: the funnel goes from earthy tan to charcoal, the dust round its foot from tan to a dull brown, the
+// cloud from pale to slate. (All a touch warmer than they look: the picture's grade cools the shade, and true greys come out purple.)
+const TINT = [0xcda468, 0xa98a62, 0x92877c, 0x7c7872, 0x676562, 0x545351, 0x434342].map((c) => new THREE.Color(c));
+const DUST_TINT = [0xa97e46, 0xa07a48, 0x967650, 0x8b7152, 0x7f6a50, 0x73614b, 0x675845].map((c) => new THREE.Color(c));
+const CLOUD_TINT = [0xa6a39d, 0xa6a39d, 0xa09d98, 0x918f8b, 0x81807d, 0x727170, 0x646463].map((c) => new THREE.Color(c));
 const OPAC = [0.4, 0.66, 0.9, 1];
-const tintAt = (l, out) => { const i = Math.min(Math.floor(l), 2); return out.copy(TINT[i]).lerp(TINT[i + 1], clamp(l - i, 0, 1)); };
+const tintAt = (l, out, from = TINT) => { const i = clamp(Math.floor(l), 0, from.length - 2); return out.copy(from[i]).lerp(from[i + 1], clamp(l - i, 0, 1)); };
 
 // shape helpers, refreshed each frame from the visible level
 let H = HEIGHT[0], W = WIDTH[0], kT = 0;
@@ -7147,7 +7280,7 @@ const _o = { x: 0, z: 0 };
 PHYS.weight.frog ??= 0.1; PHYS.weight.turtle ??= 0.4;   // (pond animals: light, like the fish)
 const weightOf = (type) => PHYS.weight[type] ?? 1;
 const classOf = (type) => { const w = weightOf(type); return PHYS.classes.find((c) => w < c.max) || PHYS.classes.at(-1); };
-const liftLevel = (type) => Math.max((PHYS.lift[type] ?? 0) * PHYS.liftMult, type === 'drifter' ? 1 : 0);   // (nothing smaller than an EF0 ever takes the Dusty Drifter)
+const liftLevel = (type) => Math.max((PHYS.lift[type] ?? 0) * PHYS.liftMult, FRIENDS[type] ? 1 : 0);   // (nothing smaller than an EF0 ever takes the Dusty Drifter or the Lonely Lookout)
 const pulled = [];                    // being dragged along the ground toward the funnel
 const CATCH_AFTER = 0.5, DRAG_MAX = 2;   // s after lift-off it counts; most s a heavy thing is dragged before it lifts
 const held = [], HELD_SHOWN = 60;     // swirling; past this many light ones, the oldest fade out (they stay in the inventory)
@@ -7219,6 +7352,8 @@ function hold(g, count) {
   knockOut(g);
   // cattails are whisked straight in and out of sight: never left swirling
   if (QUICK.has(u.type)) { Object.assign(u.held, { rise: QUICK_TIME, top: 0.35, quick: true }); u.fading = QUICK_TIME; return; }
+  // what can't be flung or hurled is drawn into the vortex and is gone: only its place in the inventory is left
+  if (neverThrown(u.type)) { u.held.absorb = true; u.fading = ABSORB_TIME; return; }
   // only so many of each kind swirl in view (dust devil 1, EF0 2, EF1 and up 3): the oldest of its kind fades out
   const same = held.filter((h) => h.userData.type === u.type && !h.userData.fading);
   for (let k = 0; k < same.length - shownPerType(); k++) same[k].userData.fading = PHYS.fadeTime;
@@ -7227,6 +7362,8 @@ function hold(g, count) {
   if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
 }
 const QUICK = new Set(['cattail']), QUICK_TIME = 0.35;   // seconds from the ground to gone
+const ABSORB_TIME = 0.8;   // seconds from the ground to gone, shrinking away over the last PHYS.fadeTime of them
+const neverThrown = (type) => NO_AMMO.has(type) || NOT_HELD.has(type) || SPECIAL_ITEMS.has(type);
 const shownPerType = () => Math.min(3, Math.floor(st.lvl) + 1);
 // Structures that go whole once the storm is big enough (water towers, from EF1): below that the wind strips them
 // piece by piece; from then on it leaves them standing and carries the lot off into large storage. Thrown things
@@ -7259,7 +7396,7 @@ function caught(g) {
   grow(u.gain || 0);
   const entry = { type: u.type, mesh: g, large: !!u.large };
   u.entry = entry;
-  if (NOT_HELD.has(u.type)) { g.userData.fading = PHYS.fadeTime; if (u.count) collected(u.type, entry); return; }   // never stored
+  if (NOT_HELD.has(u.type)) { if (u.count) collected(u.type, entry); return; }   // never stored
   if (u.large) big.push(entry);
   if (u.count) { collected(u.type, entry); return; }
   pickup(u.type, !!u.large);
@@ -7314,9 +7451,9 @@ function pluck(g, reach) {
   return true;
 }
 // counts toward DESTROYED, shows in the pickup list and becomes something to Fling
-// (barns only count: the storm keeps their planks, never the barn itself, so they can't be flung or hurled)
-const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack']);
-// small stuff that only feeds the storm: it grows you, swirls, is counted in the statistics and is part of
+// (barns and the like only count: the storm keeps their planks, never the building itself, so they can't be flung or hurled)
+const NOT_HELD = new Set(['barn', 'farmhouse', 'cabin', 'lookout', 'derrick', 'windmill', 'pumpjack', 'gasstore', 'gascanopy', 'gassign', 'motel', 'motelsign', 'diner', 'lodge', 'dock', 'mine']);
+// small stuff that only feeds the storm: it grows you, vanishes into the vortex, is counted in the statistics and is part of
 // the storm's makeup (in `kept`, listed in the inventory), but never becomes ammo
 const NO_AMMO = new Set(['tumbleweed', 'bone', 'meat', 'ribs', 'debris', 'fish', 'frog', 'turtle', 'lilypad', 'cattail']);
 const kept = [];
@@ -7340,8 +7477,8 @@ function updateHeld(dt, t) {
     const hf = clamp(q.y0 / H + (top - q.y0 / H) * e, 0, 1);
     const fr = funnelR(hf);
     // light things ride in the funnel; bigger ones go round its outside at full size instead of squeezing in
-    const want = q.quick ? fr * 0.4 : fr * 0.85 + 0.2 + (c.name === 'light' ? 0 : u.r * 0.7);
-    q.r += (want - q.r) * Math.min(1, dt * (q.quick ? 10 : 3));
+    const want = q.quick || q.absorb ? fr * (q.quick ? 0.4 : 0.25) : fr * 0.85 + 0.2 + (c.name === 'light' ? 0 : u.r * 0.7);
+    q.r += (want - q.r) * Math.min(1, dt * (q.quick ? 10 : q.absorb ? 6 : 3));
     q.a += dt * c.spin * (5 + 3 * q.s) / (0.5 + q.r * 0.3);
     axisAt(hf, t, _o);
     g.position.set(_o.x + Math.cos(q.a) * q.r, hf * H + st.base, _o.z + Math.sin(q.a) * q.r);
@@ -7579,9 +7716,10 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
-  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
-  gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
+  gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer',
+  lodge: 'Lodge', lawnchair: 'Lawn Chair', diner: "Bob's Good Grub", motel: 'Motel', motelsign: 'Motel Sign', vending: 'Vending Machine', bench: 'Bench', picnictable: 'Picnic Table', dumpster: 'Dumpster', parkstone: 'Parking Stone' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -7618,7 +7756,7 @@ function pickup(type, large = false) {
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
-const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!', gasstore: 'GAS STATION WRECKED!' };
+const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!', gasstore: 'GAS STATION WRECKED!', motel: 'MOTEL WRECKED!', diner: 'DINER WRECKED!', lodge: 'LODGE WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -7888,6 +8026,7 @@ function updateBar(step = 0, turned = null) {   // (turned: the item picker bein
   document.body.classList.toggle('aimfling', armed === 'fling'); document.body.classList.toggle('aimhurl', armed === 'hurl');   // (the crosshair in the ability's colour, index.html)
   updateInventory();
 }
+for (const [type, ch] of Object.entries(DINER.LETTERS)) NAMES[type] = ch === "'" ? 'Apostrophe' : 'Letter ' + ch;
 const nameOf = (type) => NAMES[type] || type;
 
 // ---------- Surge (Shift): 50% faster for 5 seconds, usable once every 10 seconds ----------
@@ -7940,11 +8079,13 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8322a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
+  lodge: '#8a4a30', lawnchair: '#c0342c', diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', dumpster: '#a5342a', picnictable: '#9a8468', parkstone: '#a39d92',
+  ...Object.fromEntries(Object.keys(DINER.LETTERS).map((type) => [type, '#a8392f'])) };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
-  'dock', 'gasstore', 'gascanopy', 'gassign']);   // counted when wrecked rather than when picked up
+  'dock', 'gasstore', 'gascanopy', 'gassign', 'motel', 'motelsign', 'diner', 'lodge']);   // counted when wrecked rather than when picked up
 const stats = new Map(), tally = { collected: 0, thrown: 0, razed: 0 };   // razed: structures destroyed
 function stat(type) {
   stats.set(type, (stats.get(type) || 0) + 1);
@@ -7981,6 +8122,105 @@ optBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.butto
 optBtn.addEventListener('click', (e) => { if (e.detail === 0) setOptions(!optsOpen); });   // keyboard
 $('optsClose').addEventListener('click', () => { setOptions(false); optBtn.focus(); });
 optsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+// The groove the storm digs as it goes: a shallow trough of dark earth between two low banks of clods, with fresh dirt still being
+// thrown out to the sides. Each patch of it settles in its own time where it lies,
+// so the old end breaks up into scuffs instead of following the storm like a tail.
+// It only scars soil: roads, lots, rails and water break it. One mesh for the groove, one for the clods.
+// wide: half its width, against the funnel's (never under min metres); bank: how high the banks stand, against that half width
+// life: seconds a patch lasts, give or take ragged of that, the last fade of them fading; squares: about the furthest back it reaches, in ground squares, however fast the storm
+// strong: how solid it is at its freshest; rough: how uneven its edges are (0: clean);
+// broken: how far it breaks up into separate scuffs along its length (0: one ribbon, which looks like a tail being dragged); settle: seconds before a mark shows, so nothing is joined to the funnel; toss: the chance of a clod at each cut
+const TRAIL = { squares: 20, life: 4.5, ragged: .5, fade: 2.6, strong: .62, rough: .8, broken: .75, settle: .3, wide: 1.35, min: .7, bank: .04, clods: 90, toss: .45, clodLife: 1.3 };
+const TRAIL_CUTS = 260, TRAIL_ACROSS = [-1.5, -1.05, -.68, -.3, .3, .68, 1.05, 1.5], TRAIL_RISE = [-.1, .6, 1, 0, 0, 1, .6, -.1];   // the groove's cross-section
+const trailPts = [], trailClods = [], trailGeo = new THREE.BufferGeometry(), trailAt = { n: 0 };
+{
+  const A = TRAIL_ACROSS.length, idx = [];
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_CUTS * A * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_CUTS * A * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  for (let i = 0; i < TRAIL_CUTS - 1; i++) for (let j = 0; j < A - 1; j++) { const a = i * A + j, b = a + A; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  trailGeo.setIndex(idx); trailGeo.setDrawRange(0, 0);
+}
+const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, alphaTest: .03, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+trailMesh.frustumCulled = false; trailMesh.receiveShadow = true; trailMesh.visible = false; trailMesh.renderOrder = -1; trailMesh.raycast = () => {};
+const clodMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), TRAIL.clods);
+clodMesh.frustumCulled = false; clodMesh.receiveShadow = true; clodMesh.count = 0; clodMesh.raycast = () => {}; clodMesh.setColorAt(0, new THREE.Color());
+scene.add(trailMesh, clodMesh);
+let pavedAt = () => false;   // under a road drawn in the World Builder, or a parking lot
+const _tc = new THREE.Color(), _soil = new THREE.Color(0x6b4a2c), _bank = new THREE.Color(0x96703f);
+const soilAt = (x, z) => !(seaDepth(x, z) > 0 || land.lakeY(x, z) > land.surfaceY(x, z) || roadDist(x, z) < ROAD_HALF + .3 || railDist(x, z) < 2 || pavedAt(x, z) || ponds.some((o) => inPond(o, x, z, .4)));
+function clearTrail() { trailPts.length = trailClods.length = 0; trailMesh.visible = false; clodMesh.count = 0; }
+// one cut across the groove, square to the way the storm was heading
+const patchy = (n, k) => { const i = Math.floor(n), f = n - i, h = (m) => { const s = Math.sin(m * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }; return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };   // 0 to 1, wandering along the groove
+function trailCut(x, z, dx, dz, w, life = TRAIL.life) {
+  const n = trailAt.n++, r = seeded(n * 7919 + 11), dug = soilAt(x, z), P = [], C = [], L = [];
+  const spill = [patchy(n / 2.3, 3), patchy(n / 2.3, 4)];   // where dirt has spilled wide of each bank, and where hardly any has
+  const scuff = 1 - TRAIL.broken * (1 - clamp(patchy(n / 4.5, 5) * 2 - .45, 0, 1));   // scoured hard here, barely touched there
+  dugColour(x, z, _tc);
+  TRAIL_ACROSS.forEach((a, j) => {
+    const s = spill[j < 4 ? 0 : 1], outer = j === 0 || j === 7, rim = j === 1 || j === 6, out = outer ? s * .9 + r() * .3 - .35 : rim ? s * .4 + r() * .16 - .28 : (r() - .5) * .12;
+    const o = w * (a + Math.sign(a) * out * (outer || rim ? TRAIL.rough : 1)), X = x - dz * o, Z = z + dx * o, k = TRAIL_RISE[j];
+    P.push([X, land.surfaceY(X, Z) + (k > 0 ? w * TRAIL.bank * k * (.55 + .8 * r()) + .05 : k < 0 ? -.03 : .05), Z]);
+    const c = _tc.clone().lerp(k === 0 ? _soil : _bank, k === 0 ? .82 : k > .9 ? .6 : k > 0 ? .5 : .15).multiplyScalar(.88 + .24 * r());
+    C.push([c.r, c.g, c.b, outer ? 0 : scuff * (rim ? 1 - TRAIL.rough * (1 - clamp(s * 1.3 - .1 + (r() - .5) * .5, 0, 1)) : k > .9 ? 1 - TRAIL.rough * .45 * r() : 1)]);   // (and how solid: thin and broken towards the edges)
+    const m = .55 * patchy(n / 3.5, j < 4 ? 1 : 2) + .45 * r();   // the banks go before the groove
+    L.push(life * (1 + TRAIL.ragged * (m * 2 - 1)) * (k === 0 ? 1 : .8));
+  });
+  return { x, z, t: 0, w, dug, P, C, L, end: Math.max(...L) };
+}
+function throwClod(q, dx, dz) {
+  const side = Math.random() < .5 ? -1 : 1, w = q.w, X = q.x, Z = q.z, out = (.9 + Math.random() * 1.1) * Math.sqrt(w), c = q.C[Math.random() < .4 ? 3 : 1];
+  if (trailClods.length >= TRAIL.clods) trailClods.shift();
+  trailClods.push({ t: 0, x: X - dz * side * w * .6, y: land.surfaceY(X, Z) + .1, z: Z + dx * side * w * .6, vx: -dz * side * out * 1.6 + dx * .6, vz: dx * side * out * 1.6 + dz * .6, vy: 2.2 + Math.random() * 2.2 * Math.sqrt(w),
+    size: (.05 + Math.random() ** 2 * .13) * Math.sqrt(w), a: Math.random() * 6.28, spin: 4 + Math.random() * 6, down: false, c });
+}
+function updateTrail(dt) {
+  if (!started) { if (trailPts.length || clodMesh.count) clearTrail(); return; }
+  const x = st.p.x, z = st.p.z, w = Math.max(TRAIL.min, funnelR(0) * TRAIL.wide), last = trailPts[trailPts.length - 1];
+  const foot = DUST_OUT * W, full = foot + TRAIL.squares * CELL * (1 + TRAIL.ragged), speed = Math.max(1, Math.hypot(st.v.x, st.v.z)), life = Math.min(TRAIL.life, TRAIL.squares * CELL / speed) + Math.min(1, foot / speed), gap = Math.max(.45, w * .4, (full + 3) / (TRAIL_CUTS - 6));
+  if (!last || Math.hypot(x - last.x, z - last.z) > 25) {   // a fresh start, or it was put somewhere else
+    clearTrail(); trailPts.push(trailCut(x, z, 0, 1, w)); return;
+  }
+  // cuts at even steps along the way it came
+  const D0 = Math.hypot(x - last.x, z - last.z), dx = (x - last.x) / (D0 || 1), dz = (z - last.z) / (D0 || 1);
+  for (let d = gap; d <= D0; d += gap) {
+    const prev = trailPts[trailPts.length - 2], bx = prev ? last.x - prev.x : dx, bz = prev ? last.z - prev.z : dz, bl = Math.hypot(bx, bz) || 1;
+    let hx = dx + bx / bl * .6, hz = dz + bz / bl * .6; const hl = Math.hypot(hx, hz);   // turning gently from one heading to the next
+    if (hl < .3) { hx = dx; hz = dz; } else { hx /= hl; hz /= hl; }
+    const q = trailCut(last.x + dx * d, last.z + dz * d, hx, hz, w, life); trailPts.push(q);
+    if (q.dug && Math.random() < TRAIL.toss) throwClod(q, hx, hz);
+  }
+  const tip = trailPts[trailPts.length - 1];
+  for (const q of trailPts) q.t += dt;
+  while (trailPts.length > TRAIL_CUTS - 1 || (trailPts.length > 2 && trailPts[0].t > trailPts[0].end && trailPts[1].t > trailPts[1].end)) trailPts.shift();
+  const lift = land.surfaceY(x, z) - land.surfaceY(tip.x, tip.z), live = { ...tip, P: tip.P.map((p) => [p[0] + x - tip.x, p[1] + lift, p[2] + z - tip.z]) };   // it always starts right under the funnel
+  const cuts = [...trailPts, live];
+  const P = trailGeo.attributes.position, C = trailGeo.attributes.color, A = TRAIL_ACROSS.length;
+  cuts.forEach((q, i) => {
+    const near = q.dug && (cuts[i - 1]?.dug ?? true) && (cuts[i + 1]?.dug ?? true);
+    for (let j = 0; j < A; j++) {
+      const v = i * A + j, p = q.P[j], c = q.C[j];
+      P.setXYZ(v, p[0], p[1], p[2]); C.setXYZW(v, c[0], c[1], c[2], !near ? 0 : c[3] * TRAIL.strong * clamp(q.t / TRAIL.settle, 0, 1) * clamp((q.L[j] - q.t) / Math.min(TRAIL.fade, q.L[j] * .6), 0, 1));
+    }
+  });
+  trailMesh.visible = true; trailGeo.setDrawRange(0, (cuts.length - 1) * (A - 1) * 6);
+  P.needsUpdate = C.needsUpdate = true;
+  // the clods: up and out, down on the banks, then gone
+  let n = 0;
+  for (let i = trailClods.length - 1; i >= 0; i--) {
+    const c = trailClods[i], k = clamp((TRAIL.clodLife - (c.t += dt)) / .4, 0, 1);
+    if (k <= 0) { trailClods.splice(i, 1); continue; }
+    if (!c.down) {
+      c.vy -= 14 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.a += c.spin * dt;
+      const g = land.surfaceY(c.x, c.z) + c.size * .3;
+      if (c.vy < 0 && c.y <= g) { c.y = g; c.down = true; }
+    }
+    _go.position.set(c.x, c.y, c.z); _go.rotation.set(c.a, c.a * 1.7, 0); _go.scale.set(c.size * k, c.size * .75 * k, c.size * k); _go.updateMatrix();
+    clodMesh.setMatrixAt(n, _go.matrix); clodMesh.setColorAt(n++, _gc.setRGB(c.c[0], c.c[1], c.c[2]));
+  }
+  clodMesh.count = n;
+  if (n) clodMesh.instanceMatrix.needsUpdate = clodMesh.instanceColor.needsUpdate = true;
+}
+
 // ---------- Map window (M): the whole zone from above, in the middle of the screen ----------
 const zoneMapEl = $('zoneMap'), mapBtn = $('mapBtn');
 let mapOpen = false;
@@ -8021,14 +8261,14 @@ const stormGif = stormClip($('compStorm'), () => [
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
-  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse']],
-  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox',
+  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench', 'picnictable', 'lawnchair']],
+  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending', 'dumpster', ...Object.keys(DINER.LETTERS),
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'stormchaser', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'meat', 'grain']],
-  ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'meat', 'grain']],
+  ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'parkstone', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
@@ -8247,7 +8487,7 @@ function discharge() {
   kickSlot('discharge');   // the button presses in on every press, cooldown or not
   if (dischargeCd > 0) { toast(`DISCHARGE READY IN ${Math.ceil(dischargeCd)}S`, 'cooldown'); return; }
   const pools = [ammo, big, kept], total = ammo.length + big.length + kept.length;
-  if (!total) { toast('NOTHING TO DISCHARGE — COLLECT SOMETHING', 'cooldown'); return; }
+  if (!total) { toast('Nothing to discharge', 'cooldown'); return; }
   const { count, range: d } = st.lvl >= DISCHARGE.big.lvl ? DISCHARGE.big : DISCHARGE, n = Math.min(count, total), turn = Math.random() * Math.PI * 2;
   for (let k = 0; k < n; k++) {
     const counts = new Map();
@@ -8296,7 +8536,7 @@ function steady(g) {
   if (Math.abs(r.x) > Math.PI / 2) r.set(r.x - Math.sign(r.x) * Math.PI, Math.PI - r.y, r.z - (Math.sign(r.z) || 1) * Math.PI);
   u.rx = r.x; u.rz = r.z;
 }
-const ANCHORED = new Set(['mobilehome']);   // these rock where they stand; the rest creep toward the funnel
+const ANCHORED = new Set(['gaspump', 'mobilehome']);   // these rock where they stand; the rest creep toward the funnel
 const VEHICLES = new Set(['tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'semi', 'stormchaser']);   // these creep only a little way (PHYS.nudge)
 // Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
 // and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
@@ -8605,6 +8845,7 @@ function updateShots(dt) {
       else { m.position.addScaledVector(u.vel, move / n / SHOT_SPEED); u.gone += move / n; }
       // it stops where it was aimed, or early if it slams into something standing in the way: a thing or a structure
       if (m.position.y < 3) for (const o of things) {
+        if (o.userData.post) continue;   // (high over its head)
         if (Math.abs(o.position.x - m.position.x) > 8 || Math.abs(o.position.z - m.position.z) > 8) continue;
         if (Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < o.userData.r + u.r * 0.6 && m.position.y < 0.6 + o.userData.r * 1.6) { hit = true; break; }
       }
@@ -8620,7 +8861,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 // TNT thrown with Fling explodes (TNT in config.js): a ball of fire that rolls up into black smoke, one mesh for all of it.
 const FIRE_MAX = 240, fires = [], fireMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), FIRE_MAX);
@@ -8677,7 +8918,7 @@ function smash(m, u) {
   for (let k = things.length - 1; k >= 0; k--) {
     const o = things[k], ou = o.userData;
     const d = Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) - ou.r;
-    if (d > far) continue;
+    if (d > far || ou.post && Math.abs(o.position.y + 1 - m.position.y) > far) continue;   // (post: the Lonely Lookout, up on her tower)
     const L = load * (d <= R ? 1 : PHYS.nearShare);
     const B = BREAKS[ou.type];
     if (B?.hits) {
@@ -8700,7 +8941,14 @@ function smash(m, u) {
       hits++;
       continue;
     }
-    if ((ou.large && !FRAGILE.has(ou.type)) || (!wide && L < 2 * weightOf(ou.type) + 0.3)) continue;   // too light a hit to smash it (a hurl smashes all of them)
+    if (ou.large && !FRAGILE.has(ou.type)) continue;
+    if (!wide && L < 2 * weightOf(ou.type) + 0.3) {   // too light a hit to smash it (a hurl smashes all of them)...
+      if (!GUARDS[ou.type] || d > R) continue;
+      enrage(o);
+      ou.hp = (ou.hp ?? KNOCKED_OUT.hits) - 1;   // ...but on an enemy, direct hits add up
+      if (ou.hp > 0) continue;
+    }
+    if (GUARDS[ou.type]) enrage(o);   // (the rest of his crew)
     things.splice(k, 1);
     knockOut(o);
     shatter(o, m.position, 7);
@@ -8906,6 +9154,85 @@ function updateTraffic(dt) {
   }
 }
 
+// ---------- The Lonely Lookout: a ranger up on each fire lookout (her shape and moves: ranger.js; numbers: RANGER in config.js) ----------
+// She strolls back and forth round three sides of the deck and the far corners (the stairs come up through the back of it), and stops to look
+// about, now and then through her binoculars. When there's a storm about she goes to the side nearest it and keeps them on it. If the
+// boards go from under her she drops to the ground, unhurt, and watches from there. One set down anywhere else (World Builder, dev menu)
+// has no `post`: she stands where she is.
+const keepers = new Map();   // each lookout, and who's on it: { g, wait: seconds till she's back }
+const DECK = 10.2, ROUND = [[-2.43, -2.72], [-2.43, 2.58], [2.43, 2.58], [2.43, -2.72]], LAPS = [0, 5.3, 10.16, 15.46];   // the deck's height, her way round it, and how far along that each corner is (structures.js: lookout)
+const roundAt = (s) => { let i = 1; while (i < 3 && LAPS[i] < s) i++; const k = (s - LAPS[i - 1]) / (LAPS[i] - LAPS[i - 1]), [a, c] = [ROUND[i - 1], ROUND[i]]; return [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k]; };
+const onDeck = (S, x, z) => [S.origin.x + x * Math.cos(S.yaw) + z * Math.sin(S.yaw), S.origin.z - x * Math.sin(S.yaw) + z * Math.cos(S.yaw)];
+const boards = (S) => S.floor ??= S.pieces.filter((p) => p.kind.name === 'deck' && Math.abs(p.p.y - S.origin.y - DECK) < .3);
+// is there a board under this spot of the deck?
+const footing = (S, x, z) => boards(S).some((p) => p.state === 0 && Math.abs((p.p.x - x) * Math.cos(S.yaw) - (p.p.z - z) * Math.sin(S.yaw)) < p.dims.x / 2 + .1 && Math.abs((p.p.x - x) * Math.sin(S.yaw) + (p.p.z - z) * Math.cos(S.yaw)) < p.dims.z / 2 + .1);
+function updateKeepers(dt) {
+  if (!started) return;
+  for (const S of D.structures) {
+    if (S.name !== 'lookout') continue;
+    const K = keepers.get(S) ?? { g: null, wait: 0, n: 0 };
+    keepers.set(S, K);
+    if (K.g && !things.includes(K.g)) { K.g = null; K.wait = RANGER.back; }   // the storm has her, or something hit her
+    if (K.g || S.done || (K.wait -= dt) > 0) continue;
+    const s = 7.7, [x, z] = onDeck(S, ...roundAt(s));
+    if (!footing(S, x, z)) { K.wait = 5; continue; }
+    const keep = seed, m = K.g = spawn('ranger', x, z, 0);
+    seed = keep; placed.pop();
+    m.userData.mapId = 'ranger' + [...keepers.keys()].indexOf(S) + '-' + (++K.n);
+    m.userData.post = { S, s, to: s, wait: 3 };
+    m.position.set(x, m.userData.y0 = S.origin.y + DECK, z);
+    m.rotation.y = S.yaw - Math.PI / 2;
+  }
+}
+function moveRanger(g, u, dt, t) {
+  const p = g.position, post = u.post, far = Math.hypot(st.p.x - p.x, st.p.z - p.z), storm = started && far < RANGER.watch;
+  u.skin ??= BASE.ranger.userData.skin;
+  if (started && far - W * 1.3 <= RANGER.portrait * CELL) meet('ranger');
+  const face = Math.atan2(p.z - st.p.z, st.p.x - p.x);
+  let speed = 0, want = storm ? face : g.rotation.y, looking = storm;
+  if (post && !footing(post.S, p.x, p.z)) { delete u.post; u.drop = 0; }
+  else if (post) {
+    if (storm && (post.look = (post.look ?? 0) - dt) <= 0) {   // the side nearest the storm
+      post.look = 1.5;
+      let best = Infinity, to = post.to;
+      for (let s = .3; s < LAPS[3]; s += .7) { const [x, z] = onDeck(post.S, ...roundAt(s)), d = Math.hypot(x - st.p.x, z - st.p.z); if (d < best && footing(post.S, x, z)) { best = d; to = s; } }
+      if (Math.abs(to - post.s) > 1.6) post.to = to;
+    }
+    const left = post.to - post.s;
+    if (Math.abs(left) > .06) {
+      const [x, z] = onDeck(post.S, ...roundAt(clamp(post.s + Math.sign(left) * .25, 0, LAPS[3])));
+      if (footing(post.S, x, z)) { speed = RANGER.walk; looking = false; want = Math.atan2(p.z - z, x - p.x); }
+      else post.to = post.s;   // (the boards ahead are gone)
+    } else if (!storm) {
+      if (post.out === undefined) { const [x, z] = roundAt(post.s), side = Math.abs(x) > 2.4 && z < 2.5 ? Math.sign(x) : 0; post.out = post.S.yaw + (side ? (side > 0 ? 0 : Math.PI) : -Math.PI / 2) + (Math.random() - .5) * .9; post.spy = Math.random() < .6; post.wait = RANGER.pause[0] + Math.random() * (RANGER.pause[1] - RANGER.pause[0]); }
+      want = post.out; looking = post.spy && post.wait > 1.5;
+      if ((post.wait -= dt) <= 0) post.to = Math.random() * LAPS[3];
+    }
+    if (speed) delete post.out;
+  }
+  if (u.drop !== undefined) {   // falling
+    const land = Math.max(0, heightAt(p.x, p.z));
+    u.drop += 14 * dt; p.y -= u.drop * dt; looking = false;
+    if (p.y <= land) { p.y = land; if (u.drop > 2) D.fx('dust', p, 3); delete u.drop; }
+    u.y0 = p.y;
+  }
+  const off = angleTo(g.rotation.y, want);
+  g.rotation.y += clamp(off, -3 * dt, 3 * dt);
+  u.speed = (u.speed ?? 0) + (speed * Math.max(0, Math.cos(off)) ** 2 - (u.speed ?? 0)) * (1 - Math.exp(-7 * dt));
+  if (u.speed < .02) u.speed = 0;
+  if (u.post && u.speed) {
+    post.s = clamp(post.s + clamp(post.to - post.s, -u.speed * dt, u.speed * dt), 0, LAPS[3]);
+    [p.x, p.z] = onDeck(post.S, ...roundAt(post.s));
+    u.ph += u.speed * dt / ranger.STRIDE.walk;
+  }
+  u.move = (u.move ?? 0) + (Math.min(1, u.speed / RANGER.walk) - (u.move ?? 0)) * (1 - Math.exp(-6 * dt));
+  u.look = clamp((u.look ?? 0) + (looking && Math.abs(off) < .6 ? dt : -dt) * 1.6, 0, 1);
+  const away = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+  if (away > RANGER.drawn || away > RANGER.drawn * .4 && (u.skip = !u.skip)) return;   // too far off to see her move, or to see every frame of it
+  u.up = (u.up ?? 0) + ((storm ? clamp(Math.atan2(st.base + H * .45 - p.y - 1.6, Math.max(far, 4)), -.45, .5) : 0) - (u.up ?? 0)) * (1 - Math.exp(-3 * dt));
+  ranger.poseRanger(g, u, { t, moving: u.move, looking: u.look, up: u.up });
+}
+
 // ---------- The Dusty Drifter: a hitchhiker (his shape and moves: drifter.js; numbers: DRIFTER in config.js) ----------
 // He comes out of the tunnel and walks east along the right-hand shoulder, `way.s` metres up the road and `way.off` out from its
 // middle, waits for trains, stands with his thumb out just before the gas station, then goes on to the edge of the map; a while
@@ -8930,7 +9257,7 @@ const HITCH_AT = roadNear(...GAS.SITE.at(0, 0)).p.s + DRIFTER.stop[0];
 function shoulder(way) {
   if (Math.abs(way.s - crossing.road) < 14) return 3.25;       // (inside the signal posts)
   if (way.s > ROAD_LEN - 8) return 3.7;                     // (inside the tunnel mouth)
-  const c = roadAt(way.s - 3), solid = things.filter((o) => o.userData.r >= .3 && !o.userData.car && !GUARDS[o.userData.type] && o.userData.type !== 'drifter' && Math.hypot(o.position.x - c.x, o.position.z - c.z) < 14 + o.userData.r);
+  const c = roadAt(way.s - 3), solid = things.filter((o) => o.userData.r >= .3 && !o.userData.car && !GUARDS[o.userData.type] && !FRIENDS[o.userData.type] && Math.hypot(o.position.x - c.x, o.position.z - c.z) < 14 + o.userData.r);
   const clear = (off) => { for (let k = 0; k <= 6; k++) {
     const R = roadAt(way.s - k), x = R.x + R.dz * off, z = R.z - R.dx * off;
     if (solid.some((o) => Math.hypot(o.position.x - x, o.position.z - z) < o.userData.r + .45) || D.blocks(_sv2.set(x, Math.max(0, heightAt(x, z)) + 1, z), .4) || ponds.some((o) => inPond(o, x, z, .4))) return false;
@@ -9180,7 +9507,10 @@ function edges(dt, t) {
 }
 let cullAt = 0;
 const SPRAY = new THREE.Color(0xe4ecee), SPOUT = new THREE.Color(0x92a4b0);
+const MOVERS = new Set(['coyote', 'bear', 'drifter', 'ranger', ...Object.keys(GUARDS)]);   // who moves about by themselves (with the cattle: u.cow)
+let lazyTurn = 0, lazyNext = 0;
 function step(dt, t) {
+  const dt0 = dt;
   // smooth growth: the visible level eases toward the real one
   st.vis += (st.lvl - st.vis) * (1 - Math.exp(-1.6 * dt));
   if (Math.abs(st.lvl - st.vis) < 1e-3) st.vis = st.lvl;   // (arrive, so a storm held at the start of a category shows that category)
@@ -9214,82 +9544,36 @@ function step(dt, t) {
   edges(dt, t);
   waterClock.value = t;
 
-  // funnel look
-  const op = tbl(OPAC, L);
-  tintAt(L, fMat.color).lerp(SPOUT, st.wet * 0.45);
-  fMat.opacity = op;
-  fMat.depthWrite = op > 0.95;
-  funnel.castShadow = op > 0.6;
-  dMat.color.setHex(0xb89a6e).lerp(SPRAY, st.wet);   // dust, or spray over water
-  funnel.position.y = dust.position.y = cloud.position.y = st.base;
-  dMat.opacity = 0.45 + 0.4 * kT;
+  // what it looks like (funnel.js)
   lean.x = -st.v.x * H * 0.012; lean.z = -st.v.z * H * 0.012;
-
-  const o = { x: 0, z: 0 };
-  for (let i = 0; i < N; i++) {
-    const q = fp[i];
-    q.h += dt * 0.25 * q.s;
-    if (q.h > 1) q.h -= 1;
-    const r = funnelR(q.h) * (1 + q.j * (0.45 - 0.3 * kT));
-    q.a += dt * (7 + 4 * q.s) / (0.4 + r * 0.25);
-    axisAt(q.h, t, o);
-    dummy.position.set(o.x + Math.cos(q.a) * r, q.h * H, o.z + Math.sin(q.a) * r);
-    if (st.slope && q.h < 0.4) dummy.position.y = Math.max(dummy.position.y, groundTop(dummy.position.x, dummy.position.z) - st.base);
-    dummy.rotation.set(q.a, q.a * 1.3, 0);
-    // dust devils fray out at the top; tornadoes fill out
-    const sz = q.z * W * (0.4 + q.h * 0.9) * (1 - (1 - kT) * q.h * 0.55);
-    dummy.scale.setScalar(sz);
-    dummy.updateMatrix();
-    funnel.setMatrixAt(i, dummy.matrix);
-  }
-  funnel.instanceMatrix.needsUpdate = true;
-
-  for (let i = 0; i < DUST; i++) {
-    const q = dp[i];
-    q.y += dt * 0.45 * q.s;
-    q.a += dt * 4.5 * q.s;
-    if (q.y > 1) { q.y = 0; q.r = rr(1.2, 4.5); }
-    // the debris skirt reaches out to 2.25x the funnel's width (it was 4.5x), still hugging the funnel inside
-    const r = (DUST_IN + (q.r - 1.2) * (DUST_OUT - DUST_IN) / 3.3) * W * (1 + q.y * 0.6) * (1 + 0.4 * st.wet);
-    dummy.position.set(st.p.x + Math.cos(q.a) * r, q.y * H * 0.22, st.p.z + Math.sin(q.a) * r);
-    if (st.slope) dummy.position.y += groundTop(dummy.position.x, dummy.position.z) - st.base;   // the skirt lies along the slope
-    dummy.rotation.set(q.a * 2, q.a, 0);
-    dummy.scale.setScalar(q.z * W * 0.45 * (1 - q.y * 0.5));
-    dummy.updateMatrix();
-    dust.setMatrixAt(i, dummy.matrix);
-  }
-  dust.instanceMatrix.needsUpdate = true;
-
-  // parent storm cloud only once it's a real tornado
-  const kc = smooth(L, 1.1, 2.6);
-  cloud.visible = kc > 0.01;
-  if (cloud.visible) {
-    cMat.opacity = 0.85 * kc;
-    axisAt(1, t, o);
-    for (let i = 0; i < CLOUD; i++) {
-      const q = cp[i];
-      q.a += dt * 2.5 / (1 + q.r);
-      const r = q.r * W * 1.6 * (0.4 + 0.6 * kc);
-      dummy.position.set(o.x + Math.cos(q.a) * r, H + q.y * W * 1.2 + q.r * 0.15 * W, o.z + Math.sin(q.a) * r);
-      dummy.rotation.set(0, q.a, 0);
-      dummy.scale.set(q.z * W * 2.2 * kc, q.z * W * 0.5 * kc, q.z * W * 1.4 * kc);
-      dummy.updateMatrix();
-      cloud.setMatrixAt(i, dummy.matrix);
-    }
-    cloud.instanceMatrix.needsUpdate = true;
-  }
+  const sw = W * 2, sx = st.slope ? (groundTop(st.p.x + sw, st.p.z) - groundTop(st.p.x - sw, st.p.z)) / (2 * sw) : 0, sz = st.slope ? (groundTop(st.p.x, st.p.z + sw) - groundTop(st.p.x, st.p.z - sw)) / (2 * sw) : 0;
+  storm.update(dt, { t, x: st.p.x, z: st.p.z, base: st.base, H, W, kT, kc: smooth(L, 1.1, 2.6), lean, wob: 0.06 * (1 + 2.5 * st.weak), wet: st.wet, op: tbl(OPAC, L), slope: [sx, sz],
+    tint: tintAt(L, stormTint).lerp(SPOUT, st.wet * 0.45), dust: tintAt(L, stormDust, DUST_TINT).lerp(SPRAY, st.wet), cloud: tintAt(L, stormCloud, CLOUD_TINT) });   // dust, or spray over water
 
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
   liftWhole(t, reach0);
   if(started)updateBirds(dt,t);
   for (const p of ponds) for (const m of p.pads) if (!m.userData.caught) m.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob (until the storm takes them)
+  lazyTurn++;
+  const calm = 100 + W * 2, still = (reach0 + 4) ** 2;
   for (let i = things.length - 1; i >= 0; i--) {
     const g = things[i], u = g.userData;
     if(u.editorHidden)continue;
+    const away = (g.position.x - st.p.x) ** 2 + (g.position.z - st.p.z) ** 2;
+    if (u.cow || MOVERS.has(u.type)) {   // those well away from the storm take their turn every few frames, and make up the time
+      const every = away < calm * calm ? 1 : away < 4 * calm * calm ? 3 : 7;
+      u.owed = (u.owed || 0) + dt0;
+      if (every > 1 && (lazyTurn + (u.lazy ??= lazyNext++)) % every && u.owed < .15) continue;
+      dt = u.owed; u.owed = 0;
+    } else {
+      dt = dt0;
+      if (!u.pivots && !u.roll && !u.shaking && away > (Math.sqrt(still) + u.r) ** 2) continue;   // (just lying there, out of reach)
+    }
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
     if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.type === 'drifter') { moveDrifter(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
+    if (u.type === 'ranger') { moveRanger(g, u, dt, t); if (u.post ? st.lvl < RANGER.reach : liftLevel(u.type) > st.lvl) continue; }   // (up on the lookout she's out of a small storm's reach)
     if (u.type === 'stormchaser') moveChaser(g, u, dt, t);
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);
@@ -9319,7 +9603,7 @@ function step(dt, t) {
         storageFull(t);
       }
       if (u.car) continue;   // (one on the move is only tugged off its line: tugCar)
-      if (GUARDS[u.type] || u.type === 'drifter') continue;   // (no room for him: he stands his ground)
+      if (GUARDS[u.type] || FRIENDS[u.type]) continue;   // (no room for him: he stands his ground)
       if (u.train) { if (started) drawCargo(g, t); continue; }   // the train: too heavy to rock; its load is sucked out
       if (u.parts.tree && started && st.lvl < need) {   // a dead tree too big to take whole: tear its branches off, then (from EF0) take the stump
         if (stripBranch(g, t)) continue;
@@ -9347,6 +9631,7 @@ function step(dt, t) {
       u.shaking = true;
     }
   }
+  dt = dt0;
   herdApart();   // after the cattle have moved, so none is drawn inside another
   D.update(dt, t);
   updatePulled(dt, t);
@@ -9355,7 +9640,7 @@ function step(dt, t) {
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
-  updateWrenches(dt);
+  updateWrenches(dt); updateTails(dt); updateTrail(dt);
   updateGas(dt);
   updateBlasts(dt);
   updateKnocked(dt);
@@ -9365,6 +9650,7 @@ function step(dt, t) {
   signal(crossing,train,dt,g=>things.includes(g));
   updateTraffic(dt);
   updateHitcher(dt);
+  updateKeepers(dt);
   updateChasers(dt);
   updateTossed(dt);
   updateAfloat(dt, t);
@@ -9437,7 +9723,9 @@ function updateCamera(dt) {
   const fogR2 = (scene.fog.far + 20) ** 2, cp = camera.position;
   for (let n = Math.min(things.length, 160); n > 0; n--) {
     const g = things[cullAt = (cullAt + 1) % things.length];
-    g.visible = !g.userData.editorHidden && (g.position.x - cp.x) ** 2 + (g.position.z - cp.z) ** 2 < fogR2;
+    const u = g.userData, d2 = (g.position.x - cp.x) ** 2 + (g.position.z - cp.z) ** 2;
+    u.speck = d2 > Math.max(camD * 1.7, 110 + u.r * 260) ** 2 && !u.large && !TUNE.freeCam;   // (a small thing that far off is a dot or two in the haze)
+    g.visible = !u.editorHidden && !u.speck && d2 < fogR2;
   }
 
   // shadows cover what the camera sees
@@ -9464,7 +9752,7 @@ const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', lookout: '#df533b', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
   windmill: '#756e60', derrick: '#2a2420', pumpjack: '#2a2420',
-  gasstore: '#7d97a8', gascanopy: '#8a8c88', gassign: '#a8322a',
+  gasstore: '#7d97a8', gascanopy: '#8a8c88', gassign: '#a8322a', motel: '#e6b3b0', motelsign: '#2fae5c', diner: '#d9742f', lodge: '#8a3f2a',
 };
 let mmT = 0;
 const MM_RAIL = railPath(6);   // the railway, for the map
@@ -9488,6 +9776,15 @@ const mmBg = (() => {
   g.putImageData(img, 0, 0);
   return cv;
 })();
+// the highway and any road drawn in the World Builder, on either map: grey blacktop, then a yellow dashed line down the middle
+function mapRoads(g, wide, line, dash) {
+  const paths = [ROAD_PTS, ...customRoads.map((r) => r.geometry.userData.route)];
+  g.beginPath();
+  for (const pts of paths) pts.forEach((p, i) => (i ? g.lineTo(p.x, p.z) : g.moveTo(p.x, p.z)));
+  g.strokeStyle = '#46423e'; g.lineWidth = wide; g.setLineDash([]); g.stroke();
+  g.strokeStyle = '#d8b43a'; g.lineWidth = line; g.setLineDash(dash); g.stroke();
+  g.setLineDash([]);
+}
 function drawMinimap(dt) {
   if ((mmT -= dt) > 0) return;
   mmT = 1 / 15;
@@ -9515,6 +9812,7 @@ function drawMinimap(dt) {
     mm.fillStyle = '#465b50'; mm.fill(p.map);
     mm.restore();
   }
+  mapRoads(mm, ROAD_HALF * 2, 1 / k, [3 / k, 4 / k]);
   // the railway: a dark line with ties across it
   if (MM_RAIL.length) {
     mm.beginPath(); mm.moveTo(MM_RAIL[0].x, MM_RAIL[0].z);
@@ -9532,7 +9830,7 @@ function drawMinimap(dt) {
   // everything else lying about, big things bigger
   for (const g of things) {
     const p = g.position;
-    if (!g.visible || !near(p.x, p.z)) continue;   // (not the train while it's in a tunnel)
+    if (!g.visible && !g.userData.speck || !near(p.x, p.z)) continue;   // (not the train while it's in a tunnel)
     const u = g.userData, col = MM_COL[u.type];
     dot(p.x, p.z, u.large && u.r >= 1.5 ? 5 : u.type === 'deadtree' ? 4 : col ? 3 : 2, col || '#f4ecd0');
   }
@@ -9567,13 +9865,7 @@ function drawZoneMap(dt) {
     zm.fillStyle = '#465b50'; zm.fill(p.map);
     zm.restore();
   }
-  {   // the road: grey blacktop with a yellow dashed line
-    zm.beginPath();
-    ROAD_PTS.forEach((p, i) => (i ? zm.lineTo(p.x, p.z) : zm.moveTo(p.x, p.z)));
-    zm.strokeStyle = '#46423e'; zm.lineWidth = ROAD_HALF * 2.4; zm.setLineDash([]); zm.stroke();
-    zm.strokeStyle = '#d8b43a'; zm.lineWidth = 1.2; zm.setLineDash([6, 8]); zm.stroke();
-  }
-  zm.setLineDash([]);
+  mapRoads(zm, ROAD_HALF * 2.4, 1.2, [6, 8]);
   if (MM_RAIL.length) {   // the railway
     zm.beginPath(); zm.moveTo(MM_RAIL[0].x, MM_RAIL[0].z);
     for (const p of MM_RAIL) zm.lineTo(p.x, p.z);
@@ -9634,6 +9926,7 @@ function showBounds(on) {
   if (boundsLines) boundsLines.visible = on;
 }
 const hooks = { freeCam: null, frame: null };   // set by the dev menu
+let shadowTurn = 0, shadowWas = -1;
 let last = performance.now(), t = 0, stepOnce = false, framesDrawn = 0;
 renderer.info.autoReset = false;   // count both render passes of a frame
 renderer.setAnimationLoop(() => {
@@ -9647,6 +9940,7 @@ renderer.setAnimationLoop(() => {
   for (let n = Math.ceil(dt / 0.05 - 1e-9), k = 0; k < n; k++) { t += dt / n; step(dt / n, t); }
   if (!dt) D.drawDebug();   // (paused: the debug views still show and follow their switches)
   updateCamera(real);
+  camera.updateMatrixWorld();   // (what's pinned over the world below goes by where the camera is now, not a frame ago)
   hooks.mapFrame?.();hooks.room?.frame(real,now);
   land.animateCurrent(now*.001);
   placePickups();
@@ -9658,7 +9952,10 @@ renderer.setAnimationLoop(() => {
   thinBushes();
   updateMeet(real);
   updateHurt(real);
+  // the sun's shadows are drawn afresh every other frame (each time the pixel grid or their reach changes too)
+  const S = renderer.shadowMap; S.autoUpdate = false; S.needsUpdate = ++shadowTurn % 2 === 0 || shadowExt !== shadowWas || !!snapCam; shadowWas = shadowExt;
   lookFx.render(camD);
+  S.autoUpdate = true;   // (the icon and model pictures share the renderer)
   if (hooks.frame) hooks.frame(real, performance.now() - now);
   // the start screen only comes up once the world has been drawn behind it a few times (and smoothly)
   if (framesDrawn < 4 && ++framesDrawn === 4) { makePortraits(); startEl?.classList.add('ready'); }
@@ -9676,7 +9973,8 @@ function clearDebris() {
 // rebuild every object in the zone as it was at the start
 function resetEnvironment() {
   junctions([highway]);
-  for(const m of customRoads.splice(0)){scene.remove(m);m.geometry.dispose();}
+  for(const m of [...customRoads.splice(0),...lots.splice(0).map(l=>l.mesh)]){scene.remove(m);m.geometry.dispose();}
+  land.cover.roads(null); pavedAt = () => false; clearTrail();
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
   pulled.length = 0;
@@ -9737,8 +10035,8 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
-  gaspump: 'Gas pump', icebox: 'Ice freezer',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', diner: "Bob's Good Grub", lodge: 'Lodge', lawnchair: 'Lawn chair', motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', picnictable: 'Picnic table', dumpster: 'Dumpster', parkstone: 'Parking stone',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
 function spawnAt(type, x, z) {
@@ -9760,10 +10058,11 @@ function spawnAt(type, x, z) {
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], farmhouse3: [STRUCT.farmhouse3, 15], farmhouse4: [STRUCT.farmhouse4, 15], farmhouse5: [STRUCT.farmhouse5, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain], outhouse: [STRUCT.outhouse, TYPES.outhouse.gain],
-  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0],
-  gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence', railfence: 'fence',
-  gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], pier: [STRUCT.pier, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0], woodfence: [null, 0], woodgate: [null, 0],
+  gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain],
+  motel: [STRUCT.motel, TYPES.motel.gain], motelSign: [STRUCT.motelSign, TYPES.motelsign.gain], diner: [STRUCT.diner, TYPES.diner.gain], lodge: [STRUCT.lodge, TYPES.lodge.gain] };
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', pier: 'dock', fence: 'fence', railfence: 'fence', woodfence: 'fence', woodgate: 'fence',
+  gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign', motel: 'motel', motelSign: 'motelsign', diner: 'diner', lodge: 'lodge' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
   ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad', 'scenery:portal',
@@ -9793,12 +10092,16 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
         const posts = [];
         for (let i = 0; i < 4; i++) posts.push({ i, wood: pick(WOOD), ys: i < 3 ? [0.45, 0.8, 1.12] : [], m: new THREE.Matrix4().makeRotationZ((i % 2 ? 1 : -1) * 0.04).setPosition(i * 3.2 - 4.8, 0, 0) });
         defs.push(...fencePosts(posts, 3.2, name === 'railfence'));
+      } else if (name === 'woodfence' || name === 'woodgate') {
+        const n = name === 'woodgate' ? 2 : 4, gap = n === 2 ? 4 : 3.2;
+        defs = woodDefs(Array.from({ length: n }, (_, i) => ({ i, m: new THREE.Matrix4().setPosition((i - (n - 1) / 2) * gap, 0, 0) })), Math.abs(Math.floor(sd)) + 1, n === 2);
       } else defs = STRUCTS[name][0](rng, decay, { land: 0, form: name === 'barn' ? variant : undefined });
       const parts=defsToParts(defs);
       if(name==='mineFrame'){
         parts.push(...mineScenery(sd%4));
         for(const p of TYPES.orecart.build()){p.pos.y+=.28;p.pos.z+=2.82;parts.push(p);}
       }
+      if(SITES[name])parts.push(...siteGrounds(name));
       return { defs, parts, drawCalls: 0 };
     }
     const T = TYPES[name], parts = T.build({ wire: true, span: 2.4, variant });
@@ -9813,7 +10116,7 @@ function modelRig(id, opt = {}) {
   if (kind !== 'thing' || !T) return null;
   const { parts } = modelBuild(id, opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
-  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name] && name !== 'drifter') return null;
+  if (!hasLegs && !hasPivots && name !== 'tumbleweed' && !GUARDS[name] && !FRIENDS[name]) return null;
   const m = new THREE.Mesh(bake(parts.filter((p) => !p.leg && !p.pivot)), objMat), u = { ph: 0 };
   if (name === 'stormchaser') {   // driving along with the storm going by on the passenger's side
     const joints = hinge(m, parts, T.pivots), men = manVan(joints);
@@ -9837,6 +10140,17 @@ function modelRig(id, opt = {}) {
   if (name==='windmill'){
     u.pivots=hinge(m,parts,T.pivots);
     return {object:m,what:'Turning wind wheel',tick:dt=>turnMill(u,dt)};
+  }
+  if (name === 'ranger') {   // 5 s standing, 6 s walking, 6 s at her binoculars
+    u.skin = BASE[name].userData.skin;
+    let time = 0, moving = 0, looking = 0;
+    return { object: m, what: 'Idle, walk, binoculars', tick: (dt) => {
+      time = (time + dt) % 17;
+      const k = 1 - Math.exp(-6 * dt);
+      moving += (+(time > 5 && time < 11) - moving) * k; looking = clamp(looking + (time > 11.5 ? dt : -dt) * 1.5, 0, 1);
+      u.ph += dt * RANGER.walk * moving / ranger.STRIDE.walk;
+      ranger.poseRanger(m, u, { t: time, moving, looking });
+    } };
   }
   if (name === 'drifter') {   // 6 s thumbing a lift, 2 s standing, 6 s walking
     u.skin = BASE[name].userData.skin;
@@ -9926,7 +10240,7 @@ function modelSpawn(id, { variant, seed: sd = 1 } = {}, at = [st.p.x - Math.sin(
   if (kind === 'struct') {
     const { defs } = modelBuild(id, { variant, seed: sd }), pos = new THREE.Vector3(x, land.surfaceY(x, z), z), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos);
     if (STRUCT_SPAWN[name] === 'fence') { fenceSrc = null; return D.add(defs, m, { units: true, name: 'fence', unitType: 'post' }); }
-    return addStructure(STRUCT_SPAWN[name], defs, m, pos);
+    return SITES[name] ? setOutSite(name, defs, m, pos) : addStructure(STRUCT_SPAWN[name], defs, m, pos);
   }
   if (TYPES[name]?.structure) return modelSpawn('struct:' + TYPES[name].structure, { variant, seed: sd }, at);   // (a silo or water tower standing whole)
   if (kind === 'thing') return spawn(name, x, z, yaw, { variant, mapParts: modelBuild(id, { variant, seed: sd }).parts, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
@@ -9939,6 +10253,30 @@ function addStructure(name, defs, m, origin) {
   }
   return D.add(defs, m, { name, origin, gain: spec.gain ?? 15, tall: !!spec.structure,
     whole: spec.whole, salvType: spec.salvType, planks: spec.planks ?? (name === 'farmhouse' ? HOUSE.planks : 15), wreckAt: name === 'farmhouse' ? 0.6 : 0.75 });
+}
+// The motel and the diner come with a lot, parking stones, bench and so on, laid out in motel.js and diner.js. siteGrounds: the parts of all that, for a
+// picture of the whole place; setOutSite: the real thing, the lot draped over the ground and everything else its own object.
+const SITES = { motel: MOTEL, diner: DINER, lodge: LODGE };
+const lots = [];   // { mesh, back, covers }: back takes a spot on the map into the building's own metres
+function siteGrounds(name) {
+  const parts = [P(shape(name + 'Lot', () => SITES[name].lotGeometry()), 0xffffff, 0, 0, 0, 1, 1, 1)];
+  const put = (list, x, y, z, ry) => { const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), q = new THREE.Quaternion().setFromRotationMatrix(m); for (const p of list) { p.pos.applyMatrix4(m); p.quat.premultiply(q); parts.push(p); } };
+  for (const [type, x, z, ry, y, variant] of SITES[name].LAYOUT.things) put(TYPES[type].build({ variant }), x, y, z, ry);
+  return parts;
+}
+function setOutSite(name, defs, m, pos, uid) {
+  const yaw = Math.atan2(m.elements[8], m.elements[10]), flat = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos), back = flat.clone().invert(), v = new THREE.Vector3();
+  const at = (x, z) => v.set(x, 0, z).applyMatrix4(flat), S = addStructure(name, defs, m, pos), { LAYOUT, lotGeometry, drivewayRoute } = SITES[name];
+  LAYOUT.things.forEach(([type, x, z, ry, y, variant], i) => {
+    const p = at(x, z), g = spawn(type, p.x, p.z, yaw + ry, { variant, mapParts: TYPES[type].build({ variant }) });
+    g.position.y = g.userData.y0 = (type === 'parkstone' || type === 'lawnchair' ? land.surfaceY(p.x, p.z) : pos.y) + y;
+    if (uid) g.userData.mapId = 'a' + uid + ':' + i;
+  });
+  S.pieces.forEach((pc, i) => { if (/^chimTop/.test(defs[i].name)) chimneys.push({ pc, next: Math.random() }); });   // (the lodge's fires are lit)
+  const mesh = new THREE.Mesh(lotGeometry((x, z) => { const p = at(x, z); return land.surfaceY(p.x, p.z) - pos.y; }), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...(drivewayRoute && { polygonOffset: true, polygonOffsetFactor: -2 }) }));   // (over the end of its driveway)
+  mesh.position.copy(pos); mesh.rotation.y = yaw; mesh.receiveShadow = true;
+  scene.add(mesh); lots.push({ mesh, back, covers: LAYOUT.covers, rect: LAYOUT.lot, flat, drivewayRoute });
+  return S;
 }
 // Map additions use the same seeded geometry in the editor and in play.
 function mapCrow(item,index){
@@ -9988,14 +10326,15 @@ function mapModel(item){
     if(closed){posts.pop();posts.at(-1).loop=0;}
     else posts.at(-1).ys=[];
     if(cores)for(const i of cores)if(posts[i])posts[i].core=true;
-    const defs=fencePosts(posts,3.2,!!item.rails);
+    const defs=item.look?woodDefs(posts,sd,item.look==='gate'):fencePosts(posts,3.2,!!item.rails);
     if(closed)for(const d of defs)if(d.sup)d.sup=d.sup.map(s=>s==='p'+posts.length?'p0':s);
     return {defs,parts:defsToParts(defs)};
   }
   const id=STRUCTS[type]?type:TYPES[type]?.structure;
   if(id){
-    const defs=STRUCTS[id][0](seeded(sd*7907+13),item.wear,{land:0});
-    return {defs,parts:defsToParts(defs)};
+    const defs=STRUCTS[id][0](seeded(sd*7907+13),item.wear,{land:0}),parts=defsToParts(defs);
+    if(SITES[id])parts.push(...siteGrounds(id));
+    return {defs,parts};
   }
   return modelBuild('thing:'+type,{seed:sd});
 }
@@ -10006,7 +10345,8 @@ function shareFencePosts(items){
   const has=(x,z)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(taken.get((cell(x)+i)+','+(cell(z)+j))?.some(p=>Math.hypot(p[0]-x,p[1]-z)<.25))return true;return false;};
   for(const S of D.structures)if(S.name==='fence')for(const pc of S.pieces)if(!pc.state&&pc.ground)add(pc.p.x,pc.p.z);
   const changed=[];
-  for(const item of [...items.filter(o=>o.rails),...items.filter(o=>!o.rails)]){   // (rail fences keep the full posts: theirs are taller)
+  const rank=o=>o.look==='gate'?0:o.look?1:o.rails?2:3;   // (who keeps the full post: gates first, then wood and rail fences, whose posts are bigger)
+  for(const item of [...items].sort((a,b)=>rank(a)-rank(b))){
     if(item.type!=='fence')continue;
     const at=[],pts=item.points;
     for(let k=1;k<pts.length;k++){
@@ -10019,8 +10359,51 @@ function shareFencePosts(items){
   }
   return changed;
 }
+// Roads drawn in the World Builder are kept clear like the highway: no grass comes up through them, and nothing the
+// generated map scattered there stays. Anything put or moved there by hand does, and so do people, animals and vehicles.
+const ROAD_LITTER=new Set(['deadtree','pine','boulder','fieldstone','hay']);   // (the large things that are only scenery)
+function clearRoads(){
+  if(!customRoads.length&&!lots.length)return;
+  const B=8,cells=new Map(),key=(i,j)=>i*10000+j;
+  for(const r of customRoads)for(const p of r.geometry.userData.route){
+    const k=key(Math.floor(p.x/B),Math.floor(p.z/B));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);
+  }
+  const v=new THREE.Vector3(), onLot=(x,z,pad)=>lots.some(l=>{v.set(x,0,z).applyMatrix4(l.back);return l.covers(v.x,v.z,pad);});   // (nor through a motel's or diner's lot)
+  const on=(x,z,gap)=>{
+    if(onLot(x,z,gap-ROAD_HALF))return true;
+    const i=Math.floor(x/B),j=Math.floor(z/B);
+    for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const p of cells.get(key(i+a,j+b))||[])if(Math.hypot(p.x-x,p.z-z)<gap)return true;
+    return false;
+  };
+  pavedAt=(x,z)=>on(x,z,ROAD_HALF+.4);
+  land.cover.roads(pavedAt);
+  for(let i=things.length-1;i>=0;i--){
+    const g=things[i],u=g.userData,{x,z}=g.position;
+    if(!u.grewAt||Math.hypot(u.grewAt[0]-x,u.grewAt[1]-z)>.01||u.home||(u.large&&!ROAD_LITTER.has(u.type))||!on(x,z,ROAD_HALF+(u.large?0:Math.min(u.r,2))))continue;
+    if(u.standing)releaseTree(g);
+    dropMesh(g);things.splice(i,1);
+  }
+}
+// The same driveways for the World Builder's picture of the map: one hung on each such building's view. Worked out again only when a building or a road changes.
+let drives={key:'',meshes:[]};
+function driveways(items,views){
+  setRoadLots(items.filter(o=>SITES[o.type]).map(o=>({x:o.x,z:o.z,yaw:o.yaw*Math.PI/180,rect:SITES[o.type].LAYOUT.lot})));
+  const roads=views.filter(m=>m.geometry.userData?.route),sites=items.map((o,i)=>[o,views[i]]).filter(([o])=>SITES[o.type]?.drivewayRoute);
+  const key=sites.map(([o,m])=>[m.id,o.x,o.z,o.yaw]).join()+'/'+roads.map(m=>m.id);
+  if(key===drives.key)return drives.meshes;
+  for(const m of drives.meshes){m.removeFromParent();m.geometry.dispose();}
+  drives={key,meshes:[]};
+  for(const [o,view] of sites){
+    const points=SITES[o.type].drivewayRoute(new THREE.Matrix4().makeRotationY(o.yaw*Math.PI/180).setPosition(o.x,0,o.z),[ROAD_PTS,...roads.map(m=>m.geometry.userData.route)]);
+    if(!points)continue;
+    const mesh=new THREE.Mesh(roadGeometry({points},land.surfaceY),roadMat);
+    view.updateMatrix();mesh.matrixAutoUpdate=false;mesh.matrix.copy(view.matrix).invert();   // (its points are the map's own)
+    view.add(mesh);drives.meshes.push(mesh);
+  }
+  return drives.meshes;
+}
 function playMap(items){
-  junctions([highway]);
+  junctions([highway]);setRoadLots([]);
   if(!items.length)return;
   shareFencePosts(items);
   const oldSeed=seed;
@@ -10052,7 +10435,8 @@ function playMap(items){
         if(defs){
           const name=type.startsWith('farmhouse')?'farmhouse':type;
           const m=new THREE.Matrix4().makeRotationFromEuler(rot).setPosition(pos);
-          addStructure(name,defs,m,pos);
+          if(SITES[type])setOutSite(type,defs,m,pos,item.uid);
+          else addStructure(name,defs,m,pos);
         }else{
           const g=spawn(type,x,z,rot.y,{mapParts:parts??TYPES[type].build(),rx:rot.x,rz:rot.z});
           if(type==='mountainrock'){g.geometry.dispose();g.geometry=source.geometry;g.material=cragMat;}
@@ -10068,7 +10452,14 @@ function playMap(items){
         }
       }
     });
+    setRoadLots(lots.map(l=>({x:l.mesh.position.x,z:l.mesh.position.z,yaw:l.mesh.rotation.y,rect:l.rect})));
+    for(const l of lots){   // a driveway from the lot to the nearest road, once all the roads are down
+      const points=l.drivewayRoute?.(l.flat,[ROAD_PTS,...customRoads.map(r=>r.geometry.userData.route)]);
+      if(points){const mesh=new THREE.Mesh(roadGeometry({points},land.surfaceY),roadMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);}
+    }
+    for(const l of lots)openLot(l.mesh,customRoads.concat(highway).map(r=>r.geometry.userData.route));
     junctions([highway,...customRoads]);
+    clearRoads();
   }finally{seed=oldSeed;}
 }
 
@@ -10125,7 +10516,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
       modelSpot:()=>[st.p.x-Math.sin(camYaw)*14,st.p.z-Math.cos(camYaw)*14,camYaw],
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {shareFencePosts,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,start,started:()=>started,disarm:()=>setArmed(false)},
+    map: {shareFencePosts,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,driveways,start,started:()=>started,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
@@ -10142,4 +10533,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

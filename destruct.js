@@ -1,6 +1,8 @@
 import { Builder, tube } from './models.js';
 import * as THREE from 'three';
-import { PIECES, PHYS, COLLAPSE_DUST, STURDY, PLANK_EACH } from './config.js';
+import { signGeometry } from './crest.js';
+import { WOOD_SHAPES } from './woodfence.js';
+import { PIECES, PHYS, COLLAPSE_DUST, STURDY, PLANK_EACH, WIND_STRIP } from './config.js';
 
 // ---------- Destructible structures ----------
 // Things made of separate pieces (structures.js). Attached pieces sit frozen
@@ -156,6 +158,7 @@ export const SHAPES = [
   { geo: 'trap', base: 'trap', fill: 0.75, make: () => TRAP.geometry },                             // a cone facet, cut off short
   { geo: 'taper', base: 'tbox', fill: 0.82, make: () => TAPER.geometry },                           // a leg narrowing to the top
   { geo: 'vcap', base: 'vcap', fill: 0.25, make: () => vcapPiece(VCAP).geometry },                    // a ridge cap bent over the peak
+  { geo: 'crest', base: 'crest', fill: 0.68, make: signGeometry },                                    // the fire lookout's sign (crest.js)
 ];
 export const shapeIndex = (geo) => Math.max(0, SHAPES.findIndex((s) => s.geo === (geo || 'box')));
 // where the curved pieces sit, for the builders: half their width, how far in and out they reach, at radius 1
@@ -261,6 +264,7 @@ for(let i=0;i<3;i++)for(const [key,make] of [['cedar',ranchPost],['barbs',ranchW
   const geo=key+i;
   SHAPES.push({geo,base:geo,fill:key==='cedar'?.94:.8,make:()=>make(i)});
 }
+for(const s of WOOD_SHAPES)SHAPES.push({...s,base:s.geo});   // the old wood fence and gate (woodfence.js)
 // Rolled steel tank panels. Build the paint into the outer faces so it follows the
 // metal when a panel tears free. Keep the original stave's edges and inside wall.
 function tankPanel(stage, upper, pattern) {
@@ -716,6 +720,7 @@ export function createDestruction(ctx) {
   const GEO = SHAPES.map((s) => s.make());   // pc.g indexes these (0 is always the box)
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   const painted = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
+  const clear = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, opacity: 0.2, depthWrite: false });   // window glass you can see through (a shape marked clear)
   let meshes = [], built = false;
   let now = 0;
   const tune = { ...TUNE_DEFAULTS };
@@ -785,7 +790,7 @@ export function createDestruction(ctx) {
         S, i, g, kind: K, color: new THREE.Color(d.hex), size,
         dims: SHAPES[g].round ? new THREE.Vector3(size.x * 2, size.y, size.z * 2) : size.clone(),
         p: d.pos.clone(), q: d.quat.clone(), n: d.n || null, str: d.str ?? (slack ? K.looseStr : K.str),
-        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap, holds: d.holds ?? K.holds ?? 0,
+        unit: !!d.unit, ground: !!d.ground, gain: d.gain, salvage: d.salvage || 0, planked: !!d.planked, scrap: !!d.scrap, loose: d.loose, holds: d.holds ?? K.holds ?? 0,
       });
       pc.sup = refs(d.sup, i); pc.req = refs(d.req, i);
       pc.need = Math.min(d.need || 1, pc.sup.length);
@@ -805,6 +810,7 @@ export function createDestruction(ctx) {
     }
     S.total = massSum;
     S.breakN = S.pieces.filter((pc) => pc.str !== Infinity).length; S.brokenN = 0;   // pieces that can come off, and how many have
+    S.skinN = S.pieces.filter((pc) => pc.str !== Infinity && !isFrame(pc)).length; S.swept = 0; S.nibbled = 0;   // its boards, roof and trim; how many the wind has taken this visit, and ever
     S.attached = S.pieces.length;
     S.center.divideScalar(S.pieces.length);
     for (const pc of S.pieces) {
@@ -1033,9 +1039,10 @@ export function createDestruction(ctx) {
     for (const pc of live) counts[pc.g]++;
     meshes = GEO.map((geo, g) => {
       const cap = geo.attributes.color ? Math.max(1, counts[g]) : counts[g] + (g ? 48 : 320);
-      const M = new THREE.InstancedMesh(geo, geo.attributes.color ? painted : mat, cap);
-      M.castShadow = M.receiveShadow = true;
+      const M = new THREE.InstancedMesh(geo, SHAPES[g].clear ? clear : geo.attributes.color ? painted : mat, cap);
+      M.castShadow = M.receiveShadow = !SHAPES[g].clear;
       M.frustumCulled = false;
+      M.visible = counts[g] > 0 || !geo.attributes.color;   // (a painted shape with nothing on the map built from it isn't drawn)
       M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       M.userData = { spare: [], dirty: true, next: 0 };
       for (let i = cap - 1; i >= counts[g]; i--) { M.setMatrixAt(i, ZERO_M); M.setColorAt(i, _c.set(0xffffff)); M.userData.spare.push(i); }
@@ -1091,9 +1098,20 @@ export function createDestruction(ctx) {
   }
 
   // ---------- attached pieces: stress ----------
+  // The wind's limits by storm size (WIND_STRIP in config.js). isFrame: posts, beams, rafters, the ridge. mayStrip: has this visit any left to take?
+  const isFrame = (pc) => pc.kind.role === 'frame' || pc.kind.name === 'rafter' || pc.kind.name === 'ridge';
+  function mayStrip(S, L) {
+    if (S.units) return true;
+    if (L < 1) return S.nibbled < WIND_STRIP.devil;
+    const share = WIND_STRIP.swoop[Math.min(WIND_STRIP.swoop.length, Math.floor(L)) - 1];
+    return share >= 1 || S.swept < share * S.skinN;
+  }
+  // would anything still standing come down without it?
+  const holdsUp = (pc) => pc.S.pieces.some((o) => o.state === 0 && o !== pc && (o.req.includes(pc.i) || o.sup.includes(pc.i) && o.sup.reduce((n, i) => n + (i !== pc.i && pc.S.pieces[i].state === 0), 0) < o.need));
   function stress(S, dt, t) {
     let hint = false;
     const go = ctx.started();
+    const L = ctx.level(), whole = S.units || WIND_STRIP.swoop[Math.floor(L) - 1] >= 1 || L >= WIND_STRIP.swoop.length;
     for (const pc of S.pieces) {
       if (pc.state !== 0 || pc.str === Infinity) continue;
       if (windAt(pc.p) <= 0) {
@@ -1109,10 +1127,14 @@ export function createDestruction(ctx) {
       if (D < Rin) face = Math.max(face, 0.9);   // inside the funnel the wind comes from every side
       let ratio = PQ * expo * face / (pc.str * tune.strength);
       if (ctx.level() < pc.holds) ratio = Math.min(ratio, 0.9);   // (it rattles, but it's fast)
+      else if (ratio > 0.9 && (!mayStrip(S, L) || !S.units && L < WIND_STRIP.frameFrom && isFrame(pc))) ratio = 0.9;
       pc.ratio = ratio;
       if (go && ratio > 1) {
         pc.dmg += dt * (0.6 + 2 * (ratio - 1)) * 1.2 / (1 + 0.3 * pc.mass);
-        if (pc.dmg >= 1) { snap(pc, t); S.check = true; continue; }
+        if (pc.dmg >= 1) {
+          if (whole || !holdsUp(pc)) { snap(pc, t); S.check = true; S.swept++; S.nibbled++; continue; }
+          pc.dmg = 0.5;   // (a small storm only takes what isn't holding anything up, so the rest never comes down with it)
+        }
         if (pc.dmg > 0.3 && pc.mass > 0.4) creak(0.6);
       } else pc.dmg = Math.max(0, pc.dmg - dt * 0.15);
       const rat = Math.max(ratio > 0.3 ? Math.min(1, (ratio - 0.3) / 0.7) : 0, pc.dmg);
@@ -1143,6 +1165,7 @@ export function createDestruction(ctx) {
     if (pc.scrap && ctx.loose) ctx.loose('scrap', pc.p);   // a sheet off a metal barn roof is a piece of scrap metal
     // a hay bale stored inside comes out as a real hay bale (main.js: into the storm if it's there, else onto the ground)
     if (pc.kind.name === 'hay' && ctx.loose) { ctx.loose('hay', pc.p); remove(pc); }
+    else if (pc.loose && ctx.loose) { ctx.loose(pc.loose, pc.p); remove(pc); }   // (so does anything else that names a thing to become: the diner's sign letters)
     // it looks wrecked once three quarters of its pieces (or of its weight) are gone: announce it then, while the heavy
     // frame still stands; it counts as destroyed a little later, at 80% of its weight
     if (!S.units && !S.wreckSaid && (S.brokenN >= S.wreckAt * S.breakN || S.lost >= S.wreckAt * S.total)) { S.wreckSaid = true; if (ctx.wrecked) ctx.wrecked(S.name); }
@@ -1940,7 +1963,7 @@ export function createDestruction(ctx) {
       const dx = S.center.x - tp.x, dz = S.center.z - tp.z, reach = Rmax + S.radius + 2;
       if (dx * dx + dz * dz > reach * reach) {
         if (S.near) for (const pc of S.pieces) if (pc.state === 0 && pc.rat) { pc.rat = 0; pc.ratio = 0; draw(pc); }
-        S.near = false;
+        S.near = false; S.swept = 0;
         continue;
       }
       S.near = true;
