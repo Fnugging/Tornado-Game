@@ -1,7 +1,7 @@
 import { SCULPT, shape, erode } from './sculpt.js';
 // Map documents describe additions to the generated plains in world metres and degrees.
 export const catalog={
-  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign motel motelsign',
+  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign motel motelsign diner',
   Animals:'cow coyote bear crow frog turtle',
   People:'roughneck hayseed trailertrash bumpkin miner drifter ranger stormchaser',
   Farm:'windmill stocktank tractor hay trough crate wheel',
@@ -1124,7 +1124,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function sync(){
     joinFences();
-    const roads=views.filter(m=>m.geometry.userData?.route);
+    const roads=[...views.filter(m=>m.geometry.userData?.route),...G.map.driveways?.(items,views)||[]];   // (drawn roads, and the driveways that buildings lay to them)
     if(roads.length!==lastRoads.length||roads.some((m,i)=>m!==lastRoads[i])){
       lastRoads=roads;G.map.joinRoads?.(roads);
     }

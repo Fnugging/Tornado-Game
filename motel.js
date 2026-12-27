@@ -89,6 +89,8 @@ function neon(b, pts, r, c, z) {
   pts.slice(1).forEach((p, i) => { run.push(p); const n = pts[i + 2]; if (!n || (p[0] - pts[i][0]) * (n[0] - p[0]) + (p[1] - pts[i][1]) * (n[1] - p[1]) < .02 * Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]) * Math.hypot(n[0] - p[0], n[1] - p[1])) { glow(b, run, r, c, z); run = [p]; } });
 }
 
+export { V, tone, blend, hash, cloud, step, soft, box, flat, slab, rect, circle, piece, lines, paint, glow, neon, curve, add as addShape };   // (diner.js draws with these too)
+
 // ---------- The building's measurements ----------
 const BAY = 4.8, BAYS = 6, X0 = -17.6, X1 = X0 + BAY * BAYS, XE = X1 + 6.4;   // the rooms from X0 to X1, the office on to XE
 const ZF = 3.2, ZB = -3, T = .14, WALK = 4.7;                                 // the front and back walls' middles, how thick they are, the balcony's edge
