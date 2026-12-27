@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { V, tone, blend, hash, cloud, box, flat, slab, rect, piece, addShape } from './motel.js';
 import { Builder, tube } from './models.js';
 
-const LOG = 0x7e4e30, BARK = 0x5a3d29, POLE = 0xa98e6b, RED = 0xb0302a, STONE = 0x9c8a70, TRIM = 0x8d6b48, ROOF = 0x564a3f, BOARD = 0xc98a4c, IRON = 0x2b2926;
+const LOG = 0x7e4e30, BARK = 0x5a3d29, POLE = 0xa98e6b, RED = 0xb0302a, STONE = 0x9c8a70, TRIM = 0x8d6b48, ROOF = 0x785838, BOARD = 0xc98a4c, IRON = 0x2b2926;
 const P = .38, FLOOR = 1.3;                                      // one course of logs; the ground floor's height
 const W = 9.6, ZF = 4.6, ZB = -6.4, PORCH = 7, SIDE = 11.1;      // half the log walls' width, their front and back, the galleries' edge and half width
 const UP = FLOOR + 9 * P, GAL = UP - .06, EAVE = FLOOR + 18 * P, TOP = EAVE + 5 * P;   // the first floor, its gallery, the top of the side walls, the foot of the boarded peak
@@ -109,39 +109,72 @@ make('Wheel', .4, (b) => {
 });
 
 // ---- stone ----
-const TONES = [0xb39a74, 0x9c8768, 0xc4a87c, 0x97866c, 0xa88358, 0xb8a884];
-const stones = (b, x0, x1, y0, y1, rows, z, k, to = (x, y, d) => V(x, y, d), n = V(0, 0, 1), up = V(0, 1, 0), across = V(1, 0, 0)) => {
-  let y = y0; const hs = Array.from({ length: rows }, (_, j) => .75 + .5 * hash(j, k) + (j % 2) * .25), sum = hs.reduce((s, v) => s + v);
-  hs.forEach((q, j) => {
-    const h = q / sum * (y1 - y0), m = Math.max(1, Math.round((x1 - x0) / (.62 + .2 * hash(j, k + 1)))), cuts = Array.from({ length: m }, (_, i) => .6 + .8 * hash(i * 5 + j, k + 2)), all = cuts.reduce((s, v) => s + v); let x = x0;
-    cuts.forEach((c, i) => {
-      const w = c / all * (x1 - x0), d = z + .05 + .05 * hash(i, j + k), t = tone(TONES[Math.floor(hash(i + 3 * j, k + 5) * 6)], .82 + .36 * hash(i * 7, j + k)), g = .014, e = .03;
-      const F = [[x + e, y + e + .05 * hash(i, k + j)], [x + w - e - .05 * hash(i, k + j + 1), y + e], [x + w - e, y + h - e - .05 * hash(i, k + j + 2)], [x + e + .06 * hash(i, k + j + 3), y + h - e]].map(([a, c]) => to(a, c, d)), B = [[x + g, y + g], [x + w - g, y + g], [x + w - g, y + h - g], [x + g, y + h - g]].map(([a, c]) => to(a, c, z));
-      b.quad(...F, t, n); for (const [p, r, o, f] of [[0, 1, up.clone().negate(), .7], [1, 2, across, .88], [2, 3, up, 1.08], [3, 0, across.clone().negate(), .88]]) b.quad(B[p], B[r], F[r], F[p], t.map((v) => v * f), o);
-      x += w;
-    });
-    y += h;
-  });
+// River rock: boulders, cobbles and pebbles laid big ones first, the small ones dropped in the gaps. Each grows until it meets its
+// neighbours, so no two are one shape and they lock together with only a thin line of mortar, then its corners are worn round.
+const TONES = [0x9c9484, 0x7d7a74, 0xb5a78e, 0x96735a, 0xc6b99e, 0x6a645c, 0x8b9089, 0xa58b6c], MORTAR = 0x857a68;
+const cobbles = (x0, x1, y0, y1, k) => {
+  const at = [], flat = 1.22;   // (they lie on their sides: wider than they're tall)
+  for (let i = 0; i < 420; i++) {
+    const r = i < 60 ? .2 + .1 * hash(i, k) : i < 200 ? .13 + .07 * hash(i, k) : .075 + .04 * hash(i, k), x = x0 + r * .6 + (x1 - x0 - r * 1.2) * hash(i, k + 1), y = y0 + r * .6 + (y1 - y0 - r * 1.2) * hash(i, k + 2);
+    if (at.every((o) => Math.hypot((o.x - x) / flat, o.y - y) > (o.r + r) * .92)) at.push({ x, y, r });
+  }
+  return at.map((a, i) => {
+    let poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    for (const o of at) if (o !== a) {   // cut back to the line halfway to each neighbour, nearer the smaller of the two
+      const nx = (o.x - a.x) / flat ** 2, ny = o.y - a.y, d = ((o.x ** 2 - a.x ** 2) / flat ** 2 + o.y ** 2 - a.y ** 2 + a.r ** 2 - o.r ** 2) / 2, side = (p) => p[0] * nx + p[1] * ny - d, next = [];
+      poly.forEach((p, j) => { const q = poly[(j + 1) % poly.length], A = side(p), B = side(q); if (A <= 0) next.push(p); if (A < 0 !== B < 0 && A !== B) { const f = A / (A - B); next.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]); } });
+      poly = next;
+    }
+    if (poly.length < 3) return null;
+    const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, cy = poly.reduce((s, p) => s + p[1], 0) / poly.length, N = a.r < .12 ? 7 : a.r < .2 ? 9 : 11, spin = hash(i, k + 3) * 6;
+    const ray = (an) => { let m = 9; const u = Math.cos(an), v = Math.sin(an); poly.forEach((p, j) => { const q = poly[(j + 1) % poly.length], ex = q[0] - p[0], ey = q[1] - p[1], den = u * ey - v * ex; if (Math.abs(den) < 1e-9) return; const l = ((p[0] - cx) * ey - (p[1] - cy) * ex) / den; if (l > 0) m = Math.min(m, l); }); return m; };
+    const an = Array.from({ length: N }, (_, j) => spin + (j + .35 * (hash(j + i * 11, k + 4) - .5)) / N * 2 * Math.PI), l = an.map(ray);
+    const rim = l.map((v, j) => Math.min(v, .8 * v + .1 * (l[(j + 1) % N] + l[(j + N - 1) % N])) - .004);
+    return { cx, cy, r: rim.reduce((s, v) => s + v) / N, an, rim, i };
+  }).filter((q) => q && q.r > .04);
 };
-for (const k of [0, 1]) make('Stone' + k, .95, (b) => { box(b, tone(STONE, .4), [0, .35, -.1], [2.4, 1.86, .2], '-z'); stones(b, -1.2, 1.2, -.58, 1.28, 4 - k, 0, 71 + k * 9); });
+const stones = (b, x0, x1, y0, y1, z, k, to = (x, y, d) => V(x, y, d), n = V(0, 0, 1), up = V(0, 1, 0), across = V(1, 0, 0)) => {
+  for (const { cx, cy, r, an, rim, i } of cobbles(x0, x1, y0, y1, k)) {
+    const N = an.length, high = .035 + .3 * r + .03 * hash(i, k + 6), t = tone(TONES[Math.floor(hash(i, k + 5) * 8)], .84 + .3 * hash(i, k + 7));
+    const ring = (f, d) => an.map((a, j) => to(cx + Math.cos(a) * rim[j] * f, cy + Math.sin(a) * rim[j] * f, d)), A = ring(1, z - .015), B = ring(.84, z + high * .66);
+    const top = to(cx + r * .3 * (hash(i, k + 8) - .5), cy + r * .3 * (hash(i, k + 9) - .5), z + high);
+    for (let j = 0; j < N; j++) {
+      const u = (j + 1) % N, m = (an[j] + (u ? an[u] : an[u] + 2 * Math.PI)) / 2, o = across.clone().multiplyScalar(Math.cos(m)).addScaledVector(up, Math.sin(m)).addScaledVector(n, .6), v = .96 + .08 * hash(j + i * 5, k + 10);
+      b.quad(A[j], A[u], B[u], B[j], t.map((c) => c * v * (.86 + .12 * Math.sin(m))), o); b.tri(B[j], B[u], top, t.map((c) => c * v * (1.02 + .05 * Math.sin(m))), n);
+    }
+  }
+};
+for (const k of [0, 1, 2]) make('Stone' + k, .95, (b) => { box(b, tone(MORTAR, .8), [0, .35, -.1], [2.4, 1.86, .2], '-z'); stones(b, -1.2, 1.2, -.3, 1.275, 0, 71 + k * 19); });
 // a metre of chimney, 1.5 by 1.3; and the hooded top: a slab on four stubs of wall over the flue
-make('Stack', .9, (b) => { box(b, tone(STONE, .4), [0, .5, 0], [1.4, 1, 1.2]); for (let f = 0; f < 4; f++) { const a = f * Q, cs = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a)), h = f % 2 ? .65 : .75, z = f % 2 ? .7 : .6; stones(b, -h + .05, h - .05, 0, 1, 2, z, 80 + f * 3, (x, y, d) => V(x * cs + d * sn, y, -x * sn + d * cs), V(sn, 0, cs), V(0, 1, 0), V(cs, 0, -sn)); } });
+make('Stack', .9, (b) => { box(b, tone(MORTAR, .8), [0, .5, 0], [1.4, 1, 1.2]); for (let f = 0; f < 4; f++) { const a = f * Q, cs = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a)), h = f % 2 ? .65 : .75, z = f % 2 ? .7 : .6; stones(b, -h + .03, h - .03, 0, 1, z, 140 + f * 17, (x, y, d) => V(x * cs + d * sn, y, -x * sn + d * cs), V(sn, 0, cs), V(0, 1, 0), V(cs, 0, -sn)); } });
+// The hood's stones, black with soot where the smoke rolls out over them. dark(u, v): how sooty, across a face and up it
+const sooty = (b, c, [cx, cy, cz], [sx, sy, sz], k, dark) => {
+  const face = (o, u, v, n, nu, nv, f) => { for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const at = (p, q) => V(...o).addScaledVector(u, p / nu).addScaledVector(v, q / nv), m = Math.min(1, dark((i + .5) / nu, (j + .5) / nv, n) * (.72 + .5 * hash(i * 5 + j, k)));
+    b.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), blend(tone(c, f), tone(0x15120f), m), n);
+  } };
+  const x = cx - sx / 2, y = cy - sy / 2, z = cz - sz / 2, X = V(sx, 0, 0), Y = V(0, sy, 0), Z = V(0, 0, sz);
+  face([x, y, z + sz], X, Y, V(0, 0, 1), 5, 2, .95); face([x, y, z], X, Y, V(0, 0, -1), 5, 2, .9); face([x + sx, y, z], Z, Y, V(1, 0, 0), 4, 2, .95); face([x, y, z], Z, Y, V(-1, 0, 0), 4, 2, .9);
+  face([x, y + sy, z], X, Z, V(0, 1, 0), 5, 4, 1.08); face([x, y, z], X, Z, V(0, -1, 0), 1, 1, .5);
+};
 make('Hood', .6, (b) => {
-  box(b, tone(STONE, .95), [0, .09, 0], [1.76, .18, 1.56]); box(b, tone(0x1b1917), [0, .27, 0], [1.1, .18, .9]);
-  for (const x of [-1, 1]) for (const z of [-1, 1]) box(b, tone(TONES[(x + 1 + (z + 1) / 2) | 0], .95), [x * .56, .36, z * .46], [.34, .36, .34]); for (const z of [-1, 1]) box(b, tone(TONES[3], .8), [0, .36, z * .46], [.24, .36, .28]);
-  box(b, tone(STONE, .82), [0, .61, 0], [1.7, .14, 1.5]);
+  const mid = (u) => 1 - Math.abs(u - .5) * 1.3;
+  sooty(b, STONE, [0, .09, 0], [1.76, .18, 1.56], 3, (u, v, n) => (n.y ? .85 : .4 + .5 * v * mid(u))); box(b, tone(0x0d0b0a), [0, .27, 0], [1.1, .18, .9]);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) box(b, blend(tone(TONES[(x + 1 + (z + 1) / 2) | 0]), tone(0x15120f), .84), [x * .56, .36, z * .46], [.34, .36, .34]); for (const z of [-1, 1]) box(b, blend(tone(TONES[3]), tone(0x15120f), .88), [0, .36, z * .46], [.24, .36, .28]);
+  sooty(b, STONE, [0, .61, 0], [1.7, .14, 1.5], 7, (u, v, n) => (n.y ? .55 + .4 * (1 - mid(u) * mid(v)) : .95 - .35 * v));   // (blackest along its lower edge, where the smoke curls round)
 });
 
-// ---- the roof: a segment of boards with four courses of split shakes on it. Local +x runs downhill, y out of the slope ----
+
+// ---- the roof: a segment of boards with four courses of split cedar shingles on it, weathering from red-brown to silver. Local +x runs downhill, y out of the slope ----
 const SU = LEN / NU, SZ = (R1 - R0) / NZ;
 for (const k of [0, 1]) make('Roof' + k, 1, (b) => {
   const T = .1, l = SU / 4;
   for (let i = 0; i < 4; i++) { const x = -SU / 2 + i * l; b.quad(V(x, 0, -SZ / 2), V(x + l, 0, -SZ / 2), V(x + l, 0, SZ / 2), V(x, 0, SZ / 2), tone(0xa07850, [.9, 1.15, .8, 1.02][(i + k) % 4]), V(0, -1, 0)); }
   for (const s of [-1, 1]) { b.quad(V(-SU / 2, 0, s * SZ / 2), V(SU / 2, 0, s * SZ / 2), V(SU / 2, T, s * SZ / 2), V(-SU / 2, T, s * SZ / 2), tone(0x7a5a3c), V(0, 0, s)); b.quad(V(s * SU / 2, 0, -SZ / 2), V(s * SU / 2, 0, SZ / 2), V(s * SU / 2, T, SZ / 2), V(s * SU / 2, T, -SZ / 2), tone(0x7a5a3c), V(s, 0, 0)); }
   for (let r = 0; r < 4; r++) {
-    const cuts = [0, .22 + .1 * hash(r, k), .48 + .1 * hash(r, k + 3), .74 + .1 * hash(r, k + 6), 1];
-    for (let i = 0; i < 4; i++) {
-      const z0 = (cuts[i] - .5) * SZ - (i ? 0 : .008), z1 = (cuts[i + 1] - .5) * SZ + (i < 3 ? 0 : .008), x = -SU / 2 + r * l, e = x + l + (r < 3 ? .05 : .03) - .045 * hash(i + r * 4, k + 1), h = T + .085, m = hash(i * 3 + r, k + 12), t = blend(tone(ROOF, .72 + .56 * m), tone(0x595c40), m > .84 ? .5 * hash(i, r + k) : 0);
+    const M = 6, cuts = Array.from({ length: M + 1 }, (_, i) => (i % M ? (i + .55 * (hash(r * 5 + i, k + 3) - .5)) / M : i / M));
+    for (let i = 0; i < M; i++) {
+      const z0 = (cuts[i] - .5) * SZ - (i ? 0 : .008), z1 = (cuts[i + 1] - .5) * SZ + (i < M - 1 ? 0 : .008), x = -SU / 2 + r * l, e = x + l + (r < 3 ? .13 - .12 * hash(i + r * 7, k + 1) : .03 - .025 * hash(i + r * 7, k + 1)), h = T + .085 + .02 * hash(i + r * 7, k + 5), m = hash(i * 3 + r, k + 12), t = blend(tone([0x8f6236, 0x735034, 0xa67a46, 0x84643e, 0x614630][Math.floor(hash(i + r * 7, k + 20) * 5)], .86 + .3 * m), tone(0x8f8a78), .12 + .5 * hash(i * 2 + r, k + 30));
       b.quad(V(x, T + .004, z0), V(x, T + .004, z1), V(e, h, z1), V(e, h, z0), t, V(0, 1, 0)); b.quad(V(e, h, z0), V(e, h, z1), V(e, T + .004, z1), V(e, T + .004, z0), t.map((v) => v * .5), V(1, 0, 0));
     }
   }
@@ -164,7 +197,7 @@ export function lodge(rng, decay = .3) {
   const MID = (ZF + ZB) / 2;
   add('base', 0x5f564a, [0, .33, MID], [2 * W - .3, 1.9, ZF - ZB - .3], { name: 'base', ground: true });
   add('base', 0x5f564a, [0, .29, (ZF + PORCH) / 2 - .1], [2 * SIDE - .8, 1.78, PORCH - ZF - .5], { name: 'porchBase', ground: true });
-  let stoneN = 0; const face = (x0, z0, x1, z1, ry, y = 0) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2.4)); for (let i = 0; i < n; i++) { const t = (i + .5) / n; put('Stone' + (i + stoneN++) % 2, 'base', [x0 + (x1 - x0) * t, y, z0 + (z1 - z0) * t], ry, L / n / 2.4, { ground: true }, wear(.05)); } };
+  let stoneN = 0; const face = (x0, z0, x1, z1, ry, y = 0) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2.4)); for (let i = 0; i < n; i++) { const t = (i + .5) / n; put('Stone' + stoneN++ % 3, 'base', [x0 + (x1 - x0) * t, y, z0 + (z1 - z0) * t], ry, L / n / 2.4, { ground: true }, wear(.05)); } };
   face(-SIDE + .2, PORCH - .22, -1.5, PORCH - .22, 0, -.1); face(1.5, PORCH - .22, SIDE - .2, PORCH - .22, 0, -.1);
   for (const s of [-1, 1]) { face(s * (SIDE - .2), ZF, s * (SIDE - .2), PORCH - .3, s * Q, -.1); face(s * (W - .02), ZB, s * (W - .02), ZF, s * Q); face(s * W, ZF - .05, s * (SIDE - .2), ZF - .05, Math.PI, -.1); }
   face(W, ZB + .02, -W, ZB + .02, Math.PI);
