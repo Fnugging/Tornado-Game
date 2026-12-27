@@ -29,6 +29,7 @@ import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, 
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads,roadGeometry,junctions,roadMat,setRoadLots,openLot } from './roads.js';
 import { createLook } from './look.js';
+import { createFunnel, SWIRL } from './funnel.js';
 
 // ---------- Seeded random ----------
 let seed = 20240611;
@@ -7215,29 +7216,9 @@ function pondThings(p) {
 
 // ---------- Tornado ----------
 const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0, weak: 0, wet: 0, base: 0 };
-const N = 900, DUST = 300, CLOUD = 220, DUST_IN = 1.0, DUST_OUT = 2.25;
-const dummy = new THREE.Object3D();
-const fMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, depthWrite: false });
-const dMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, depthWrite: false });
-const cMat = new THREE.MeshLambertMaterial({ flatShading: true, transparent: true, color: 0x4a4458 });
-const funnel = new THREE.InstancedMesh(BASE.box, fMat, N);
-const dust = new THREE.InstancedMesh(BASE.box, dMat, DUST);
-const cloud = new THREE.InstancedMesh(BASE.box, cMat, CLOUD);
-funnel.frustumCulled = dust.frustumCulled = cloud.frustumCulled = false;
-const fp = [], dp = [], cp = [], tc = new THREE.Color();
-for (let i = 0; i < N; i++) {
-  fp.push({ h: rand(), a: rand() * 6.28, s: rr(0.8, 1.3), j: rr(-1, 1), z: rr(0.5, 1.1) });
-  funnel.setColorAt(i, tc.setScalar(rr(0.72, 1.08)));
-}
-for (let i = 0; i < DUST; i++) {
-  dp.push({ y: rand(), a: rand() * 6.28, r: rr(1.2, 4.5), s: rr(0.6, 1.4), z: rr(0.3, 0.9) });
-  dust.setColorAt(i, tc.setScalar(rand() < 0.2 ? rr(0.45, 0.6) : rr(0.8, 1.05)));
-}
-for (let i = 0; i < CLOUD; i++) {
-  cp.push({ a: rand() * 6.28, r: rr(1.2, 5.5), y: rr(-0.4, 0.6), z: rr(0.5, 1.2) });
-  cloud.setColorAt(i, tc.setScalar(rr(0.8, 1.15)));
-}
-scene.add(funnel, dust, cloud);
+const DUST_OUT = SWIRL.reach;   // how far the dust round its foot reaches, in funnel widths
+for (let i = 0; i < 8600; i++) rand();   // (numbers the first funnel drew: everything placed after it stays where it is)
+const storm = createFunnel(scene, { sunDir: () => SUN_DIR, sun, hemi }), stormTint = new THREE.Color(), stormDust = new THREE.Color();   // what it looks like: funnel.js
 
 // look of the funnel by level: tan wispy dust -> dark, solid funnel
 const TINT = [new THREE.Color(0xd2b483), new THREE.Color(0xa8927a), new THREE.Color(0x857c82), new THREE.Color(0x66606c)];
@@ -9507,70 +9488,11 @@ function step(dt, t) {
   edges(dt, t);
   waterClock.value = t;
 
-  // funnel look
-  const op = tbl(OPAC, L);
-  tintAt(L, fMat.color).lerp(SPOUT, st.wet * 0.45);
-  fMat.opacity = op;
-  fMat.depthWrite = op > 0.95;
-  funnel.castShadow = op > 0.6;
-  dMat.color.setHex(0xb89a6e).lerp(SPRAY, st.wet);   // dust, or spray over water
-  funnel.position.y = dust.position.y = cloud.position.y = st.base;
-  dMat.opacity = 0.45 + 0.4 * kT;
+  // what it looks like (funnel.js)
   lean.x = -st.v.x * H * 0.012; lean.z = -st.v.z * H * 0.012;
-
-  const o = { x: 0, z: 0 };
-  for (let i = 0; i < N; i++) {
-    const q = fp[i];
-    q.h += dt * 0.25 * q.s;
-    if (q.h > 1) q.h -= 1;
-    const r = funnelR(q.h) * (1 + q.j * (0.45 - 0.3 * kT));
-    q.a += dt * (7 + 4 * q.s) / (0.4 + r * 0.25);
-    axisAt(q.h, t, o);
-    dummy.position.set(o.x + Math.cos(q.a) * r, q.h * H, o.z + Math.sin(q.a) * r);
-    if (st.slope && q.h < 0.4) dummy.position.y = Math.max(dummy.position.y, groundTop(dummy.position.x, dummy.position.z) - st.base);
-    dummy.rotation.set(q.a, q.a * 1.3, 0);
-    // dust devils fray out at the top; tornadoes fill out
-    const sz = q.z * W * (0.4 + q.h * 0.9) * (1 - (1 - kT) * q.h * 0.55);
-    dummy.scale.setScalar(sz);
-    dummy.updateMatrix();
-    funnel.setMatrixAt(i, dummy.matrix);
-  }
-  funnel.instanceMatrix.needsUpdate = true;
-
-  for (let i = 0; i < DUST; i++) {
-    const q = dp[i];
-    q.y += dt * 0.45 * q.s;
-    q.a += dt * 4.5 * q.s;
-    if (q.y > 1) { q.y = 0; q.r = rr(1.2, 4.5); }
-    // the debris skirt reaches out to 2.25x the funnel's width (it was 4.5x), still hugging the funnel inside
-    const r = (DUST_IN + (q.r - 1.2) * (DUST_OUT - DUST_IN) / 3.3) * W * (1 + q.y * 0.6) * (1 + 0.4 * st.wet);
-    dummy.position.set(st.p.x + Math.cos(q.a) * r, q.y * H * 0.22, st.p.z + Math.sin(q.a) * r);
-    if (st.slope) dummy.position.y += groundTop(dummy.position.x, dummy.position.z) - st.base;   // the skirt lies along the slope
-    dummy.rotation.set(q.a * 2, q.a, 0);
-    dummy.scale.setScalar(q.z * W * 0.45 * (1 - q.y * 0.5));
-    dummy.updateMatrix();
-    dust.setMatrixAt(i, dummy.matrix);
-  }
-  dust.instanceMatrix.needsUpdate = true;
-
-  // parent storm cloud only once it's a real tornado
-  const kc = smooth(L, 1.1, 2.6);
-  cloud.visible = kc > 0.01;
-  if (cloud.visible) {
-    cMat.opacity = 0.85 * kc;
-    axisAt(1, t, o);
-    for (let i = 0; i < CLOUD; i++) {
-      const q = cp[i];
-      q.a += dt * 2.5 / (1 + q.r);
-      const r = q.r * W * 1.6 * (0.4 + 0.6 * kc);
-      dummy.position.set(o.x + Math.cos(q.a) * r, H + q.y * W * 1.2 + q.r * 0.15 * W, o.z + Math.sin(q.a) * r);
-      dummy.rotation.set(0, q.a, 0);
-      dummy.scale.set(q.z * W * 2.2 * kc, q.z * W * 0.5 * kc, q.z * W * 1.4 * kc);
-      dummy.updateMatrix();
-      cloud.setMatrixAt(i, dummy.matrix);
-    }
-    cloud.instanceMatrix.needsUpdate = true;
-  }
+  const sw = W * 2, sx = st.slope ? (groundTop(st.p.x + sw, st.p.z) - groundTop(st.p.x - sw, st.p.z)) / (2 * sw) : 0, sz = st.slope ? (groundTop(st.p.x, st.p.z + sw) - groundTop(st.p.x, st.p.z - sw)) / (2 * sw) : 0;
+  storm.update(dt, { t, x: st.p.x, z: st.p.z, base: st.base, H, W, kT, kc: smooth(L, 1.1, 2.6), lean, wob: 0.06 * (1 + 2.5 * st.weak), wet: st.wet, op: tbl(OPAC, L), slope: [sx, sz],
+    tint: tintAt(L, stormTint).lerp(SPOUT, st.wet * 0.45), dust: stormDust.setHex(0xa07c48).lerp(SPRAY, st.wet) });   // dust, or spray over water
 
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
