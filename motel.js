@@ -1,6 +1,6 @@
 // ---------- The Green Dolphin Motel: a musty old seaside motel, two storeys of six rooms and an office ----------
 // Placed from the World Builder as one thing ('motel'), which main.js sets out with everything in LAYOUT (motelSite()):
-//   motel      the building: rooms behind a sidewalk and a balcony, stairs at one end, the office with its folded roof at the other
+//   motel      the building: rooms behind a sidewalk and a balcony that turns the corner to the stairs at one end, the office with its folded roof at the other
 //   the lot (lotGeometry), draped over the ground, with a stall for every room and a parking stone in each
 //   one-piece things: parking stones, two vending machines and a bench (TYPES in main.js)
 // Its neon sign on a tall post is an item of its own ('motelsign'), placed separately.
@@ -96,6 +96,7 @@ const BAY = 4.8, BAYS = 6, X0 = -17.6, X1 = X0 + BAY * BAYS, XE = X1 + 6.4;   //
 const ZF = 3.2, ZB = -3, T = .14, WALK = 4.7;                                 // the front and back walls' middles, how thick they are, the balcony's edge
 const LEVELS = [[.16, 2.86], [3.04, 5.66]];                                    // each storey, floor to ceiling
 const ROOF = 5.66, RISES = 16, RUN = .3;
+const XO = X0 - (WALK - ZF - T / 2), LAND = -1.85, STAIR = [XO - 1.27, XO - .1];   // the balcony's outer edge down the end wall; where the stairs come up to their landing, beside it at the back; the stairs' two sides
 const WIN = [.45, 2.45], DOOR = [2.95, 3.95], SILL = .75, HEAD = 2.1;          // along a bay, and up from its floor
 
 // ---------- Walls ----------
@@ -235,16 +236,16 @@ for (let k = 0; k < 2; k++) add('motelRoof' + k, 1, roofing(k));
 // A bay of balcony railing: square bars with a pair of overlapping squares worked into it, the white paint rusting through.
 const RAIL = [4.7, 1, .05];
 const iron = (x, y) => blend(tone(CREAM, .95), tone(RUST), hash(Math.round(x * 17), Math.round(y * 9)) > .72 ? .7 : .12);
-function railing() {
-  const b = new Builder(), [w, h] = RAIL, bar = (x, y, u, v, d = .028) => box(b, iron(x, y), [x, y, 0], [u, v, d]);
+function railing(w = RAIL[0], gaps = 14, skip = [3, 4, 10, 11], at = [-.25, .25]) {   // gaps: between its bars; skip: bars left out for the squares, whose middles are at `at`
+  const b = new Builder(), h = RAIL[1], bar = (x, y, u, v, d = .028) => box(b, iron(x, y), [x, y, 0], [u, v, d]);
   bar(0, h / 2 - .02, w, .04, .05); bar(0, -h / 2 + .1, w, .03);
-  for (let i = 0; i <= 14; i++) if (![3, 4, 10, 11].includes(i)) bar((i / 14 - .5) * (w - .04), .03, .024, h - .14, .022);
-  for (const x of [-.25, .25].map((v) => v * w)) for (const [dx, dy, s, d] of [[-.13, .07, .5, .02], [.13, -.06, .5, .034]]) {
+  for (let i = 0; i <= gaps; i++) if (!skip.includes(i)) bar((i / gaps - .5) * (w - .04), .03, .024, h - .14, .022);
+  for (const x of at.map((v) => v * w)) for (const [dx, dy, s, d] of [[-.13, .07, .5, .02], [.13, -.06, .5, .034]]) {
     for (const q of [-1, 1]) { bar(x + dx + q * s / 2, dy, .026, s, d); bar(x + dx, dy + q * (s / 2 - .013), s - .026, .026, d); }
   }
   return piece(b);
 }
-add('motelRail', .09, railing());
+add('motelRail', .09, railing()); add('motelRailShort', .09, railing(1.35, 5, [2, 3], [0]));   // (the short one: across the balcony's ends and round the landing)
 
 const FLIGHT = [RUN * (RISES - 1), LEVELS[1][0]];   // the stairs: how far along and how high
 function stairRail() {
@@ -317,7 +318,10 @@ export function motel(rng, decay = .4) {
   add('base', CONCRETE, [(X0 + XE) / 2, -.12, (ZB + ZF) / 2], [XE - X0, .56, ZF - ZB + T + .06], { name: 'slab', ground: true });
   for (let i = 0; i < BAYS; i++) add('base', CONCRETE, [X0 + (i + .5) * BAY, -.13, 4.105], [BAY, .54, 1.6], { geo: 'motelPaving', ground: true });
   add('base', CONCRETE, [(X1 + XE) / 2, -.13, 4.105], [XE - X1, .54, 1.6], { geo: 'motelPaving', ground: true });
-  add('base', CONCRETE, [X0 - FLIGHT[0] - .1, -.17, 4], [1.1, .4, 1.5], { name: 'pad', ground: true });
+  const zb = ZB - T / 2, zf = 4.905, foot = LAND + FLIGHT[0], out0 = STAIR[0] - .04;   // the end of the building: its back, the sidewalk's front, where the stairs start, the landing's outer edge
+  for (const h of [0, 1]) add('base', CONCRETE, [(XO + X0) / 2, -.13, zb + (h + .5) * (zf - zb) / 2], [(zf - zb) / 2, .54, X0 - XO], { geo: 'motelPaving', rot: [0, Math.PI / 2, 0], name: 'path' + h, ground: true });
+  add('base', CONCRETE, [(out0 + XO) / 2 - .04, -.17, (foot - .12 + zf) / 2], [XO - out0 - .02, .4, zf - foot + .12], { name: 'pad', ground: true });
+  for (const [k, z] of [zb + .08, LAND - .08].entries()) add('base', CONCRETE, [out0 + .06, -.17, z], [.34, .42, .34], { name: 'foot' + k, ground: true });
 
   const X = (i) => X0 + i * BAY + (i ? i === BAYS ? -.24 : 0 : .24);   // the frame's lines (the end ones stand inside the end walls)
   for (const [s, [y0, y1]] of LEVELS.entries()) {
@@ -359,22 +363,44 @@ export function motel(rng, decay = .4) {
     const a = PX(i) + .04, b = PX(i + 1) - .04;
     add('rail', 0xffffff, [(a + b) / 2, LEVELS[1][0] + .5, PZ], [b - a, RAIL[1], RAIL[2]], { geo: 'motelRail', sup: ['walk' + i], ...front });
   }
-  add('rail', 0xffffff, [PX(BAYS), LEVELS[1][0] + .5, (ZF + T / 2 + PZ - .04) / 2], [PZ - .04 - ZF - T / 2, RAIL[1], RAIL[2]], { geo: 'motelRail', rot: [0, Math.PI / 2, 0], sup: ['walk' + (BAYS - 1)], n: [1, 0, 0] });
+  add('rail', 0xffffff, [PX(BAYS), LEVELS[1][0] + .5, (ZF + T / 2 + PZ - .04) / 2], [PZ - .04 - ZF - T / 2, RAIL[1], RAIL[2]], { geo: 'motelRailShort', rot: [0, Math.PI / 2, 0], sup: ['walk' + (BAYS - 1)], n: [1, 0, 0] });
   for (let i = 0; i <= BAYS; i++) for (const [s, y0, y1, sup] of [[0, .14, LEVELS[0][1], ['slab']], [1, LEVELS[1][0] - .008, ROOF, ['walk' + Math.min(i, BAYS - 1)]]])
     add('rib', i % 3 === 1 ? 0xb5a58e : old(CREAM), [PX(i), (y0 + y1) / 2, PZ], [.04, y1 - y0, .04], { geo: 'cyl', name: 'thin' + s + i, sup });
 
-  // the stairs, at the end away from the office: two stringers, open treads, a rail each side
-  const [L, HI] = FLIGHT, sx = X0 - L / 2, slope = Math.atan2(HI, L), sz = [ZF + T / 2 + .06, WALK - .06], long = Math.hypot(L, HI);
-  for (const [k, z] of sz.entries()) {
-    add('beam', old(0x8f9a94), [sx, HI / 2 - .13, z], [long - .1, .26, .06], { rot: [0, 0, slope], name: 'string' + k, sup: ['pad', 'walk0'], need: 1 });
-    add('rail', 0xffffff, [sx + STAIRRAIL.at[0], STAIRRAIL.at[1], z], STAIRRAIL.size, { geo: 'motelStairRail', sup: ['string' + k], n: [0, 0, k ? 1 : -1] });
+  // the balcony turns the corner and runs down the end wall to a landing at the back, where the stairs come up beside it from the front
+  const yt = LEVELS[1][0], ex = XO + .12, W2 = X0 - XO, zc = ZF + T / 2, half = (zc + zb) / 2, lx = out0 + .06, bz = zb + .08;
+  add('panel', shade(CONCRETE, 1.08), [(XO + X0) / 2, fy - .004, (zc + WALK) / 2], [W2, ft - .008, WALK - zc], { geo: 'motelPaving', name: 'corner', sup: ['walk0', 'side0'], n: [0, 1, 0] });
+  for (const [k, z0, z1] of [[0, half, zc], [1, zb, half]]) add('panel', shade(CONCRETE, 1.1 - k * .04), [(XO + X0) / 2, fy - .004, (z0 + z1) / 2], [z1 - z0, ft - .008, W2], { geo: 'motelPaving', rot: [0, Math.PI / 2, 0], name: 'side' + k, sup: ['floor0'], n: [0, 1, 0] });
+  add('panel', shade(CONCRETE, 1.02), [(out0 + XO) / 2, fy - .004, (zb + LAND) / 2], [XO - out0, ft - .008, LAND - zb], { geo: 'motelPaving', name: 'landing', sup: ['side1', 'prop0', 'prop1'], need: 2, n: [0, 1, 0] });
+  add('trim', teal(), [(XO + X0) / 2 - .02, fy - .01, WALK + .02], [W2 + .04, ft + .07, .04], { sup: ['corner'], ...front });
+  for (const [k, z0, z1] of [[0, half, WALK], [1, LAND + .02, half]]) add('trim', teal(), [XO - .02, fy - .01, (z0 + z1) / 2], [.04, ft + .07, z1 - z0], { sup: ['side' + k], n: [-1, 0, 0] });
+  add('trim', teal(), [out0 - .02, fy - .01, (zb + LAND) / 2], [.04, ft + .07, LAND - zb], { sup: ['landing'], n: [-1, 0, 0] });
+  add('trim', teal(), [(out0 + XO) / 2 - .02, fy - .01, zb - .02], [XO - out0 + .04, ft + .07, .04], { sup: ['landing'], n: [0, 0, -1] });
+  add('trim', teal(), [(XO + X0) / 2, fy - .01, zb - .02], [W2, ft + .07, .04], { sup: ['side1'], n: [0, 0, -1] });
+  // its railings: round the corner, down the side as far as the landing, round the landing
+  const fence = (x0, z0, x1, z1, sup, n) => { const along = x0 === x1, l = Math.abs(along ? z1 - z0 : x1 - x0) - .08; add('rail', 0xffffff, [(x0 + x1) / 2, yt + .5, (z0 + z1) / 2], [l, RAIL[1], RAIL[2]], { geo: l < 2 ? 'motelRailShort' : 'motelRail', ...(along && { rot: [0, Math.PI / 2, 0] }), sup: [sup], n }); };
+  const turn = LAND + .1, mz = (PZ + turn) / 2;
+  fence(ex, PZ, PX(0), PZ, 'corner', [0, 0, 1]); fence(ex, mz, ex, PZ, 'side0', [-1, 0, 0]); fence(ex, turn, ex, mz, 'side1', [-1, 0, 0]);
+  fence(lx, bz, lx, LAND - .08, 'landing', [-1, 0, 0]); fence(lx, bz, ex, bz, 'landing', [0, 0, -1]); fence(ex, bz, X0 + .04, bz, 'side1', [0, 0, -1]);
+  // thin posts: under it and on up to the roof; the landing's stop at its railing
+  for (const [i, z, on, up] of [[0, PZ, 'path1', 'corner'], [1, mz, 'path1', 'side0'], [2, turn, 'path0', 'side1'], [3, bz, 'path0', 'side1']]) for (const [s, y0, y1, sup] of [[0, .14, LEVELS[0][1], on], [1, yt - .008, ROOF, up]])
+    add('rib', i === 1 ? 0xb5a58e : old(CREAM), [ex, (y0 + y1) / 2, z], [.04, y1 - y0, .04], { geo: 'cyl', name: 'edge' + s + i, sup: [sup] });
+  for (const [k, z] of [bz, LAND - .08].entries()) {
+    add('rib', old(CREAM), [lx, (.04 + LEVELS[0][1]) / 2, z], [.045, LEVELS[0][1] - .04, .045], { geo: 'cyl', name: 'prop' + k, sup: ['foot' + k] });
+    add('rib', old(CREAM), [lx, yt + .5, z], [.035, 1.02, .035], { geo: 'cyl', sup: ['landing'] });
   }
-  for (let i = 0; i < RISES - 1; i++) add('rung', shade(CONCRETE, .95 + rng() * .1), [X0 - L + (i + .5) * RUN, (i + 1) * HI / RISES - .035, (sz[0] + sz[1]) / 2], [RUN + .02, .06, sz[1] - sz[0] - .07], { sup: ['string0', 'string1'], n: [0, 1, 0] });
+  // the stairs, climbing from the front to the back: two stringers, open treads, a rail each side
+  const [L, HI] = FLIGHT, sz = LAND + L / 2, slope = Math.atan2(HI, L), long = Math.hypot(L, HI);
+  for (const [k, x] of STAIR.entries()) {
+    add('beam', old(0x8f9a94), [x, HI / 2 - .13, sz], [.06, .26, long - .1], { rot: [slope, 0, 0], name: 'string' + k, sup: ['pad', 'landing'], need: 1 });
+    add('rail', 0xffffff, [x, STAIRRAIL.at[1], sz - STAIRRAIL.at[0]], STAIRRAIL.size, { geo: 'motelStairRail', rot: [0, Math.PI / 2, 0], sup: ['string' + k], n: [k ? 1 : -1, 0, 0] });
+  }
+  for (let i = 0; i < RISES - 1; i++) add('rung', shade(CONCRETE, .95 + rng() * .1), [(STAIR[0] + STAIR[1]) / 2, (i + 1) * HI / RISES - .035, foot - (i + .5) * RUN], [STAIR[1] - STAIR[0] - .07, .06, RUN + .02], { sup: ['string0', 'string1'], n: [0, 1, 0] });
 
-  // the roof: flat, with a deep overhang and a cream band round it with a teal line; coolers and television aerials on top
-  const OV = .5, RF = WALK + .32, RB = ZB - .7, ry = ROOF + .09;
+  // the roof: flat, with a deep overhang (OL: out over the balcony down the end wall) and a cream band round it with a teal line; coolers and television aerials on top
+  const OV = .5, OL = X0 - XO + .32, RF = WALK + .32, RB = ZB - .7, ry = ROOF + .09;
   for (let i = 0; i < BAYS; i++) {
-    const a = X0 + i * BAY - (i ? 0 : OV), b = X0 + (i + 1) * BAY + (i === BAYS - 1 ? OV : 0), x = (a + b) / 2, Z = .1;
+    const a = X0 + i * BAY - (i ? 0 : OL), b = X0 + (i + 1) * BAY + (i === BAYS - 1 ? OV : 0), x = (a + b) / 2, Z = .1;
     for (const [f, z0, z1] of [['f', Z, RF], ['b', RB, Z]]) {
       const hold = { sup: ['p' + f + '1' + i, 'p' + f + '1' + (i + 1)], need: 1 };
       add('panel', shade(0xffffff, .94 + rng() * .1), [x, ry, (z0 + z1) / 2], [b - a, .18, z1 - z0], { geo: 'motelRoof' + (i + (f === 'f')) % 2, name: 'roof' + f + i, n: [0, 1, 0], ...hold });
@@ -383,7 +409,7 @@ export function motel(rng, decay = .4) {
       if (s > 0) add('trim', teal(), [x, ROOF + .02, z + .067], [b - a, .09, .02], { sup: ['bandf' + i], ...front });
     }
   }
-  for (const [i, x, s] of [[0, X0 - OV, -1], [BAYS - 1, X1 + OV, 1]]) for (const [f, z0, z1] of [['f', .1, RF + .06], ['b', RB - .06, .1]])
+  for (const [i, x, s] of [[0, X0 - OL, -1], [BAYS - 1, X1 + OV, 1]]) for (const [f, z0, z1] of [['f', .1, RF + .06], ['b', RB - .06, .1]])
     add('trim', old(CREAM), [x + s * .03, ROOF + .11, (z0 + z1) / 2], [.06, .36, z1 - z0], { sup: ['roof' + f + i], n: [s, 0, 0] });
   const top = ROOF + .18;
   for (const [i, x, z] of [[1, -11.2, -1.6], [4, 3.9, -1.2]]) {
