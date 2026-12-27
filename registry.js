@@ -76,6 +76,7 @@ export const MODELS = [
   // Beach
   { id: 'thing:driftwood', name: 'Driftwood', cat: 'Beach', variants: 4, labels: ['Short', 'Long', 'Forked', 'Curved'] },
   { id: 'struct:dock', name: 'Dock', cat: 'Beach', ...DECAY },
+  { id: 'struct:pier', name: 'Long pier', cat: 'Beach', ...DECAY },
   { id: 'thing:buoy', name: 'Buoy', cat: 'Beach', seeds: 2 },
   // Mountains
   { id:'thing:pine',name:'Evergreens',cat:'Mountains',variants:12,labels:['Ponderosa','Open pine','Fir','Cedar','Scots pine','Blue spruce','Black spruce','High crown','Lodgepole','Aspen','Green aspen','Golden aspen'] },

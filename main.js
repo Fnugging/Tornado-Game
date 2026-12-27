@@ -5155,7 +5155,8 @@ function populateEdges() {
     if (!free(x, z0 + 8, 4, 30) || !free(x + 5, z0 - 12, 3.5, 2)) continue;
     const piles = [];
     for (let k = 0; k < 7; k++) piles.push(1.0 - heightAt(x, z0 + k * 3) + 0.4);
-    spawn('dock', x, z0, 0, { y: 0, piles, land: heightAt(x, z0 - 3.5), decay: rr(0.2, 0.7) });
+    // (the third laid out is the middle one along the beach: a long pier with a T at its end, out in deeper water)
+    spawn('dock', x, z0, 0, { y: 0, piles, land: heightAt(x, z0 - 3.5), decay: rr(0.2, 0.7), bed: i === 2 && ((u, w) => heightAt(x + u, z0 + w)) });
     for (let k = 1; k < 8; k++) placed.push({ x, z: z0 + k * 2.6, r: 2 });
     spawn('shack', x + 5, z0 - 12, rr(-0.3, 0.3), { decay: rr(0.3, 0.8) });
     i++;
@@ -10036,10 +10037,10 @@ function spawnAt(type, x, z) {
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], farmhouse3: [STRUCT.farmhouse3, 15], farmhouse4: [STRUCT.farmhouse4, 15], farmhouse5: [STRUCT.farmhouse5, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain], outhouse: [STRUCT.outhouse, TYPES.outhouse.gain],
-  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0], woodfence: [null, 0], woodgate: [null, 0],
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], pier: [STRUCT.pier, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0], woodfence: [null, 0], woodgate: [null, 0],
   gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain],
   motel: [STRUCT.motel, TYPES.motel.gain], motelSign: [STRUCT.motelSign, TYPES.motelsign.gain], diner: [STRUCT.diner, TYPES.diner.gain], lodge: [STRUCT.lodge, TYPES.lodge.gain] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence', railfence: 'fence', woodfence: 'fence', woodgate: 'fence',
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', pier: 'dock', fence: 'fence', railfence: 'fence', woodfence: 'fence', woodgate: 'fence',
   gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign', motel: 'motel', motelSign: 'motelsign', diner: 'diner', lodge: 'lodge' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)

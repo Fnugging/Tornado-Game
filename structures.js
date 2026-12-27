@@ -1707,6 +1707,7 @@ export function mineFrame(rng, decay=.4) {
 // a jetty from the beach out over the shallows: pairs of round piles down to the bed (opt.piles: the depth of each
 // pair below the deck), stringers, deck boards, mooring cleats and rope rails
 export function dock(rng,decay=.4,opt={}){
+  if(opt.bed)return pier(rng,decay,opt);   // (the long one)
   const depths=opt.piles||[1,1.2,1.5,1.8,2.1,2.4],end=depths.length-1;
   const drop=1.05; // Keep the deck about .77 above the sea.
   const out=[], timber=age(0x514338,decay), rope=0x8c795e;
@@ -1758,6 +1759,98 @@ export function dock(rng,decay=.4,opt={}){
   for(let i=0;i<13;i++){
     const f=(i+.5)/13;
     add('plank',board(),[0,land+rise*f,3.5*(f-1)],[i===12?1.8:2.12,.095,len/13-.015],['r1','r-1'],{rot:[angle,0,0],n:[0,1,0]});
+  }
+  return out;
+}
+
+// The long pier: a dock 2.5 times the length and twice the width, its far end a T of the same width with room for boats along every side.
+// Built as the dock is. opt.bed(x, z): the sea bed's height there; opt.land: the beach's at the foot of its ramp.
+export const PIER={L:45,W:4.6,HEAD:17.8};   // how far out it reaches, how wide both parts are, how long the T is
+export function pier(rng,decay=.4,opt={}){
+  const {L,W,HEAD}=PIER, bed=opt.bed||((x,z)=>-.5-.029*z), out=[], timber=age(0x514338,decay), rope=0x8c795e;
+  const add=(kind,hex,pos,size,sup,o={})=>out.push({kind,hex,pos,size,sup,...o});
+  const board=()=>shade(age(rng()<.22?0x655444:0x817564,decay),.75+.44*rng());
+  const Z0=L-W, BAY=(Z0+.2)/14, ZI=Z0+.2, ZO=L-.2, ZM=(ZI+ZO)/2, E=W/2-.15, DECK=.12;   // (where the T starts, the stem's bays, the T's two rows of piles and its middle, the edge piles, the boards' height)
+  // a tall pile at the deck's edge, capped, some with rope round them; a short one under the middle
+  const pile=(id,x,z,wrap)=>{
+    const foot=bed(x,z)-.4, top=.62+.3*rng();
+    add('post',timber,[x,(top+foot)/2,z],[.134,top-foot,.134],[],{name:id,geo:'cyl',ground:true});
+    add('cap',0x504941,[x,top,z],[.148,.075,.148],[id],{geo:'cyl'});
+    if(wrap)for(let j=0;j<2;j++)add('trim',rope,[x,top-.15-j*.06,z],[.147,.05,.147],[id],{geo:'cyl'});
+  };
+  const prop=(id,x,z)=>{ const foot=bed(x,z)-.4; add('post',timber,[x,(foot-.25)/2,z],[.12,-.25-foot,.12],[],{name:id,geo:'cyl',ground:true}); };
+  // a cleat to tie up to; an old tyre hung on the edge (side: which way it faces, along x or z)
+  const cleat=(x,z,along,sup)=>{
+    add('rail',0x423b33,[x,DECK+.125,z],[.1,.17,.1],sup);
+    add('rail',0x494139,[x,DECK+.23,z],along==='z'?[.11,.065,.4]:[.4,.065,.11],sup);
+  };
+  const tyre=(x,z,dx,dz,sup)=>{
+    const at=(o,y,u)=>[x+dx*o+dz*u,y,z+dz*o+dx*u], face=(a,y,b)=>dx?[a,y,b]:[b,y,a];
+    add('rail',rope,at(.03,-.03,0),face(.058,.4,.058),sup);
+    for(let j=0;j<12;j++){
+      const a=j*Math.PI/6;
+      add('loose',j%2?0x383532:0x32302c,at(.1,-.28+.293*Math.cos(a),.293*Math.sin(a)),face(.2,.143,.18),sup,{rot:dx?[a,0,0]:[0,0,-a]});
+    }
+  };
+
+  // the stem: rows of three piles, a cross beam on each row, three stringers from row to row, boards across them
+  for(let k=0;k<=14;k++){
+    const z=k*BAY;
+    for(const s of [-1,1])pile('p'+k+s,s*E,z,k%2===0);
+    prop('m'+k,0,z);
+    add('beam',timber,[0,-.25,z],[2*E+.2,.16,.19],['p'+k+'1','p'+k+'-1','m'+k],{name:'x'+k,need:1});
+    if(!k)continue;
+    for(const s of [-1,0,1]){
+      const id=(i)=>s?'p'+i+s:'m'+i;
+      add('beam',timber,[s*1.7,-.05,z-BAY/2],[.18,.26,BAY-.006],[id(k),id(k-1)],{name:'s'+k+s});
+    }
+    const sup=['s'+k+'1','s'+k+'-1'], end=k===14?Z0:z, n=k===14?10:11, step=(end-z+BAY)/n;
+    for(let j=0;j<n;j++){
+      const edge=j===0||j===10, width=edge?2*E-.3:W-.12+rng()*.12-(rng()<.14?.3:0);
+      add('plank',board(),[.1*rng()-.05,DECK+.028*rng(),z-BAY+(j+.5)*step],[edge?width-.1:width,.095,.242+rng()*.019],sup,{rot:[0,(rng()-.5)*.011,(rng()-.5)*.007],n:[0,1,0]});
+    }
+    for(const s of [-1,1]){
+      if(k<=3)for(let j=0;j<2;j++)add('rail',rope,[s*E,.53,z-BAY*(.75-j*.5)],[.024,BAY/2+.03,.024],['p'+k+s],{geo:'cyl',rot:[Math.PI/2+(j?-.16:.16),0,0]});   // (a slack rope over the shallows)
+      else if(k%2===0&&k<14)cleat(s*(E-.12),z-BAY/2,'z',['s'+k+s]);
+      if(k===7+s*2)tyre(s*W/2,z-BAY/2,s,0,['s'+k+s]);
+    }
+  }
+
+  // the T: two rows of piles along it (the stem's last row stands in the inner one), its boards running the other way
+  const xs=[-HEAD/2+.15,-E-3.3,-E,E,E+3.3,HEAD/2-.15], row=(i,o)=>!o&&(i===2||i===3)?'p14'+(i===2?-1:1):'h'+i+o;
+  xs.forEach((x,i)=>{
+    for(const o of [0,1])if(o||(i!==2&&i!==3))pile(row(i,o),x,o?ZO:ZI,(i+o)%2===0);
+    prop('n'+i,x,ZM);
+    add('beam',timber,[x,-.258,ZM],[.19,.16,ZO-ZI+.2],[row(i,0),row(i,1),'n'+i],{name:'y'+i,need:1});
+    if(!i)return;
+    const a=xs[i-1];
+    for(const r of [0,1,2])add('beam',timber,[(a+x)/2,-.05,ZM+(r-1)*1.6],[x-a-.006,.26,.18],r===1?['n'+i,'n'+(i-1)]:[row(i,r/2),row(i-1,r/2)],{name:'t'+i+r});
+    const mid=(a+x)/2, sup=['t'+i+'0','t'+i+'2'];
+    cleat(mid,ZO-.12,'x',['t'+i+'2']);
+    if(i!==3)cleat(mid,ZI+.12,'x',['t'+i+'0']);
+    if(i===2||i===4)tyre(mid+(i-3)*.8,L,0,1,['t'+i+'2']);
+  });
+  const n=66;
+  for(let j=0;j<n;j++){
+    const x=((j+.5)/n-.5)*HEAD, i=Math.max(1,xs.findIndex((v)=>v>=x)<0?5:xs.findIndex((v)=>v>=x)), edge=xs.some((v)=>Math.abs(v-x)<.27);
+    add('plank',board(),[x,DECK+.028*rng(),ZM+(edge?0:.08*rng()-.04)],[.242+rng()*.018,.095,edge?ZO-ZI-.32:W-.14+rng()*.06-(rng()<.14?.25:0)],['t'+i+'0','t'+i+'2'],{rot:[(rng()-.5)*.007,(rng()-.5)*.011,0],n:[0,1,0]});
+  }
+  // a ladder down to the water at each end of it
+  for(const s of [-1,1]){
+    const sup=[s>0?'y5':'y0'], X=HEAD/2;
+    for(const d of [-.31,.31]){
+      add('rail',0x777670,[s*(X-.12),DECK+.09,ZM+d],[.43,.085,.085],sup);
+      add('rail',0x777670,[s*(X+.055),-.42,ZM+d],[.047,1.95,.047],sup,{geo:'cyl'});
+    }
+    for(let j=0;j<6;j++)add('rail',0x655e50,[s*(X+.055),-1.26+j*.29,ZM],[.043,.6,.043],sup,{geo:'cyl',rot:[Math.PI/2,0,0]});
+  }
+
+  // the ramp up from the beach
+  const land=(opt.land??0)+.08, rise=DECK-land, angle=-Math.atan2(rise,3.5), len=Math.hypot(rise,3.5);
+  for(const s of [-1,0,1])add('beam',timber,[s*1.6,land+rise/2-.12,-1.75],[.16,.17,len],[],{name:'r'+s,ground:true,rot:[angle,0,0]});
+  for(let i=0;i<13;i++){
+    const f=(i+.5)/13;
+    add('plank',board(),[0,land+rise*f,3.5*(f-1)],[i===12?2*E-.35:W-.25,.095,len/13-.015],['r1','r-1'],{rot:[angle,0,0],n:[0,1,0]});
   }
   return out;
 }
