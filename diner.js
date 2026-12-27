@@ -215,12 +215,48 @@ export function diner(rng, decay = .4) {
 const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = [-7.9, -5.2, -2.5], RIGHT = [2.2, 4.9, 7.6], TOP = .045,
   WALK = { y: .075, l: -8.95, r: 8.95, front: 10.3, back: -4.75, pad: [1.3, 7.7, -6.7] };   // (TOP: how high the blacktop lies)
 export const LAYOUT = {
-  things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['bench', 5.6, 3.2, 0, WALK.y],
-    ['dumpster', 3.05, -5.25, Math.PI + .05, WALK.y, 0], ['dumpster', 5.85, -5.35, Math.PI - .07, WALK.y, 1]],   // [type, x, z, turned, height, variant]
+  things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['picnictable', (1.95 + WALK.front) / 2, 4.27, .03, WALK.y, 0],
+    ['dumpster', 3.05, -5.25, Math.PI + .05, WALK.y, 0], ['dumpster', 5.85, -5.35, Math.PI - .07, WALK.y, 1],
+    ['picnictable', (WALK.l + XS[2] - .1) / 2, 4.27, -.04, WALK.y, 1]],   // [type, x, z, turned, height, variant]
   covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && (z > WALK.back - .2 - pad || x > WALK.pad[0] - .3 - pad && x < WALK.pad[1] + .3 + pad && z > WALK.pad[2] - .3 - pad) && z < LOT.z1 + pad,
   lot: LOT,
   gates: [{ at: [1.2, LOT.z1], out: [0, 1] }, { at: [LOT.x0, 14], out: [-1, 0] }, { at: [LOT.x1, 14], out: [1, 0] }],                                            // front, left, right
 };
+// ---------- A picnic table ----------
+// The A-frame kind: five planks for a top, two for each seat, on a cross-beam bolted to a pair of splayed legs at each end, with a brace up to the
+// middle of the top. Its boards run along x, gone grey, with a little of the old red paint left on them.
+export function picnicTableGeometry(look = 0) {   // (two of them, worn differently)
+  const b = new Builder(), L = 1.86, wood = [0x9a8468, 0x8d7a62, 0xa48e70, 0x857159], paint = tone(0x9c4a38);
+  // a timber from (x, y, z) to (u, v, w): so wide across `side`, so thick across the other way
+  const timber = (A, B, side, w, h, t) => {
+    const d = B.clone().sub(A).normalize(), s = side.clone(), n = V(0, 0, 0).crossVectors(d, s), P = (E, i, j) => E.clone().addScaledVector(s, i * w / 2).addScaledVector(n, j * h / 2);
+    for (const [i, j, k, l, o] of [[1, -1, 1, 1, s], [-1, -1, -1, 1, s.clone().negate()], [-1, 1, 1, 1, n], [-1, -1, 1, -1, n.clone().negate()]]) b.quad(P(A, i, j), P(B, i, j), P(B, k, l), P(A, k, l), t, o);
+    b.quad(P(A, -1, -1), P(A, 1, -1), P(A, 1, 1), P(A, -1, 1), t.map((c) => c * .8), d.clone().negate()); b.quad(P(B, -1, -1), P(B, 1, -1), P(B, 1, 1), P(B, -1, 1), t.map((c) => c * .8), d);
+  };
+  // a plank, its colour shaded along it in patches; ends a little uneven
+  const plank = (y, z, w, at) => { const k = at + look * 13;
+    const x0 = -L / 2 + .03 * hash(k, 1), x1 = L / 2 - .03 * hash(k, 2), n = 6, h = .038, base = tone(wood[k % 4], .94 + .12 * hash(k, 3));
+    const col = (x, u) => blend(base, paint, .75 * step(.56, .72, cloud(x * 2.3 + k, u * 9 + k * 3, k)));
+    for (let i = 0; i < n; i++) {
+      const a = x0 + (x1 - x0) * i / n, c = x0 + (x1 - x0) * (i + 1) / n, p = (x, u, v) => V(x, y + v * h / 2, z + u * w / 2);
+      const face = (q, o, m = 1) => soft(b, q, q.map((v) => col(v.x, v.z).map((t) => t * m)), o);
+      face([p(a, -1, 1), p(c, -1, 1), p(c, 1, 1), p(a, 1, 1)], V(0, 1, 0)); face([p(a, -1, -1), p(c, -1, -1), p(c, 1, -1), p(a, 1, -1)], V(0, -1, 0), .7);
+      for (const s of [-1, 1]) face([p(a, s, -1), p(c, s, -1), p(c, s, 1), p(a, s, 1)], V(0, 0, s), .85);
+    }
+    for (const [x, s] of [[x0, -1], [x1, 1]]) b.quad(V(x, y - h / 2, z - w / 2), V(x, y + h / 2, z - w / 2), V(x, y + h / 2, z + w / 2), V(x, y - h / 2, z + w / 2), base.map((t) => t * .75), V(s, 0, 0));
+  };
+  for (let i = 0; i < 5; i++) plank(.755, (i - 2) * .148, .138, i);
+  for (const s of [-1, 1]) for (const i of [0, 1]) plank(.449, s * (.61 + i * .138), .128, 6 + i + (s > 0 ? 2 : 0));
+  const X = V(1, 0, 0), dark = (k) => tone(0x7f6d57, .9 + .2 * hash(k, 9));
+  for (const s of [-1, 1]) {
+    const x = s * .62, beam = x + s * .044;
+    for (const q of [-1, 1]) timber(V(x, -.004, q * .6), V(x, .69, q * .21), X, .04, .09, dark(s + q * 2 + 5));   // legs
+    timber(V(beam, .385, -.76), V(beam, .385, .76), X, .04, .088, dark(s + 3)); timber(V(beam, .69, -.34), V(beam, .69, .34), X, .04, .088, dark(s + 8));   // under the seats, under the top
+    timber(V(s * .64, .4, 0), V(s * .1, .715, 0), V(0, 0, 1), .07, .04, dark(s + 12));   // the brace
+    for (const q of [-1, 1]) box(b, 0x4a3a30, [beam + s * .025, .385, q * .383], [.012, .028, .028], s > 0 ? '-x' : '+x');   // bolts
+  }
+  return b.geometry();
+}
 // ---------- A dumpster ----------
 // A steel tub with a sloping top and a front that leans out, ribs, a rim, sleeves on its sides for the truck's forks, two plastic lids and four small
 // wheels. 0: red, a lid held up by the bags inside; 1: green, a lid thrown right over, hanging down its back. Its front is +z.
