@@ -21,6 +21,7 @@ import { soggyBootGeometry } from './soggyboot.js';
 import * as drifter from './drifter.js';
 import * as ranger from './ranger.js';
 import * as chase from './stormchaser.js';
+import * as semiTruck from './semi.js';   // the 18-wheeler's shaped parts
 import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
 import { iconMaker, iconBack } from './icons.js';
@@ -3176,83 +3177,137 @@ const TYPES = {
   // Modern interstate rigs, facing +x. A five-axle combination travels as one
   // large object, with detachable mirrors, skirts and bumper.
   semi: {req: 3, gain: 18, r: 6.4, large: true, build: ({variant = 0} = {}) => {
-    const tanker = variant === 1, paint = tanker ? 0x73392f : 0x435764;
+    const tanker = variant === 1, paint = tanker ? 0x8c4636 : 0x648cb3;
     const alloy=0xaaa99e, bright=0xdadacf, dark=0x303233, glass=0x263942, rubber=0x242425, Q=Math.PI/2;
     const parts=[], box=(...a)=>parts.push(P('box',...a)), loose=(...a)=>parts.push(LOOSE(P('box',...a)));
     const profile=(id,c,pts,z,w)=>parts.push(P(PRISM('semi'+id,pts),c,0,0,z,1,1,w));
-    const barrel=(c,x,y,r,len)=>parts.push(P('cyl16',c,x,y,0,r,len,r,0,0,Q));
+    const barrelAt=(c,x,y,z,r,len)=>parts.push(P(r<.2?'cyl8':'cyl12',c,x,y,z,r,len,r,0,0,Q)), barrel=(c,x,y,r,len)=>barrelAt(c,x,y,0,r,len);
     box(dark,4.59,.847,0,8.46,.294,1.68);
-    box(dark,-3.1,1.183,0,11.74,.245,1.74);
-    // Aerodynamic sleeper, sloping bonnet and swept-back windshield.
-    profile('cab',paint,[[3.47,1.09],[7.16,1.09],[7.16,2.01],[6.59,3.18],[6.26,3.31],[3.47,3.31]],0,2.36);
-    profile('fairing',paint,[[3.49,3.275],[6.48,3.275],[6.06,3.68],[5.56,3.976],[4.86,4.105],[3.49,4.105]],0,2.267);
-    profile('hood',paint,[[6.99,1.09],[8.99,1.09],[8.99,1.592],[8.70,1.735],[7.01,2.034]],0,1.781);
-    box(glass,6.916,2.563,0,.071,1.139,2.143,0,0,.453);
-    box(0x435259,6.712,2.988,0,.084,.168,2.151,0,0,.453);
-    box(alloy,9.015,1.19,0,.113,1.006,1.26);
-    box(dark,9.083,1.188,0,.04,.89,1.141);
-    for(let i=0;i<6;i++) box(alloy,9.108,.84+.139*i,0,.032,.04,1.107);
-    box(bright,9.147,1.23,0,.045,.15,.27);
-    loose(alloy,8.982,.575,0,.39,.367,2.47);
-    box(dark,9.184,.56,0,.021,.157,1.59);
-    for(let i=-2;i<=2;i++) box(0xd19341,6.448,3.339,i*.41,.086,.07,.126);
-    for(const s of [-1,1]) {
-      const z=s*1.188;
-      profile('sideGlass',glass,[[5.61,2.018],[6.982,2.018],[6.504,3.065],[5.61,3.065]],z,.04);
-      profile('reflection',0x425257,[[5.65,2.862],[6.552,2.862],[6.484,3.024],[5.65,3.024]],s*1.214,.013);
-      box(dark,4.268,2.795,z,.783,.452,.044);
-      box(glass,4.27,2.795,s*1.221,.692,.364,.024);
-      box(shade(paint,.66),5.464,2.183,z,.035,1.99,.03);
-      box(alloy,5.761,1.812,z,.235,.064,.065);
-      box(tanker?0xbda990:0x93a4a6,5.305,1.485,z,3.45,.086,.048);
-      box(dark,6.779,2.183,s*1.365,.089,.096,.46);
-      loose(dark,6.748,2.395,s*1.559,.164,.523,.145);
-      box(alloy,6.655,2.411,s*1.566,.024,.431,.116);
-      loose(paint,4.421,.81,s*1.045,2.491,.796,.24);
-      for(let i=0;i<3;i++) box(alloy,6.18,.48+i*.215,s*1.049,1.016,.083,.359);
-      profile('arch',paint,[[6.955,1.094],[8.992,1.091],[8.99,1.36],[8.563,1.547],[7.184,1.636]],s*1.051,.434);
-      box(paint,8.757,.941,s*1.049,.496,.384,.434);
-      box(bright,9.024,1.039,s*.956,.079,.196,.479);
-      box(0xc88134,9.034,1.04,s*1.225,.08,.191,.075);
-      box(dark,3.441,2.38,s*.954,.1,2.15,.126);
-      box(dark,-3.65,.754,s*.823,.135,.882,.15);
-      box(alloy,-3.65,.337,s*.823,.31,.091,.254);
+    if(tanker) { box(dark,1.3,1.25,0,3.0,.3,1.5); box(dark,-7.3,1.25,0,3.5,.3,1.5); } else box(dark,-3.1,1.183,0,11.74,.245,1.74);
+    // Cab, bonnet and sleeper roof in one body, a rounded grille in its nose, a split windscreen (shapes in semi.js)
+    const body=(id,make,x=0,y=0,z=0,ry=0)=>parts.push(P(shape('semi'+id,make),0xffffff,x,y,z,1,1,1,0,ry));
+    const slab=(id,c,pts,x,y,z,sx,sy,h,ry=0)=>{const p=P(PRISM('semi'+id,pts),c,x,y,z,sx,sy,h,Q,0,ry); p.slab=true; return p;};   // an outline seen from above, h tall
+    const mirror=(x,y,c=alloy)=>{ for(const s of [-1,1]) {
+      box(dark,x+.02,y-.3,s*1.36,.05,.05,.42); box(dark,x+.02,y+.3,s*1.36,.05,.05,.42);
+      parts.push(LOOSE(slab('Mirror',c,[[.5,-.32],[.5,.32],[.2,.5],[-.5,.5],[-.5,-.5],[.2,-.5]],x,y,s*1.55,.13,.19,.7)));
+      box(0x5b7078,x-.071,y,s*1.55,.012,.6,.14);
+    } };
+    const bumper=(h)=>parts.push(LOOSE(slab('Bumper',tanker?bright:0x2b2c2d,[[.5,-.3],[.5,.3],[.3,.44],[-.5,.5],[-.5,-.5],[.3,-.44]],8.97,.575,0,.42,2.5,h)));
+    if(tanker) {
+      // Long-nosed rig: square bonnet behind a tall chrome grille, small upright cab, stacks, and a big sleeper with a swept roof
+      const L=semiTruck.longNose, trim=0xd8d5c8;
+      for(const k of ['hood','cab','sleeper','fairing']) body('Long'+k,()=>L[k](paint));
+      parts.push(P(RTOP(.1),bright,9.0,1.48,0,1.44,1.42,.16,0,Q), P(RTOP(.1),dark,9.066,1.47,0,1.24,1.26,.05,0,Q));
+      for(let i=-5;i<=5;i++) box(alloy,9.1,1.47,i*.112,.03,1.23,.034);
+      box(bright,9.108,1.47,0,.03,1.25,.06);
+      bumper(.5); box(dark,9.186,.5,0,.02,.12,1.0);
+      parts.push(strut(shade(paint,.7),6.64,2.33,0,6.4,2.98,0,.045));
+      box(shade(paint,.55),6.53,3.0,0,.44,.035,2.2,0,0,-.32);   // sun visor
+      for(let i=-2;i<=2;i++) parts.push(P('cyl8',0xd9762c,6.1,3.22-.004*i*i,i*.42,.05,.09,.05));
+      for(const s of [-1,1]) {
+        const z=s*1.146;
+        profile('lGlass',glass,[[5.5,2.2],[6.4,2.2],[6.16,2.86],[5.5,2.86]],z,.03);
+        profile('lShine',0x425257,[[5.55,2.68],[6.18,2.68],[6.13,2.81],[5.55,2.81]],s*1.166,.012);
+        profile('lVent',shade(paint,.66),[[6.05,2.2],[6.09,2.2],[6.09,2.85],[6.05,2.85]],s*1.168,.016);
+        for(const x of [5.36,6.5]) box(shade(paint,.66),x,1.72,z,.03,1.1,.025);
+        box(bright,5.58,1.98,s*1.155,.2,.05,.04);
+        box(trim,5.95,1.13,s*1.155,1.5,.07,.05);
+        box(trim,4.24,1.05,s*1.255,1.5,.09,.05);
+        for(const x of [3.75,4.24,4.73]) box(0xd9762c,x,1.05,s*1.29,.1,.05,.03);
+        // sleeper's side door, its vents and the seam under the fairing
+        for(const [x,y,w,h] of [[3.86,2.1,.03,1.5],[4.5,2.1,.03,1.5],[4.18,2.86,.67,.03],[4.18,1.34,.67,.03]]) box(shade(paint,.66),x,y,s*1.246,w,h,.02);
+        for(const [x,y] of [[4.18,2.55],[4.3,3.1]]) box(trim,x,y,s*1.252,.11,.24,.03);
+        // air cleaner on the cowl
+        parts.push(P('cyl12',bright,6.72,1.78,s*1.16,.19,.86,.19), P('cyl12',trim,6.72,2.24,s*1.16,.15,.09,.15), P('cyl12',alloy,6.72,1.33,s*1.16,.15,.08,.15));
+        for(const y of [1.5,2.04]) parts.push(P('cyl12',dark,6.72,y,s*1.16,.196,.035,.196));
+        barrelAt(paint,4.94,.7,s*.94,.34,.24); barrelAt(bright,4.02,.7,s*.94,.335,1.6);
+        for(const x of [3.55,4.5]) barrelAt(dark,x,.7,s*.94,.348,.06);
+        loose(alloy,5.88,.7,s*.96,.98,.62,.44);
+        box(bright,5.88,1.02,s*.98,1.02,.04,.5); box(dark,5.88,.7,s*1.186,.9,.03,.02);
+        body('LongFender'+(s>0?'R':'L'),()=>semiTruck.fenderGeometry(paint,s,true));
+        box(bright,8.86,1.44,s*1.0,.2,.27,.36); box(0xfff3cf,8.966,1.44,s*.965,.03,.2,.22); box(0xd9762c,8.966,1.44,s*1.13,.03,.2,.07);
+        body('LongStack',()=>semiTruck.stackGeometry(),5.12,.92,s*1.27);
+        parts.push(P('cyl8',bright,5.75,3.27,s*.8,.05,.6,.05,0,0,Q), P('cyl8',trim,6.08,3.27,s*.8,.1,.09,.1,0,0,Q));   // horns
+        // polished quarter fender ahead of the drive wheels
+        parts.push(P(SECTOR(.95,.1,1.75,5),bright,2.543,.562,s*.93,.7,.7,.62));
+      }
+      mirror(6.28,2.5);
+    } else {
+      // Wedge-nosed rig: sloping bonnet with twin black grilles, dark bumper, and a tall sleeper with two raked windows
+      const W=semiTruck.wedge, line=shade(paint,.66), trim=0xb9b7ac;
+      for(const k of ['hood','cab','sleeper','fairing']) body('Wedge'+k,()=>W[k](paint));
+      box(0x8c2f28,9.02,1.52,0,.05,.16,.07);
+      bumper(.46);
+      parts.push(strut(line,6.7,2.29,0,6.38,3.0,0,.04));
+      box(line,6.44,3.12,0,.32,.04,2.2,0,0,-.2); box(dark,6.33,3.2,0,.1,.06,1.9);   // visor and the light bar over it
+      for(let i=-2;i<=2;i++) box(0xd9762c,6.39,3.2,i*.42,.04,.045,.14);
+      for(const s of [-1,1]) {
+        const z=s*1.156;
+        parts.push(P(RTOP(.12),0x17181a,9.0,1.24,s*.245,.4,.9,.05,0,Q));
+        for(let i=0;i<4;i++) box(0x3a3c3e,9.03,.96+i*.17,s*.245,.02,.025,.35);
+        // headlights: two lamps in a frame, an amber one round the corner
+        box(bright,8.93,1.17,s*.84,.1,.22,.44,0,-s*.16);
+        for(const k of [-.1,.1]) box(0xfff3cf,8.985-(k*s>0?.016:-.016)*s,1.17,s*.84+k,.02,.15,.17,0,-s*.16);
+        box(0xd9762c,8.85,1.17,s*1.14,.12,.2,.14,0,-s*.3);
+        box(0xe8dcae,9.165,.58,s*.62,.03,.11,.2);   // fog lamps
+        body('WedgeFender'+(s>0?'R':'L'),()=>semiTruck.fenderGeometry(paint,s));
+        profile('wGlass',glass,[[5.62,2.18],[6.4,2.18],[6.14,2.93],[5.62,2.93]],z,.03);
+        profile('wShine',0x425257,[[5.67,2.74],[6.16,2.74],[6.11,2.88],[5.67,2.88]],s*1.176,.012);
+        profile('wVent',line,[[6.06,2.18],[6.1,2.18],[6.1,2.92],[6.06,2.92]],s*1.178,.016);
+        for(const x of [5.42,6.52]) box(line,x,1.66,z,.03,1.1,.025);
+        box(dark,5.68,1.98,s*1.165,.2,.06,.04);
+        // sleeper: its side door, a small window and a vent
+        for(const [x,y,w,h] of [[3.95,2.0,.03,1.6],[4.75,2.0,.03,1.6],[4.35,2.8,.83,.03],[4.35,1.2,.83,.03]]) box(line,x,y,s*1.216,w,h,.02);
+        box(dark,4.35,2.45,s*1.218,.5,.4,.02); box(glass,4.35,2.45,s*1.231,.42,.32,.014); box(trim,3.72,2.9,s*1.216,.1,.2,.02);
+        // the two raked windows over the cab
+        const w=P(PRISM('semiPort',[[-.5,-.2],[-.4,-.5],[.42,-.5],[.5,-.36],[.44,.5],[-.36,.5],[-.46,.36]].map(([x,y])=>[x*s,y]).sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]))),0x1b2126,5.684,3.65,s*.52,.82,.4,.08);
+        w.quat.setFromAxisAngle(UP,Q-s*.1).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),.54)); parts.push(w);
+        // dark fairings along the frame, with bright steps up to the door
+        box(0x303132,4.46,.76,s*1.02,1.8,.52,.36);
+        loose(0x36383a,5.98,.72,s*1.02,1.2,.6,.36);
+        box(trim,5.98,1.035,s*1.06,1.1,.03,.32); box(trim,5.98,.6,s*1.24,.8,.05,.1); box(trim,4.46,1.035,s*1.06,1.7,.03,.28);
+        for(const x of [3.8,4.5]) box(0x47494b,x,.76,s*1.206,.04,.5,.02);
+      }
+      mirror(6.36,2.55,paint);
+    }
+    const legs=tanker?.1:-3.65;
+    for(const s of [-1,1]) {   // the trailer's landing legs
+      box(dark,legs,.754,s*.823,.135,.882,.15);
+      box(alloy,legs,.337,s*.823,.31,.091,.254);
     }
     for(const x of [-7.94,-6.59,1.193,2.543,7.885]) {
       const steer=x>7;
       for(const s of [-1,1]) {
-        const wheel=(c,r,w,z)=>parts.push(P('cyl12',c,x,.562,s*z,r,w,r,Q));
-        wheel(rubber,.562,steer?.349:.668,steer?1.035:.878);
-        wheel(alloy,.333,.082,1.206);
-        wheel(0x686a67,.257,.045,1.251);
-        wheel(bright,.133,.117,1.299);
-        if(!steer) box(dark,x-.585,.61,s*.923,.044,.928,.588);
+        body(steer?'Steer':'Dual',()=>semiTruck.wheelGeometry(!steer),x,.562,s*(steer?1.035:.878),s>0?0:Math.PI);
+        if(!steer) box(dark,x-.6,.61,s*.923,.03,.8,.588);
       }
     }
     if (tanker) {
-      barrel(0xb2b3aa,-3.11,2.611,1.166,11.31);
-      for(const x of [-8.79,-6.13,-3.12,-.11,2.57]) barrel(0x737a78,x,2.611,1.199,.098);
-      for(const x of [-8.9,2.68]) barrel(0x91968f,x,2.611,1.066,.205);
-      box(dark,-3.28,3.8,0,9.893,.103,.535);
+      body('Tank',()=>semiTruck.tankGeometry(11.6,1.17),-3.11,2.611);
+      for(const x of [-7.5,-4.6,-1.7,1.2]) body('TankBand',()=>semiTruck.tankBandGeometry(1.187),x,2.611);
+      for(const x of [.2,2.3,-5.9,-8.6]) box(dark,x,1.46,0,.16,.2,1.5);   // saddles
+      box(dark,-3.28,3.8,0,7.4,.06,.5);
       for(const x of [-6.63,-3.35,.085]) parts.push(P('cyl12',alloy,x,3.91,0,.285,.155,.285));
       for(const s of [-1,1]) {
-        box(paint,-3.106,2.61,1.201*s,10.804,.16,.041);
-        box(alloy,-3.1,1.423,s*1.041,11.76,.202,.278);
-        box(dark,-2.219,1.01,s*.985,1.646,.659,.484);
+        box(alloy,1.3,1.42,s*.86,3.0,.12,.3); box(alloy,-7.3,1.42,s*.86,3.5,.12,.3);
+        barrelAt(alloy,-2.75,1.32,s*.72,.12,5.6);   // hose tubes slung between the frames
+        for(const x of [-7.94,-6.59]) parts.push(P(SECTOR(.95,.35,2.8,6),alloy,x,.562,s*.9,.66,.66,.64));
       }
     } else {
+      // Refrigerated box: smooth sheets riveted at the seams, and the red cooling unit on its nose
       box(0xc6c5bb,-3.085,2.719,0,11.92,2.901,2.48);
+      parts.push(P(RTOP(.12),0x9c332b,3.07,3.25,0,2.0,1.72,.4,0,Q));
+      box(0x2b2c2d,3.282,3.0,0,.03,.8,1.5); for(let i=0;i<4;i++) box(0x8d8f8c,3.3,2.72+i*.18,0,.02,.05,1.44);
       for(const s of [-1,1]) {
-        for(let i=0;i<15;i++) box(0xaaa99f,-8.96+i*.84,2.724,s*1.253,.044,2.78,.038);
-        for(const y of [1.334,4.131]) box(alloy,-3.085,y,s*1.254,12.01,.118,.069);
-        box(paint,-3.085,2.03,s*1.275,11.884,.189,.033);
-        box(0x89734d,-3.085,2.21,s*1.275,11.884,.047,.033);
-        loose(0x888a85,-1.847,.851,s*1.121,7.889,.824,.098);
+        for(let i=0;i<4;i++) box(0xd8d6ca,3.07,3.05+i*.17,s*1.0,.3,.07,.03);   // side louvres
+        for(let i=0;i<7;i++) box(0xb0afa5,-8.1+i*1.68,2.724,s*1.246,.05,2.72,.02);
+        for(const [y,h] of [[1.36,.2],[4.12,.1]]) box(alloy,-3.085,y,s*1.254,12.01,h,.06);
+        for(const x of [2.87,-9.04]) box(alloy,x,2.72,s*1.25,.12,2.66,.05);
         for(const x of [-8.67,-8.21]) box(alloy,-9.093,2.721,s*(x+9),.069,2.766,.046);
       }
     }
     for(const s of [-1,1]) {
-      for(let i=0;i<13;i++) box(i%2?0xcac3a5:0x934236,-8.71+i*.92,1.314,s*1.293,.438,.064,.039);
+      for(let i=0;i<7;i++) { const x=-8.6+i*1.8; if(!tanker||x<-5.6||x>0) box(i%2?0xcac3a5:0x934236,x,tanker?1.42:1.314,s*(tanker?1.012:1.293),.6,.064,.039); }
       box(0x892f24,-9.127,1.195,s*.845,.088,.136,.52);
     }
     box(dark,-9.016,1.197,0,.162,.198,2.45);
@@ -8621,7 +8676,7 @@ function shedPart(g) {
   g.updateMatrixWorld();
   const pos = p.pos.clone().applyMatrix4(g.matrixWorld), quat = g.quaternion.clone().multiply(p.quat);
   const v = new THREE.Vector3(st.p.x - pos.x, 0, st.p.z - pos.z).setLength(3);
-  if (!D.debris([{ geo: p.geo === 'box' ? 'box' : 'cyl8', hex: p.color.getHex(), pos, quat, scale: p.scale.clone(), kind: p.loose, v, gain: 0.3 }])) return;
+  if (!D.debris([{ geo: p.geo === 'box' || p.slab ? 'box' : 'cyl8', hex: p.color.getHex(), pos, quat, scale: p.scale.clone(), kind: p.loose, v, gain: 0.3 }])) return;
   u.parts.splice(u.parts.indexOf(p), 1);
   g.geometry.dispose();
   g.geometry = bake(u.parts.filter(p => !p.pivot && !p.leg));
