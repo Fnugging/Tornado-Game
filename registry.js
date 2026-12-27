@@ -55,6 +55,8 @@ export const MODELS = [
   // Farm props
   { id: 'struct:fence', name: 'Wire fence', cat: 'Farm props', sub: 'Fences', seeds: 3 },
   { id: 'struct:railfence', name: 'Rail fence', cat: 'Farm props', sub: 'Fences', seeds: 3 },
+  { id: 'struct:woodfence', name: 'Old wood fence', cat: 'Farm props', sub: 'Fences', seeds: 3 },
+  { id: 'struct:woodgate', name: 'Old wood gate', cat: 'Farm props', sub: 'Fences', seeds: 3 },
   { id: 'thing:hay', name: 'Hay bale', cat: 'Farm props', variants: 3, labels: ['Fresh', 'Sun-bleached', 'Old and settled'] },
   { id: 'thing:stocktank', name: 'Round stock tank', cat: 'Farm props' },
   { id: 'thing:trough', name: 'Water trough', cat: 'Farm props', variants: 3, labels: ['Plank trough', 'Stock tank', 'Old trough on legs'] },

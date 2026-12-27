@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
+import * as FENCE from './woodfence.js';
 const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, STORMCHASER, TNT, POND_SPEED } from './config.js';
@@ -4804,6 +4805,20 @@ function fencePosts(posts, span, rails = false) {
     const ys=N ? P.ys : [];
     defs.push(...placeDefs(STRUCT.fencePost(P.i,P.wood,ys,span,toNext,start||!N,rails,P.core,[P,N].map(p=>p?.core?1.285:1.37)),P.m));
   }
+  return defs;
+}
+
+// The old wood fence (woodfence.js), placed the same way, or one gate between two posts.
+function woodDefs(posts, seed, gate = false) {
+  const inv = new THREE.Matrix4(), lean = new THREE.Matrix4(), defs = [];
+  if (!gate) for (const P of posts) { const [x, z] = P.core ? [0, 0] : FENCE.woodLean(P.i, seed); P.m.multiply(lean.makeRotationFromEuler(_e.set(x, 0, z))); }
+  posts.forEach((P, k) => {
+    const N = posts[k + 1] || (P.loop != null ? posts[P.loop] : null);
+    inv.copy(P.m).invert();
+    const next = N && ((y) => new THREE.Vector3(0, y, 0).applyMatrix4(N.m).applyMatrix4(inv));
+    if (gate) defs.push(...placeDefs([FENCE.gatePost(P.i, seed, P.core), ...(N ? FENCE.gateLeaf(seed, next) : [])], P.m));
+    else defs.push(...placeDefs(FENCE.woodPost(P.i, seed, next, P.core), P.m));
+  });
   return defs;
 }
 
@@ -9876,9 +9891,9 @@ function spawnAt(type, x, z) {
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], farmhouse3: [STRUCT.farmhouse3, 15], farmhouse4: [STRUCT.farmhouse4, 15], farmhouse5: [STRUCT.farmhouse5, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain], outhouse: [STRUCT.outhouse, TYPES.outhouse.gain],
-  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0],
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0], woodfence: [null, 0], woodgate: [null, 0],
   gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence', railfence: 'fence',
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence', railfence: 'fence', woodfence: 'fence', woodgate: 'fence',
   gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
@@ -9909,6 +9924,9 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
         const posts = [];
         for (let i = 0; i < 4; i++) posts.push({ i, wood: pick(WOOD), ys: i < 3 ? [0.45, 0.8, 1.12] : [], m: new THREE.Matrix4().makeRotationZ((i % 2 ? 1 : -1) * 0.04).setPosition(i * 3.2 - 4.8, 0, 0) });
         defs.push(...fencePosts(posts, 3.2, name === 'railfence'));
+      } else if (name === 'woodfence' || name === 'woodgate') {
+        const n = name === 'woodgate' ? 2 : 4, gap = n === 2 ? 4 : 3.2;
+        defs = woodDefs(Array.from({ length: n }, (_, i) => ({ i, m: new THREE.Matrix4().setPosition((i - (n - 1) / 2) * gap, 0, 0) })), Math.abs(Math.floor(sd)) + 1, n === 2);
       } else defs = STRUCTS[name][0](rng, decay, { land: 0, form: name === 'barn' ? variant : undefined });
       const parts=defsToParts(defs);
       if(name==='mineFrame'){
@@ -10115,7 +10133,7 @@ function mapModel(item){
     if(closed){posts.pop();posts.at(-1).loop=0;}
     else posts.at(-1).ys=[];
     if(cores)for(const i of cores)if(posts[i])posts[i].core=true;
-    const defs=fencePosts(posts,3.2,!!item.rails);
+    const defs=item.look?woodDefs(posts,sd,item.look==='gate'):fencePosts(posts,3.2,!!item.rails);
     if(closed)for(const d of defs)if(d.sup)d.sup=d.sup.map(s=>s==='p'+posts.length?'p0':s);
     return {defs,parts:defsToParts(defs)};
   }
@@ -10133,7 +10151,8 @@ function shareFencePosts(items){
   const has=(x,z)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(taken.get((cell(x)+i)+','+(cell(z)+j))?.some(p=>Math.hypot(p[0]-x,p[1]-z)<.25))return true;return false;};
   for(const S of D.structures)if(S.name==='fence')for(const pc of S.pieces)if(!pc.state&&pc.ground)add(pc.p.x,pc.p.z);
   const changed=[];
-  for(const item of [...items.filter(o=>o.rails),...items.filter(o=>!o.rails)]){   // (rail fences keep the full posts: theirs are taller)
+  const rank=o=>o.look==='gate'?0:o.look?1:o.rails?2:3;   // (who keeps the full post: gates first, then wood and rail fences, whose posts are bigger)
+  for(const item of [...items].sort((a,b)=>rank(a)-rank(b))){
     if(item.type!=='fence')continue;
     const at=[],pts=item.points;
     for(let k=1;k<pts.length;k++){
