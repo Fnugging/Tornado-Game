@@ -25,7 +25,7 @@ import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
 import { iconMaker, iconBack } from './icons.js';
 import { drawRing, stormClip } from './gauge.js';
-import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, PRAIRIE } from './world.js';
+import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, dugColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
 import { buildRoads,roadGeometry,junctions,roadMat,setRoadLots,openLot } from './roads.js';
 import { createLook } from './look.js';
@@ -8104,6 +8104,94 @@ optBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.butto
 optBtn.addEventListener('click', (e) => { if (e.detail === 0) setOptions(!optsOpen); });   // keyboard
 $('optsClose').addEventListener('click', () => { setOptions(false); optBtn.focus(); });
 optsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+// The groove the storm digs as it goes: a shallow trough of dark earth between two low banks of clods, with fresh dirt still being
+// thrown out to the sides. It reaches TRAIL.squares ground squares back from the edge of the debris round its foot, fading over the last of them.
+// It only scars soil: roads, lots, rails and water break it. One mesh for the groove, one for the clods.
+// wide: half its width, against the funnel's (never under min metres); bank: how high the banks stand, against that half width
+const TRAIL = { squares: 4, fade: 1.5, wide: .95, min: .55, bank: .24, clods: 110 };
+const TRAIL_CUTS = 90, TRAIL_ACROSS = [-1.5, -1.05, -.68, -.3, .3, .68, 1.05, 1.5], TRAIL_RISE = [-.1, .6, 1, 0, 0, 1, .6, -.1];   // the groove's cross-section
+const trailPts = [], trailClods = [], trailGeo = new THREE.BufferGeometry(), trailAt = { x: 0, z: 0, s: 0, n: 0 };
+{
+  const A = TRAIL_ACROSS.length, idx = [];
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_CUTS * A * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_CUTS * A * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  for (let i = 0; i < TRAIL_CUTS - 1; i++) for (let j = 0; j < A - 1; j++) { const a = i * A + j, b = a + A; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  trailGeo.setIndex(idx); trailGeo.setDrawRange(0, 0);
+}
+const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, alphaTest: .03, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+trailMesh.frustumCulled = false; trailMesh.receiveShadow = true; trailMesh.visible = false; trailMesh.renderOrder = -1; trailMesh.raycast = () => {};
+const clodMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), TRAIL.clods);
+clodMesh.frustumCulled = false; clodMesh.receiveShadow = true; clodMesh.count = 0; clodMesh.raycast = () => {}; clodMesh.setColorAt(0, new THREE.Color());
+scene.add(trailMesh, clodMesh);
+let pavedAt = () => false;   // under a road drawn in the World Builder, or a parking lot
+const _tc = new THREE.Color(), _soil = new THREE.Color(0x4a3322), _bank = new THREE.Color(0x8a6340);
+const soilAt = (x, z) => !(seaDepth(x, z) > 0 || land.lakeY(x, z) > land.surfaceY(x, z) || roadDist(x, z) < ROAD_HALF + .3 || railDist(x, z) < 2 || pavedAt(x, z) || ponds.some((o) => inPond(o, x, z, .4)));
+function clearTrail() { trailPts.length = trailClods.length = 0; trailMesh.visible = false; clodMesh.count = 0; }
+// one cut across the groove, square to the way the storm was heading
+function trailCut(x, z, dx, dz, w) {
+  const n = trailAt.n++, r = seeded(n * 7919 + 11), dug = soilAt(x, z), P = [], C = [];
+  dugColour(x, z, _tc);
+  TRAIL_ACROSS.forEach((a, j) => {
+    const edge = j > 1 && j < 6 ? .1 : .3, o = w * (a + (r() - .5) * edge), X = x - dz * o, Z = z + dx * o, k = TRAIL_RISE[j];
+    P.push([X, land.surfaceY(X, Z) + (k > 0 ? w * TRAIL.bank * k * (.55 + .8 * r()) + .05 : k < 0 ? -.03 : .05), Z]);
+    const c = _tc.clone().lerp(k === 0 ? _soil : _bank, k === 0 ? .82 : k > .9 ? .6 : k > 0 ? .5 : .15).multiplyScalar(.88 + .24 * r());
+    C.push([c.r, c.g, c.b]);
+  });
+  return { x, z, s: trailAt.s, w, dug, P, C };
+}
+function throwClod(q, dx, dz) {
+  const side = Math.random() < .5 ? -1 : 1, w = q.w, X = q.x, Z = q.z, out = (.9 + Math.random() * 1.1) * Math.sqrt(w), c = q.C[Math.random() < .4 ? 3 : 1];
+  if (trailClods.length >= TRAIL.clods) trailClods.shift();
+  trailClods.push({ s: q.s, x: X - dz * side * w * .6, y: land.surfaceY(X, Z) + .1, z: Z + dx * side * w * .6, vx: -dz * side * out * 1.6 + dx * .6, vz: dx * side * out * 1.6 + dz * .6, vy: 2.2 + Math.random() * 2.2 * Math.sqrt(w),
+    size: (.05 + Math.random() ** 2 * .13) * Math.sqrt(w) * 1.3, a: Math.random() * 6.28, spin: 4 + Math.random() * 6, down: false, c });
+}
+function updateTrail(dt) {
+  if (!started) { if (trailPts.length || clodMesh.count) clearTrail(); return; }
+  const x = st.p.x, z = st.p.z, w = Math.max(TRAIL.min, funnelR(0) * TRAIL.wide), last = trailPts[trailPts.length - 1];
+  const foot = DUST_OUT * W, full = foot + TRAIL.squares * CELL, gap = Math.max(.45, w * .4, (full + 3) / (TRAIL_CUTS - 6));
+  if (!last || Math.hypot(x - last.x, z - last.z) > 25) {   // a fresh start, or it was put somewhere else
+    clearTrail(); trailPts.push(trailCut(x, z, 0, 1, w)); return;
+  }
+  // cuts at even steps along the way it came
+  const D0 = Math.hypot(x - last.x, z - last.z), dx = (x - last.x) / (D0 || 1), dz = (z - last.z) / (D0 || 1);
+  for (let d = gap; d <= D0; d += gap) {
+    trailAt.s += gap;
+    const prev = trailPts[trailPts.length - 2], bx = prev ? last.x - prev.x : dx, bz = prev ? last.z - prev.z : dz, bl = Math.hypot(bx, bz) || 1;
+    let hx = dx + bx / bl * .6, hz = dz + bz / bl * .6; const hl = Math.hypot(hx, hz);   // turning gently from one heading to the next
+    if (hl < .3) { hx = dx; hz = dz; } else { hx /= hl; hz /= hl; }
+    const q = trailCut(last.x + dx * d, last.z + dz * d, hx, hz, w); trailPts.push(q);
+    if (q.dug) for (let i = 0; i < 2; i++) if (Math.random() < .8) throwClod(q, hx, hz);
+  }
+  const tip = trailPts[trailPts.length - 1], head = tip.s + Math.hypot(x - tip.x, z - tip.z);   // how far the storm has come in all
+  while (trailPts.length > TRAIL_CUTS || (trailPts.length > 2 && head - trailPts[1].s > full)) trailPts.shift();
+  const fade = (s) => clamp((full - (head - s)) / (TRAIL.fade * CELL), 0, 1);
+  const P = trailGeo.attributes.position, C = trailGeo.attributes.color, A = TRAIL_ACROSS.length;
+  trailPts.forEach((q, i) => {
+    const near = q.dug && (trailPts[i - 1]?.dug ?? true) && (trailPts[i + 1]?.dug ?? true), k = near ? fade(q.s) : 0;
+    for (let j = 0; j < A; j++) {
+      const v = i * A + j, p = q.P[j], c = q.C[j];
+      P.setXYZ(v, p[0], p[1], p[2]); C.setXYZW(v, c[0], c[1], c[2], j === 0 || j === A - 1 ? 0 : k);
+    }
+  });
+  trailMesh.visible = trailPts.length > 1; trailGeo.setDrawRange(0, Math.max(0, trailPts.length - 1) * (A - 1) * 6);
+  P.needsUpdate = C.needsUpdate = true;
+  // the clods: up and out, down on the banks, then gone with the groove
+  let n = 0;
+  for (let i = trailClods.length - 1; i >= 0; i--) {
+    const c = trailClods[i], k = fade(c.s);
+    if (k <= 0) { trailClods.splice(i, 1); continue; }
+    if (!c.down) {
+      c.vy -= 14 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.a += c.spin * dt;
+      const g = land.surfaceY(c.x, c.z) + c.size * .3;
+      if (c.vy < 0 && c.y <= g) { c.y = g; c.down = true; }
+    }
+    _go.position.set(c.x, c.y, c.z); _go.rotation.set(c.a, c.a * 1.7, 0); _go.scale.set(c.size * k, c.size * .75 * k, c.size * k); _go.updateMatrix();
+    clodMesh.setMatrixAt(n, _go.matrix); clodMesh.setColorAt(n++, _gc.setRGB(c.c[0], c.c[1], c.c[2]));
+  }
+  clodMesh.count = n;
+  if (n) clodMesh.instanceMatrix.needsUpdate = clodMesh.instanceColor.needsUpdate = true;
+}
+
 // ---------- Map window (M): the whole zone from above, in the middle of the screen ----------
 const zoneMapEl = $('zoneMap'), mapBtn = $('mapBtn');
 let mapOpen = false;
@@ -9554,7 +9642,7 @@ function step(dt, t) {
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
-  updateWrenches(dt); updateTails(dt);
+  updateWrenches(dt); updateTails(dt); updateTrail(dt);
   updateGas(dt);
   updateBlasts(dt);
   updateKnocked(dt);
@@ -9882,7 +9970,7 @@ function clearDebris() {
 function resetEnvironment() {
   junctions([highway]);
   for(const m of [...customRoads.splice(0),...lots.splice(0).map(l=>l.mesh)]){scene.remove(m);m.geometry.dispose();}
-  land.cover.roads(null);
+  land.cover.roads(null); pavedAt = () => false; clearTrail();
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
   pulled.length = 0;
@@ -10283,7 +10371,8 @@ function clearRoads(){
     for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const p of cells.get(key(i+a,j+b))||[])if(Math.hypot(p.x-x,p.z-z)<gap)return true;
     return false;
   };
-  land.cover.roads((x,z)=>on(x,z,ROAD_HALF+.4));
+  pavedAt=(x,z)=>on(x,z,ROAD_HALF+.4);
+  land.cover.roads(pavedAt);
   for(let i=things.length-1;i>=0;i--){
     const g=things[i],u=g.userData,{x,z}=g.position;
     if(!u.grewAt||Math.hypot(u.grewAt[0]-x,u.grewAt[1]-z)>.01||u.home||(u.large&&!ROAD_LITTER.has(u.type))||!on(x,z,ROAD_HALF+(u.large?0:Math.min(u.r,2))))continue;

@@ -486,6 +486,12 @@ function landColour(x, z, h, steep, tile) {
   return base;
 }
 
+// The ground's own colour at a spot, for the groove the storm digs in it.
+export function dugColour(x, z, out) {
+  const h = heightAt(x, z);
+  return out.copy(hillDepth(x, z) > 0 && h / MTN < 115 ? woodlandColour(x, z, h) : landColour(x, z, h, .3, tileAt(x, z)));
+}
+
 // Shared, continuous samples on both sides of the tile edges. Avoid
 // selecting a random grass or dirt colour for an entire four-metre cell.
 function woodlandColour(x,z,h,s=hillDepth(x,z)){
