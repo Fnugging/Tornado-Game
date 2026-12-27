@@ -410,6 +410,11 @@ body:not(.playing) .mapbtn{display:none}
 .stick{position:fixed;z-index:1;width:104px;height:104px;margin:-55px 0 0 -55px;border:3px solid rgba(255,255,255,.6);background:rgba(42,34,56,.25);border-radius:50%;pointer-events:none}
 .stick[hidden]{display:none}
 .stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;background:rgba(255,255,255,.8);border-radius:50%}
+.flybar{display:none}
+.touch.playing.flying:not(.editing-map) .flybar{display:flex;gap:10px;position:fixed;z-index:2;bottom:calc(24px + var(--b))}
+.flybar .slot{width:62px;height:56px;font-size:9px;touch-action:none}
+.flybar .slot.on{background:#ffe27a;color:#2a2238}
+.touch.flying .actionbar{display:none}
 .fingers{display:none}
 @media (pointer:coarse){body:not(.playing) .fingers{display:inline}body:not(.playing) .mousekeys{display:none}}
 body.touch{-webkit-touch-callout:none;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
@@ -433,6 +438,7 @@ body.touch{-webkit-touch-callout:none;--l:env(safe-area-inset-left,0px);--r:env(
   .touch .zonebar{top:calc(12px + var(--t));right:50%}
   .touch .minimap{top:calc(112px + var(--t))}
   .touch .actionbar{left:50%;right:auto;transform:translateX(-50%);bottom:calc(34px + var(--b));gap:min(14px,2.4vw)}
+  .touch .flybar{left:50%;transform:translateX(-50%)}
   .touch .sidebtn{right:calc(12px + var(--r));bottom:auto}
   .touch .mapbtn{top:calc(236px + var(--t))}.touch .invbtn{top:calc(290px + var(--t))}.touch .infobtn{top:calc(344px + var(--t))}.touch .optbtn{top:calc(398px + var(--t))}
 }
@@ -441,6 +447,7 @@ body.touch{-webkit-touch-callout:none;--l:env(safe-area-inset-left,0px);--r:env(
   .touch .zonebar{top:calc(10px + var(--t));right:calc(14px + var(--r));transform:none}
   .touch .minimap{top:calc(52px + var(--t))}
   .touch .actionbar{left:auto;right:calc(16px + var(--r));transform:none;bottom:calc(28px + var(--b));gap:10px}
+  .touch .flybar{right:calc(16px + var(--r))}
   .touch .sidebtn{right:auto;bottom:auto;top:calc(10px + var(--t))}
   .touch .mapbtn{left:calc(12px + var(--l))}.touch .invbtn{left:calc(62px + var(--l))}.touch .infobtn{left:calc(112px + var(--l))}.touch .optbtn{left:calc(162px + var(--l))}
 }

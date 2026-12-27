@@ -8392,9 +8392,10 @@ hurlBtn.addEventListener('click', (e) => { if (e.detail === 0) toggleArmed('hurl
 // a phone or tablet: thumbs move and look, a pinch zooms, a tap throws (touch.js)
 const touchStick = createTouch({
   start, arm: toggleArmed, reels: { fling: flingMenu, hurl: hurlMenu, special: specialMenu },
-  canPlay: () => started && !TUNE.freeCam && !document.body.classList.contains('editing-map'),
-  turn: (a) => { camYaw += a; },
-  zoom: (k) => { zoomWant = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomWant * k)); },
+  canPlay: () => started && !document.body.classList.contains('editing-map'),
+  flying: () => TUNE.freeCam, exitFly: () => hooks.exitFly?.(),   // (the free camera, dev.js)
+  turn: (dx, dy) => { if (TUNE.freeCam) hooks.flyLook?.(dx, dy); else camYaw -= dx * 0.008; },
+  zoom: (k) => { if (TUNE.freeCam) hooks.flyPush?.(-Math.log(k) * 40); else zoomWant = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomWant * k)); },
   tap: (x, y) => { if (armed) fireAt(x, y, armed); },
 });
 
@@ -9527,7 +9528,7 @@ function step(dt, t) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
-  ix += touchStick.x; iz -= touchStick.y;
+  ix += touchStick.x; iz -= touchStick.y;   // (a thumb: touch.js)
   if (TUNE.freeCam) ix = iz = 0;   // WASD flies the camera instead
   want.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1) want.normalize();
@@ -9925,7 +9926,7 @@ function showBounds(on) {
   }
   if (boundsLines) boundsLines.visible = on;
 }
-const hooks = { freeCam: null, frame: null };   // set by the dev menu
+const hooks = { freeCam: null, flyLook: null, flyPush: null, exitFly: null, frame: null };   // set by the dev menu
 let shadowTurn = 0, shadowWas = -1;
 let last = performance.now(), t = 0, stepOnce = false, framesDrawn = 0;
 renderer.info.autoReset = false;   // count both render passes of a frame
@@ -10474,7 +10475,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
   const SAVED_MAP = true;
   const map = !SAVED_MAP || new URLSearchParams(location.search).get('map') === 'original' ? null
     : import('./map.js').then((m) => m.default).catch((e) => { console.error('map failed to load', e); return null; });
-  Promise.all([import('./dev.js'), map]).then(([m, gameMap]) => m.initDev({
+  Promise.all([import('./dev.js'), map]).then(([m, gameMap]) => m.initDev({ touch: touchStick,
     enabled: devParam === '1' || (DEV_MENU && devParam !== '0'), gameMap,
     TUNE, TUNE_DEFAULTS, D, D_TUNE, PHYS, PHYS_DEFAULTS, impactNums, st, CATS, ZONE, MAX_LVL, renderer, camera, keys, hooks, mph, groundAt,
     network:{

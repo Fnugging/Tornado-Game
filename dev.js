@@ -454,12 +454,21 @@ export function initDev(G) {
         fly.pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
       }
       TUNE.freeCam = v;
+      document.body.classList.toggle('flying', v);   // (on a phone its buttons take the ability bar's place: touch.js)
     },
   };
+  const flyDir = () => { const c = Math.cos(fly.pitch); return [-Math.sin(fly.yaw) * c, Math.sin(fly.pitch), -Math.cos(fly.yaw) * c]; };
+  const flyTurn = (dx, dy) => {
+    fly.yaw -= dx * 0.005;
+    fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - dy * 0.005));
+  };
+  G.hooks.flyLook = flyTurn;
+  G.hooks.flyPush = (m) => { const [x, y, z] = flyDir(), p = G.camera.position; p.set(p.x + x * m, Math.max(0.5, p.y + y * m), p.z + z * m); };
+  G.hooks.exitFly = () => { freeCam.set(false); ui.freeCam(); };
   G.hooks.freeCam = (dt, focus) => {
-    const k = G.keys, cam = G.camera, sp = (k.has('ShiftLeft') || k.has('ShiftRight') ? 80 : 22) * dt;
+    const k = G.keys, cam = G.camera, sp = (k.has('ShiftLeft') || k.has('ShiftRight') || G.touch.fast ? 80 : 22) * dt;
     const cy = Math.cos(fly.yaw), sy = Math.sin(fly.yaw), cp = Math.cos(fly.pitch);
-    const fx = -sy * cp, fy = Math.sin(fly.pitch), fz = -cy * cp;   // forward
+    const [fx, fy, fz] = flyDir();   // forward
     let mx = 0, my = 0, mz = 0;
     if (k.has('KeyW') || k.has('ArrowUp')) { mx += fx; my += fy; mz += fz; }
     if (k.has('KeyS') || k.has('ArrowDown')) { mx -= fx; my -= fy; mz -= fz; }
@@ -467,6 +476,8 @@ export function initDev(G) {
     if (k.has('KeyA') || k.has('ArrowLeft')) { mx -= cy; mz += sy; }
     if (k.has('KeyE')) my += 1;
     if (k.has('KeyQ')) my -= 1;
+    const { x: tx, y: ty, rise } = G.touch;   // a thumb on the stick, and the Up and Down buttons
+    mx += tx * cy - ty * fx; my += rise - ty * fy; mz += -tx * sy - ty * fz;
     cam.position.x += mx * sp; cam.position.y = Math.max(0.5, cam.position.y + my * sp); cam.position.z += mz * sp;
     cam.rotation.set(fly.pitch, fly.yaw, 0, 'YXZ');
     const d = Math.min(120, cam.position.y / Math.max(0.15, -fy) * cp);   // where the view meets the ground (for shadows)
@@ -476,15 +487,14 @@ export function initDev(G) {
   addEventListener('pointermove', (e) => {
     if (!fly.look) return;
     if (!(e.buttons & 2)) { fly.look = false; return; }
-    fly.yaw -= (e.clientX - fly.lx) * 0.005;
-    fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - (e.clientY - fly.ly) * 0.005));
+    flyTurn(e.clientX - fly.lx, e.clientY - fly.ly);
     fly.lx = e.clientX; fly.ly = e.clientY;
   });
   addEventListener('pointerup', (e) => { if (e.button === 2) fly.look = false; });
   const navigation = section('navigation', 'Navigation',
     travel, sub('Camera'),
     setting('zoom'),
-    h('div', { class: 'btns' }, toggle('Free camera', 'freeCam', 'WASD to fly, Q/E down and up, Shift faster, right-drag to look', freeCam)),
+    h('div', { class: 'btns' }, toggle('Free camera', 'freeCam', 'WASD to fly, Q/E down and up, Shift faster, right-drag to look', { get: freeCam.get, set: (v) => { freeCam.set(v); if (v && document.body.classList.contains('touch')) setOpen(false); } }))   // (on a phone the menu would cover the view),
   );
   const graphics=section('graphics','Graphics',
     check('Pixel filter (16-bit look)', 'pixel'),
