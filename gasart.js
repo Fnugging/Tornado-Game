@@ -53,6 +53,7 @@ const HARE = [   // (straight cuts, so it stays crisp)
   [312, 138], [285, 105], [302, 99], [352, 120], [316, 84], [324, 74], [350, 82], [388, 118], [404, 150], [446, 173],
 ].map(([x, y]) => [(x - 253) / 231, (212 - y) / 231]);
 // the badge: radius R, its middle at (x, y), standing from z0 out to z1
+const DUSTY = tone(0xd2c4a6, 2.2);   // its white, yellowed by sun and dust
 function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false, raise = R * .1 } = {}) {
   const d = z1 - z0, ring = circle(R, n, x, y), field = circle(R * .925, n, x, y), out = facing(at, 0, 0, 1), P = ([u, v], z) => at(u, v, z);
   const f0 = z0 + d * .88, f1 = z0 + d * .92;   // the field, and the rim just proud of it
@@ -62,18 +63,18 @@ function badge(b, R, x, y, z0, z1, { at = FRONT, n = 32, back = false, raise = R
     b.quad(P(ring[i], f1), P(ring[j], f1), P(field[j], f1), P(field[i], f1), tone(NAVY), out);
     b.quad(P(field[i], f1), P(field[j], f1), P(field[j], f0), P(field[i], f0), tone(NAVY), facing(at, 2 * x - field[i][0] - field[j][0], 2 * y - field[i][1] - field[j][1], 0));
     if (back) b.tri(P([x, y], z0), P(ring[i], z0), P(ring[j], z0), tone(NAVY, .8), facing(at, 0, 0, -1));
-    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? [4, 4, 4] : tone(BLUE, 1.7), out);
+    b.tri(P([x, y], f0), P(field[i], f0), P(field[j], f0), up ? DUSTY : tone(BLUE, 1.7), out);
   }
   // the hare stands out like the enamel lettering, in the same red as BOLT, so its edges catch the sun as the letters' do
   const k = R * .77, body = HARE.map(([u, v]) => [x + u * k, y + v * k]), red = tone(RED, 2.2), z2 = f0 + raise;
   body.forEach(([u, v], i) => {   // the white edge: a strip along each side of its outline, run on a little at the corners
     const [p, q] = body[(i + 1) % body.length], l = Math.hypot(p - u, q - v), w = .045 * k, c = (p - u) / l * w, s = (q - v) / l * w;
-    flat(b, [[u - c * .5 + s, v - s * .5 - c], [p + c * .5 + s, q + s * .5 - c], [p + c * .5 - s, q + s * .5 + c], [u - c * .5 - s, v - s * .5 + c]], [4, 4, 4], f0 + d * .08, at);
+    flat(b, [[u - c * .5 + s, v - s * .5 - c], [p + c * .5 + s, q + s * .5 - c], [p + c * .5 - s, q + s * .5 + c], [u - c * .5 - s, v - s * .5 + c]], DUSTY, f0 + d * .08, at);
   });
   flat(b, body, red, z2, at);
   const turn = Math.sign(THREE.ShapeUtils.area(body.map(([u, v]) => new THREE.Vector2(u, v))));
   body.forEach((p, i) => { const q = body[(i + 1) % body.length]; b.quad(P(p, f0), P(q, f0), P(q, z2), P(p, z2), red, facing(at, (q[1] - p[1]) * turn, (p[0] - q[0]) * turn, 0)); });
-  flat(b, circle(.034 * k, 8, x + .77 * k, y + .125 * k), [4, 4, 4], z2 + d * .08, at);   // its eye
+  flat(b, circle(.034 * k, 8, x + .77 * k, y + .125 * k), DUSTY, z2 + d * .08, at);   // its eye
 }
 // ---- the store's tall sign: a blue slab with a red face, 24 Hours on it, and the round sign standing clear at the top; all one piece ----
 export const PYLON = { size: [1.78, 2.9, 1.15], at: [-.574, 4.4, 2.75] };
