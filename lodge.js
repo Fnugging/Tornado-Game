@@ -86,6 +86,16 @@ make('Door1', .6, (b) => {
 
 // ---- galleries: a floor of planks; a railing of crooked peeled poles, 2 m long ----
 make('Floor', 1, (b) => { const n = 7, D = PORCH - ZF, f = D / n; for (let i = 0; i < n; i++) b.quad(V(-1.11, .05, i * f + .012), V(1.11, .05, i * f + .012), V(1.11, .05, (i + 1) * f), V(-1.11, .05, (i + 1) * f), tone(0x8a765c, .8 + .35 * hash(i, 3)), V(0, 1, 0)); box(b, tone(0x6c5a45), [0, -.015, D / 2], [2.22, .07, D]); });
+// The patio out the back is half of a fourteen-sided ring: seven straight edges and the house wall. Its floor is seven wedges fanning out from
+// the back door, boards running along each edge and mitred where they meet. A wedge's own zero is at the door, its edge PA away along +z.
+const PA = 8.9, PN = 7, PT = Math.tan(Math.PI / PN / 2), PZ = ZB - .12, PR = 4;   // how far to an edge, how many, half an edge against that, where it starts, rings of floor to a wedge
+const wedgeFloor = (ring, side) => (b) => {   // side: 0 the whole width, or -1 / 1 for half of it
+  const n = 6, f = PA / PR / n, z0 = ring * PA / PR, l = (z) => (side > 0 ? .006 : -(z * PT - .006)), u = (z) => (side < 0 ? -.006 : z * PT - .006), at = (z, y) => [V(Math.min(l(z), 0), y, z), V(Math.max(u(z), 0), y, z)];
+  for (let i = 0; i < n; i++) { const p = Math.max(z0 + i * f + .012, .03), q = z0 + (i + 1) * f, [a, c] = at(p, .05), [e, g] = at(q, .05); b.quad(a, c, g, e, tone(0x8a765c, .8 + .35 * hash(i + ring * 6, 3 + side)), V(0, 1, 0)); }
+  const zA = Math.max(z0, .03), zB = z0 + PA / PR, [a, c] = at(zA, .02), [e, g] = at(zB, .02), [A, C1] = at(zA, -.05), [E, G1] = at(zB, -.05), t = tone(0x6c5a45);
+  b.quad(a, c, g, e, t.map((v) => v * .6), V(0, 1, 0)); b.quad(A, C1, G1, E, t, V(0, -1, 0)); b.quad(e, g, G1, E, t, V(0, 0, 1)); b.quad(a, c, C1, A, t, V(0, 0, -1)); b.quad(a, e, E, A, t, V(-1, 0, 0)); b.quad(c, g, G1, C1, t, V(1, 0, 0));
+};
+for (let i = 0; i < PR; i++) for (const s of i < 2 ? [0] : [-1, 1]) make('Wedge' + i + (s + 1), 1, wedgeFloor(i, s));
 make('Rail', .3, (b) => {
   const c = (k) => tone(POLE, .78 + .4 * hash(k, 41));
   tube(b, [V(-1, .92, 0), V(0, .94, .01), V(1, .92, 0)], { sides: 5, radius: () => .058, tone: () => c(1), caps: [false, false] }); sticks(b, [[-1, .13, 0], [1, .13, 0]], .042, c(2));
@@ -200,10 +210,17 @@ export function lodge(rng, decay = .3) {
   let stoneN = 0; const face = (x0, z0, x1, z1, ry, y = 0) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2.4)); for (let i = 0; i < n; i++) { const t = (i + .5) / n; put('Stone' + stoneN++ % 3, 'base', [x0 + (x1 - x0) * t, y, z0 + (z1 - z0) * t], ry, L / n / 2.4, { ground: true }, wear(.05)); } };
   face(-SIDE + .2, PORCH - .22, -1.5, PORCH - .22, 0, -.1); face(1.5, PORCH - .22, SIDE - .2, PORCH - .22, 0, -.1);
   for (const s of [-1, 1]) { face(s * (SIDE - .2), ZF, s * (SIDE - .2), PORCH - .3, s * Q, -.1); face(s * (W - .02), ZB, s * (W - .02), ZF, s * Q); face(s * W, ZF - .05, s * (SIDE - .2), ZF - .05, Math.PI, -.1); }
-  face(W, ZB + .02, -W, ZB + .02, Math.PI);
-  // steps: up to the front door, and to the back one
+  for (const s of [-1, 1]) face(s * W, ZB + .02, s * (W - 2.4), ZB + .02, Math.PI);   // (the patio hides the rest)
+  // steps: up to the front door
   for (let i = 0; i < 6; i++) add('base', [0x9a8c78, 0x8d806d][i % 2], [0, (1.3 - (i + 1) * .186 - .6) / 2, PORCH - .1 + (i + .5) * .32], [2.9 - i * .006, 1.3 - (i + 1) * .186 + .6, .32], { ground: true });
-  add('base', 0x8d806d, [0, .33, ZB - .75], [2, 1.86, 1.3], { ground: true, name: 'stoop' }); for (let i = 0; i < 6; i++) add('base', [0x9a8c78, 0x8d806d][i % 2], [0, (1.26 - (i + 1) * .18 - .6) / 2, ZB - 1.4 - (i + .5) * .3], [1.9 - i * .006, 1.26 - (i + 1) * .18 + .6, .3], { ground: true });
+  // the patio's foundation: a core in strips, faced with river rock, and steps down from the edge facing away from the house
+  const STONES = PA - .22, inside = (d) => { let x = 99; for (let j = 0; j < PN; j++) { const a = (j + .5) / PN * Math.PI; if (Math.cos(a) > .01) x = Math.min(x, (STONES - .16 - d * Math.sin(a)) / Math.cos(a)); } return x; };
+  for (let i = 0, m = 10, D = STONES - .16; i < m; i++) add('base', 0x5f564a, [0, .29, PZ - (i + .5) * D / m], [2 * Math.min(inside(i * D / m), inside((i + 1) * D / m)), 1.78, D / m], { name: i ? 'patio' + i : 'patio', ground: true });
+  const edges = Array.from({ length: PN }, (_, j) => { const a = (j + .5) / PN * Math.PI, n = [Math.cos(a), -Math.sin(a)]; return { n, ry: Math.atan2(n[0], n[1]), at: (out, along) => [n[0] * out + n[1] * along, PZ + n[1] * out - n[0] * along] }; }), MIDDLE = (PN - 1) / 2;
+  edges.forEach((g, j) => { if (j !== MIDDLE) { const h = STONES * PT, [x0, z0] = g.at(STONES, -h), [x1, z1] = g.at(STONES, h); face(x0, z0, x1, z1, g.ry, -.1); } });
+  add('base', 0x6d6353, [0, .29, PZ - STONES + .1], [2 * STONES * PT - .02, 1.76, .2], { ground: true });
+  for (let i = 0; i < 6; i++) add('base', [0x9a8c78, 0x8d806d][i % 2], [0, (1.3 - (i + 1) * .186 - .6) / 2, PZ - PA + .1 - (i + .5) * .32], [3.8 - i * .006, 1.3 - (i + 1) * .186 + .6, .32], { ground: true });
+
 
   // ---- the frame, inside the walls: posts, and the long logs they carry, front to back, their ends painted red ----
   const XS = [-9.3, -6.4, -3.2, 0, 3.2, 6.4, 9.3], ZS = { f: ZF - .36, b: ZB + .36, m: MID }, py = (x) => under(x) - .34;
@@ -248,6 +265,7 @@ export function lodge(rng, decay = .3) {
   wall((u, y) => [[-u, y, ZB], Math.PI], W, [[[-7.2, 'Win2'], [-3.6, 'Win2'], [0, 'Door1'], [3.6, 'Win3'], [7.2, 'Win2']], [[-6.6, 'Win2'], [-2.3, 'Win2'], [2.3, 'Win2'], [6.6, 'Win2']]], near('b', -1));
   for (const s of [-1, 1]) { const i = s < 0 ? 0 : 6; wall((u, y) => [[s * W, y, MID - s * u], s * Q], (ZF - ZB) / 2, [[[-3.5, 'Win2'], [0, 'Win2'], [3.5, 'Win2']], [[-3.5, 'Win2'], [0, 'Win1'], [3.5, 'Win2']]], (u) => ['m' + i, (s * u < 0 ? 'f' : 'b') + i]); }
   for (const [x, z, ry, p] of [[W, ZF, 0, 'f6'], [-W, ZF, -Q, 'f0'], [W, ZB, Q, 'b6'], [-W, ZB, Math.PI, 'b0']]) for (let j = 0; j < 3; j++) put('Ends', 'trim', [x, FLOOR + j * 6 * P, z], ry, 1, { sup: [p] }, wear(.06));
+  pole('plank', wear(.08, LOG), [-.6, FLOOR + 6.5 * P + .03, ZB + .02], [.6, FLOOR + 6.5 * P + .03, ZB + .02], .2, { sup: ['b3'], grp: ['walls'] });   // the log over the back door
   // the gables: logs, a band, then boards up to the peak with a vent in them; and the top floor's windows
   for (const [z, ry, h] of [[ZF, 0, 'f'], [ZB, Math.PI, 'b']]) {
     const d = ry ? -1 : 1, mid = (x) => near(h)(x * d);
@@ -294,6 +312,18 @@ export function lodge(rng, decay = .3) {
     pole('post', wear(.05, POLE), [x, -.3, zb], [x, yb + 1, zb], .07, { sup: ['base'], name: 'newel' + s }); pole('rail', wear(.05, POLE), [x, ya + .92, za - .04], [x, yb + .92, zb + .06], .055, { sup: ['newel' + s] });
     for (let i = 1; i < 6; i++) { const t = i / 6; pole('trim', wear(.1, POLE), [x, -.2, za + (zb - za) * t], [x, ya + (yb - ya) * t + .9, za + (zb - za) * t], .035, { sup: ['newel' + s] }); }
   }
+  // the patio: its floor, railings on every edge but the one with the steps, a post at each corner, and rails down the steps
+  const RAIL = PA - .12, half = RAIL * PT;
+  edges.forEach((g, j) => {
+    for (let i = 0; i < PR; i++) for (const s of i < 2 ? [0] : [-1, 1]) put('Wedge' + i + (s + 1), 'plank', [0, FLOOR - .05, PZ], g.ry, 1, { sup: ['patio'], n: [0, 1, 0], name: 'pat' + j + i + (s + 1) }, wear(.07));
+    if (j !== MIDDLE) for (const s of [-1, 1]) { const [x, z] = g.at(RAIL, s * half / 2); rail(x, FLOOR, z, g.ry, half - .06, 'pat' + j + (PR - 1) + (s + 1)); }
+  });
+  for (let j = 0; j <= PN; j++) { const a = j / PN * Math.PI, R = RAIL / Math.cos(Math.PI / PN / 2), x = R * Math.cos(a), z = PZ - R * Math.sin(a) - (j % PN ? 0 : .07); pole('post', wear(.05, POLE), [x, FLOOR - .01, z], [x, FLOOR + 1.06, z], .075, { sup: ['pat' + Math.min(j, PN - 1) + (PR - 1) + (j < PN ? 0 : 2)], str: .5 }); }
+  for (const s of [-1, 1]) {
+    const x = s * (half - .03), za = PZ - PA + .1, zb = za - 1.98, yb = .15;
+    pole('post', wear(.05, POLE), [x, -.3, zb], [x, yb + 1, zb], .07, { sup: ['base'], name: 'newelB' + s }); pole('rail', wear(.05, POLE), [x, FLOOR + .92, za + .04], [x, yb + .92, zb - .06], .055, { sup: ['newelB' + s] });
+    for (let i = 1; i < 6; i++) { const t = i / 6; pole('trim', wear(.1, POLE), [x, -.2, za + (zb - za) * t], [x, FLOOR + (yb - FLOOR) * t + .9, za + (zb - za) * t], .035, { sup: ['newelB' + s] }); }
+  }
   for (const x of [-6.9, -2.75, 2.9]) put('Flowers', 'trim', [x, FLOOR + .62, ZR + .19], 0, 1, { sup: ['deck' + of(x)] });
   put('Wheel', 'trim', [-8.9, .5, PORCH + .1], 0, 1, { sup: ['porchBase'], rot: [-.17, 0, .3], loose: 'wheel' });
   add('trim', IRON, [0, FLOOR + 2.86, ZF + .24], [.2, .05, .24], { sup: ['f3'], name: 'lampTop' }); put('Lamp', 'trim', [0, FLOOR + 2.72, ZF + .24], 0, 1, { sup: ['lampTop'] });
@@ -338,7 +368,7 @@ export function lawnChairGeometry() {
 const LOT = { x0: -5.5, x1: 5.5, z0: 14.6, z1: 19 }, PATH = 1.35;
 export const LAYOUT = {
   things: [-8.6, -6.7, -4.8, -2.9, 2.9, 4.8, 6.7, 8.6].map((x, i) => ['lawnchair', x, 11.6 + .35 * (hash(i, 70) - .5), .22 * (hash(i, 71) - .5), 0, 0]),   // [type, x, z, turned, height, variant]
-  covers: (x, z, pad = 0) => Math.abs(x) < SIDE + .4 + pad && z > ZB - 3.4 - pad && z < 13 + pad || Math.abs(x) < PATH + .3 + pad && z >= 13 && z < 15.5 || x > LOT.x0 - pad && x < LOT.x1 + pad && z > LOT.z0 - pad && z < LOT.z1 + pad,
+  covers: (x, z, pad = 0) => Math.abs(x) < SIDE + .4 + pad && z > ZB - .5 - pad && z < 13 + pad || Math.hypot(x, z - PZ) < PA + .5 + pad || Math.abs(x) < 2.3 + pad && z < ZB && z > PZ - PA - 2.4 - pad || Math.abs(x) < PATH + .3 + pad && z >= 13 && z < 15.5 || x > LOT.x0 - pad && x < LOT.x1 + pad && z > LOT.z0 - pad && z < LOT.z1 + pad,
   lot: LOT,
 };
 export function lotGeometry(ground = () => 0) {
