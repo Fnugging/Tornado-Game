@@ -510,10 +510,10 @@ function upright() {   // MOTEL in raised letters outlined in pink neon, down a 
 }
 const NAME = add('motelName', .8, nameBoard()), FIN = add('motelFin', .75, fin()), UPRIGHT = add('motelUpright', .95, upright());
 export function motelSign(rng, decay = .4) {
-  const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o }), Y = 7.7, foot = Y - 374 * PXM / 2;
-  add('footing', CONCRETE, [0, 0, 0], [1.3, .6, 1.1], { name: 'foot', ground: true });
-  add('post', 0xb4b0a6, [0, (.3 + foot) / 2, 0], [.17, foot - .3, .17], { geo: 'rustPost', name: 'pole', sup: ['foot'] });
-  add('rail', 0x5f5a53, [0, .37, 0], [.27, .14, .27], { geo: 'cyl', sup: ['pole'] });
+  const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o }), foot = 8, Y = foot + 374 * PXM / 2;   // (foot: the bottom of the sign, well clear of the motel's roof)
+  add('footing', CONCRETE, [0, 0, 0], [1.5, .6, 1.3], { name: 'foot', ground: true });
+  add('post', 0xb4b0a6, [0, (.3 + foot) / 2, 0], [.22, foot - .3, .22], { geo: 'rustPost', name: 'pole', sup: ['foot'] });
+  add('rail', 0x5f5a53, [0, .37, 0], [.33, .14, .33], { geo: 'cyl', sup: ['pole'] });
   add('sheet', 0xffffff, [UPRIGHT.at[0], Y + UPRIGHT.at[1], UPRIGHT.at[2]], UPRIGHT.size, { geo: 'motelUpright', name: 'upright', sup: ['pole'] });
   add('sheet', 0xffffff, [NAME.at[0], Y + NAME.at[1], NAME.at[2]], NAME.size, { geo: 'motelName', sup: ['upright'] });
   add('sheet', 0xffffff, [FIN.at[0], Y + FIN.at[1], FIN.at[2]], FIN.size, { geo: 'motelFin', sup: ['upright'] });
