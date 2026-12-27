@@ -449,10 +449,12 @@ function nameBoard() {
   const b = new Builder(), edge = tone(0xb98593, 1.4);
   slab(b, [px(110, 478), px(470, 478), px(470, 297), px(110, 297)], -HALF, HALF, SIGNPINK, edge);
   border(b, [px(458, 473.5), px(114.5, 473.5), px(114.5, 301.5), px(458, 301.5)]);
-  // the dolphin: a board through the sign, the same green as the upright, with neon round its outline
+  // the dolphin: a painted board through the sign, dark along its back and pale underneath, with neon round its outline
   slab(b, DOLPHIN, -BODY, BODY, SIGNGREEN, tone(0x14602f, 1.4));
   for (const s of [1, -1]) {
-    const z = (d) => s * (BODY + d);
+    const z = (d) => s * (BODY + d), on = (pts) => pts.map(leap);
+    flat(b, on([[.09, .012], [.093, .034], [.109, .06], [.139, .079], [.186, .092], [.26, .102], [.34, .107], [.42, .104], [.61, .086], [.7, .063], [.79, .04], [.87, .022], [.92, .015], [.86, .008], [.76, .014], [.64, .034], [.5, .048], [.36, .046], [.24, .036], [.15, .022]]), tone(0x15743a, 1.45), z(.005), s);
+    flat(b, on([[.016, -.035], [.05, -.038], [.085, -.043], [.115, -.059], [.15, -.08], [.19, -.093], [.235, -.1], [.325, -.107], [.4, -.105], [.5, -.094], [.6, -.074], [.7, -.049], [.8, -.031], [.7, -.032], [.58, -.042], [.45, -.05], [.32, -.05], [.2, -.042], [.12, -.03], [.06, -.025]]), tone(0x9adfae, 1.6), z(.005), s);
     glow(b, [...DOLPHIN, DOLPHIN[0]], .024, NEON_GREEN, z(.03));
     const [x0, y0] = px(122, 344), [x1] = px(440, 0), h = .4;   // its name in neon above it, the right way round from both sides
     for (const l of lines('GREEN', 0, y0, 1.38, h).concat(lines('DOLPHIN', 1.78, y0, x1 - x0 - 1.78, h))) {
