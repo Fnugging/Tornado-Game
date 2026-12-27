@@ -210,10 +210,10 @@ export function diner(rng, decay = .4) {
 
 // ---------- Its parking lot ----------
 // A concrete walk along the front, a stall for each parking stone, a hatched way up to the steps, and room to turn. Placed with the diner by
-// A narrower strip of the same concrete runs down both sides and along the back, out to a pad for two dumpsters (WALK: how high it lies, its outer edges; pad: x0, x1, z).
+// A narrower strip of the same concrete runs down both sides and along the back, out to a pad for two dumpsters, flush with the strip down the right side (WALK: how high it lies, its outer edges; pad: x0, x1, z).
 // setOutSite() in main.js, which also lays a driveway from one of the GATES to the nearest road (drivewayRoute()).
 const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = [-7.9, -5.2, -2.5], RIGHT = [2.2, 4.9, 7.6], TOP = .045,
-  WALK = { y: .075, l: -8.95, r: 8.95, front: 10.3, back: -4.75, pad: [1.3, 7.7, -6.7] };   // (TOP: how high the blacktop lies)
+  WALK = { y: .075, l: -8.95, r: 8.95, front: 10.3, back: -4.75, pad: [1.3, 8.95, -6.7] };   // (TOP: how high the blacktop lies)
 export const LAYOUT = {
   things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['picnictable', (1.95 + WALK.front) / 2, 4.27, .03, WALK.y, 0],
     ['dumpster', 3.05, -5.25, Math.PI + .05, WALK.y, 0], ['dumpster', 5.85, -5.35, Math.PI - .07, WALK.y, 1],
@@ -334,9 +334,9 @@ export function lotGeometry(ground = () => 0) {
   };
   const kerb = (x, z, u, v, ox, oz, y = low - .02) => quad(put(x, z, y), put(u, v, y), put(u + ox * .06, v + oz * .06, -.08), put(x + ox * .06, z + oz * .06, -.08), K);
   const { l: WL, r: WR, back: BK, pad: [PX0, PX1, PZ] } = WALK;
-  pave(WL, BK, -7.5, 2.5, 1, 6, 41); pave(7.5, BK, WR, 2.5, 1, 6, 47); pave(-7.5, BK, 7.5, ZB, 11, 1, 53); pave(PX0, PZ, PX1, BK, 4, 1, 59);
-  kerb(WL, BK, WL, 2.5, -1, 0); kerb(WR, BK, WR, 2.5, 1, 0); kerb(WR, 2.5, a1, 2.5, 0, -1);
-  kerb(WL, BK, PX0, BK, 0, -1); kerb(PX1, BK, WR, BK, 0, -1); kerb(PX0, PZ, PX1, PZ, 0, -1); kerb(PX0, PZ, PX0, BK, -1, 0); kerb(PX1, PZ, PX1, BK, 1, 0);
+  pave(WL, BK, -7.5, 2.5, 1, 6, 41); pave(7.5, BK, WR, 2.5, 1, 6, 47); pave(-7.5, BK, 7.5, ZB, 11, 1, 53); pave(PX0, PZ, PX1, BK, 5, 1, 59);
+  kerb(WL, BK, WL, 2.5, -1, 0); kerb(WR, PZ, WR, 2.5, 1, 0); kerb(WR, 2.5, a1, 2.5, 0, -1);
+  kerb(WL, BK, PX0, BK, 0, -1); kerb(PX0, PZ, PX1, PZ, 0, -1); kerb(PX0, PZ, PX0, BK, -1, 0);
   // stains, lines and cracks
   const blot = (x, z, r, q, hex, y, k) => { const c = put(x, z, y), ring = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2, f = .7 + .5 * hash(i, k); return put(x + Math.cos(a) * r * f, z + Math.sin(a) * q * f, y); }); ring.forEach((p, i) => tri(c, p, ring[(i + 1) % 9], tone(hex))); };
   const strip = (x, z, u, v, w, t, y) => { const l = Math.hypot(u - x, v - z), a = (v - z) / l * w / 2, c = (u - x) / l * w / 2; quad(put(x - a, z + c, y), put(x + a, z - c, y), put(u + a, v - c, y), put(u - a, v + c, y), t); };
