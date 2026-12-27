@@ -282,7 +282,6 @@ export function gasCanopy(rng, decay = 0.4) {
   }
   for (const s of [-1,1]) {
     add('trim',0xb39251,[0,.092,s*.651],[iw,.074,.016],{sup:['island']});
-    add('trim',WINE,[s*(HW+.06),fy-.133,0],[.043,.071,2*HD+.13],{sup:['deck']});
   }
   add('rail',YELLOW,[0,.596,0],[.37,.889,.39],{sup:['island']});
   add('trim',STEEL,[0,1.056,0],[.41,.092,.43],{sup:['island']});
