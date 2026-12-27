@@ -1,13 +1,13 @@
 import { SCULPT, shape, erode } from './sculpt.js';
 // Map documents describe additions to the generated plains in world metres and degrees.
 export const catalog={
-  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign',
+  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign motel motelsign',
   Animals:'cow coyote bear crow frog turtle',
   People:'roughneck hayseed trailertrash bumpkin miner drifter ranger stormchaser',
   Farm:'windmill stocktank tractor hay trough crate wheel',
   Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull deerskull ribs bone',
   Vehicles:'pickup truck semi sedan junkcar rowboat orecart',
-  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire'
+  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire vending bench parkstone'
 };
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
 const GATE=[2,4.7];   // how wide a gate can be (m): one span, whatever the fence

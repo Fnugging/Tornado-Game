@@ -1042,6 +1042,7 @@ export function createDestruction(ctx) {
       const M = new THREE.InstancedMesh(geo, SHAPES[g].clear ? clear : geo.attributes.color ? painted : mat, cap);
       M.castShadow = M.receiveShadow = !SHAPES[g].clear;
       M.frustumCulled = false;
+      M.visible = counts[g] > 0 || !geo.attributes.color;   // (a painted shape with nothing on the map built from it isn't drawn)
       M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       M.userData = { spare: [], dirty: true, next: 0 };
       for (let i = cap - 1; i >= counts[g]; i--) { M.setMatrixAt(i, ZERO_M); M.setColorAt(i, _c.set(0xffffff)); M.userData.spare.push(i); }

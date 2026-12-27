@@ -4,7 +4,8 @@ import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shape
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
 import * as FENCE from './woodfence.js';
-const STRUCT = { ...STRUCT0, ...GAS };   // (the gas station's builders live in their own file)
+import * as MOTEL from './motel.js';
+const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign };   // (the gas station and the motel have files of their own)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
@@ -752,9 +753,9 @@ function cattailParts(rnd, x, z, h, spike) {
 }
 
 // hay bales: [roll, ends, twine] for each look, and a count to take them in turn
-const LOOKS = { trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0, hay: 0 };   // take each model's looks in turn (no draws from the map's numbers)
+const LOOKS = { vending: 0, trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0, hay: 0 };   // take each model's looks in turn (no draws from the map's numbers)
 // where the built-in world starts in each of those turns: the set the saved map (map.js) was laid out with
-const WORLD_LOOKS = { trough: 1, mobilehome: 2, junkcar: 1, gaspump: 2, icebox: 1, sedan: 0, hay: 0 };
+const WORLD_LOOKS = { vending: 0, trough: 1, mobilehome: 2, junkcar: 1, gaspump: 2, icebox: 1, sedan: 0, hay: 0 };
 const HAY = { looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 // Portable equipment. Local +Z is the working face of each prop.
 function yardEquipment(type,site=0) {
@@ -3415,6 +3416,12 @@ const TYPES = {
   gasstore: { req: 1.6, gain: 14, r: 5.6, structure: 'gasStore', planks: 8, noSpawn: true, build: () => [] },   // the gas station (gasStation())
   gascanopy: { req: 1.2, gain: 6, r: 3.2, structure: 'gasCanopy', noSpawn: true, build: () => [] },
   gassign: { req: 1.2, gain: 4, r: 1.6, structure: 'gasSign', noSpawn: true, build: () => [] },
+  // the Green Dolphin Motel (motel.js), its sign, and what stands about it
+  motel: { req: 2, gain: 26, r: 20, structure: 'motel', planks: 24, noSpawn: true, build: () => [] },
+  motelsign: { req: 1.2, gain: 5, r: 1.6, structure: 'motelSign', noSpawn: true, build: () => [] },
+  vending: { req: 0, gain: 2.5, r: 0.8, large: true, noSpawn: true, build: ({ variant } = {}) => { const k = (variant ?? LOOKS.vending++) % MOTEL.VENDING; return [P(shape('vending' + k, () => MOTEL.vendingGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  bench: { req: 0, gain: 1.5, r: 0.9, noSpawn: true, build: () => [P(shape('bench', MOTEL.benchGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  parkstone: { req: 0.4, gain: 1.2, r: 0.9, noSpawn: true, build: () => [P(shape('parkstone', MOTEL.parkStoneGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
   lookout: { gain:22, r:4.6, structure:'lookout', planks:18, noSpawn:true, build:()=>[] },
   cabin: { req: 2.2, gain: 16, r: 3.6, roadGap: 4, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs; roadGap: kept 4 m further back from the road than other things
   mine: { req: 2.0, gain: 8, r: 2.4, structure: 'mineFrame', noSpawn: true, build: () => [] },
@@ -7639,7 +7646,8 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
-  gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer' };
+  gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer',
+  motel: 'Motel', motelsign: 'Motel Sign', vending: 'Vending Machine', bench: 'Bench', parkstone: 'Parking Stone' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -7676,7 +7684,7 @@ function pickup(type, large = false) {
 // (max 3 at once, a repeat pulses and counts up, each fades 4 s after its last bump)
 const wreckEl = $('wrecks'), wrecks = new Map();
 // structures that announce their fall (torn down by the storm, finished off by a throw, or hurled and smashed)
-const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!', gasstore: 'GAS STATION WRECKED!' };
+const WRECK_MSG = { shack: 'FISHING SHACK WRECKED!', barn: 'BARN WRECKED!', farmhouse: 'FARMHOUSE WRECKED!', cabin: 'CABIN WRECKED!', silo: 'SILO WRECKED!', watertower: 'WATER TOWER WRECKED!', gasstore: 'GAS STATION WRECKED!', motel: 'MOTEL WRECKED!' };
 function dropWreck(msg) {
   const e = wrecks.get(msg);
   if (!e) return;
@@ -7997,11 +8005,12 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4' };
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
+  motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', parkstone: '#a39d92' };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
 const STRUCTURES = new Set(['barn', 'farmhouse', 'mobilehome', 'shack', 'cabin', 'silo', 'watertower', 'derrick', 'windmill', 'pumpjack', 'mine',
-  'dock', 'gasstore', 'gascanopy', 'gassign']);   // counted when wrecked rather than when picked up
+  'dock', 'gasstore', 'gascanopy', 'gassign', 'motel', 'motelsign']);   // counted when wrecked rather than when picked up
 const stats = new Map(), tally = { collected: 0, thrown: 0, razed: 0 };   // razed: structures destroyed
 function stat(type) {
   stats.set(type, (stats.get(type) || 0) + 1);
@@ -8078,14 +8087,14 @@ const stormGif = stormClip($('compStorm'), () => [
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
-  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse']],
-  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox',
+  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench']],
+  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending',
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'stormchaser', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
   ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'meat', 'grain']],
-  ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'coal']],
+  ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'parkstone', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed']],
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
@@ -9598,7 +9607,7 @@ const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', lookout: '#df533b', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
   cow: '#3a2418',
   windmill: '#756e60', derrick: '#2a2420', pumpjack: '#2a2420',
-  gasstore: '#7d97a8', gascanopy: '#8a8c88', gassign: '#a8322a',
+  gasstore: '#7d97a8', gascanopy: '#8a8c88', gassign: '#a8322a', motel: '#e6b3b0', motelsign: '#2fae5c',
 };
 let mmT = 0;
 const MM_RAIL = railPath(6);   // the railway, for the map
@@ -9815,7 +9824,7 @@ function clearDebris() {
 // rebuild every object in the zone as it was at the start
 function resetEnvironment() {
   junctions([highway]);
-  for(const m of customRoads.splice(0)){scene.remove(m);m.geometry.dispose();}
+  for(const m of [...customRoads.splice(0),...lots.splice(0).map(l=>l.mesh)]){scene.remove(m);m.geometry.dispose();}
   land.cover.roads(null);
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
@@ -9878,7 +9887,7 @@ const SPAWNABLE = {
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
   shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
-  gaspump: 'Gas pump', icebox: 'Ice freezer',
+  gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', parkstone: 'Parking stone',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
 function spawnAt(type, x, z) {
@@ -9901,9 +9910,10 @@ function spawnAt(type, x, z) {
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], farmhouse3: [STRUCT.farmhouse3, 15], farmhouse4: [STRUCT.farmhouse4, 15], farmhouse5: [STRUCT.farmhouse5, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain], outhouse: [STRUCT.outhouse, TYPES.outhouse.gain],
   mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0], woodfence: [null, 0], woodgate: [null, 0],
-  gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain] };
+  gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain],
+  motel: [STRUCT.motel, TYPES.motel.gain], motelSign: [STRUCT.motelSign, TYPES.motelsign.gain] };
 const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', fence: 'fence', railfence: 'fence', woodfence: 'fence', woodgate: 'fence',
-  gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign' };
+  gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign', motel: 'motel', motelSign: 'motelsign' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
   ...Object.keys(STRUCTS).map((k) => 'struct:' + k), 'pad:lilypad', 'scenery:portal',
@@ -9942,6 +9952,7 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
         parts.push(...mineScenery(sd%4));
         for(const p of TYPES.orecart.build()){p.pos.y+=.28;p.pos.z+=2.82;parts.push(p);}
       }
+      if(name==='motel')parts.push(...motelGrounds());
       return { defs, parts, drawCalls: 0 };
     }
     const T = TYPES[name], parts = T.build({ wire: true, span: 2.4, variant });
@@ -10080,7 +10091,7 @@ function modelSpawn(id, { variant, seed: sd = 1 } = {}, at = [st.p.x - Math.sin(
   if (kind === 'struct') {
     const { defs } = modelBuild(id, { variant, seed: sd }), pos = new THREE.Vector3(x, land.surfaceY(x, z), z), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos);
     if (STRUCT_SPAWN[name] === 'fence') { fenceSrc = null; return D.add(defs, m, { units: true, name: 'fence', unitType: 'post' }); }
-    return addStructure(STRUCT_SPAWN[name], defs, m, pos);
+    return name === 'motel' ? setOutMotel(defs, m, pos) : addStructure(STRUCT_SPAWN[name], defs, m, pos);
   }
   if (TYPES[name]?.structure) return modelSpawn('struct:' + TYPES[name].structure, { variant, seed: sd }, at);   // (a silo or water tower standing whole)
   if (kind === 'thing') return spawn(name, x, z, yaw, { variant, mapParts: modelBuild(id, { variant, seed: sd }).parts, ...(name === 'tumbleweed' ? { y: 0.45 } : {}) });
@@ -10093,6 +10104,32 @@ function addStructure(name, defs, m, origin) {
   }
   return D.add(defs, m, { name, origin, gain: spec.gain ?? 15, tall: !!spec.structure,
     whole: spec.whole, salvType: spec.salvType, planks: spec.planks ?? (name === 'farmhouse' ? HOUSE.planks : 15), wreckAt: name === 'farmhouse' ? 0.6 : 0.75 });
+}
+// The motel comes with its lot, sign, parking stones, vending machines and bench, laid out in motel.js. motelGrounds: the parts of all that, for a
+// picture of the whole place; setOutMotel: the real thing, the lot draped over the ground and everything else its own object.
+const lots = [];   // { mesh, back }: back takes a spot on the map into the motel's own metres
+function motelGrounds() {
+  const parts = [P(shape('motelLot', () => MOTEL.lotGeometry()), 0xffffff, 0, 0, 0, 1, 1, 1)];
+  const put = (list, x, y, z, ry) => { const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), q = new THREE.Quaternion().setFromRotationMatrix(m); for (const p of list) { p.pos.applyMatrix4(m); p.quat.premultiply(q); parts.push(p); } };
+  const [sx, sz, sr] = MOTEL.LAYOUT.sign;
+  put(defsToParts(STRUCT.motelSign(seeded(7), .4)), sx, 0, sz, sr);
+  for (const [type, x, z, ry, y, variant] of MOTEL.LAYOUT.things) put(TYPES[type].build({ variant }), x, y, z, ry);
+  return parts;
+}
+function setOutMotel(defs, m, pos, uid) {
+  const yaw = Math.atan2(m.elements[8], m.elements[10]), flat = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos), back = flat.clone().invert(), v = new THREE.Vector3();
+  const at = (x, z) => v.set(x, 0, z).applyMatrix4(flat), S = addStructure('motel', defs, m, pos);
+  const [sx, sz, sr] = MOTEL.LAYOUT.sign, s = at(sx, sz), spot = new THREE.Vector3(s.x, land.surfaceY(s.x, s.z), s.z);
+  addStructure('motelsign', STRUCT.motelSign(seeded(7), .4), new THREE.Matrix4().makeRotationY(yaw + sr).setPosition(spot), spot);
+  MOTEL.LAYOUT.things.forEach(([type, x, z, ry, y, variant], i) => {
+    const p = at(x, z), g = spawn(type, p.x, p.z, yaw + ry, { variant, mapParts: TYPES[type].build({ variant }) });
+    g.position.y = g.userData.y0 = (type === 'parkstone' ? land.surfaceY(p.x, p.z) : pos.y) + y;
+    if (uid) g.userData.mapId = 'a' + uid + ':' + i;
+  });
+  const mesh = new THREE.Mesh(MOTEL.lotGeometry((x, z) => { const p = at(x, z); return land.surfaceY(p.x, p.z) - pos.y; }), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.position.copy(pos); mesh.rotation.y = yaw; mesh.receiveShadow = true;
+  scene.add(mesh); lots.push({ mesh, back });
+  return S;
 }
 // Map additions use the same seeded geometry in the editor and in play.
 function mapCrow(item,index){
@@ -10148,8 +10185,9 @@ function mapModel(item){
   }
   const id=STRUCTS[type]?type:TYPES[type]?.structure;
   if(id){
-    const defs=STRUCTS[id][0](seeded(sd*7907+13),item.wear,{land:0});
-    return {defs,parts:defsToParts(defs)};
+    const defs=STRUCTS[id][0](seeded(sd*7907+13),item.wear,{land:0}),parts=defsToParts(defs);
+    if(id==='motel')parts.push(...motelGrounds());
+    return {defs,parts};
   }
   return modelBuild('thing:'+type,{seed:sd});
 }
@@ -10178,12 +10216,14 @@ function shareFencePosts(items){
 // generated map scattered there stays. Anything put or moved there by hand does, and so do people, animals and vehicles.
 const ROAD_LITTER=new Set(['deadtree','pine','boulder','fieldstone','hay']);   // (the large things that are only scenery)
 function clearRoads(){
-  if(!customRoads.length)return;
+  if(!customRoads.length&&!lots.length)return;
   const B=8,cells=new Map(),key=(i,j)=>i*10000+j;
   for(const r of customRoads)for(const p of r.geometry.userData.route){
     const k=key(Math.floor(p.x/B),Math.floor(p.z/B));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);
   }
+  const v=new THREE.Vector3(), onLot=(x,z,pad)=>lots.some(l=>{v.set(x,0,z).applyMatrix4(l.back);return MOTEL.LAYOUT.covers(v.x,v.z,pad);});   // (nor through a motel's lot)
   const on=(x,z,gap)=>{
+    if(onLot(x,z,gap-ROAD_HALF))return true;
     const i=Math.floor(x/B),j=Math.floor(z/B);
     for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const p of cells.get(key(i+a,j+b))||[])if(Math.hypot(p.x-x,p.z-z)<gap)return true;
     return false;
@@ -10229,7 +10269,8 @@ function playMap(items){
         if(defs){
           const name=type.startsWith('farmhouse')?'farmhouse':type;
           const m=new THREE.Matrix4().makeRotationFromEuler(rot).setPosition(pos);
-          addStructure(name,defs,m,pos);
+          if(type==='motel')setOutMotel(defs,m,pos,item.uid);
+          else addStructure(name,defs,m,pos);
         }else{
           const g=spawn(type,x,z,rot.y,{mapParts:parts??TYPES[type].build(),rx:rot.x,rz:rot.z});
           if(type==='mountainrock'){g.geometry.dispose();g.geometry=source.geometry;g.material=cragMat;}
@@ -10320,4 +10361,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
