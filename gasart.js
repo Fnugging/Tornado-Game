@@ -280,16 +280,16 @@ function footing() {
 // ---- the bucket of heavy-duty grease on the mechanic's toolbox: a yellow pail, GREASE round it in black, a steel lid pressed down on it and some of the stuff run down the side. Its foot at y 0 ----
 export const BUCKET = [.38, .39, .38];
 export function greaseBucketGeometry() {
-  const b = new Builder(), n = 14, paint = tone(YELLOW), steel = tone(0x8f8d86), black = tone(0x1d1b1a), R = (y) => .13 + .03 * y / .34;
-  turned(b, [[0, 0], [.13, 0], [.132, .012], [R(.09), .09], [R(.105), .105], [R(.25), .25], [R(.265), .265], [R(.33), .33], [.172, .333], [.172, .35], [.155, .35], [.15, .322]], n, (i, j) => (j < 3 || j > 7 ? steel : j === 4 || j === 6 ? black : j === 5 ? tone(IVORY, .95) : paint).map((v) => v * (.88 + .2 * hash(i, j))));
-  turned(b, [[0, .336], [.183, .336], [.183, .366], [.176, .376], [.16, .376], [.153, .362], [.085, .362], [.078, .37], [0, .37]], n, (i, j) => steel.map((v) => v * ([.6, .85, 1.2, 1.25, .7, 1.05, .8, 1.15][j] ?? 1) * (.95 + .1 * hash(i, j + 20))));   // the lid: a rolled rim, a dished top and a ring pressed in it
+  const b = new Builder(), n = 14, paint = tone(YELLOW), steel = tone(0x8f8d86), black = tone(0x1d1b1a), R = (y) => .15 + .01 * y / .34;
+  turned(b, [[0, 0], [.148, 0], [.1505, .012], [R(.09), .09], [R(.105), .105], [R(.25), .25], [R(.265), .265], [R(.33), .33], [.166, .333], [.166, .347], [.155, .347], [.15, .322]], n, (i, j) => (j < 3 || j > 7 ? steel : j === 4 || j === 6 ? black : j === 5 ? tone(IVORY, .95) : paint).map((v) => v * (.88 + .2 * hash(i, j))));
+  turned(b, [[0, .34], [.1695, .34], [.1695, .36], [.165, .367], [.154, .367], [.148, .356], [.085, .356], [.078, .363], [0, .363]], n, (i, j) => steel.map((v) => v * ([.6, .85, 1.2, 1.25, .7, 1.05, .8, 1.15][j] ?? 1) * (.95 + .1 * hash(i, j + 20))));   // the lid: a rolled rim, a dished top and a ring pressed in it
   const on = (x, y, d) => { const r = R(y) + d; return V(r * Math.sin(x / .15), y, r * Math.cos(x / .15)); };
-  for (const s of lines('GREASE', -.13, .14, .26, .075)) for (let i = 1; i < s.length; i++) {
-    const [x, y] = s[i - 1], [u, v] = s[i], l = Math.hypot(u - x, v - y) || 1, dx = (v - y) / l * .0052, dy = (u - x) / l * .0052;
+  for (const s of lines('GREASE', -.158, .139, .316, .076)) for (let i = 1; i < s.length; i++) {
+    const W = .008, [x0, y0] = s[i - 1], [u0, v0] = s[i], l = Math.hypot(u0 - x0, v0 - y0) || 1, dx = (v0 - y0) / l * W, dy = (u0 - x0) / l * W, x = x0 - dy * .7, y = y0 - dx * .7, u = u0 + dy * .7, v = v0 + dx * .7;   // (each stroke runs a little past its ends, so the corners fill in)
     b.quad(on(x - dx, y + dy, .006), on(x + dx, y - dy, .006), on(u + dx, v - dy, .006), on(u - dx, v + dy, .006), black, V(Math.sin((x + u) / .3), 0, Math.cos((x + u) / .3)));
   }
   for (const [x, y0, w] of [[.27, .12, .02], [.31, .2, .014], [-.3, .23, .016]]) b.quad(on(x - w, .33, .005), on(x + w, .33, .005), on(x + w * .6, y0, .005), on(x - w * .6, y0, .005), tone(0x4a2e16), V(Math.sin(x / .15), 0, Math.cos(x / .15)));
-  tube(b, Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI; return V(.178 * Math.cos(a), .305 - .075 * Math.sin(a), -.18 * Math.sin(a) - .004); }), { sides: 4, radius: () => .005, tone: () => steel, capTone: steel });   // the handle, hanging down behind
+  tube(b, Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI; return V(.165 * Math.cos(a), .3 - .075 * Math.sin(a), -.172 * Math.sin(a) - .004); }), { sides: 4, radius: () => .005, tone: () => steel, capTone: steel });   // the handle, hanging down behind
   return b.geometry();
 }
 

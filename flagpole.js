@@ -6,8 +6,8 @@ import { Builder, tube } from './models.js';
 import { V, tone, hash, box, turned } from './motel.js';
 import { stones } from './lodge.js';
 
-const FOOT = [1.24, .16], BASE = [1.06, .36, 1.5], TOP = 7.6;   // the footing's width and height; the pyramid's width at its foot and top, and its height; the pole's top
-const CLOTH = 0xc4c5c3, SIZE = [2.1, 1.25], NX = 12, NY = 5;
+const FOOT = [1.24, .16], BASE = [1.06, .36, 1.5], TOP = 10.6;   // the footing's width and height; the pyramid's width at its foot and top, and its height; the pole's top
+const CLOTH = 0xc4c5c3, SIZE = [2.5, 1.5], NX = 12, NY = 5;
 export const FLAG_AT = [0, TOP - .22, 0];                       // the flag's top corner, at the pole
 export function flagpoleGeometry() {
   const b = new Builder(), y0 = FOOT[1], [w0, w1, H] = BASE, K = .62, cement = tone(0xa39d92), mortar = tone(0x857a68, .85);
@@ -22,10 +22,10 @@ export function flagpoleGeometry() {
   const top = y0 + H, iron = tone(0x55534e), white = tone(0xd9d6cc), brass = tone(0xc09a48);
   box(b, cement, [0, top + .012, 0], [w1 + .05, .07, w1 + .05]);
   turned(b, [[.1, top + .047], [.1, top + .09], [.066, top + .14], [.05, top + .141]], 10, () => iron);   // the collar it stands in
-  tube(b, [V(0, top + .04, 0), V(0, 3.4, 0), V(0, TOP, 0)], { sides: 10, radius: (t) => .052 - .02 * t, faceTone: (p, t) => white.map((v) => v * (t < .12 ? .8 : .97 + .05 * hash(p.y * 3, 2))), capTone: white });
+  tube(b, [V(0, top + .04, 0), V(0, 4.6, 0), V(0, TOP, 0)], { sides: 10, radius: (t) => .06 - .028 * t, faceTone: (p, t) => white.map((v) => v * (t < .12 ? .8 : .97 + .05 * hash(p.y * 3, 2))), capTone: white });
   turned(b, [[0, TOP - .01], [.05, TOP - .01], [.05, TOP + .03], [.03, TOP + .05], [.075, TOP + .1], [.09, TOP + .15], [.075, TOP + .2], [.035, TOP + .235], [0, TOP + .24]], 10, (i, j) => (j < 4 ? iron : brass));   // the ball on top
   const rope = tone(0xb9ad92);   // the halyard, down to its cleat
-  tube(b, [V(.012, 2.6, .062), V(.02, 4.8, .085), V(.01, TOP - .05, .045)], { sides: 4, radius: () => .008, tone: () => rope, capTone: rope });
+  tube(b, [V(.012, 2.6, .062), V(.02, 6.4, .085), V(.01, TOP - .05, .045)], { sides: 4, radius: () => .008, tone: () => rope, capTone: rope });
   box(b, iron, [0, 2.6, .058], [.03, .17, .035]);
   for (const y of [.03, SIZE[1] - .03]) turned(b, [[.035, FLAG_AT[1] - y - .02], [.056, FLAG_AT[1] - y - .02], [.056, FLAG_AT[1] - y + .02], [.03, FLAG_AT[1] - y + .02]], 8, () => iron);   // the rings the flag is tied to
   return b.geometry();
