@@ -72,7 +72,7 @@ const SHELL_V = AIR + `
     gl_Position = projectionMatrix * m;
   }`;
 const SHELL_F = `
-  uniform sampler2D uTex; uniform float uStrands, uSolid, uTorn, uK, uCore, uWet; uniform vec3 uTint, uDust;
+  uniform sampler2D uTex; uniform float uStrands, uSolid, uTorn, uK, uCore, uWet; uniform vec3 uTint, uDust, uCloud;
   varying float vA, vC, vH, vZ; varying vec3 vN, vX, vUp;
   ${LIGHT}
   void main() {
@@ -90,9 +90,13 @@ const SHELL_F = `
     float a = uSolid * smoothstep(uTorn, uTorn + mix(.26, .1, uCore * uK), rope + .001) * top;
     a *= mix(smoothstep(0., .5, face), 1., uCore * uK);
     if (uCore > .5 && uK > .6) { if (a < .4) discard; a = 1.; }
+    float into = smoothstep(.25, .45, uK) * smoothstep(.72, .96, vH + (rope - .5) * .22);   // how far it has melted into the cloud: no hard rim up there
+    if (into > .96) discard;
+    a *= mix(1. - into, 1., uCore * step(.6, uK));
     if (a < .02) discard;
     vec3 c = mix(uTint, uDust, (1. - smoothstep(0., .22, vH)) * .55);   // dust drawn in at the foot
     c = lit(c, N, .35) * mix(mix(.5, .58, fill), mix(1.3, 1.34, fill), smoothstep(.25, .75, rope));
+    c = mix(c, lit(uCloud, vec3(0., 1., 0.), .5) * .85, into);
     gl_FragColor = vec4(fogged(c, vZ), a);
   }`;
 // the same funnel for the sun's shadow
@@ -223,13 +227,13 @@ export function createFunnel(scene, { sunDir, sun, hemi }) {
   const cloud = many(quad, Array.from({ length: SWIRL.cloud }, () => [rnd() * 6.283, rnd() ** 1.4, 1, Math.sqrt(rnd()), rnd(), rr(1.3, 2.8), rr(.88, 1.12), 0]).sort((a, b) => a[1] - b[1]), material(CLOUD_V, CLOUD_F), -.2);   // (lowest first: it's nearly always seen from above)
   scene.add(group);
 
-  // s: { t, x, z, base, H, W, kT, kc, lean, wob, wet, op, tint, dust, slope: [rise per metre along x, along z] }
+  // s: { t, x, z, base, H, W, kT, kc, lean, wob, wet, op, tint, dust, cloud, slope: [rise per metre along x, along z] }
   function update(dt, s) {
     const r = s.W * (.55 + .3 + s.kT * .15);
     U.uSpin.value += dt * SWIRL.spin * Math.min(12, 9 / (.4 + r * .25));   // (a big storm turns more slowly, as before; any faster than 12 and the ropes would seem to turn backwards at a low frame rate)
     U.uRise.value += dt * .25;
     U.uT.value = s.t; U.uP.value.set(s.x, s.base, s.z); U.uH.value = s.H; U.uW.value = s.W; U.uK.value = s.kT; U.uLean.value.set(s.lean.x, s.lean.z); U.uWob.value = s.wob; U.uWet.value = s.wet; U.uKc.value = s.kc; U.uOp.value = s.op;
-    U.uSlope.value.set(s.slope[0], s.slope[1]); U.uTint.value.copy(s.tint); U.uDust.value.copy(s.dust);
+    U.uSlope.value.set(s.slope[0], s.slope[1]); U.uTint.value.copy(s.tint); U.uDust.value.copy(s.dust); U.uCloud.value.copy(s.cloud);
     for (const { l, own, m } of shells) {
       const k = l.big ? Math.min(1, Math.max(0, (s.kT - .25) / .5)) : s.kT;
       own.uSolid.value = l.solid[0] + (l.solid[1] - l.solid[0]) * k; own.uTorn.value = l.torn[0] + (l.torn[1] - l.torn[0]) * k;

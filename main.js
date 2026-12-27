@@ -7218,12 +7218,15 @@ function pondThings(p) {
 const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0, weak: 0, wet: 0, base: 0 };
 const DUST_OUT = SWIRL.reach;   // how far the dust round its foot reaches, in funnel widths
 for (let i = 0; i < 8600; i++) rand();   // (numbers the first funnel drew: everything placed after it stays where it is)
-const storm = createFunnel(scene, { sunDir: () => SUN_DIR, sun, hemi }), stormTint = new THREE.Color(), stormDust = new THREE.Color();   // what it looks like: funnel.js
+const storm = createFunnel(scene, { sunDir: () => SUN_DIR, sun, hemi }), stormTint = new THREE.Color(), stormDust = new THREE.Color(), stormCloud = new THREE.Color();   // what it looks like: funnel.js
 
-// look of the funnel by level: tan wispy dust -> dark, solid funnel
-const TINT = [new THREE.Color(0xd2b483), new THREE.Color(0xa8927a), new THREE.Color(0x857c82), new THREE.Color(0x66606c)];
+// colours by level, dust devil then EF0 to EF5: the funnel goes from earthy tan to charcoal, the dust round its foot from tan to a dull brown, the
+// cloud from pale to slate. (All a touch warmer than they look: the picture's grade cools the shade, and true greys come out purple.)
+const TINT = [0xcda468, 0xa98a62, 0x92877c, 0x7c7872, 0x676562, 0x545351, 0x434342].map((c) => new THREE.Color(c));
+const DUST_TINT = [0xa97e46, 0xa07a48, 0x967650, 0x8b7152, 0x7f6a50, 0x73614b, 0x675845].map((c) => new THREE.Color(c));
+const CLOUD_TINT = [0xa6a39d, 0xa6a39d, 0xa09d98, 0x918f8b, 0x81807d, 0x727170, 0x646463].map((c) => new THREE.Color(c));
 const OPAC = [0.4, 0.66, 0.9, 1];
-const tintAt = (l, out) => { const i = Math.min(Math.floor(l), 2); return out.copy(TINT[i]).lerp(TINT[i + 1], clamp(l - i, 0, 1)); };
+const tintAt = (l, out, from = TINT) => { const i = clamp(Math.floor(l), 0, from.length - 2); return out.copy(from[i]).lerp(from[i + 1], clamp(l - i, 0, 1)); };
 
 // shape helpers, refreshed each frame from the visible level
 let H = HEIGHT[0], W = WIDTH[0], kT = 0;
@@ -9492,7 +9495,7 @@ function step(dt, t) {
   lean.x = -st.v.x * H * 0.012; lean.z = -st.v.z * H * 0.012;
   const sw = W * 2, sx = st.slope ? (groundTop(st.p.x + sw, st.p.z) - groundTop(st.p.x - sw, st.p.z)) / (2 * sw) : 0, sz = st.slope ? (groundTop(st.p.x, st.p.z + sw) - groundTop(st.p.x, st.p.z - sw)) / (2 * sw) : 0;
   storm.update(dt, { t, x: st.p.x, z: st.p.z, base: st.base, H, W, kT, kc: smooth(L, 1.1, 2.6), lean, wob: 0.06 * (1 + 2.5 * st.weak), wet: st.wet, op: tbl(OPAC, L), slope: [sx, sz],
-    tint: tintAt(L, stormTint).lerp(SPOUT, st.wet * 0.45), dust: stormDust.setHex(0xa07c48).lerp(SPRAY, st.wet) });   // dust, or spray over water
+    tint: tintAt(L, stormTint).lerp(SPOUT, st.wet * 0.45), dust: tintAt(L, stormDust, DUST_TINT).lerp(SPRAY, st.wet), cloud: tintAt(L, stormCloud, CLOUD_TINT) });   // dust, or spray over water
 
   // things: roll, wobble if too big, break if strong enough
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
