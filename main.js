@@ -754,9 +754,9 @@ function cattailParts(rnd, x, z, h, spike) {
 }
 
 // hay bales: [roll, ends, twine] for each look, and a count to take them in turn
-const LOOKS = { vending: 0, trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0, hay: 0 };   // take each model's looks in turn (no draws from the map's numbers)
+const LOOKS = { vending: 0, dumpster: 0, trough: 0, mobilehome: 0, junkcar: 0, gaspump: 0, icebox: 0, sedan: 0, hay: 0 };   // take each model's looks in turn (no draws from the map's numbers)
 // where the built-in world starts in each of those turns: the set the saved map (map.js) was laid out with
-const WORLD_LOOKS = { vending: 0, trough: 1, mobilehome: 2, junkcar: 1, gaspump: 2, icebox: 1, sedan: 0, hay: 0 };
+const WORLD_LOOKS = { vending: 0, dumpster: 0, trough: 1, mobilehome: 2, junkcar: 1, gaspump: 2, icebox: 1, sedan: 0, hay: 0 };
 const HAY = { looks: [[0xc9a64e, 0xb08e3e, 0x8a6a3a], [0xd8c27e, 0xc4a868, 0x9a7a4e], [0x9a8c66, 0x857552, 0x6a5e4a]] };
 // Portable equipment. Local +Z is the working face of each prop.
 function yardEquipment(type,site=0) {
@@ -3424,6 +3424,7 @@ const TYPES = {
   vending: { req: 0, gain: 2.5, r: 0.8, large: true, noSpawn: true, build: ({ variant } = {}) => { const k = (variant ?? LOOKS.vending++) % MOTEL.VENDING; return [P(shape('vending' + k, () => MOTEL.vendingGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
   ...Object.fromEntries(Object.entries(DINER.LETTERS).map(([type, ch]) => [type, { req: 0, gain: 0.8, r: 0.6, noSpawn: true, build: () => [P(shape(type, () => DINER.letterGeometry(ch)), 0xffffff, 0, 0, 0, 1, 1, 1)] }])),   // the letters of the diner's sign
   bench: { req: 0, gain: 1.5, r: 0.9, noSpawn: true, build: () => [P(shape('bench', MOTEL.benchGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  dumpster: { req: 0, gain: 3.5, r: 1.1, large: true, noSpawn: true, build: ({ variant } = {}) => { const k = (variant ?? LOOKS.dumpster++) % 2; return [P(shape('dumpster' + k, () => DINER.dumpsterGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
   parkstone: { req: 0.4, gain: 1.2, r: 0.9, noSpawn: true, build: () => [P(shape('parkstone', MOTEL.parkStoneGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
   lookout: { gain:22, r:4.6, structure:'lookout', planks:18, noSpawn:true, build:()=>[] },
   cabin: { req: 2.2, gain: 16, r: 3.6, roadGap: 4, structure: 'cabin', planks: 12, salvType: 'log', noSpawn: true, build: () => [] },   // comes apart into logs; roadGap: kept 4 m further back from the road than other things
@@ -7650,7 +7651,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer',
-  diner: "Bob's Good Grub", motel: 'Motel', motelsign: 'Motel Sign', vending: 'Vending Machine', bench: 'Bench', parkstone: 'Parking Stone' };
+  diner: "Bob's Good Grub", motel: 'Motel', motelsign: 'Motel Sign', vending: 'Vending Machine', bench: 'Bench', dumpster: 'Dumpster', parkstone: 'Parking Stone' };
 const pickEl = $('pickups'), picks = new Map();
 function dropPick(type) {
   const e = picks.get(type);
@@ -8010,7 +8011,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
-  diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', parkstone: '#a39d92',
+  diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', dumpster: '#a5342a', parkstone: '#a39d92',
   ...Object.fromEntries(Object.keys(DINER.LETTERS).map((type) => [type, '#a8392f'])) };
 // ---------- Running totals of everything collected or destroyed this game ----------
 // (not shown for now: kept for achievements, and `tally` for the Composition window's Stats, which are to be decided)
@@ -8093,7 +8094,7 @@ const stormGif = stormClip($('compStorm'), () => [
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
   ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench']],
-  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending', ...Object.keys(DINER.LETTERS),
+  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending', 'dumpster', ...Object.keys(DINER.LETTERS),
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'stormchaser', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],
@@ -9892,7 +9893,7 @@ const SPAWNABLE = {
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
   shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
-  gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', diner: "Bob's Good Grub", motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', parkstone: 'Parking stone',
+  gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', diner: "Bob's Good Grub", motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', dumpster: 'Dumpster', parkstone: 'Parking stone',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };
 function spawnAt(type, x, z) {

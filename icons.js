@@ -19,7 +19,7 @@ const HUE = {
   speedlimit: 215, route90: 255, outhouse: 195, shack: 240, post: 245, plank: 222, log: 170, branch: 268, deadtree: 175, driftwood: 228, pine: 350, berrybush: 338,
   compressor: 268, cablereel: 210, timberpile: 190, drumpallet: 165, worklight: 262, toolbench: 172, tnt: 158, plunger: 240, orecart: 192, coal: 42,
   skull: 232, deerskull: 275, fieldstone: 200, boulder: 260, cinderblock: 12, crate: 214, wheel: 180, hay: 258, grain: 250, trough: 205,
-  boot: 200, bike: 155, cart: 188, tire: 46, engine: 205, scrap: 186, tv: 185, sofa: 150, bed: 320, fridge: 345, microwave: 235, gaspump: 168, icebox: 350, vending: 185, bench: 205, parkstone: 225,
+  boot: 200, bike: 155, cart: 188, tire: 46, engine: 205, scrap: 186, tv: 185, sofa: 150, bed: 320, fridge: 345, microwave: 235, gaspump: 168, icebox: 350, vending: 185, dumpster: 178, bench: 205, parkstone: 225,
   semi: 330, tractor: 155, junkcar: 195, pickup: 162, truck: 175, sedan: 28, stormchaser: 230, mobilehome: 14, locomotive: 222, freightcar: 170,
   letterB: 186, letterO: 216, letterApostrophe: 160, letterS: 200, letterG: 172, letterD: 226, letterR: 192, letterU: 208,
   watertower: 218, silo: 8, rowboat: 285, buoy: 212,

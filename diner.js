@@ -1,8 +1,8 @@
 // ---------- Bob's Good Grub: a low 1950s diner with glass walls over orange panels, a sandstone base, and neon letters on its flat roof ----------
 // Metres, y up, the front +z, x along the building. A bay stands forward of the front, with the door in the corner beside it.
 import * as THREE from 'three';
-import { V, tone, blend, hash, step, box, flat, rect, piece, addShape, neon, glow, lines } from './motel.js';
-import { Builder } from './models.js';
+import { V, tone, blend, hash, step, box, flat, rect, piece, addShape, neon, glow, lines, soft, slab, circle, cloud } from './motel.js';
+import { Builder, tube } from './models.js';
 
 const ORANGE = 0xe07a2a, STEEL = 0xaeb0aa, STONE = 0xc9a470, CREAM = 0xd6cfbf, DARK = 0x2a2c2a, RED = 0xa8392f, CONCRETE = 0x98928a;
 const FLOOR = .75, SILL = 1.2, HEAD = 3.1;                       // heights: the floor (and top of the stone), the windows' foot and head
@@ -210,14 +210,64 @@ export function diner(rng, decay = .4) {
 
 // ---------- Its parking lot ----------
 // A concrete walk along the front, a stall for each parking stone, a hatched way up to the steps, and room to turn. Placed with the diner by
+// A narrower strip of the same concrete runs down both sides and along the back, out to a pad for two dumpsters (WALK: its outer edges; pad: x0, x1, z).
 // setOutSite() in main.js, which also lays a driveway from one of the GATES to the nearest road (drivewayRoute()).
-const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = [-7.9, -5.2, -2.5], RIGHT = [2.2, 4.9, 7.6], TOP = .125;   // (TOP: it lies over the end of the driveway)
+const LOT = { x0: -9, x1: 11.4, z0: 6, z1: 17.2, deep: 5 }, STALL = 2.7, LEFT = [-7.9, -5.2, -2.5], RIGHT = [2.2, 4.9, 7.6], TOP = .125,
+  WALK = { l: -8.4, r: 8.6, back: -4.75, pad: [1.3, 7.7, -6.7] };   // (TOP: it lies over the end of the driveway)
 export const LAYOUT = {
-  things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['bench', 5.6, 3.2, 0, TOP + .03]],   // [type, x, z, turned, height]
-  covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && z > ZB - .9 - pad && z < LOT.z1 + pad,
+  things: [...[...LEFT, ...RIGHT].map((x, i) => ['parkstone', x + STALL / 2, LOT.z0 + .6, (hash(i, 6) - .5) * .09, TOP]), ['bench', 5.6, 3.2, 0, TOP + .03],
+    ['dumpster', 3.05, -5.25, Math.PI + .05, TOP + .03, 0], ['dumpster', 5.85, -5.35, Math.PI - .07, TOP + .03, 1]],   // [type, x, z, turned, height, variant]
+  covers: (x, z, pad = 0) => x > LOT.x0 - pad && x < LOT.x1 + pad && (z > WALK.back - .2 - pad || x > WALK.pad[0] - .3 - pad && x < WALK.pad[1] + .3 + pad && z > WALK.pad[2] - .3 - pad) && z < LOT.z1 + pad,
   lot: LOT,
   gates: [{ at: [1.2, LOT.z1], out: [0, 1] }, { at: [LOT.x0, 14], out: [-1, 0] }, { at: [LOT.x1, 14], out: [1, 0] }],                                            // front, left, right
 };
+// ---------- A dumpster ----------
+// A steel tub with a sloping top and a front that leans out, ribs, a rim, sleeves on its sides for the truck's forks, two plastic lids and four small
+// wheels. 0: red, a lid held up by the bags inside; 1: green, a lid thrown right over, hanging down its back. Its front is +z.
+export function dumpsterGeometry(k) {
+  const b = new Builder(), W = .93, Y0 = .15, ZR = -.62, F0 = .5, F1 = .68, YF = 1.08, YR = 1.32, body = tone([0xa5342a, 0x3f7a48][k]), pale = tone([0xc27a68, 0x86a583][k]), rust = tone(0x7a452a), lid = tone(0x34363a);
+  const paint = (x, y, z) => blend(blend(body, pale, .65 * step(.5, .8, cloud(x * 2 + k * 3, y * 2.4, z * 2))), rust, Math.max(.9 * step(.36, .16, y + .07 * Math.sin(x * 17 + z * 13 + k)), step(.7, .82, cloud(x * 5 + 7, y * 4 + k, z * 5))));
+  // a wall between four corners (foot, foot, top, top), its paint shaded across it
+  const wall = (p, n, out, tint = paint) => {
+    const at = (s, t) => p[0].clone().lerp(p[1], s).lerp(p[3].clone().lerp(p[2], s), t);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([s, t]) => at(s / n, t / 4)); soft(b, q, q.map((v) => tint(v.x, v.y, v.z)), out); }
+  };
+  // a board lying along a slope: from (y, z) to (v, w), between two x's, so thick
+  const board = (x0, x1, [y, z], [v, w], th, t) => {
+    const l = Math.hypot(v - y, w - z), ny = (w - z) / l * th, nz = -(v - y) / l * th, P = (x, e, h) => V(x, (e ? v : y) + h * ny, (e ? w : z) + h * nz), up = V(0, ny, nz), on = V(0, v - y, w - z);
+    b.quad(P(x0, 0, 1), P(x1, 0, 1), P(x1, 1, 1), P(x0, 1, 1), t, up); b.quad(P(x0, 0, 0), P(x1, 0, 0), P(x1, 1, 0), P(x0, 1, 0), t.map((c) => c * .6), up.clone().negate());
+    b.quad(P(x0, 1, 0), P(x1, 1, 0), P(x1, 1, 1), P(x0, 1, 1), t, on); b.quad(P(x0, 0, 0), P(x1, 0, 0), P(x1, 0, 1), P(x0, 0, 1), t, on.clone().negate());
+    for (const [x, s] of [[x0, -1], [x1, 1]]) b.quad(P(x, 0, 0), P(x, 1, 0), P(x, 1, 1), P(x, 0, 1), t, V(s, 0, 0));
+  };
+  wall([V(-W, Y0, F0), V(W, Y0, F0), V(W, YF, F1), V(-W, YF, F1)], 5, V(0, 0, 1)); wall([V(W, Y0, ZR), V(-W, Y0, ZR), V(-W, YR, ZR), V(W, YR, ZR)], 5, V(0, 0, -1));
+  for (const s of [-1, 1]) wall([V(s * W, Y0, ZR), V(s * W, Y0, F0), V(s * W, YF, F1), V(s * W, YR, ZR)], 3, V(s, 0, 0));
+  b.quad(V(-W, Y0, ZR), V(W, Y0, ZR), V(W, Y0, F0), V(-W, Y0, F0), rust, V(0, -1, 0));
+  // inside: dark walls down to the rubbish
+  const I = .045, deep = tone(0x2b2824), YT = .84, ft = F0 + (F1 - F0) * (YT - Y0) / (YF - Y0) - I, iw = W - I;
+  b.quad(V(-iw, YT, ft), V(iw, YT, ft), V(iw, YF, F1 - I), V(-iw, YF, F1 - I), deep, V(0, 0, -1)); b.quad(V(-iw, YT, ZR + I), V(iw, YT, ZR + I), V(iw, YR, ZR + I), V(-iw, YR, ZR + I), deep, V(0, 0, 1));
+  for (const s of [-1, 1]) b.quad(V(s * iw, YT, ZR + I), V(s * iw, YT, ft), V(s * iw, YF, F1 - I), V(s * iw, YR, ZR + I), deep, V(-s, 0, 0));
+  b.quad(V(-iw, YT, ZR + I), V(iw, YT, ZR + I), V(iw, YT, ft), V(-iw, YT, ft), tone(0x4a4238), V(0, 1, 0));
+  // the rim, ribs and fork sleeves
+  const rim = body.map((c) => c * .72);
+  box(b, rim, [0, YF - .03, F1 + .012], [W * 2 + .1, .075, .08]); box(b, rim, [0, YR - .03, ZR - .012], [W * 2 + .1, .075, .08]);
+  for (const s of [-1, 1]) board(...(s < 0 ? [-W - .05, -W + .045] : [W - .045, W + .05]), [YR - .068, ZR + .028], [YF - .068, F1 - .028], .075, rim);
+  for (const s of [-1, 1]) { box(b, rim, [s * (W + .055), .74, -.03], [.11, .17, 1.02], s < 0 ? '+x' : '-x'); for (const z of [-1, 1]) flat(b, rect(s * (W + .055) - .035, .685, s * (W + .055) + .035, .795), 0x191715, -.03 + z * .514, z); for (const z of [-.42, .3]) box(b, rim, [s * (W + .02), .41, z], [.04, .46, .06], s < 0 ? '+x' : '-x'); }
+  for (const x of [-.62, 0, .62]) { const f = (y) => F0 + (F1 - F0) * (y - Y0) / (YF - Y0); board(x - .03, x + .03, [1, f(1) - .002], [.2, f(.2) - .002], .04, rim); }
+  // lids on a rod along the back
+  tube(b, [V(-W, YR + .03, ZR - .02), V(W, YR + .03, ZR - .02)], { sides: 6, radius: () => .022, tone: () => tone(0x6b6861), capTone: tone(0x6b6861) });
+  const slope = Math.atan2(YR - YF, F1 - ZR), long = Math.hypot(YR - YF, F1 - ZR) + .07, hinge = [YR + .035, ZR];
+  for (const s of [-1, 1]) {
+    const open = s > 0 ? [.2, 0][k] : [0, 4.6 + slope][k], a = open - slope, back = open > 3 ? -.1 : 0, end = (d, h = 0) => [hinge[0] + Math.sin(a) * d + Math.cos(a) * h, hinge[1] + back + Math.cos(a) * d - Math.sin(a) * h], x0 = s < 0 ? -W - .03 : .012, x1 = s < 0 ? -.012 : W + .03;
+    board(x0, x1, end(.03), end(long), .03, lid.map((c) => c * (s < 0 ? 1.08 : .95)));
+    for (const x of [.2, .5, .8]) { const c = x0 + (x1 - x0) * x; board(c - .035, c + .035, end(.1, .028), end(long - .08, .028), .018, lid.map((v) => v * 1.3)); }
+  }
+  // the rubbish: tied black bags, a flattened box
+  const bag = (x, y, z, r, t) => { const c = tone(t); tube(b, [V(x, y - r * .75, z), V(x + .01, y - r * .3, z), V(x, y + r * .25, z + .01), V(x + .02, y + r * .62, z), V(x + .02, y + r * .78, z), V(x + .03, y + r * 1.02, z)], { sides: 8, radius: (u) => r * [.55, .98, .92, .4, .1, .2][Math.round(u * 5)], tone: (i, j) => c, capTone: c }); };
+  if (k) { bag(-.62, 1, -.1, .24, 0x25262a); bag(-.24, .98, .22, .22, 0x2e2f33); bag(-.3, 1, -.32, .2, 0x3a3a3c); board(-.86, -.5, [.88, .1], [1.2, .5], .015, tone(0xa98256)); }
+  else { bag(.3, 1.02, .3, .22, 0x25262a); bag(.68, 1, .34, .21, 0x303136); bag(.5, 1.1, -.2, .24, 0x2a2b2f); }
+  for (const x of [-.72, .72]) for (const z of [-.46, .38]) { box(b, 0x4a4742, [x, .135, z], [.1, .035, .1]); slab(b, circle(.06, 10, x, .06), z - .025, z + .025, 0x2a2826, 0x1f1d1b); }
+  return b.geometry();
+}
 export function lotGeometry(ground = () => 0) {
   const pos = [], col = [], tops = [0x6b6760, 0x716c64, 0x66625b, 0x77726a].map((h) => tone(h));
   const put = (x, z, y) => [x, ground(x, z) + y, z];
@@ -235,10 +285,27 @@ export function lotGeometry(ground = () => 0) {
   const a0 = x0 + .6, a1 = x1 - 1.6, K = tone(0x7d776e);
   quad(put(a0, 6.04, wy - .012), put(a1, 6.04, wy - .012), put(a1, 6.1, .02), put(a0, 6.1, .02), K);
   for (const [x, s] of [[a0, -1], [a1, 1]]) quad(put(x, 2.5, wy - .012), put(x, 6.04, wy - .012), put(x + s * .06, 6.04, -.08), put(x + s * .06, 2.5, -.08), K);
+  // the strip round the sides and back, and the dumpsters' pad: slabs over a dark bed that shows in the joints, a few of them cracked or sunk
+  const bed = tone(0x5a544c), pave = (X0, Z0, X1, Z1, nx, nz, k) => {
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const a = X0 + (X1 - X0) * i / nx, c = X0 + (X1 - X0) * (i + 1) / nx, e = Z0 + (Z1 - Z0) * j / nz, f = Z0 + (Z1 - Z0) * (j + 1) / nz, h = hash(i + 9 * j, k), y = wy - .012 * hash(j + 5 * i, k + 1), t = tone(CONCRETE, .84 + .2 * h);
+      quad(put(a, e, wy - .02), put(c, e, wy - .02), put(c, f, wy - .02), put(a, f, wy - .02), bed);
+      const A = put(a + .018, e + .018, y), B = put(c - .018, e + .018, y), C = put(c - .018, f - .018, y), D = put(a + .018, f - .018, y);
+      if (h < .68) { quad(A, B, C, D, t); continue; }
+      const u = .3 + .4 * hash(i, k + 2), v = .3 + .4 * hash(j, k + 3), m = (p, q, s) => p.map((n, o) => n + (q[o] - n) * s), g = .012;   // broken across: two pieces with a gap between
+      quad(A, m(A, B, u - g), m(D, C, v - g), D, t); quad(m(A, B, u + g), B, C, m(D, C, v + g), t.map((n) => n * .93));
+    }
+  };
+  const kerb = (x, z, u, v, ox, oz) => quad(put(x, z, wy - .02), put(u, v, wy - .02), put(u + ox * .06, v + oz * .06, -.08), put(x + ox * .06, z + oz * .06, -.08), K);
+  const { l: WL, r: WR, back: BK, pad: [PX0, PX1, PZ] } = WALK;
+  pave(WL, BK, -7.5, 2.5, 1, 6, 41); pave(7.5, BK, WR, 2.5, 1, 6, 47); pave(-7.5, BK, 7.5, ZB, 11, 1, 53); pave(PX0, PZ, PX1, BK, 4, 1, 59);
+  kerb(WL, BK, WL, 2.5, -1, 0); kerb(WR, BK, WR, 2.5, 1, 0); kerb(WR, 2.5, a1, 2.5, 0, -1);
+  kerb(WL, BK, PX0, BK, 0, -1); kerb(PX1, BK, WR, BK, 0, -1); kerb(PX0, PZ, PX1, PZ, 0, -1); kerb(PX0, PZ, PX0, BK, -1, 0); kerb(PX1, PZ, PX1, BK, 1, 0);
   // stains, lines and cracks
   const blot = (x, z, r, q, hex, y, k) => { const c = put(x, z, y), ring = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2, f = .7 + .5 * hash(i, k); return put(x + Math.cos(a) * r * f, z + Math.sin(a) * q * f, y); }); ring.forEach((p, i) => tri(c, p, ring[(i + 1) % 9], tone(hex))); };
   const strip = (x, z, u, v, w, t, y) => { const l = Math.hypot(u - x, v - z), a = (v - z) / l * w / 2, c = (u - x) / l * w / 2; quad(put(x - a, z + c, y), put(x + a, z - c, y), put(u + a, v - c, y), put(u - a, v + c, y), t); };
   [[-6, 14.2, 1.3, .8], [4.6, 13, 1.1, 1.2], [8.6, 14.6, 1.2, .6]].forEach(([x, z, r, q], i) => blot(x, z, r, q, i % 2 ? 0x57534d : 0x5d5851, TOP + .015, i));
+  [[3.2, -6.25, .42, .32], [5.7, -6.3, .55, .3], [4.5, -5.5, .22, .3]].forEach(([x, z, r, q], i) => blot(x, z, r, q, 0x7b7369, wy + .008, i + 60));   // what's leaked from the dumpsters
   [...LEFT, ...RIGHT].forEach((x, i) => blot(x + STALL / 2 + (hash(i, 1) - .5) * .5, z0 + 2.2 + hash(i, 2), .24 + .3 * hash(i, 3), .3 + .3 * hash(i, 5), 0x4d4943, TOP + .017, i + 20));
   const PAINT = 0xd0c9b8, line = (x, z, u, v, n, i) => { for (let k = 0; k < n; k++) { const h = hash(i * 11 + k, 3), f = (t) => [x + (u - x) * t, z + (v - z) * t]; if (h > .12) strip(...f(k / n), ...f((k + 1) / n - (h > .75 ? .03 : 0)), h > .6 ? .11 : .09, tone(PAINT, .74 + .3 * h), TOP + .023); } };
   [...LEFT, LEFT[2] + STALL, ...RIGHT, RIGHT[2] + STALL].forEach((x, i) => line(x, z0 + .3, x, z0 + deep, 8, i));
