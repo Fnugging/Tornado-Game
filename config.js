@@ -15,11 +15,11 @@ export const PHYS = {
   weight: {
     roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4, ranger: 2, sasquatch: 6,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4, camcorder: 0.3,
-    coal: 0.6, grain: 0.9, crate: 0.8, tnt: 1.4, plunger: 0.4, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
+    coal: 0.6, grain: 0.9, crate: 0.8, tnt: 1.4, plunger: 0.4, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, armchair: 1.4, nightstand: 0.8, dresser: 3, roundtable: 1.2, woodchair: 0.7, painting: 0.3, greasebucket: 1.5, fridge: 3, trough: 3,
     gaspump: 3, icebox: 3, vending: 4, dumpster: 5, bench: 1.6, picnictable: 2.5, lawnchair: 0.8, parkstone: 2, letterB: 0.7, letterO: 0.7, letterApostrophe: 0.3, letterS: 0.7, letterG: 0.7, letterD: 0.7, letterR: 0.7, letterU: 0.7, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 1.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, stormchaser: 12, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,
   },
   // What things are made of, for sparks, splinters and sounds when they hit (anything not listed is wood).
-  metal: ['semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'stormchaser', 'truck', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy', 'scrap', 'derrick', 'windmill', 'pumpjack', 'locomotive', 'freightcar', 'gaspump', 'icebox', 'gascanopy', 'gassign', 'vending', 'dumpster', 'motelsign', 'letterB', 'letterO', 'letterApostrophe', 'letterS', 'letterG', 'letterD', 'letterR', 'letterU'],
+  metal: ['greasebucket', 'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'stormchaser', 'truck', 'mobilehome', 'silo', 'watertower', 'engine', 'bike', 'cart', 'fridge', 'microwave', 'tv', 'tire', 'orecart', 'buoy', 'scrap', 'derrick', 'windmill', 'pumpjack', 'locomotive', 'freightcar', 'gaspump', 'icebox', 'gascanopy', 'gassign', 'vending', 'dumpster', 'motelsign', 'letterB', 'letterO', 'letterApostrophe', 'letterS', 'letterG', 'letterD', 'letterR', 'letterU'],
 
   // Weight classes, lightest first (a thing belongs to the first class whose max it is under):
   //   drag   how fast it's dragged along the ground toward the funnel (1 = light and quick)
@@ -73,6 +73,7 @@ export const PIECES = {
   post:      { str: 11, role: 'frame' },
   hay:       { str: 5, dens: 0.4, snd: 'hay', mat: 'hay' },
   // farmhouses: clapboard siding (its weight counts the sheathing behind it) and asphalt shingles
+  furniture: { str: 3, dens: 0.35, role: 'small' },   // a room's furniture: nothing reaches it until the room is broken open (shutIn() in destruct.js)
   siding:    { str: 7, dens: 2.5, face: 'wall', role: 'wall' },
   shake:     { str: 0.5, dens: 0.4, face: 'roof', role: 'roof' },
   roofing:   { str: 2.2, dens: 0.77, face: 'roof', role: 'roof', loose: 0.12, looseStr: 0.2 },   // a segment of house, barn or cabin roof: sheathing boards and the shingles on them, one piece (loose: the share of them with rusted nails, that a dust devil can pull off, and their strength)
@@ -102,7 +103,8 @@ export const PIECES = {
 // Barns and farmhouses against something hurled at them: it knocks off the boards nearest to where it hits (`boards` for each point
 // of load, up to `most`; as many again of trim, glass and other bits), and the rest, frame and all, is only weakened: it takes
 // `share` of the load, those hits add up, and no one hit does more than `limit` of what it takes to break a piece.
-export const STURDY = { names: ['barn', 'farmhouse'], boards: 1, most: 20, share: 0.4, limit: 0.3 };
+// own: a building with numbers of its own. The motel is masonry: a hurled tractor chips a few pieces off and weakens the rest a little.
+export const STURDY = { names: ['barn', 'farmhouse', 'motel'], boards: 1, most: 20, share: 0.4, limit: 0.3, own: { motel: { boards: 0.6, most: 9, share: 0.15, limit: 0.12 } } };
 
 // Farmhouses, and barns with a wooden roof: the most planks one gives as it comes apart, and how many boards' worth of
 // them a segment of its roof counts for (at 3, a bit over half the planks come off the roof). cabinRoof: the planks a log
@@ -237,6 +239,8 @@ export const ANGERED = { lasts: 15, chase: 12 };
 export const HURT_FLASH = { per: 0.15, least: 0.3, fade: 0.7 };
 
 // The portrait shown the first time you meet each kind of enemy: seconds it stays up before it starts to fade.
+// How much of its usual growth a thing out of a motel room gives (there are 96 of them, and the motel itself is worth 26).
+export const ROOM_GAIN = 0.2;
 export const PORTRAIT = { hold: 5 };
 
 // ---------- TNT ----------

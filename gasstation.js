@@ -11,7 +11,7 @@ import { roadNear, ROAD_HALF } from './world.js';
 // Raised enamel lettering. Each word is a single piece so the letters stay
 // together when the wind pulls a sign off its brackets.
 import { SHAPES } from './destruct.js';
-import { RED, WINE, YELLOW, CREAM, PYLON, MEDAL, BOARD, NEON, CHAIN, BARS, DOORGLASS, KICK, FOOT, AWNINGS, gasShapes } from './gasart.js';
+import { RED, WINE, YELLOW, CREAM, PYLON, MEDAL, BOARD, NEON, CHAIN, BARS, DOORGLASS, KICK, FOOT, AWNINGS, BUCKET, gasShapes } from './gasart.js';
 // Hand-cut outlines for the enamel signs. The fascia has a slight forward slant.
 const GLYPHS = {
   A: ['0,0 2,8 4,8 6,0 4.38,0 4,1.75 2,1.75 1.62,0','2.28,3.16 3.72,3.16 3,6.5'],
@@ -56,7 +56,7 @@ function enamel(word) {
 }
 for (const word of ['BOLT','SERVICE']) {
   const geo = 'enamel'+word, g = enamel(word);
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(2.2),3));   // (lit up, so they read in the shade)
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(word === 'BOLT' ? 2.2 : 1.15),3));   // (BOLT is lit up, so it reads in the shade; SERVICE is the same yellow as the logo)
   SHAPES.push({geo,base:geo,fill:.42,make:()=>g});
 }
 SHAPES.push(...gasShapes(enamel));   // (the logo, the neon sign and the other one-piece parts)
@@ -176,7 +176,7 @@ export function gasStore(rng, decay = 0.4) {
   detail(WINE,2.39,2.96,2.59,3.76,.15,.23);
   for (let i=0;i<4;i++) {
     const y = 2.68 - .391*i;
-    add('door',i===1 ? YELLOW : i%2 ? 0xb5aa90 : 0xc4bca5,[2.39,y,2.5],[3.44,.38,.115],{name:'slat'+i,sup:i?['slat'+(i-1)]:['tie1']});
+    add('door',i===1 ? YELLOW : i%2 ? 0xb5aa90 : 0xc4bca5,[2.39,y,2.5],[3.44,.38,.115],{name:'slat'+i,grp:['shutter'],sup:i?['slat'+(i-1)]:['tie1']});
     const slat = {sup:['slat'+i]};
     detail(STEEL,2.39,y-.173,2.57,3.44,.034,.03,slat);
     for (const x of [1.19,1.99,2.79,3.59]) {
@@ -190,6 +190,7 @@ export function gasStore(rng, decay = 0.4) {
   add('crate',0xb02a1f,[3.48,.64,1.61],[.94,.88,.62],{name:'tools',sup:['base']});
   for (let i=0;i<4;i++) detail(0xaba18b,3.48,.42+i*.17,1.93,.77,.036,.042,{sup:['tools']});
   detail(YELLOW,3.48,1.10,1.61,1.02,.07,.68,{sup:['tools']});
+  add('furniture',0xffffff,[3.62,1.141+BUCKET[1]/2,1.5],BUCKET,{geo:'greaseBucket',rot:[0,-.35,0],loose:'greasebucket',gain:0,sup:['tools'],cov:['walls','roof','shutter']});   // the grease, out of sight until the garage is broken open
   for (const [x,hex,geo] of [[1.12,0x2b2c2e,'drumBlack'],[1.72,0xb02a1f,'drumRed']]) add('crate',hex,[x,.662,1.39],[.285,.844,.285],{geo,rot:[0,x*2,0],sup:['base']});
   // The display window: a sill, iron bars bolted across it, and the neon OPEN sign hanging on two chains behind the glass.
   detail(YELLOW,-2.9,.796,2.675,2.87,.084,.28);
@@ -246,7 +247,7 @@ export function gasStore(rng, decay = 0.4) {
 
 // ---------- The pump canopy ----------
 // A flat roof on two round steel posts standing on the pumps' concrete island: a beam across the posts, joists on it,
-// a deck, galvanised sheets, and a deep fascia all round painted the store's red with ivory stripes.
+// a deck, galvanised sheets, and a deep fascia all round painted the store's red with a yellow stripe.
 export const CANOPY = { island: [4.6, 0.15, 1.3], pumps: [-0.85, 0.85] };   // the island's size, where the pumps stand on it (x)
 export function gasCanopy(rng, decay = 0.4) {
   const out = [], add = (kind, hex, pos, size, o = {}) => out.push({ kind, hex, pos, size, ...o });
@@ -259,15 +260,15 @@ export function gasCanopy(rng, decay = 0.4) {
   add('panel', age(0x6e5a48, decay), [0, PT + 0.44, 0], [2 * HW, 0.08, 2 * HD], { name: 'deck', sup: ['joists'], n: [0, 1, 0] });
   const nS = Math.round((2 * HW) / 0.86), sw = (2 * HW) / nS;
   for (let i = 0; i < nS; i++) add('roofsheet', age(pick(SHEETS), decay * 0.5), [-HW + (i + 0.5) * sw, PT + 0.495, 0], [sw - 0.012, 0.03, 2 * HD], { sup: ['deck'], n: [0, 1, 0] });
-  // fascia: the front and back run past the ends, covering the sides' edges; an ivory stripe 4 mm off each face
-  const fy = PT + 0.37, fh = 0.41, fascia = age(RED, decay * 0.5), stripe = CREAM;
+  // fascia: the front and back run past the ends, covering the sides' edges; one yellow stripe wrapping round the middle, 4 mm off each face
+  const fy = PT + 0.37, fh = 0.41, fascia = age(RED, decay * 0.5), stripe = YELLOW;
   for (const sz of [-1, 1]) {
     add('trim', fascia, [0, fy, sz * (HD + 0.025)], [2 * HW + 0.1, fh, 0.05], { sup: ['deck'], n: [0, 0, sz] });
-    add('trim', stripe, [0, fy, sz * (HD + 0.05 + 0.004 + 0.006)], [2 * HW + 0.1, 0.08, 0.012], { sup: ['deck'], n: [0, 0, sz] });
+    add('trim', stripe, [0, fy, sz * (HD + 0.05 + 0.004 + 0.006)], [2 * HW + 0.132, 0.1, 0.012], { sup: ['deck'], n: [0, 0, sz] });
   }
   for (const sx of [-1, 1]) {
     add('trim', fascia, [sx * (HW + 0.025), fy, 0], [0.05, fh, 2 * HD], { sup: ['deck'], n: [sx, 0, 0] });
-    add('trim', stripe, [sx * (HW + 0.05 + 0.004 + 0.006), fy, 0], [0.012, 0.08, 2 * HD], { sup: ['deck'], n: [sx, 0, 0] });
+    add('trim', stripe, [sx * (HW + 0.05 + 0.004 + 0.006), fy, 0], [0.012, 0.1, 2 * HD + 0.106], { sup: ['deck'], n: [sx, 0, 0] });
   }
   for (const sx of [-1,1]) {
     const on = {sup:['post'+sx]}, x = sx*PX;
@@ -275,15 +276,12 @@ export function gasCanopy(rng, decay = 0.4) {
     for(const y of [.21,1.04,PT-.1]) add('rail',STEEL,[x,y,0],[.163,.09,.163],{geo:'cyl',...on});
     for(const sz of [-1,1]) {
       add('brace',YELLOW,[x,PT-.28,sz*.65],[.074,.08,1.56],{rot:[-sz*.683,0,0],...on});
-      add('trim',CREAM,[0,fy+.125,sz*(HD+.058)],[HW*2+.1,.036,.019],{sup:['deck']});
-      add('trim',CREAM,[sx*(HW+.058),fy+.125,0],[.019,.036,HD*2],{sup:['deck']});
     }
     add('trim',YELLOW,[x*.49,PT+.175,0],[.353,.262,1.39],{sup:['deck']});
     add('trim',0xffe4a6,[x*.49,PT+.021,0],[.297,.062,1.285],{sup:['deck']});
   }
   for (const s of [-1,1]) {
     add('trim',0xb39251,[0,.092,s*.651],[iw,.074,.016],{sup:['island']});
-    add('trim',WINE,[0,fy-.133,s*(HD+.06)],[2*HW+.13,.071,.043],{sup:['deck']});
     add('trim',WINE,[s*(HW+.06),fy-.133,0],[.043,.071,2*HD+.13],{sup:['deck']});
   }
   add('rail',YELLOW,[0,.596,0],[.37,.889,.39],{sup:['island']});
@@ -301,7 +299,7 @@ export function gasSign(rng, decay = .4) {
   const support = {sup:['pole']};
   for (const y of [.42,.65,3.68,4.79]) add('rail',WINE,[0,y,0],[.19,.138,.19],{geo:'cyl',...support});
   add('sheet',CREAM,[0,6.18,0],MEDAL,{geo:'signDisc',name:'disc',...support});
-  add('sheet',YELLOW,[0,4.19,0],BOARD,{geo:'gasBoard',...support});
+  add('sheet',CREAM,[0,4.19,0],BOARD,{geo:'gasBoard',...support});
   return out;
 }
 

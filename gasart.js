@@ -4,6 +4,7 @@
 // They're drawn in metres round their own middle, then scaled into a unit box, as destruct.js draws its pieces.
 import * as THREE from 'three';
 import { Builder, tube } from './models.js';
+import { turned, lines } from './motel.js';
 
 export const RED = 0xa8443a, WINE = 0x74302b, YELLOW = 0xf0b414, AMBER = 0xb67c0c, CREAM = 0xc8bda4, IVORY = 0xf4ead2;
 const STEEL = 0x625c50;
@@ -98,13 +99,13 @@ function medal() {
   return fit(b, MEDAL, CREAM);
 }
 function board(letters) {
-  const b = new Builder(), P = letters.attributes.position, t = tone(RED);
-  box(b, YELLOW, [0, 0, 0], [2.02, .692, .314]);
+  const b = new Builder(), P = letters.attributes.position, t = DUSTY;
+  box(b, RED, [0, 0, 0], [2.02, .692, .314]);
   for (const s of [1, -1]) {
-    for (const y of [-.29, .29]) box(b, RED, [0, y, s * .16], [1.9, .028, .014]);
+    for (const y of [-.29, .29]) box(b, YELLOW, [0, y, s * .16], [1.9, .028, .014]);
     for (let i = 0; i < P.count; i += 3) b.tri(...[0, 1, 2].map((j) => V(s * P.getX(i + j) * 1.3, P.getY(i + j) * .43, s * (P.getZ(i + j) * .092 + .197))), t);
   }
-  return fit(b, BOARD, YELLOW);
+  return fit(b, BOARD, CREAM);
 }
 
 // ---- the OPEN sign: red neon letters in an yellow neon border on a black board, and the chain it hangs by ----
@@ -276,6 +277,22 @@ function footing() {
   return fit(b, FOOT, 0x8a8478, [0, .15, 0]);
 }
 
+// ---- the bucket of heavy-duty grease on the mechanic's toolbox: a dented yellow pail, GREASE round it in black, the lid off and the stuff heaped up and smeared down the side. Its foot at y 0 ----
+export const BUCKET = [.38, .39, .38];
+export function greaseBucketGeometry() {
+  const b = new Builder(), n = 14, paint = tone(YELLOW), steel = tone(0x8f8d86), black = tone(0x1d1b1a), R = (y) => .13 + .03 * y / .34;
+  turned(b, [[0, 0], [.13, 0], [.132, .012], [R(.09), .09], [R(.105), .105], [R(.25), .25], [R(.265), .265], [R(.33), .33], [.172, .333], [.172, .35], [.155, .35], [.15, .322]], n, (i, j) => (j < 3 || j > 7 ? steel : j === 4 || j === 6 ? black : j === 5 ? tone(IVORY, .95) : paint).map((v) => v * (.88 + .2 * hash(i, j))));
+  turned(b, [[.152, .322], [.11, .345], [.06, .35], [.035, .378], [0, .388]].map(([r, y]) => [r, y]), 11, (i, j) => tone(0x5a3a1c, .75 + .7 * hash(i * 3 + j, 9)));   // the grease
+  const on = (x, y, d) => { const r = R(y) + d; return V(r * Math.sin(x / .15), y, r * Math.cos(x / .15)); };
+  for (const s of lines('GREASE', -.115, .14, .23, .075)) for (let i = 1; i < s.length; i++) {
+    const [x, y] = s[i - 1], [u, v] = s[i], l = Math.hypot(u - x, v - y) || 1, dx = (v - y) / l * .007, dy = (u - x) / l * .007;
+    b.quad(on(x - dx, y + dy, .006), on(x + dx, y - dy, .006), on(u + dx, v - dy, .006), on(u - dx, v + dy, .006), black, V(Math.sin((x + u) / .3), 0, Math.cos((x + u) / .3)));
+  }
+  for (const [x, y0, w] of [[.27, .12, .02], [.31, .2, .014], [-.3, .23, .016]]) b.quad(on(x - w, .33, .005), on(x + w, .33, .005), on(x + w * .6, y0, .005), on(x - w * .6, y0, .005), tone(0x4a2e16), V(Math.sin(x / .15), 0, Math.cos(x / .15)));
+  tube(b, Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI; return V(.178 * Math.cos(a), .305 - .075 * Math.sin(a), -.18 * Math.sin(a) - .004); }), { sides: 4, radius: () => .005, tone: () => steel, capTone: steel });   // the handle, hanging down behind
+  return b.geometry();
+}
+
 // every shape, for destruct.js's list. letters(word): the enamel lettering (gasstation.js); clear: drawn as see-through glass
 export const AWNINGS = 3;
 export function gasShapes(letters) {
@@ -283,6 +300,7 @@ export function gasShapes(letters) {
     ['roundBadge', () => { const b = new Builder(); badge(b, .5, 0, 0, -.5, .5, { n: 20, raise: .4 }); return b.geometry(); }, .7],
     ['signPylon', () => pylon(letters), .55], ['signDisc', medal, .31], ['gasBoard', () => board(letters('GAS')), .66], ['neonOpen', neon, .5], ['gasChain', chain, .2], ['windowBars', bars, .06], ['doorGlass', doorGlass, .5], ['kickPlate', kickPlate, .7],
     ['drumBlack', () => drum(0x2b2c2e, 0), .75, { round: true }], ['drumRed', () => drum(0xb02a1f, 3), .75, { round: true }], ['rustPost', rustPost, .785, { round: true }], ['brokenFoot', footing, .9],
+    ['greaseBucket', () => { const g = greaseBucketGeometry(); return g.translate(0, -BUCKET[1] / 2, 0).scale(...BUCKET.map((v) => 1 / v)); }, .6, { indoors: true }],
     ['clearPane', () => new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), 1, { clear: true }],
     ...Array.from({ length: AWNINGS }, (_, i) => ['awningTop' + i, () => canvas('top', i), 1]), ...Array.from({ length: AWNINGS }, (_, i) => ['awningEdge' + i, () => canvas('edge', i), 1]),
   ];

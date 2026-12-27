@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { createDestruction, placeDefs, wedgeGeometry, triGeometry, SHAPES, shapeIndex, TUNE_DEFAULTS as D_TUNE } from './destruct.js';
 import * as STRUCT0 from './structures.js';
 import * as GAS from './gasstation.js';
+import { greaseBucketGeometry } from './gasart.js';
 import * as FENCE from './woodfence.js';
 import * as MOTEL from './motel.js';
 import * as DINER from './diner.js';
 import * as LODGE from './lodge.js';
 const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge };   // (the gas station and the motel have files of their own)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, TNT, POND_SPEED } from './config.js';
+import { ROOM_GAIN, PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, TNT, POND_SPEED } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -1407,7 +1408,7 @@ function salvage(id,variant){
     box(red,-.195,.881,0,.029,.104,.437,0,0,-.25);
   }
   if(id==='tv'){
-    const veneer=pick([0x71513b,0x554438]);
+    const V=[0x71513b,0x554438],veneer=variant===undefined?pick(V):V[variant];
     feet(.315,.183,.102);
     pad(veneer,0,.379,0,.86,.584,.494,.039);
     pad(dark,-.07,.38,-.27,.586,.413,.21,.09);
@@ -1448,7 +1449,7 @@ function salvage(id,variant){
     pad(0x9e8058,-.582,.643,.1,.403,.379,.159,.072,-.38,.28,.17);
   }
   if(id==='bed'){
-    const quilt=pick([0x697986,0x915d49,0x717556]);
+    const Q=[0x697986,0x915d49,0x717556],quilt=variant===undefined?pick(Q):Q[variant];
     for(const s of [-1,1]){
       box(walnut,s*.68,.278,0,.08,.213,2.08);
       for(const t of [-1,1]){
@@ -3001,9 +3002,16 @@ const TYPES = {
   cinderblock: { req: 0, gain: 0.8, r: 0.3, noSpawn: true, build: () => [P(shape('cinder', cinderGeometry), pick([0x8a8680, 0x7e7a74, 0x948f86]), 0, 0, 0, 1, 1, 1)] },
   // salvaged from barns as their boards tear loose (never placed on the map)
   plank: { req: 0, gain: 0.5, r: 0.3, noSpawn: true, build: () => [P('box', pick(WOOD), 0, 0, 0, 1.0, 0.06, 0.18), P('box', 0x3e342e, 0.36, 0.033, 0, 0.04, 0.015, 0.04)] },
-  tv: { req: 0, gain: 1, r: 0.5, noSpawn: true, build: ()=>salvage('tv') },
+  tv: { req: 0, gain: 1, r: 0.5, noSpawn: true, build: ({variant}={})=>salvage('tv',variant) },
   sofa: { req: 0, gain: 2, r: 1.1, large: true, noSpawn: true, build: ()=>salvage('sofa') },
-  bed: { req: 0, gain: 2.5, r: 1.2, noSpawn: true, build: ()=>salvage('bed') },
+  bed: { req: 0, gain: 2.5, r: 1.2, noSpawn: true, build: ({variant}={})=>salvage('bed',variant) },
+  armchair: { req: 0, gain: 1.5, r: 0.7, noSpawn: true, build: ({ variant } = {}) => { const k = variant ?? Math.floor(Math.random() * 2); return [P(shape('armchair' + k, () => MOTEL.armchairGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  nightstand: { req: 0, gain: 0.8, r: 0.4, noSpawn: true, build: ({ variant } = {}) => { const k = variant ?? Math.floor(Math.random() * 2); return [P(shape('nightstand' + k, () => MOTEL.nightstandGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  roundtable: { req: 0, gain: 1.2, r: 0.5, noSpawn: true, build: () => [P(shape('roundtable', MOTEL.roundTableGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  woodchair: { req: 0, gain: 0.8, r: 0.4, noSpawn: true, build: () => [P(shape('woodchair', MOTEL.woodChairGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  greasebucket: { req: 0, gain: 1, r: 0.35, noSpawn: true, build: () => [P(shape('greasebucket', greaseBucketGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  dresser: { req: 0, gain: 2, r: 0.8, large: true, noSpawn: true, build: ({ variant } = {}) => { const k = variant ?? Math.floor(Math.random() * 2); return [P(shape('dresser' + k, () => MOTEL.dresserGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
+  painting: { req: 0, gain: 0.5, r: 0.5, noSpawn: true, build: ({ variant } = {}) => { const k = variant ?? Math.floor(Math.random() * MOTEL.PAINTINGS); return [P(shape('painting' + k, () => MOTEL.paintingGeometry(k)), 0xffffff, 0, 0, 0, 1, 1, 1)]; } },
   fridge: { req: 0, gain: 2.5, r: 0.6, large: true, noSpawn: true, build: ()=>salvage('fridge') },
   microwave: { req: 0, gain: 0.6, r: 0.35, noSpawn: true, build: ()=>salvage('microwave') },
   // an old gas pump, front +z (the gas station's, placed from its own numbers): a rounded cabinet on a plinth, a head
@@ -4645,6 +4653,9 @@ function highwayTruck({variant=0}={}) {
 }
 
 // Barns and fences are destructible structures (destruct.js, structures.js): built from pieces that tear off one by one.
+// the motel rooms' furniture, handed over as shapes before anything is built (furnish() in motel.js)
+MOTEL.furnish(Object.fromEntries([['bed', 3], ['tv', 2], ['armchair', 2], ['nightstand', 2], ['dresser', 2], ['roundtable', 1], ['woodchair', 1], ['painting', MOTEL.PAINTINGS]].map(([type, n]) => [type, Array.from({ length: n }, (_, variant) => bake(TYPES[type].build({ variant })))])));
+for (const s of SHAPES) if (!BASE[s.base]) BASE[s.base] = s.make();
 const D = createDestruction({
   scene, CELL,
   pos: () => st.p, vel: () => st.v, level: () => st.vis, H: () => H, W: () => W, funnelR: (h) => funnelR(h), axisAt,
@@ -4656,7 +4667,10 @@ const D = createDestruction({
   // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
   // (by a throw) they land on the ground by the building, to be picked up by going there
   salvage: (type, at, S, extra) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 ? toss(type, at) : gather(type, at, undefined, extra ? 0 : undefined)),   // (extra: no growth from it)
-  loose: (type, at) => (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 || (TYPES[type].large && bigAboard() >= bigMax()) ? toss(type, at) : gather(type, at)),   // hay bales from inside a barn, scrap off its metal roof
+  loose: (name, at) => {   // (name: a type, or type:look)
+    const [type, look] = name.split(':'), variant = look && +look, gain = TYPES[type].gain * (look ? ROOM_GAIN : 1);
+    if (Math.hypot(at.x - st.p.x, at.z - st.p.z) > W * 1.3 + 6 || (TYPES[type].large && bigAboard() >= bigMax())) toss(type, at, variant, gain); else gather(type, at, TYPES[type].build({ variant }), gain);
+  },   // hay bales from inside a barn, scrap off its metal roof
   shake: (a) => { st.shake = Math.max(st.shake, a); },
   impact: (pos, res) => showImpact(pos, res.hit, res.n),
   tooBig: () => {},   // (nothing is said about things too heavy to lift)
@@ -7772,7 +7786,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   semi: 'Semi truck', tractor: 'Rusty Tractor', mobilehome: 'Mobile Home', watertower: 'Water Tower', silo: 'Grain Silo', plank: 'Wood Plank',
   windmill: 'Windmill', derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
-  tv: 'Television', sofa: 'Sofa', bed: 'Bed', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
+  tv: 'Television', sofa: 'Sofa', bed: 'Bed', armchair: 'Armchair', nightstand: 'Bedside Table', dresser: 'Dresser', roundtable: 'Round Table', woodchair: 'Wooden Chair', painting: 'Painting', greasebucket: 'Heavy-Duty Grease', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
   roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', sasquatch: 'Sasquatch', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
@@ -8134,7 +8148,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   post: '#8a7862', hay: '#c9a64e', trough: '#8c4a2a', deadtree: '#6e6258', barn: '#8a7866', farmhouse: '#b4aa98',
   semi: '#56616a', tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', lilypad: '#6a7240', cattail: '#5a3a24', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
-  tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
+  tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', armchair: '#a8823a', nightstand: '#7a5434', dresser: '#7a5434', roundtable: '#8a6240', woodchair: '#9a6e42', painting: '#b08a3c', greasebucket: '#e0a814', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', sasquatch: '#6a3720', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
@@ -8319,15 +8333,15 @@ const stormGif = stormClip($('compStorm'), () => [
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
-  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench', 'picnictable', 'lawnchair']],
-  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending', 'dumpster', ...Object.keys(DINER.LETTERS),
+  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench', 'picnictable', 'lawnchair', 'nightstand', 'dresser', 'roundtable', 'woodchair', 'painting']],
+  ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending', 'dumpster', 'greasebucket', ...Object.keys(DINER.LETTERS),
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'stormchaser', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
   ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'sasquatch', 'meat', 'grain']],
   ['Stone', ['boulder', 'fieldstone', 'cinderblock', 'parkstone', 'coal']],
-  ['Junk', ['debris', 'sofa', 'bed']],
+  ['Junk', ['debris', 'sofa', 'bed', 'armchair']],
 ];
 const MAT_OF = new Map(MAKEUP.flatMap(([cat, types]) => types.map((t) => [t, cat])));
 function updateInventory() {
@@ -8763,14 +8777,14 @@ function breakOpen(o) {
 // Once down it's an ordinary thing on the ground for the storm to collect.
 const tossed = [];
 // one thing thrown out of a wreck at `c`: it flies off and lands scattered on the ground, there to be picked up
-function toss(type, c) {
-  const T = TYPES[type], parts = T.build({});
+function toss(type, c, variant, gain = TYPES[type].gain) {
+  const T = TYPES[type], parts = T.build({ variant });
   const m = new THREE.Mesh(bake(parts), objMat);
   m.castShadow = m.receiveShadow = true;
   const a = rand() * Math.PI * 2, out = rr(3, 7);
   m.position.set(c.x + Math.cos(a) * 1.5, Math.max(1.2, (c.y || 0) + 0.5), c.z + Math.sin(a) * 1.5);
   m.rotation.set(rr(-1, 1), rand() * Math.PI * 2, rr(-1, 1));
-  m.userData = { type, parts, req: T.req, gain: T.gain, r: T.r, large: !!T.large, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
+  m.userData = { type, parts, req: T.req, gain, r: T.r, large: !!T.large, rx: 0, rz: 0, roll: 0, ph: rand() * 6,
     fly: new THREE.Vector3(Math.cos(a) * out, rr(4, 7), Math.sin(a) * out), spin: new THREE.Vector3(rr(-5, 5), rr(-5, 5), rr(-5, 5)) };
   scene.add(m);
   tossed.push(m);

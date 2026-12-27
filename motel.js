@@ -89,7 +89,7 @@ function neon(b, pts, r, c, z) {
   pts.slice(1).forEach((p, i) => { run.push(p); const n = pts[i + 2]; if (!n || (p[0] - pts[i][0]) * (n[0] - p[0]) + (p[1] - pts[i][1]) * (n[1] - p[1]) < .02 * Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]) * Math.hypot(n[0] - p[0], n[1] - p[1])) { glow(b, run, r, c, z); run = [p]; } });
 }
 
-export { V, tone, blend, hash, cloud, step, soft, box, flat, slab, rect, circle, piece, lines, paint, glow, neon, curve, add as addShape };   // (diner.js draws with these too)
+export { turned, V, tone, blend, hash, cloud, step, soft, box, flat, slab, rect, circle, piece, lines, paint, glow, neon, curve, add as addShape };   // (diner.js draws with these too)
 
 // ---------- The building's measurements ----------
 const BAY = 4.8, BAYS = 6, X0 = -17.6, X1 = X0 + BAY * BAYS, XE = X1 + 6.4;   // the rooms from X0 to X1, the office on to XE
@@ -328,28 +328,28 @@ export function motel(rng, decay = .4) {
     const mid = (y0 + y1) / 2, H = y1 - y0, on = (i) => (s ? [i ? 'floor' + (i - 1) : 'floor0', i < BAYS ? 'floor' + i : 'floor' + (BAYS - 1)] : ['slab']);
     for (let i = 0; i <= BAYS; i++) {
       for (const [f, z] of [['f', ZF - .17], ['b', ZB + .17]]) add('post', 0x7a6552, [X(i), mid, z], [.13, H, .13], { name: 'p' + f + s + i, sup: on(i), cov: ['walls' + s] });
-      if (i && i < BAYS) add('siding', shade(0xc9b79c, .94 + rng() * .1), [X(i), mid, (ZF + ZB) / 2], [.1, H, ZF - ZB - .5], { sup: ['pf' + s + i, 'pb' + s + i], need: 1, cov: ['walls' + s], str: 9 });   // the wall between two rooms
+      if (i && i < BAYS) add('siding', shade(0xc9b79c, .94 + rng() * .1), [X(i), mid, (ZF + ZB) / 2], [.1, H, ZF - ZB - .5], { sup: ['pf' + s + i, 'pb' + s + i], need: 1, cov: ['walls' + s], str: 9, name: 'party' + s + i });   // the wall between two rooms
     }
     // the front: each bay a window with its cooler, a door, and wall round them, turned about in every other bay so that doors come in pairs
     for (let i = 0; i < BAYS; i++) {
-      const flip = i % 2, at = (u) => X0 + i * BAY + (flip ? BAY - u : u), hold = { sup: ['pf' + s + i, 'pf' + s + (i + 1)], ...front }, wall = { ...hold, grp: ['walls' + s] };
+      const flip = i % 2, at = (u) => X0 + i * BAY + (flip ? BAY - u : u), hold = { sup: ['pf' + s + i, 'pf' + s + (i + 1)], ...front }, wall = { ...hold, grp: ['walls' + s, 'room' + s + i] }, gap = { ...hold, grp: ['room' + s + i] };
       const bit = (geo, u0, u1, v0, v1, o = {}) => add('siding', pink(), [at((u0 + u1) / 2), y0 + (v0 + v1) / 2, ZF], [u1 - u0, v1 - v0, T], { geo: geo + Math.floor(rng() * 2), ...wall, ...o });
       bit('moteltop', 0, BAY, HEAD, H);
       bit('motellow', 0, WIN[0], 0, HEAD); bit('motellow', WIN[1], DOOR[0], 0, HEAD); bit('motellow', DOOR[1], BAY, 0, HEAD);
       bit('motellow', WIN[0], WIN[1], 0, SILL, { name: `under${s}${i}` });
       const w = WINDOWS[0], k = s === 1 && i === 4 ? 3 : Math.floor(rng() * 2.99);   // (one lamp on, upstairs)
-      add('glass', 0xffffff, [at((WIN[0] + WIN[1]) / 2), y0 + (SILL + HEAD) / 2, ZF + w.at[2]], w.size, { geo: 'motelWindow' + k, ...hold });
-      add('door', teal(), [at((DOOR[0] + DOOR[1]) / 2), y0 + HEAD / 2, ZF + DOORS.at[2]], DOORS.size, { geo: 'motelDoor', ...hold });
+      add('glass', 0xffffff, [at((WIN[0] + WIN[1]) / 2), y0 + (SILL + HEAD) / 2, ZF + w.at[2]], w.size, { geo: 'motelWindow' + k, ...gap });
+      add('door', teal(), [at((DOOR[0] + DOOR[1]) / 2), y0 + HEAD / 2, ZF + DOORS.at[2]], DOORS.size, { geo: 'motelDoor', ...gap });
       add('vent', shade(0xffffff, .9 + rng() * .12), [at(1.45) + COOLER.at[0], y0 + .5 + COOLER.at[1], ZF + T / 2 + .145 + COOLER.at[2]], COOLER.size, { geo: 'motelCooler', sup: [`under${s}${i}`], ...front });
       // the back: two panels a bay, each room's small bathroom window high up in one of them
-      for (const h of [0, 1]) add('siding', pink(), [X0 + (i + .25 + h / 2) * BAY, mid, ZB], [BAY / 2, H, T], { geo: (s ? 'moteltop' : 'motellow') + (i + h) % 2, rot: back, sup: ['pb' + s + i, 'pb' + s + (i + 1)], n: [0, 0, -1], grp: ['walls' + s], name: h ? '' : `rear${s}${i}` });
+      for (const h of [0, 1]) add('siding', pink(), [X0 + (i + .25 + h / 2) * BAY, mid, ZB], [BAY / 2, H, T], { geo: (s ? 'moteltop' : 'motellow') + (i + h) % 2, rot: back, sup: ['pb' + s + i, 'pb' + s + (i + 1)], n: [0, 0, -1], grp: ['walls' + s, 'room' + s + i], name: h ? '' : `rear${s}${i}` });
       add('glass', 0x9aa8a0, [X0 + (i + .25) * BAY, y0 + 1.75, ZB - T / 2 - .012], [.62, .46, .03], { sup: [`rear${s}${i}`], n: [0, 0, -1] });
       for (const q of [-1, 1]) add('trim', shade(CREAM, .85), [X0 + (i + .25) * BAY, y0 + 1.75 + q * .25, ZB - T / 2 - .022], [.74, .06, .05], { sup: [`rear${s}${i}`], n: [0, 0, -1] });
     }
     // the end walls
     for (const [e, x, r] of [[0, X0 + T / 2, -1], [BAYS, X1 - T / 2, 1]]) for (const h of [0, 1]) {
       const a = ZB + T / 2, L = (ZF - ZB - T) / 2;
-      add('siding', pink(), [x, mid, a + (h + .5) * L], [L, H, T], { geo: (s ? 'moteltop' : 'motellow') + h, rot: [0, r * Math.PI / 2, 0], sup: ['pf' + s + e, 'pb' + s + e], n: [r, 0, 0], grp: ['walls' + s], name: `end${s}${e}${h}` });
+      add('siding', pink(), [x, mid, a + (h + .5) * L], [L, H, T], { geo: (s ? 'moteltop' : 'motellow') + h, rot: [0, r * Math.PI / 2, 0], sup: ['pf' + s + e, 'pb' + s + e], n: [r, 0, 0], grp: ['walls' + s, 'room' + s + (e && BAYS - 1)], name: `end${s}${e}${h}` });
     }
   }
 
@@ -403,7 +403,7 @@ export function motel(rng, decay = .4) {
     const a = X0 + i * BAY - (i ? 0 : OL), b = X0 + (i + 1) * BAY + (i === BAYS - 1 ? OV : 0), x = (a + b) / 2, Z = .1;
     for (const [f, z0, z1] of [['f', Z, RF], ['b', RB, Z]]) {
       const hold = { sup: ['p' + f + '1' + i, 'p' + f + '1' + (i + 1)], need: 1 };
-      add('panel', shade(0xffffff, .94 + rng() * .1), [x, ry, (z0 + z1) / 2], [b - a, .18, z1 - z0], { geo: 'motelRoof' + (i + (f === 'f')) % 2, name: 'roof' + f + i, n: [0, 1, 0], ...hold });
+      add('panel', shade(0xffffff, .94 + rng() * .1), [x, ry, (z0 + z1) / 2], [b - a, .18, z1 - z0], { geo: 'motelRoof' + (i + (f === 'f')) % 2, name: 'roof' + f + i, grp: ['roofs' + i], n: [0, 1, 0], ...hold });
       const s = f === 'f' ? 1 : -1, z = f === 'f' ? RF : RB;
       add('trim', shade(old(CREAM), .96 + rng() * .06), [x, ROOF + .11, z + s * .03], [b - a, .36, .06], { name: 'band' + f + i, sup: ['roof' + f + i], n: [0, 0, s] });
       if (s > 0) add('trim', teal(), [x, ROOF + .02, z + .067], [b - a, .09, .02], { sup: ['bandf' + i], ...front });
@@ -445,6 +445,15 @@ export function motel(rng, decay = .4) {
     add('rib', teal(), [(a[0] + b[0]) / 2 + s * .03, (a[1] + b[1]) / 2, 4.72], [.04, l, .04], { geo: 'cyl', rot: [0, 0, -Math.atan2(b[0] - a[0], b[1] - a[1])], sup: ['fold' + (s < 0 ? k - 1 : k)] });
   }
   add('siding', 0xffffff, [XE - .1, .14 + SCREEN[1] / 2, ZF + T / 2 + .02 + SCREEN[0] / 2], SCREEN, { geo: 'motelScreen', rot: [0, Math.PI / 2, 0], sup: ['slab'], n: [1, 0, 0] });
+  // What's in the rooms: the bed's head and a painting on one side wall, the television on a dresser across from it, a table and chair, an armchair. A room is open once some of what's round it has gone.
+  for (const [s, [y0]] of LEVELS.entries()) for (let i = 0; i < BAYS; i++) for (const [n, [type, u, z, face, up = 0, by]] of ROOM.entries()) {
+    const looks = FURNITURE[type]?.length, look = type === 'painting' ? Math.floor(rng() * PAINTINGS) : (i * 5 + s * 2 + n) % (looks || 1), F = FURNITURE[type]?.[look];
+    if (!F) continue;
+    const flip = i % 2 ? -1 : 1, turn = face * flip * Math.PI / 2, side = i + (i % 2), end = side % BAYS === 0, v = by === 'wall' && end ? u + .09 : u;   // (side: which wall the bed is against; the end walls stand further in)
+    const x = X0 + i * BAY + (flip > 0 ? v : BAY - v), ox = F.at.x * Math.cos(turn) + F.at.z * Math.sin(turn), oz = F.at.z * Math.cos(turn) - F.at.x * Math.sin(turn);
+    const sup = by === 'wall' ? end ? `end${s}${side}0` : `party${s}${side}` : by ? by + s + i : s ? 'floor' + i : 'slab';
+    add('furniture', 0xffffff, [x + ox, y0 + .006 + up + F.at.y, z + oz], F.size, { geo: F.name, rot: [0, turn, 0], name: type + s + i, loose: type + ':' + look, gain: 0, sup: [sup], cov: ['room' + s + i, s ? 'roofs' + i : 'floor' + i] });
+  }
   return out;
 }
 
@@ -601,6 +610,148 @@ export function parkStoneGeometry() {   // a concrete wheel stop: sloped sides, 
   b.quad(at(0, 0), at(n, 0), at(n, 5), at(0, 5), dark, V(0, -1, 0));
   return b.geometry();
 }
+
+// ---------- What's in the rooms ----------
+// An armchair in worn mustard cord: one padded shell, wings and arms rolled forward, a loose cushion sagging in the middle, splayed wooden legs. Front +z.
+function cushion(b, [x, y, z], [w, h, d], c, { r = .05, lean = 0, dip = 0 } = {}) {   // a block with its edges rounded over; lean: back at the top; dip: how far its middle sinks
+  const m = dip ? [-1, -.5, 0, .5, 1] : [-1, -.5, .5, 1], n = m.length - 1, P = (u, v, s) => {
+    const e = (q) => (Math.abs(q) > .99 ? 1 : 0), cut = [0, 0, .42, .62][e(u) + e(v) + e(s)];
+    const on = (q, half) => { const k = Math.min(r, half * .6); return e(q) ? q * (half - cut * k) : Math.sign(q) * (half - k); }, yy = on(v, h / 2) - (v > .99 ? dip * (1 - u * u) * (1 - s * s) : 0);
+    return V(x + on(u, w / 2), y + yy, z + on(s, d / 2) - lean * (yy + h / 2));
+  };
+  const f = (i, j, at, out, k) => b.quad(at(m[i], m[j]), at(m[i + 1], m[j]), at(m[i + 1], m[j + 1]), at(m[i], m[j + 1]), c.map((v) => v * k * (.94 + .12 * hash(i * 5 + j + x * 9, y * 7 + k))), out);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (const s of [-1, 1]) {
+    f(i, j, (p, q) => P(p, q, s), V(0, 0, s), s > 0 ? 1 : .8); f(i, j, (p, q) => P(s, p, q), V(s, 0, 0), .86); f(i, j, (p, q) => P(p, s, q), V(0, s, 0), s > 0 ? 1.1 : .55);
+  }
+}
+const CLOTH = [0xa8823a, 0x7d8a63];   // mustard, or sage
+export function armchairGeometry(k = 0) {
+  const b = new Builder(), c = tone(CLOTH[k]), worn = blend(c, tone(0xcdbb92), .4), wood = tone(0x5a3d28);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) tube(b, [V(s * .33, 0, t * .31 - .02), V(s * .28, .19, t * .26 - .02)], { sides: 6, radius: (q) => .016 + .012 * q, tone: () => wood, capTone: wood });
+  cushion(b, [0, .27, 0], [.66, .19, .7], c.map((v) => v * .8), { r: .04 });
+  cushion(b, [0, .66, -.27], [.66, .66, .17], c, { r: .08, lean: .16 });
+  for (const s of [-1, 1]) {
+    cushion(b, [s * .385, .4, .03], [.13, .42, .74], c, { r: .06 });
+    cushion(b, [s * .392, .635, .04], [.17, .075, .76], worn, { r: .06 });          // the arms' tops, rubbed pale
+    cushion(b, [s * .345, .86, -.25], [.09, .3, .2], c, { r: .06, lean: .16 });     // the wings
+  }
+  cushion(b, [0, .425, .06], [.6, .13, .6], worn, { r: .06, dip: .035 });
+  for (const [x, y] of [[-.14, .72], [.14, .72], [0, .84]]) box(b, c.map((v) => v * .5), [x, y, -.183 - .16 * (y - .33)], [.026, .026, .014]);   // buttons
+  return b.geometry();
+}
+// a turned shape: P is its outline [radius, height] from the bottom up, n its sides
+function turned(b, P, n, col, x = 0, z = 0) {
+  for (let j = 1; j < P.length; j++) for (let i = 0; i < n; i++) {
+    const at = (q, a) => V(x + P[q][0] * Math.cos(a / n * TAU), P[q][1], z + P[q][0] * Math.sin(a / n * TAU)), m = (i + .5) / n * TAU, up = P[j][1] - P[j - 1][1] || .001;
+    b.quad(at(j - 1, i), at(j - 1, i + 1), at(j, i + 1), at(j, i), col(i, j), V(Math.cos(m) * up, P[j - 1][0] - P[j][0], Math.sin(m) * up));
+  }
+}
+// A bedside table: a veneered box on tapered legs, a drawer with a brass pull over an open shelf, and a lamp with a pleated shade. Front +z.
+export function nightstandGeometry(k = 0) {
+  const b = new Builder(), wood = tone([0x7a5434, 0x8c6a44][k]), dark = wood.map((v) => v * .45), brass = tone(0xb08c48);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) tube(b, [V(s * .2, 0, t * .15), V(s * .185, .17, t * .135)], { sides: 5, radius: (q) => .012 + .009 * q, tone: () => dark, capTone: dark });
+  for (const s of [-1, 1]) box(b, wood.map((v) => v * .85), [s * .218, .35, 0], [.024, .36, .37]);
+  box(b, wood.map((v) => v * 1.12), [0, .543, 0], [.5, .026, .41]); box(b, wood.map((v) => v * .8), [0, .183, 0], [.412, .024, .366]);
+  box(b, dark, [0, .3625, -.17], [.412, .335, .02]); box(b, dark, [0, .36, -.01], [.412, .016, .3]);
+  box(b, wood, [0, .449, .168], [.4, .146, .026]); box(b, brass, [0, .45, .191], [.1, .02, .02]);
+  box(b, tone(0x6b2f2a), [.04, .213, .03], [.15, .036, .21]);                         // the book in every motel's bedside table
+  // the lamp
+  const lathe = (P, n, col) => turned(b, P, n, col, -.09, -.03);
+  const glaze = tone([0x4f7f78, 0xa85a3c][k]), shadeC = tone(0xe2cf9e);
+  lathe([[0, .557], [.055, .557], [.07, .6], [.075, .64], [.05, .7], [.018, .735], [.014, .79], [0, .79]], 9, (i, j) => (j < 2 || j > 5 ? brass : glaze.map((v) => v * (.9 + .2 * hash(i, j)))));
+  lathe([[0, .775], [.13, .77], [.085, .955], [0, .95]], 14, (i, j) => shadeC.map((v) => v * (j === 1 ? 1.5 : j === 3 ? 1.2 : i % 2 ? 1.12 : .9)));
+  return b.geometry();
+}
+// A dresser: six drawers in two columns with brass pulls, a scuffed top, short tapered legs. Wide enough for a television. Front +z.
+export function dresserGeometry(k = 0) {
+  const b = new Builder(), wood = tone([0x7a5434, 0x8c6a44][k]), dark = wood.map((v) => v * .4), brass = tone(0xb08c48), W = 1.3, D = .6, Y = .74;
+  for (const s of [-1, 1]) for (const t of [-1, 1]) tube(b, [V(s * .57, 0, t * .235), V(s * .54, .13, t * .215)], { sides: 6, radius: (q) => .017 + .013 * q, tone: () => dark, capTone: dark });
+  box(b, dark, [0, .423, -.016], [W - .06, .576, D - .064]);
+  for (const s of [-1, 1]) box(b, wood.map((v) => v * .85), [s * (W / 2 - .014), .423, -.004], [.028, .594, D - .024]);
+  box(b, wood.map((v) => v * 1.12), [0, Y - .01, 0], [W, .034, D]);
+  for (const s of [-1, 1]) for (let j = 0; j < 3; j++) {
+    const x = s * .308, y = .225 + j * .189;
+    box(b, wood.map((v) => v * (.92 + .16 * hash(j + s, 12 + k))), [x, y, .27], [.592, .175, .03], '-z');
+    for (const q of j || s < 0 || k ? [-1, 1] : [1]) box(b, brass, [x + q * .15, y + .01, .294], [.075, .016, .018], '-z');   // (one's lost a pull)
+  }
+  flat2(b, [[-.5, -.2], [-.36, -.22], [-.33, -.1], [-.47, -.07]], Y + .0105, wood.map((v) => v * 1.5));   // where somebody stood a wet glass, more than once
+  return b.geometry();
+}
+function flat2(b, pts, y, c) { for (let i = 2; i < pts.length; i++) b.tri(...[pts[0], pts[i - 1], pts[i]].map(([x, z]) => V(x, y, z)), c, V(0, 1, 0)); }
+// A small round table on one turned leg and three splayed feet.
+export function roundTableGeometry() {
+  const b = new Builder(), wood = tone(0x8a6240), dark = wood.map((v) => v * .6), n = 14;
+  turned(b, [[0, .688], [.36, .69], [.385, .7], [.385, .722], [.37, .732], [0, .7321]], n, (i, j) => (j === 5 ? wood.map((v) => v * (1.05 + .16 * hash(Math.floor(i / 2), 3))) : j > 1 ? wood : dark));
+  turned(b, [[.026, .19], [.05, .25], [.03, .34], [.028, .5], [.045, .6], [.09, .688]], 8, (i, j) => wood.map((v) => v * (.7 + .08 * (j % 2))));
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + .5, P = (r, y) => V(Math.cos(a) * r, y, Math.sin(a) * r); tube(b, [P(.02, .235), P(.13, .2), P(.24, .085), P(.31, .018)], { sides: 6, radius: (t) => .027 - .009 * t, tone: () => dark, capTone: dark }); }
+  return b.geometry();
+}
+// A plain wooden chair: a saddle seat, turned legs with stretchers, a ladder back leaning away. Front +z.
+export function woodChairGeometry() {
+  const b = new Builder(), wood = tone(0x9a6e42), dark = wood.map((v) => v * .75), rod = (A, B, r, c = wood) => tube(b, [V(...A), V(...B)], { sides: 6, radius: () => r, tone: () => c, capTone: c });
+  for (const s of [-1, 1]) {
+    rod([s * .185, 0, .185], [s * .155, .44, .155], .019); rod([s * .185, 0, -.2], [s * .16, .44, -.165], .019);
+    rod([s * .165, .455, -.17], [s * .185, .93, -.27], .017);
+    rod([s * .175, .17, .172], [s * .175, .17, -.182], .011, dark);
+  }
+  rod([-.17, .235, .17], [.17, .235, .17], .011, dark);
+  slabY(b, [[-.205, .2], [.205, .2], [.185, -.2], [-.185, -.2]], .437, .47, wood);
+  for (const [y, h] of [[.6, .05], [.72, .05], [.86, .085]]) { const z = -.17 - .1 * (y - .455) / .475; box(b, wood.map((v) => v * (.95 + y * .15)), [0, y, z], [.345, h, .017]); }
+  return b.geometry();
+}
+function slabY(b, pts, y0, y1, c) {   // an outline lying flat, with thickness
+  flat2(b, pts, y1, c.map((v) => v * 1.1));
+  for (let i = 2; i < pts.length; i++) b.tri(...[pts[0], pts[i - 1], pts[i]].map(([x, z]) => V(x, y0, z)), c.map((v) => v * .6), V(0, -1, 0));
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; b.quad(V(p[0], y0, p[1]), V(q[0], y0, q[1]), V(q[0], y1, q[1]), V(p[0], y1, p[1]), c.map((v) => v * .8), V(p[0] + q[0], 0, p[1] + q[1])); });
+}
+// A cheap painting in a gilt frame, as sold by the gross to motels: 0 a mountain lake, 1 a farm in autumn, 2 a boat at sunset. Front +z, standing on its bottom edge.
+export const PAINTINGS = 3;
+export function paintingGeometry(k = 0) {
+  const b = new Builder(), W = .84, H = .54, F = .06, Y = H / 2 + F, gilt = tone(0xb08a3c), w = W / 2, h = H / 2;
+  box(b, 0x4a3a2a, [0, Y, .006], [W, H, .012]);
+  for (const s of [-1, 1]) { box(b, gilt.map((v) => v * (s < 0 ? .75 : 1.1)), [0, Y + s * (h + F / 2), .0225], [W + 2 * F, F, .045]); box(b, gilt.map((v) => v * .92), [s * (w + F / 2), Y, .0225], [F, H, .045]); }
+  const p = (layer, hex, pts) => flat(b, pts.map(([x, y]) => [x * w, Y + y * h]), hex, .0125 + layer * .003);
+  const pine = (l, x, y, s) => { p(l, 0x1f3d2c, [[x - .07 * s, y], [x + .07 * s, y], [x, y + .5 * s]]); };
+  if (k === 0) {
+    p(0, 0x8fb4c8, rect(-1, .25, 1, 1)); p(0, 0xe6c9a2, rect(-1, -.15, 1, .25));
+    p(1, 0x7d8fa6, [[-1, -.15], [-1, .3], [-.7, .5], [-.35, .1], [0, .72], [.3, .3], [.6, .55], [1, .15], [1, -.15]]);
+    p(2, 0xf2eee4, [[-.16, .42], [0, .72], [.13, .53], [.05, .5], [0, .56], [-.07, .45]]); p(2, 0xf2eee4, [[.5, .47], [.6, .55], [.72, .43], [.6, .46]]);
+    p(1, 0x4f86a0, rect(-1, -.6, 1, -.15)); p(2, 0xa9c4cc, [[-.3, -.3], [.4, -.3], [.25, -.25], [-.2, -.25]]); p(2, 0xa9c4cc, [[-.1, -.46], [.55, -.46], [.4, -.42], [0, -.42]]);
+    p(1, 0x5c7a3c, rect(-1, -1, 1, -.6)); p(3, 0x4a6a34, [[-1, -.7], [-1, -.3], [-.55, -.5], [-.2, -.68]]);
+    pine(4, -.82, -.5, 1.7); pine(5, -.62, -.62, 1.35); pine(4, .84, -.7, 1.9); pine(5, .66, -.75, 1.2);
+  } else if (k === 1) {
+    p(0, 0xa9c0c2, rect(-1, .3, 1, 1)); p(0, 0xe9d9ae, rect(-1, 0, 1, .3));
+    p(1, 0x8a8f5c, [[-1, 0], [-1, .25], [-.5, .36], [.1, .16], [.6, .34], [1, .22], [1, 0]]);
+    p(1, 0xc99a3a, rect(-1, -1, 1, 0)); for (let i = 0; i < 4; i++) p(2, 0xa87a2a, [[-1 + i * .5, -1], [-.86 + i * .5, -1], [.07 + i * .1, 0], [.04 + i * .1, 0]]);
+    p(3, 0x9c3426, rect(.3, -.18, .72, .22)); p(3, 0x5a4a42, [[.25, .2], [.77, .2], [.66, .5], [.36, .5]]); p(4, 0xe8dcc4, rect(.45, -.18, .57, .06));
+    p(3, 0x5a3c26, [[-.6, -.45], [-.5, -.45], [-.53, .1], [-.57, .1]]); p(4, 0xc4622a, circle(.3, 9, 0, 0).map(([x, y]) => [x - .55, y * 1.3 + .3])); p(5, 0xe08a34, circle(.17, 8, 0, 0).map(([x, y]) => [x - .62, y * 1.3 + .42]));
+  } else {
+    [[0xd9783c, .55, 1], [0xeda24e, .25, .55], [0xf6cf7c, -.1, .25]].forEach(([c, y0, y1]) => p(0, c, rect(-1, y0, 1, y1)));
+    p(1, 0xfff0b8, [...Array.from({ length: 9 }, (_, i) => [.35 + .2 * Math.cos(i / 8 * Math.PI), -.1 + .32 * Math.sin(i / 8 * Math.PI)])]);
+    p(0, 0x3f6f86, rect(-1, -.62, 1, -.1)); for (const [x, y, q] of [[.35, -.18, .22], [.33, -.3, .16], [.37, -.42, .1]]) p(1, 0xf2c06a, rect(x - q, y - .03, x + q, y + .02));
+    p(1, 0xcdb27c, [[-1, -1], [1, -1], [1, -.75], [.3, -.62], [-.4, -.68], [-1, -.55]]);
+    p(2, 0x5a3424, [[-.42, -.3], [-.02, -.3], [-.09, -.42], [-.35, -.42]]); p(2, 0xf4ead2, [[-.2, -.27], [-.2, .42], [.02, -.27]]); p(2, 0xe2d2ae, [[-.23, -.27], [-.23, .3], [-.4, -.27]]);
+    for (const [x, y] of [[-.7, .6], [-.52, .72], [-.6, .45]]) p(1, 0x4a3a3a, [[x - .07, y + .05], [x, y], [x + .07, y + .05], [x, y + .025]]);
+  }
+  return b.geometry();
+}
+
+
+// The rooms' furniture as pieces of the building, each turning into the real thing (TYPES in main.js) once it's out. furnish(): main.js hands over their shapes before anything is built.
+const FURNITURE = {};
+export function furnish(shapes) {
+  for (const [type, looks] of Object.entries(shapes)) FURNITURE[type] = looks.map((geo, k) => {
+    const name = 'motel_' + type + k, g = (geo.index ? geo.toNonIndexed() : geo.clone()); g.computeBoundingBox();
+    const size = g.boundingBox.getSize(V(0, 0, 0)), at = g.boundingBox.getCenter(V(0, 0, 0));
+    g.translate(-at.x, -at.y, -at.z).scale(1 / size.x, 1 / size.y, 1 / size.z);
+    SHAPES.push({ geo: name, base: name, fill: .5, indoors: true, make: () => g });
+    return { name, size: size.toArray(), at };
+  });
+}
+// where each stands in a room: [type, along the bay from the bed's side, z, which way it faces (0: the front, 1: across the room from the bed, -1: back toward it), how high up, what holds it]
+const ROOM = [['bed', 1.27, -1.45, 1], ['nightstand', .43, -.42, 1], ['armchair', .9, 2.25, .62], ['dresser', 4.44, -1.45, -1], ['tv', 4.365, -1.45, -1, .748, 'dresser'],
+  ['roundtable', 4.22, 1.3, 0], ['woodchair', 4.2, .62, .06], ['painting', .055, -1.45, 1, 1.32, 'wall']];
+
 
 // ---------- How the place is laid out ----------
 // Two rows of spaces face each other across a lane each way (AISLE wide). Cars come in at either end of the aisle, or through the gap in the middle of

@@ -879,6 +879,9 @@ export function createDestruction(ctx) {
     return n;
   }
 
+  // furniture (kind 'furniture') is out of reach until something of what's round it, its `cov`, has come off
+  const shutIn = (pc) => pc.kind.name === 'furniture' && pc.covLeft === pc.covTotal;
+
   // ---------- impacts ----------
   // Is `pos` (a ball of radius r) touching a piece that's still standing? Returns that piece, or null.
   const _lp = new THREE.Vector3();
@@ -911,9 +914,9 @@ export function createDestruction(ctx) {
       if (!S.attached || S === skip) continue;
       const dx = S.center.x - pos.x, dz = S.center.z - pos.z, RR = S.radius + far;
       if (dx * dx + dz * dz > RR * RR) continue;
-      const power = +hurled || 1, sturdy = hurled && STURDY.names.includes(S.name), near = [];
+      const power = +hurled || 1, sturdy = hurled && STURDY.names.includes(S.name), tough = STURDY.own[S.name] || STURDY, near = [];
       for (const pc of S.pieces) {
-        if (pc.state !== 0 || pc.str === Infinity || ctx.level() < pc.holds) continue;
+        if (pc.state !== 0 || pc.str === Infinity || ctx.level() < pc.holds || shutIn(pc)) continue;
         const d = Math.max(0, pc.p.distanceTo(pos) - pc.bigDim * 0.35);
         if (d > far) continue;
         if (sturdy) { near.push([d, pc]); continue; }
@@ -933,14 +936,14 @@ export function createDestruction(ctx) {
         }
       }
       if (near.length) {
-        const most = Math.round(power * Math.min(STURDY.most, Math.round(load / power * STURDY.boards)));
+        const most = Math.round(power * Math.min(tough.most, Math.round(load / power * tough.boards)));
         let boards = most, bits = most;
         for (const [d, pc] of near.sort((a, b) => a[0] - b[0])) {
           if (pc.state !== 0) continue;
           const L = load * (d <= R ? 1 : PHYS.nearShare * (1 - (d - R) / (far - R))), s = pc.str * tune.strength;
           const frame = pc.kind.role === 'frame' || pc.kind.name === 'rafter' || pc.kind.name === 'ridge';
           let off = L > s && !frame && (pc.salvage ? boards-- > 0 : bits-- > 0);
-          if (!off) { pc.worn = (pc.worn || 0) + Math.min(STURDY.limit * power, STURDY.share * L / s); off = pc.worn >= 1; }
+          if (!off) { pc.worn = (pc.worn || 0) + Math.min(tough.limit * power, tough.share * L / s); off = pc.worn >= 1; }
           if (!off) continue;
           snap(pc, now);
           const push = Math.min(14, 2 + L / (0.6 + pc.mass));
@@ -1042,7 +1045,7 @@ export function createDestruction(ctx) {
       const M = new THREE.InstancedMesh(geo, SHAPES[g].clear ? clear : geo.attributes.color ? painted : mat, cap);
       M.castShadow = M.receiveShadow = !SHAPES[g].clear;
       M.frustumCulled = false;
-      M.visible = counts[g] > 0 || !geo.attributes.color;   // (a painted shape with nothing on the map built from it isn't drawn)
+      M.visible = SHAPES[g].indoors ? counts[g] > 0 && structures.some((S) => S.open && S.pieces.some((pc) => pc.g === g)) : counts[g] > 0 || !geo.attributes.color;   // (a painted shape with nothing on the map built from it isn't drawn, nor what's shut in a building with no hole in it yet)
       M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       M.userData = { spare: [], dirty: true, next: 0 };
       for (let i = cap - 1; i >= counts[g]; i--) { M.setMatrixAt(i, ZERO_M); M.setColorAt(i, _c.set(0xffffff)); M.userData.spare.push(i); }
@@ -1113,7 +1116,7 @@ export function createDestruction(ctx) {
     const go = ctx.started();
     const L = ctx.level(), whole = S.units || WIND_STRIP.swoop[Math.floor(L) - 1] >= 1 || L >= WIND_STRIP.swoop.length;
     for (const pc of S.pieces) {
-      if (pc.state !== 0 || pc.str === Infinity) continue;
+      if (pc.state !== 0 || pc.str === Infinity || shutIn(pc)) continue;
       if (windAt(pc.p) <= 0) {
         pc.ratio = 0;
         pc.dmg = Math.max(0, pc.dmg - dt * 0.15);
@@ -1157,6 +1160,7 @@ export function createDestruction(ctx) {
     S.lastBreak = t;
     if (pc.str !== Infinity) { S.lost += pc.mass; S.brokenN++; }
     for (const c of pc.covers) S.pieces[c].covLeft--;
+    if (!S.open && pc.covers.length) { S.open = true; for (const o of S.pieces) if (SHAPES[o.g].indoors) meshes[o.g].visible = true; }
     // a unit (a fence post) only counts as collected once the funnel actually catches it (see capture),
     // so one knocked down by a throw far away waits on the ground for the storm to come by
     if (pc.unit) pc.unitType = S.unitType;
