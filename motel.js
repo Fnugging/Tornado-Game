@@ -509,6 +509,7 @@ function fin() {
   const b = new Builder();
   slab(b, stepped(0, 545), -HALF, HALF, SIGNPINK, tone(0xb98593, 1.4));
   border(b, stepped(4.5, 556));
+  for (const [i, [x]] of STEPS.slice(1).entries()) border(b, [px(x - 4.5, STEPS[i][1] - 4.5), px(574, STEPS[i][1] - 4.5)]);   // each step's line carried straight on inward, all three stopping short of the upright at the same place
   return piece(b);
 }
 function ring(at, lit, z, s) {   // the O, the green showing through the middle of it
