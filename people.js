@@ -164,7 +164,7 @@ export function footAt(phase, stance, length, height) {
 export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) {
   const K = u.sk ?? MAN, J = K.joints, THIGH = K.thigh, SHIN = K.shin, shown = u.armed !== false || K.keeps;
   // legs: solved from where each foot is, so nothing slides
-  const step = pose.step * still, dip = pose.legs ? 0 : -.005 - .02 * alert * still - .035 * step - w * (.03 - .016 * Math.cos(2 * TAU * (cycle - .29))) - r * (.075 - .05 * Math.cos(2 * TAU * (cycle - .52)));
+  const step = pose.step * still, dip = pose.dip ?? (pose.legs ? 0 : -.005 - .02 * alert * still - .035 * step - w * (.03 - .016 * Math.cos(2 * TAU * (cycle - .29))) - r * (.075 - .05 * Math.cos(2 * TAU * (cycle - .52))));
   for (const e of turn) e.set(0, 0, 0);
   turn[B.hips].set(0, pose.hipsY, 0);
   turn[B.chest].set(...pose.chest); turn[B.chest].y -= pose.hipsY;

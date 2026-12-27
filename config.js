@@ -6,14 +6,14 @@ export const PHYS = {
   // Level at which each heavy thing is lifted whole (1 = EF0 begins, 2 = EF1, 3 = EF2).
   // Below it, it rocks on its springs, creeps toward the funnel and sheds loose bits, but stays on the ground.
   // Water towers: below this the wind strips them piece by piece; from it on, it carries them off whole (if still standing).
-  lift: { rowboat: 1.0, driftwood: 1.0, dumpster: 1.5, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, miner: 1.0, drifter: 1.0, ranger: 1.0, gaspump: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, outhouse: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
+  lift: { rowboat: 1.0, driftwood: 1.0, dumpster: 1.5, roughneck: 1.0, hayseed: 1.0, trailertrash: 1.0, bumpkin: 1.0, miner: 1.0, drifter: 1.0, ranger: 1.0, sasquatch: 2.0, gaspump: 1.0, stormchaser: 2.0, pine: 1.2, boulder: 1.4, deadtree: 1.6, semi: 3, tractor: 2.0, junkcar: 2.0, cow: 1.0, pickup: 2.0, sedan: 2.0, truck: 2.0, shack: 1.0, outhouse: 1.0, mobilehome: 2.0, watertower: 2.0, silo: 2.0, freightcar: 5.0, locomotive: 5.0 },   // (the train: EF4 and up)
   still: { semi: 1.0 },   // below this level the storm doesn't budge these at all: no rocking, creeping or shedding
   liftMult: 1,   // scales every lift threshold above
   nudge: 1.5,    // metres a vehicle too heavy to lift can be dragged from where it stood (VEHICLES in main.js)
 
   // How heavy each thing is: sets its weight class (how it gets pulled in and swirls) and how hard it hits when thrown.
   weight: {
-    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4, ranger: 2,
+    roughneck: 2, hayseed: 2.4, trailertrash: 2.3, bumpkin: 2.3, miner: 2.4, drifter: 2.4, ranger: 2, sasquatch: 6,
     tumbleweed: 0.05, bone: 0.05, ribs: 0.12, fish: 0.1, lilypad: 0.03, cattail: 0.01, meat: 0.4, boot: 0.1, skull: 0.15, deerskull: 0.12, plank: 0.3, branch: 0.3, debris: 0.3, microwave: 0.4, camcorder: 0.3,
     coal: 0.6, grain: 0.9, crate: 0.8, tnt: 1.4, plunger: 0.4, wheel: 0.8, bike: 0.8, scrap: 0.8, cart: 1, tv: 1, post: 1.5, tire: 1.5, hay: 2, sofa: 2.5, bed: 3, fridge: 3, trough: 3,
     gaspump: 3, icebox: 3, vending: 4, dumpster: 5, bench: 1.6, picnictable: 2.5, lawnchair: 0.8, parkstone: 2, letterB: 0.7, letterO: 0.7, letterApostrophe: 0.3, letterS: 0.7, letterG: 0.7, letterD: 0.7, letterR: 0.7, letterU: 0.7, engine: 4, deadtree: 4, cow: 5, outhouse: 7, driftwood: 1.5, buoy: 0.5, rowboat: 1.5, orecart: 2.5, pine: 3, boulder: 5, log: 0.6, cinderblock: 1.2, junkcar: 10, pickup: 10, sedan: 10, stormchaser: 12, truck: 11, semi: 22, tractor: 12, freightcar: 16, mobilehome: 18, watertower: 20, locomotive: 24, silo: 25, barn: 30,

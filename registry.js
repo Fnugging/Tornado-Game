@@ -109,6 +109,7 @@ export const MODELS = [
   { id: 'thing:ranger', name: 'Lonely Lookout', cat: 'People' },
   { id: 'thing:stormchaser', name: 'Stormchaser', cat: 'People' },
   // Animals & bones
+  { id: 'thing:sasquatch', name: 'Sasquatch', cat: 'Animals & bones', sub: 'Animals' },
   { id: 'thing:bear', name: 'Black bear', cat: 'Animals & bones', sub: 'Animals', variants: 2, labels: ['Black', 'Cinnamon'] },
   { id: 'thing:speedlimit', name: 'Speed limit 55', cat: 'Structures', sub: 'Roadside', variants: 3, labels: ['Faded', 'Three holes', 'Two holes'] },
   { id: 'thing:route90', name: 'Route 90', cat: 'Structures', sub: 'Roadside' },
