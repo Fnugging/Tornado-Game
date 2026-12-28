@@ -9,7 +9,7 @@ const VIEW = {
   speedlimit: { turn: 25, up: 8, near: .6 }, route90: { turn: 25, up: 8, near: .6 },
   post: { tilt: -40 }, wheel: { up: 62 }, tire: { up: 52 }, scrap: { up: 58 }, skull: { up: 34 }, camcorder: { turn: -52 }, greasebucket: { turn: 14 }, scarecrow: { turn: 16, up: 6, near: .4, room: 6 },
   ...Object.fromEntries(['B', 'O', 'Apostrophe', 'S', 'G', 'D', 'R', 'U'].map((k) => ['letter' + k, { turn: 66, up: 12, room: 20 }])),   // (the diner's sign: seen from the front, a little to one side)
-  watertower: { up: 14 }, silo: { up: 14 }, pine: { up: 10, room: 9 }, semi: { turn: 48 }, freightcar: { turn: 48 }, locomotive: { turn: 48 }, mobilehome: { turn: 48 }, stormchaser: { high: .6 },
+  watertower: { up: 14 }, silo: { up: 14 }, pine: { up: 10, room: 9 }, semi: { turn: 48 }, lobsterboat: { turn: 42 }, trawler: { turn: 42 }, freightcar: { turn: 48 }, locomotive: { turn: 48 }, mobilehome: { turn: 48 }, stormchaser: { high: .6 },
 };
 
 // The tile behind each picture: a hue (in degrees) that complements the thing's own colours. Browns and rusts sit opposite blue,
@@ -22,7 +22,7 @@ const HUE = {
   boot: 200, bike: 155, cart: 188, tire: 46, engine: 205, scrap: 186, tv: 185, sofa: 150, bed: 320, armchair: 215, nightstand: 205, dresser: 170, roundtable: 230, woodchair: 190, painting: 250, flagpole: 205, fridge: 345, microwave: 235, gaspump: 168, icebox: 350, vending: 185, dumpster: 178, picnictable: 216, lawnchair: 215, bench: 205, parkstone: 225,
   semi: 330, tractor: 155, junkcar: 195, pickup: 162, truck: 175, sedan: 28, stormchaser: 230, mobilehome: 14, locomotive: 222, freightcar: 170,
   letterB: 186, letterO: 216, letterApostrophe: 160, letterS: 200, letterG: 172, letterD: 226, letterR: 192, letterU: 208,
-  watertower: 218, silo: 8, rowboat: 285, buoy: 212,
+  watertower: 218, silo: 8, rowboat: 285, lobsterboat: 30, trawler: 190, lobstertrap: 220, buoy: 212,
   camcorder: 326, greasebucket: 318, scarecrow: 310,   // (special items: near their hot pink)
 };
 // the tile's background, or '' for the usual one (index.html)

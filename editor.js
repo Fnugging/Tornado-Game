@@ -7,8 +7,8 @@ export const catalog={
   People:'roughneck hayseed trailertrash bumpkin miner drifter ranger stormchaser',
   Farm:'scarecrow windmill stocktank tractor hay trough crate wheel',
   Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull deerskull ribs bone',
-  Vehicles:'pickup truck semi sedan junkcar rowboat orecart',
-  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy speedlimit route90 scrap debris engine cinderblock tire vending dumpster flagpole lawnchair picnictable bench parkstone'
+  Vehicles:'pickup truck semi sedan junkcar rowboat lobsterboat trawler orecart',
+  Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy lobstertrap speedlimit route90 scrap debris engine cinderblock tire vending dumpster flagpole lawnchair picnictable bench parkstone'
 };
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
 const GATE=[2,4.7];   // how wide a gate can be (m): one span, whatever the fence
@@ -57,7 +57,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const {THREE:T,camera,hooks,renderer,TUNE}=G;
   const {scene,land,things,stands,mapModel,playMap}=G.map;
   // Include the fine mountain mesh beyond the playable boundary.
-  const BOUNDS={...G.map.BOUNDS,x0:G.map.BOUNDS.x0-650,z0:G.map.BOUNDS.z0-650};   // well into the mountains, past where the storm can go
+  const BOUNDS={...G.map.BOUNDS,x0:G.map.BOUNDS.x0-650,z0:G.map.BOUNDS.z0-650,z1:G.map.BOUNDS.z1+60};   // well into the mountains, past where the storm can go, and out over the water round the dock
   const canvas=renderer.domElement;
   const labels={...G.SPAWNABLE,cow:'Longhorn',crow:'Crow',coyote:'Coyote',mine:'Mine entrance',dock:'Dock',gasstore:'Gas station',
     gascanopy:'Pump canopy',gassign:'Gas sign',skull:'Cow skull',ribs:'Ribs',bone:'Bone',frog:'Frog',turtle:'Turtle',
@@ -162,7 +162,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   };
   thumb.onlostpointercapture=()=>{drag=null;};
 
-  const alias={mobilehome:'trailer caravan',semi:'lorry trailer',cow:'longhorn cattle',mountainrock:'cliff rock crag',wheel:'wagon',sedan:'car',junkcar:'wreck',skull:'longhorn',privy:'toilet',outhouse:'toilet',stocktank:'pond',driftwood:'log'};   // other words people search for
+  const alias={mobilehome:'trailer caravan',semi:'lorry trailer',cow:'longhorn cattle',mountainrock:'cliff rock crag',wheel:'wagon',sedan:'car',junkcar:'wreck',skull:'longhorn',privy:'toilet',outhouse:'toilet',stocktank:'pond',driftwood:'log',lobsterboat:'ship fishing',trawler:'ship fishing boat',lobstertrap:'pot cage'};   // other words people search for
   // One offscreen renderer feeds all the tiles. Cache only the pixels and
   // recipe so browsing the catalog doesn't keep a second world in memory.
   const cache=new WeakMap(),recipes=new Map(), tiles=new Map();
@@ -194,7 +194,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         if(tile.ready===o)continue;
         let geometry;
         try{
-          const source=mapModel(o);geometry=source.geometry||G.models.bake(source.parts);
+          const source=mapModel(o);geometry=source.geometry||G.models.bake(source.show||source.parts);
           const mesh=new T.Mesh(geometry,G.models.objMat);
           drawModel(mesh,tile.image,.65,.38);
         }catch(err){console.warn('Preview unavailable',type,err);}
@@ -1091,7 +1091,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function dispose(m){if(m){stage.remove(m);m.geometry.dispose();}}
   function model(o,isGhost=false){
     const source=mapModel(o);
-    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:o.type==='mountainrock'?G.map.cragMat:o.type==='road'?G.map.roadMat:o.type==='furrow'?G.map.furrowMat:G.models.objMat);
+    const mesh=new T.Mesh(source.geometry||G.models.bake(source.show||source.parts),isGhost?ghostMat:o.type==='mountainrock'?G.map.cragMat:o.type==='road'?G.map.roadMat:o.type==='furrow'?G.map.furrowMat:G.models.objMat);
     mesh.userData.key=source.key;
     mesh.castShadow=mesh.receiveShadow=!isGhost;
     if(o.type==='furrow')mesh.castShadow=false;
@@ -1121,7 +1121,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         offset=m.userData.lift;
       }
       const ground=land.surfaceY(o.x,o.z);
-      if(o.type==='lilypad'||o.type==='cattail'){
+      const afloat=G.map.boatY?.(o);   // (boats sit in the water, not on the sea bed)
+      if(afloat!==undefined)o.y=round(afloat);
+      else if(o.type==='lilypad'||o.type==='cattail'){
         const level=Math.max(land.lakeY(o.x,o.z),G.map.pondHeight?.(o.x,o.z)??-Infinity);
         o.y=round(Math.max(ground,level)-(o.type==='cattail'?.065:0));
       }else o.y=round(ground+offset);

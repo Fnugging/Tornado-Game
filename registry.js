@@ -64,6 +64,9 @@ export const MODELS = [
   { id: 'thing:freightcar', name: 'Freight car', cat: 'Vehicles', variants: 4, labels: ['Coal, charcoal', 'Grain, wheat', 'Coal, rust', 'Grain, limestone'] },
   { id: 'thing:mobilehome', name: 'Mobile home', cat: 'Vehicles', variants: 3, labels: ['With an awning', 'With a porch', 'Weathered'] },
   { id: 'thing:rowboat', name: 'Rowboat', cat: 'Vehicles', sub: 'Boats', seeds: 4 },
+  { id: 'thing:lobsterboat', name: 'Lobster boat', cat: 'Vehicles', sub: 'Boats' },
+  { id: 'thing:trawler', name: 'Fishing trawler', cat: 'Vehicles', sub: 'Boats' },
+  { id: 'thing:lobstertrap', name: 'Lobster trap', cat: 'Vehicles', sub: 'Boats' },
   // Farm props
   { id: 'struct:fence', name: 'Wire fence', cat: 'Farm props', sub: 'Fences', seeds: 3 },
   { id: 'struct:railfence', name: 'Rail fence', cat: 'Farm props', sub: 'Fences', seeds: 3 },

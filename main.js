@@ -27,6 +27,7 @@ import * as ranger from './ranger.js';
 import * as sasquatch from './sasquatch.js';
 import * as scarecrow from './scarecrow.js';
 import * as chase from './stormchaser.js';
+import * as BOAT from './boats.js';   // the boats at the big dock
 import * as semiTruck from './semi.js';   // the 18-wheeler's shaped parts
 import { makeCover } from './cover.js';
 import { takePortraits } from './portraits.js';
@@ -3696,6 +3697,10 @@ const TYPES = {
     const kind = variant ?? Math.floor(((L * 1e4) % 1) * 4), k = Math.min(1.25, Math.max(0.8, L / [2.4, 3.6, 3, 3][kind]));
     return [P(shape('drift' + kind, () => driftwoodGeometry(kind, 31 + kind * 7907)), c, 0, 0, 0, k, k, k, 0, k0 * 6, 0)];
   } },
+  lobsterboat: { req: 2, gain: 11, r: 3, large: true, build: () => [P(shape('lobsterHull', BOAT.lobsterHull), 0xffffff, 0, 0, 0, 1, 1, 1), P(shape('lobsterHouse', BOAT.lobsterHouse), 0xffffff, 0, 0, 0, 1, 1, 1), P(shape('lobsterMast', BOAT.lobsterMast), 0xffffff, 0, 0, 0, 1, 1, 1)] },
+  trawler: { req: 3, gain: 18, r: 5, large: true, build: () => [P(shape('trawlerHull', BOAT.trawlerHull), 0xffffff, 0, 0, 0, 1, 1, 1), P(shape('trawlerHouse', BOAT.trawlerHouse), 0xffffff, 0, 0, 0, 1, 1, 1), P(shape('trawlerRig', BOAT.trawlerRig), 0xffffff, 0, 0, 0, 1, 1, 1),
+    ...BOAT.POUND.map(([x, y, z, l, h, w], i) => LOOSE(P('box', [0xd9d5c6, 0xc9c4b3, 0xe0dccf][i % 3], x, y, z, l, h, w)))] },
+  lobstertrap: { req: 0, gain: 1.5, r: 0.6, build: () => [P(shape('lobstertrap', BOAT.trapGeometry), 0xffffff, 0, 0, 0, 1, 1, 1)] },
   rowboat: { req:1, gain:4, r:1.6, large:true, build:beachSkiff },
   buoy: { req: 0, gain: 1, r: 0.5, build: ()=>salvage('buoy') },
   berrybush: {req:0,gain:2,r:.86,build:({variant}={})=>{
@@ -7996,7 +8001,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   windmill: 'Windmill', derrick: 'Oil Derrick', pumpjack: 'Oil Pump', scrap: 'Scrap Metal',
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', armchair: 'Armchair', nightstand: 'Bedside Table', dresser: 'Dresser', roundtable: 'Round Table', woodchair: 'Wooden Chair', painting: 'Painting', greasebucket: 'Heavy-Duty Grease', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
-  tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy',
+  tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', lobsterboat: 'Lobster Boat', trawler: 'Trawler', lobstertrap: 'Lobster Trap', buoy: 'Buoy',
   roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', sasquatch: 'Sasquatch', scarecrow: 'Scarecrow', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer',
@@ -8359,7 +8364,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   semi: '#56616a', tractor: '#8a4a2a', mobilehome: '#e8e2d0', watertower: '#8a8478', silo: '#9a9a94', plank: '#8a7862', scrap: '#7a4a2a',
   fish: '#7a8a6a', frog: '#5e7a3a', turtle: '#5a5a32', lilypad: '#6a7240', cattail: '#5a3a24', boot: '#4a3a2a', bike: '#8a4a3a', cart: '#8a8478',
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', armchair: '#a8823a', nightstand: '#7a5434', dresser: '#7a5434', roundtable: '#8a6240', woodchair: '#9a6e42', painting: '#b08a3c', greasebucket: '#e0a814', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
-  tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', buoy: '#c0482d',
+  tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', lobsterboat: '#1f63c4', trawler: '#a32823', lobstertrap: '#9c7d52', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
   roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', sasquatch: '#6a3720', scarecrow: '#c9a24a', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
   flagpole: '#9c9484', lodge: '#8a4a30', lawnchair: '#c0342c', diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', dumpster: '#a5342a', picnictable: '#9a8468', parkstone: '#a39d92',
@@ -8545,7 +8550,7 @@ const stormGif = stormClip($('compStorm'), () => [
 // The inventory is the storm's makeup: everything it's holding, grouped by what it's made of, each group's
 // share of the total weight beside its header. (Throwing things away takes them out of the makeup.)
 const MAKEUP = [
-  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench', 'picnictable', 'lawnchair', 'nightstand', 'dresser', 'roundtable', 'woodchair', 'painting']],
+  ['Wood', ['crate', 'wheel', 'post', 'plank', 'log', 'deadtree', 'branch', 'trough', 'driftwood', 'rowboat', 'lobsterboat', 'trawler', 'lobstertrap', 'pine', 'toolbench', 'timberpile', 'tnt', 'plunger', 'outhouse', 'bench', 'picnictable', 'lawnchair', 'nightstand', 'dresser', 'roundtable', 'woodchair', 'painting']],
   ['Metal', ['scrap', 'engine', 'bike', 'cart', 'tv', 'fridge', 'microwave', 'orecart', 'worklight', 'compressor', 'drumpallet', 'cablereel', 'gaspump', 'icebox', 'vending', 'dumpster', 'greasebucket', ...Object.keys(DINER.LETTERS),
     'semi', 'tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'stormchaser', 'mobilehome', 'watertower', 'silo', 'locomotive', 'freightcar']],
   ['Rubber', ['tire']],
@@ -8869,7 +8874,7 @@ function steady(g) {
   if (Math.abs(r.x) > Math.PI / 2) r.set(r.x - Math.sign(r.x) * Math.PI, Math.PI - r.y, r.z - (Math.sign(r.z) || 1) * Math.PI);
   u.rx = r.x; u.rz = r.z;
 }
-const ANCHORED = new Set(['gaspump', 'mobilehome']);   // these rock where they stand; the rest creep toward the funnel
+const ANCHORED = new Set(['gaspump', 'mobilehome', 'lobsterboat', 'trawler']);   // these rock where they stand; the rest creep toward the funnel
 const VEHICLES = new Set(['tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'semi', 'stormchaser']);   // these creep only a little way (PHYS.nudge)
 // Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
 // and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
@@ -8976,6 +8981,8 @@ const BREAKS = {
   // each takes hp of damage: a thrown thing does its load / 3.5 (heavier ammo, fewer hits); a Hurl always at least 1
   mobilehome: { hp: 3, contents: ['tv', 'sofa', 'bed', 'fridge', 'microwave'], msg: 'TRAILER WRECKED!' },
   semi: { hp: 5, contents: ['tire','tire','tire','tire','engine','scrap'], msg: 'SEMI WRECKED!' },
+  lobsterboat: { hp: 4, contents: ['engine', 'plank', 'plank', 'scrap', 'lobstertrap', 'buoy'], msg: 'LOBSTER BOAT WRECKED!' },
+  trawler: { hp: 7, contents: ['engine', 'scrap', 'scrap', 'plank', 'plank', 'tire', 'lobstertrap'], msg: 'TRAWLER WRECKED!' },
   tractor: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'TRACTOR WRECKED!' },
   junkcar: { hp: 3, contents: ['engine', 'scrap', 'scrap', 'scrap'], msg: 'JUNK CAR WRECKED!' },
   pickup: { hp: 3, contents: ['tire', 'tire', 'tire', 'tire', 'engine'], msg: 'PICKUP WRECKED!' },
@@ -9024,7 +9031,7 @@ const landTop = (x, z) => Math.max(heightAt(x, z), land.lakeY(x,z), seaDepth(x, 
 // ...and never under the ground as it's drawn (its cells cut across the hollows)
 const groundTop = (x, z) => Math.max(landTop(x, z), land.surfaceY(x, z));
 // something falls in the sea: a splash, then the light and wooden float off bobbing, the rest sinks out of sight
-const FLOATS = new Set(['tumbleweed', 'crate', 'hay', 'plank', 'branch', 'debris', 'driftwood', 'rowboat', 'buoy', 'wheel', 'deadtree', 'pine']);
+const FLOATS = new Set(['tumbleweed', 'crate', 'hay', 'plank', 'branch', 'debris', 'driftwood', 'rowboat', 'lobsterboat', 'trawler', 'lobstertrap', 'buoy', 'wheel', 'deadtree', 'pine']);
 const afloat = [];
 function intoSea(m) {
   const u = m.userData;
@@ -9044,7 +9051,7 @@ function updateAfloat(dt, t) {
       continue;
     }
     // bobbing, drifting slowly toward the shore; after a while it washes up and can be picked up again
-    m.position.y = WATER_Y + 0.05 + Math.sin(t * 2 + s.ph) * 0.08;
+    m.position.y = WATER_Y + 0.05 - (BOAT.BOATS[m.userData.type]?.draft || 0) + Math.sin(t * 2 + s.ph) * 0.08;
     m.rotation.z = Math.sin(t * 1.3 + s.ph) * 0.15;
     m.position.z -= dt * 0.6;
     if (seaDepth(m.position.x, m.position.z) < 0.02) {
@@ -9055,6 +9062,81 @@ function updateAfloat(dt, t) {
       things.push(m);
     }
   }
+}
+// ---------- Boats (boats.js): afloat, tied up at a dock, their gear on deck ----------
+// Each rides the swell with its gear, which is loose for the storm to take. Its ropes run to the nearest cleats on the dock;
+// one goes when the boat or its cleat does. When the storm takes the boat, whatever's left aboard drops in the water.
+const boats = [], SWELL = { up: .035, roll: .014, pitch: .005 };   // how far they lift (metres) and rock (radians)
+let ropes = null;
+const _bt = new THREE.Vector3(), _bq = new THREE.Vector3();
+// where a boat sits at (x, z): on the water if there's enough, else on the ground
+const boatY = (type, x, z) => Math.max(land.surfaceY(x, z), (seaDepth(x, z) > 0 ? WATER_Y : land.lakeY(x, z)) - BOAT.BOATS[type].draft);
+function setBoat(g, item) {
+  const B = BOAT.BOATS[item.type], a = g.rotation.y, c = Math.cos(a), s = Math.sin(a), { x, z } = g.position;
+  const load = B.load.map(([type, u, v, turn, up], i) => {
+    const m = spawn(type, x + u * c + v * s, z - u * s + v * c, a + turn, { variant: i });
+    m.position.y = m.userData.y0 = item.y + B.deck(u) + up + .015;
+    if (item.uid) m.userData.mapId = 'a' + item.uid + ':' + i;
+    return m;
+  });
+  boats.push({ g, B, load, floats: item.y > land.surfaceY(x, z) + .02 && Math.abs(item.y - boatY(item.type, x, z)) < .1, ph: x * .7 + z, ties: [] });
+}
+function tieUp() {   // once the docks and boats are all in place
+  const posts = D.structures.filter((S) => S.name === 'dock').flatMap((S) => S.pieces.filter((pc) => !pc.state && pc.kind.name === 'rail' && Math.abs(pc.size.y - .065) < .001));   // (the cleats' bars)
+  let n = 0;
+  for (const b of boats) {
+    if (!b.floats) continue;
+    b.g.updateMatrixWorld();
+    for (const [x, y, w] of b.B.ties) {
+      let best = 6.5, tie = null;
+      for (const pc of posts) for (const q of [-1, 1]) {
+        const d = _bt.set(x, y, q * w).applyMatrix4(b.g.matrixWorld).distanceTo(pc.p) + (b.ties.some((o) => o.pc === pc) ? 1.5 : 0);
+        if (d < best) { best = d; tie = { a: new THREE.Vector3(x, y, q * w), pc, d, slack: Math.min(.3, .06 + d * .05) }; }
+      }
+      if (tie) { b.ties.push(tie); n++; }
+    }
+  }
+  if (!n) return;
+  const { cuts, sides } = BOAT.ROPE, geo = new THREE.BufferGeometry(), idx = [];
+  for (let r = 0; r < n; r++) for (let i = 0; i < cuts - 1; i++) for (let k = 0; k < sides; k++) { const o = (r * cuts + i) * sides, l = (k + 1) % sides; idx.push(o + k, o + sides + k, o + l, o + l, o + sides + k, o + sides + l); }
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * cuts * sides * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setIndex(idx);
+  ropes = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xb09a6c, flatShading: true, side: THREE.DoubleSide }));
+  ropes.frustumCulled = false; ropes.castShadow = true; ropes.raycast = () => {};
+  scene.add(ropes);
+}
+function clearBoats() { boats.length = 0; if (ropes) { scene.remove(ropes); ropes.geometry.dispose(); ropes.material.dispose(); ropes = null; } }
+function updateBoats(t) {
+  if (!boats.length) return;
+  let at = 0;
+  const near = boats.some(({ g }) => camera.position.distanceToSquared(g.position) < 260 ** 2);
+  for (const b of boats) {
+    const { g, load } = b, u = g.userData;
+    if (!b.gone && (!g.parent || u.held)) {   // taken or wrecked
+      b.gone = true;
+      for (const m of load) {
+        const i = m.parent && !m.userData.held ? things.indexOf(m) : -1;
+        if (i < 0) continue;
+        if (b.floats) { things.splice(i, 1); intoSea(m); } else m.position.y = m.userData.y0 = land.surfaceY(m.position.x, m.position.z) + .02;
+      }
+    }
+    if (b.gone || !b.floats || !near) continue;
+    const up = Math.sin(t * .9 + b.ph) * SWELL.up;
+    if (!u.shaking) { g.position.y = u.y0 + up; g.rotation.x = u.rx + Math.sin(t * .7 + b.ph) * SWELL.roll; g.rotation.z = u.rz + Math.cos(t * .53 + b.ph) * SWELL.pitch; }
+    for (const m of load) if (m.parent && !m.userData.held && !m.userData.shaking && !m.userData.sea) m.position.y = m.userData.y0 + up;
+  }
+  if (!ropes) return;
+  ropes.visible = near;
+  if (!near) return;
+  const pos = ropes.geometry.attributes.position;
+  for (const b of boats) {
+    if (b.ties.length && !b.gone) b.g.updateMatrixWorld();
+    for (const tie of b.ties) {
+      if (b.gone || tie.pc.state) { pos.array.fill(0, at, at += BOAT.ROPE.cuts * BOAT.ROPE.sides * 3); continue; }
+      at = BOAT.hangRope(pos.array, at, _bt.copy(tie.a).applyMatrix4(b.g.matrixWorld), _bq.copy(tie.pc.p), tie.slack);
+    }
+  }
+  pos.needsUpdate = true;
 }
 function updateTossed(dt) {
   for (let i = tossed.length - 1; i >= 0; i--) {
@@ -9176,7 +9258,7 @@ function updateBursts(dt) {
 }
 // How far a flung thing is from something, over the ground. An 18-wheeler is far longer than it is wide, so it's measured from its real
 // sides: a circle round one takes in the truck parked beside it too.
-const LONG = new Set(['semi']), _lp = new THREE.Vector3();
+const LONG = new Set(['semi', 'lobsterboat', 'trawler']), _lp = new THREE.Vector3();
 function offFrom(o, p) {
   const g = o.geometry;
   if (!g.boundingBox) g.computeBoundingBox();
@@ -9946,6 +10028,11 @@ const _ed = new THREE.Vector3(), _dq = new THREE.Quaternion();
 const DECK_EDGE = .5;
 function deckAt(x, z) {
   let top = -Infinity;
+  for (const { g, B, floats } of boats) {   // (and along the decks of the boats tied up there)
+    if (!floats || !g.parent || g.userData.held) continue;
+    const X = x - g.position.x, Z = z - g.position.z, c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), u = X * c - Z * s;
+    if (u > B.x0 - DECK_EDGE && u < B.x1 + DECK_EDGE && Math.abs(X * s + Z * c) < B.half(clamp(u, B.x0, B.x1)) + DECK_EDGE) top = Math.max(top, g.userData.y0 + B.deck(clamp(u, B.x0, B.x1)));
+  }
   for (const S of D.structures) {
     if (S.name !== 'dock' || !S.attached || Math.hypot(S.center.x - x, S.center.z - z) > S.radius + 2) continue;
     for (const pc of S.pieces) {
@@ -10058,6 +10145,7 @@ function step(dt, t) {
   const reach0 = W * 1.3 + 0.35 + CELL;   // sucks things in from one ground square away
   liftWhole(t, reach0);
   if(started)updateBirds(dt,t);
+  updateBoats(t);
   for (const p of ponds) for (const m of p.pads) if (!m.userData.caught) m.position.y = Math.sin(t * 1.3 + p.x) * 0.006;   // lily pads bob (until the storm takes them)
   lazyTurn++;
   const calm = 100 + W * 2, still = (reach0 + 4) ** 2;
@@ -10261,7 +10349,7 @@ const mmc = $('mmc'), mm = mmc.getContext('2d'), MM = mmc.width;
 const MM_COL = { locomotive: '#1e1c1a', freightcar: '#7a4a36',
   barn: '#8a3a2a', farmhouse: '#c8bea8', silo: '#a8adb2', watertower: '#7d8a96', fence: '#5a3e26',
   deadtree: '#5a3a22', branch: '#5a3a22', semi: '#73878c', tractor: '#c0582d', junkcar: '#9aa4b0', pickup: '#c05040', sedan: '#4a7ad0', stormchaser: '#ffffff', truck: '#4a6a4c', mobilehome: '#f2eee2',
-  pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', lookout: '#df533b', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0',
+  pine: '#2e4a2e', boulder: '#6a645c', shack: '#8a3a2a', cabin: '#8a3a2a', lookout: '#df533b', dock: '#5a3e26', mine: '#3a2e26', rowboat: '#e8e2d0', lobsterboat: '#2f78dc', trawler: '#b8332c',
   cow: '#3a2418',
   windmill: '#756e60', derrick: '#2a2420', pumpjack: '#2a2420',
   gasstore: '#f0b414', gascanopy: '#8a8c88', gassign: '#a8322a', motel: '#e6b3b0', motelsign: '#2fae5c', diner: '#d9742f', lodge: '#8a3f2a',
@@ -10486,7 +10574,7 @@ function clearDebris() {
 function resetEnvironment() {
   junctions([highway]);
   for(const m of [...customRoads.splice(0),...fields.filter(m=>m.parent===scene),...lots.splice(0).map(l=>l.mesh)]){scene.remove(m);m.geometry.dispose();}
-  fields = []; land.cover.roads(null); pavedAt = () => false; clearTrail(); tall.regrow();
+  clearBoats(); fields = []; land.cover.roads(null); pavedAt = () => false; clearTrail(); tall.regrow();
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
   pulled.length = 0;
@@ -10546,7 +10634,7 @@ const SPAWNABLE = {
   barn: 'Barn', farmhouse: 'Farmhouse', fence: 'Fence section', tumbleweed: 'Tumbleweed', hay: 'Hay bale', bones: 'Cow bones (skull + bones)', deerskull: 'Deer skull',
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
-  driftwood: 'Driftwood', rowboat: 'Rowboat', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
+  driftwood: 'Driftwood', rowboat: 'Rowboat', lobsterboat: 'Lobster boat', trawler: 'Fishing trawler', lobstertrap: 'Lobster trap', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
   shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', sasquatch: 'Sasquatch', scarecrow: 'Scarecrow', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', diner: "Bob's Good Grub", lodge: 'Lodge', flagpole: 'Flagpole', lawnchair: 'Lawn chair', motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', picnictable: 'Picnic table', dumpster: 'Dumpster', parkstone: 'Parking stone',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
@@ -10878,6 +10966,11 @@ function mapModel(item){
     if(SITES[id])parts.push(...siteGrounds(id));
     return {defs,parts};
   }
+  if(BOAT.BOATS[type]){   // show: with the gear on her deck, for the World Builder (in play each is a thing of its own)
+    const {parts}=modelBuild('thing:'+type,{}),turn=new THREE.Quaternion(),B=BOAT.BOATS[type];
+    return {parts,show:[...parts,...B.load.flatMap(([t,x,z,ry,up],i)=>{turn.setFromAxisAngle(UP,ry);
+      return modelBuild('type:'+t,{variant:i}).parts.map(p=>({...p,pos:p.pos.clone().applyQuaternion(turn).add(new THREE.Vector3(x,B.deck(x)+up+.015,z)),quat:turn.clone().multiply(p.quat)}));})]};
+  }
   return modelBuild('thing:'+type,{seed:sd});
 }
 // Where drawn fences meet (one snapped to another, or to one of the map's own), only the first keeps a full post there.
@@ -10988,6 +11081,7 @@ function playMap(items){
           g.rotation.copy(rot);g.position.copy(pos);
           const u=g.userData;
           u.y0=y;
+          if(BOAT.BOATS[type])setBoat(g,item);
           if(type==='cow')u.cow={pen:null,free:true,tx:x,tz:z,wait:2,spd:.96};
           if(type==='bear'||type==='coyote'){
             u.home={x,z};
@@ -10996,6 +11090,7 @@ function playMap(items){
         }
       }
     });
+    tieUp();
     setRoadLots(lots.map(l=>({x:l.mesh.position.x,z:l.mesh.position.z,yaw:l.mesh.rotation.y,rect:l.rect})));
     for(const l of lots){   // a driveway from the lot to the nearest road, once all the roads are down
       const points=l.drivewayRoute?.(l.flat,[ROAD_PTS,...customRoads.map(r=>r.geometry.userData.route)]);
@@ -11061,7 +11156,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
       modelSpot:()=>[st.p.x-Math.sin(camYaw)*14,st.p.z-Math.cos(camYaw)*14,camYaw],
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {shareFencePosts,showFields,furrowMat,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,driveways,start,started:()=>started,disarm:()=>setArmed(false)},
+    map: {shareFencePosts,boatY:(o)=>BOAT.BOATS[o.type]?boatY(o.type,o.x,o.z):undefined,showFields,furrowMat,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,driveways,start,started:()=>started,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
@@ -11078,4 +11173,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { tilled, get fields() { return fields; }, decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { boats, deckAt, tilled, get fields() { return fields; }, decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

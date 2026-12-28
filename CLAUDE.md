@@ -41,6 +41,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
   `roads.js` and `railway.js`: the highway and the railway.
 - `openland.js`: valleys carved into the mountains in the World Builder, opened to the storm where they're gentle enough and join ground it can reach (`passable` in `main.js`).
 - `tallgrass.js`: tall grass painted in the World Builder (`tallgrass` strokes), swaying, leaning round the storm and laid flat where it has passed (`TALL` at the top).
+- `boats.js`: the blue lobster boat, the red trawler, the lobster trap; `BOATS` there says how each floats, ties up and what gear is on deck (`setBoat`, `tieUp`, `updateBoats` in `main.js`).
 - `furrows.js`: furrowed fields, straight evenly spaced rows drawn point to point in the World Builder (a `furrow` item: `points`, `rows`); `FURROW` at the top.
 - `funnel.js`: what the tornado looks like: the twisting funnel, wisps, dust round its foot and storm cloud, all shaders (`SWIRL` and `LAYERS` at the top). It only draws: size, path and lean come from `funnelR` and `axisAt` in `main.js`, whose sums it repeats, so change both together.
 - `look.js`: the low-res render, 16-shade dither and lighting.
