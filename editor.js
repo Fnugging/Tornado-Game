@@ -18,8 +18,29 @@ const fenceStyle=o=>({...(o.rails===true&&{rails:true}),...(['wood','gate','chai
 const format='tornado-map',version=1,backup='tornado.map.draft.v1';
 const round=v=>Math.round(v*1000)/1000;
 // How many terrain strokes a map can hold. The draft is kept twice in the browser's storage (about 5 million characters
-// in all), so with one short line a stroke this is about as far as it can go.
-const MAX_TERRAIN=30000;
+// in all), which this many only fit into packed (packDraft); a saved file has a short line for each.
+const MAX_TERRAIN=60000;
+// The draft: a map whose strokes are one string, each stroke giving only what differs from the stroke before it.
+// "!" starts one written out in full (the first, and any with a different number of values).
+export function packDraft(items,terrain,changes,spawn){
+  let last=[];
+  const strokes=terrain.map(op=>{
+    const same=op.length===last.length,was=last;last=op;
+    return same?op.map((v,i)=>v===was[i]?'':v).join(',').replace(/,+$/,''):'!'+op.join(',');
+  }).join(';');
+  return JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,strokes,changes,spawn});
+}
+// A draft as a map again. Drafts from before they were packed, and saved files, come back as they are.
+export function unpackDraft(text){
+  const doc=JSON.parse(text);
+  if(typeof doc.strokes!=='string')return text;
+  const {strokes,...map}=doc;let last=[];
+  map.terrain=!strokes?[]:strokes.split(';').map(s=>{
+    const full=s[0]==='!',v=(full?s.slice(1):s).split(',');
+    return last=(full?v:last).map((w,i)=>!full&&!v[i]?w:i?+v[i]:v[i]);
+  });
+  return JSON.stringify(map);
+}
 export function encodeMap(items,terrain=[],changes={},spawn=null){
   const text=JSON.stringify({format,version,base:'plains-v8',units:'metres, degrees',items,terrain:[],changes,spawn},null,2);
   return terrain.length?text.replace('\n  "terrain": []',()=>'\n  "terrain": [\n'+terrain.map(op=>JSON.stringify(op)).join(',\n')+'\n  ]'):text;
@@ -712,6 +733,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const inside=(x,z)=>x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1;
   const snapshot=()=>JSON.stringify({items,terrain,changes,spawn:hooks.mapSpawn});
   const documentText=()=>encodeMap(items,terrain,changes,hooks.mapSpawn);
+  const draftText=()=>packDraft(items,terrain,changes,hooks.mapSpawn);
   // Move the ground from the strokes it has to these: only the new ones are dug when they carry on from it.
   const sameOp=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
   function setTerrain(next){
@@ -1043,10 +1065,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function keepDraft(){
     if(setAside)return;setAside=true;
     const old=localStorage.getItem(backup);
-    if(old&&old!==documentText())localStorage.setItem(earlier,old);
+    if(old&&old!==draftText())localStorage.setItem(earlier,old);
   }
   const lastDraft=()=>setAside&&localStorage.getItem(earlier)||localStorage.getItem(backup);
-  const restore=btn('Restore draft',()=>{try{load(lastDraft());}catch(e){say(e.message);}},{title:'Bring back what you built on your last visit. Undo returns to this.'});
+  const restore=btn('Restore draft',()=>{try{const d=lastDraft();load(d&&unpackDraft(d));}catch(e){say(e.message);}},{title:'Bring back what you built on your last visit. Undo returns to this.'});
   const save=btn('Save map ↓',download,{class:'map-primary'});
   const worldFields=h('div',{class:'map-fields'});
   const worldControls=['yaw','pitch','roll','lift'].map((key,i)=>{
@@ -1198,7 +1220,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const tag=()=>{for(const o of items)if(!o.uid)o.uid=crypto.randomUUID();};
   function persist(){
     if(hooks.room?.connected){tag();hooks.room.change();}
-    try{if(!hooks.room?.guest){keepDraft();localStorage.setItem(backup,documentText());restore.disabled=!lastDraft();}}catch{}
+    try{if(!hooks.room?.guest){keepDraft();localStorage.setItem(backup,draftText());restore.disabled=!lastDraft();}}catch{}
     sync();
   }
   function rebuild(next){
