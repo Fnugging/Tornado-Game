@@ -238,7 +238,7 @@ export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 13
 
 // Any of them. hits: direct hits from light things thrown (Fling or Discharge) that knock him out; one heavy enough (about a bed), TNT or a Hurl does it at once.
 // back: seconds, once knocked out, until he's back at his post, as long as what he guards hasn't been wrecked.
-export const KNOCKED_OUT = { hits: 7, back: 300 };
+export const KNOCKED_OUT = { hits: 5, back: 300 };
 // One hit by something thrown goes for the storm at once, whether he'd noticed it or not, and so do those near him who'd come when he called.
 // lasts: seconds he stays angry after the last hit; chase: ground squares further than usual he'll follow the storm meanwhile.
 export const ANGERED = { lasts: 15, chase: 12 };
