@@ -15,7 +15,7 @@ const VIEW = {
 // The tile behind each picture: a hue (in degrees) that complements the thing's own colours. Browns and rusts sit opposite blue,
 // so theirs are spread from green to violet to keep neighbours apart; greys and blacks, with no opposite of their own, get warm or cool ones.
 const HUE = {
-  roughneck: 178, hayseed: 26, trailertrash: 200, bumpkin: 150, miner: 212, drifter: 335, biker: 28, biker2: 16, bear: 40, cow: 208, coyote: 225,
+  roughneck: 178, hayseed: 26, trailertrash: 200, bumpkin: 150, miner: 212, drifter: 335, biker: 28, biker2: 16, biker3: 46, bear: 40, cow: 208, coyote: 225,
   speedlimit: 215, route90: 255, outhouse: 195, shack: 240, post: 245, plank: 222, log: 170, branch: 268, deadtree: 175, driftwood: 228, pine: 350, berrybush: 338,
   compressor: 268, cablereel: 210, timberpile: 190, drumpallet: 165, worklight: 262, toolbench: 172, tnt: 158, plunger: 240, orecart: 192, coal: 42,
   skull: 232, deerskull: 275, fieldstone: 200, boulder: 260, cinderblock: 12, crate: 214, wheel: 180, hay: 258, grain: 250, trough: 205,

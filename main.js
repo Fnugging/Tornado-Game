@@ -28,7 +28,8 @@ import * as drifter from './drifter.js';
 import * as ranger from './ranger.js';
 import * as biker from './biker.js';
 import { biker2Geometry } from './biker2.js';
-const GANG = { biker: { wide: 0 }, biker2: { wide: .06 } };   // the biker gang (wide: how far his arms stand off his sides)
+import { biker3Geometry } from './biker3.js';
+const GANG = { biker: { wide: 0 }, biker2: { wide: .06 }, biker3: { wide: 0 } };   // the biker gang (wide: how far his arms stand off his sides)
 import * as sasquatch from './sasquatch.js';
 import * as scarecrow from './scarecrow.js';
 import * as chase from './stormchaser.js';
@@ -3023,6 +3024,7 @@ const TYPES = {
   ranger: { req:PHYS.lift.ranger, gain:5, r:.45, large:true, shape:ranger.rangerGeometry, build:()=>[P(shape('ranger',ranger.rangerGeometry),0xffffff,0,0,0,1,1,1)] },
   biker: { req:PHYS.lift.biker, gain:5, r:.45, large:true, shape:biker.bikerGeometry, build:()=>[P(shape('biker',biker.bikerGeometry),0xffffff,0,0,0,1,1,1)] },
   biker2: { req:PHYS.lift.biker2, gain:6, r:.5, large:true, shape:biker2Geometry, build:()=>[P(shape('biker2',biker2Geometry),0xffffff,0,0,0,1,1,1)] },
+  biker3: { req:PHYS.lift.biker3, gain:5, r:.45, large:true, shape:biker3Geometry, build:()=>[P(shape('biker3',biker3Geometry),0xffffff,0,0,0,1,1,1)] },
   sasquatch: { req:PHYS.lift.sasquatch, gain:8, r:.7, large:true, shape:sasquatch.sasquatchGeometry, build:()=>[P(shape('sasquatch',sasquatch.sasquatchGeometry),0xffffff,0,0,0,1,1,1)] },
   // on his post in a field (scarecrow.js): a special item. Brought to life he's scarecrow.scarecrowGeometry(), posed by poseScarecrow()
   scarecrow: { req:PHYS.lift.scarecrow, gain:2, r:.6, noSpawn:true, build:()=>[P(shape('scarecrow',scarecrow.poledGeometry),0xffffff,0,0,0,1,1,1)] },
@@ -8079,7 +8081,7 @@ const NAMES = { locomotive: 'Locomotive', freightcar: 'Freight Car', coal: 'Coal
   fish: 'Fish', frog: 'Frog', turtle: 'Turtle', lilypad: 'Lily Pad', cattail: 'Cattail', meat: 'Meat', boot: 'Soggy Boot', bike: 'Rusty Bike', cart: 'Rusty Shopping Cart',
   tv: 'Television', sofa: 'Sofa', bed: 'Bed', armchair: 'Armchair', nightstand: 'Bedside Table', dresser: 'Dresser', roundtable: 'Round Table', woodchair: 'Wooden Chair', painting: 'Painting', greasebucket: 'Heavy-Duty Grease', fridge: 'Refrigerator', microwave: 'Microwave', camcorder: 'Camcorder',
   tire: 'Tire', engine: 'Engine', log: 'Log', cinderblock: 'Cinder Block', junkcar: 'Junk Car', pickup: 'Vintage Pickup', sedan: 'Sedan', truck: 'Pickup Truck', branch: 'Dead Branch', driftwood: 'Driftwood', rowboat: 'Rowboat', lobsterboat: 'Lobster Boat', trawler: 'Trawler', lobstertrap: 'Lobster Trap', buoy: 'Buoy',
-  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', biker: 'Biker', biker2: 'Biker 2', sasquatch: 'Sasquatch', scarecrow: 'Scarecrow', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
+  roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', biker: 'Biker', biker2: 'Biker 2', biker3: 'Biker 3', sasquatch: 'Sasquatch', scarecrow: 'Scarecrow', stormchaser: 'Stormchaser', bear: 'Black Bear', coyote: 'Coyote', cow: 'Longhorn', speedlimit: 'Speed Limit Sign', route90: 'Route 90 Sign', outhouse: 'Outhouse',
   pine: 'Evergreen', berrybush:'Berry Bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore Cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger', shack: 'Fishing Shack', cabin: 'Log Cabin', mine: 'Mine Entrance', dock: 'Dock', cow: 'Longhorn',
   gasstore: 'Gas Station', gascanopy: 'Pump Canopy', gassign: 'Gas Sign', gaspump: 'Gas Pump', icebox: 'Ice Freezer',
   flagpole: 'Flagpole', lodge: 'Lodge', bikerbar: 'The Greasy Gear', lawnchair: 'Lawn Chair', diner: "Bob's Good Grub", motel: 'Motel', motelsign: 'Motel Sign', vending: 'Vending Machine', bench: 'Bench', picnictable: 'Picnic Table', dumpster: 'Dumpster', parkstone: 'Parking Stone' };
@@ -8443,7 +8445,7 @@ const SWATCH = { locomotive: '#2c2a28', freightcar: '#8a5634', coal: '#26221e', 
   tv: '#3a3a3e', sofa: '#8a6a4a', bed: '#d8d0c0', armchair: '#a8823a', nightstand: '#7a5434', dresser: '#7a5434', roundtable: '#8a6240', woodchair: '#9a6e42', painting: '#b08a3c', greasebucket: '#e0a814', fridge: '#e8e2d0', microwave: '#d8d2c4', camcorder: '#4a4d52',
   tire: '#2a2622', engine: '#5a4e48', log: '#7a5a3e', cinderblock: '#8a8680', junkcar: '#6a7480', pickup: '#7a3a30', sedan: '#2f5fb8', truck: '#2e4a32', branch: '#7a6c60', driftwood: '#b8ab98', rowboat: '#5e7a8a', lobsterboat: '#1f63c4', trawler: '#a32823', lobstertrap: '#9c7d52', buoy: '#c0482d',
   pine: '#3e5a3a', boulder: '#8a8278', fieldstone: '#8f8778', berrybush: '#5f7a3a', orecart: '#6e4a32', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', tnt:'#c8261c', plunger:'#a67c4b', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', compressor:'#ad7031', cablereel:'#93734e', worklight:'#c18536', drumpallet:'#894636', timberpile:'#947551', toolbench:'#79583e', shack: '#8a7866', cabin: '#7a5a3e', mine: '#5e4c3c', dock: '#8a7862', cow: '#7a4a2a',
-  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', biker: '#2456a6', biker2: '#a8451f', sasquatch: '#6a3720', scarecrow: '#c9a24a', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
+  roughneck: '#777b7f', hayseed: '#718eaa', trailertrash: '#2f8048', bumpkin: '#a8241f', miner: '#ff6a14', drifter: '#d96a1a', ranger: '#a4a8ad', biker: '#2456a6', biker2: '#a8451f', biker3: '#d9c67e', sasquatch: '#6a3720', scarecrow: '#c9a24a', stormchaser: '#e9e7df', meat: '#9c3530', bear: '#2e2824', coyote: '#a08560', outhouse: '#85634b', gasstore: '#ba5840', gascanopy: '#aa4337', gassign: '#a8443a', gaspump: '#9a3a2e', icebox: '#e4e0d4',
   flagpole: '#9c9484', lodge: '#8a4a30', bikerbar: '#8a6a4c', lawnchair: '#c0342c', diner: '#e07a2a', motel: '#f3bcc3', motelsign: '#1f9148', vending: '#a8453c', bench: '#9a7c5a', dumpster: '#a5342a', picnictable: '#9a8468', parkstone: '#a39d92',
   ...Object.fromEntries(Object.keys(DINER.LETTERS).map((type) => [type, '#a8392f'])) };
 // ---------- Running totals of everything collected or destroyed this game ----------
@@ -8633,7 +8635,7 @@ const MAKEUP = [
   ['Rubber', ['tire']],
   ['Plastic', ['buoy', 'camcorder']],
   ['Bone', ['bone', 'skull', 'deerskull', 'ribs']],
-  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'scarecrow', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'biker', 'biker2', 'sasquatch', 'meat', 'grain']],
+  ['Organic', ['tumbleweed', 'hay', 'berrybush', 'fish', 'frog', 'turtle', 'lilypad', 'cattail', 'boot', 'scarecrow', 'cow', 'bear', 'coyote', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'biker', 'biker2', 'biker3', 'sasquatch', 'meat', 'grain']],
   ['Stone', ['flagpole', 'boulder', 'fieldstone', 'cinderblock', 'parkstone', 'coal']],
   ['Junk', ['debris', 'sofa', 'bed', 'armchair']],
 ];
@@ -9401,7 +9403,7 @@ function updateShots(dt) {
 // A thrown thing hits: the load is its weight times its speed (PHYS in config.js). It breaks structure pieces
 // (destruct.js) and things standing nearby; tractors and mobile homes take a few light hits or one heavy one.
 const HURL_BLAST = 8;   // metres: two ground squares every way from where a hurled thing lands
-const FRAGILE = new Set(['hay', 'trough', 'driftwood', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'biker', 'biker2']);   // for Hurl, but light enough for a throw to smash
+const FRAGILE = new Set(['hay', 'trough', 'driftwood', 'roughneck', 'hayseed', 'trailertrash', 'bumpkin', 'miner', 'drifter', 'ranger', 'biker', 'biker2', 'biker3']);   // for Hurl, but light enough for a throw to smash
 const CABIN_HP = 3;   // a log cabin's damage before it comes down, taken like a tractor's (load / 3.5 a Fling hit)
 // TNT thrown with Fling explodes (TNT in config.js): a ball of fire that rolls up into black smoke, one mesh for all of it.
 const FIRE_MAX = 240, fires = [], fireMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), FIRE_MAX);
@@ -10187,7 +10189,7 @@ function edges(dt, t) {
 }
 let cullAt = 0;
 const SPRAY = new THREE.Color(0xe4ecee), SPOUT = new THREE.Color(0x92a4b0);
-const MOVERS = new Set(['coyote', 'bear', 'drifter', 'ranger', 'biker', 'biker2', 'sasquatch', ...Object.keys(GUARDS)]);   // who moves about by themselves (with the cattle: u.cow)
+const MOVERS = new Set(['coyote', 'bear', 'drifter', 'ranger', 'biker', 'biker2', 'biker3', 'sasquatch', ...Object.keys(GUARDS)]);   // who moves about by themselves (with the cattle: u.cow)
 let lazyTurn = 0, lazyNext = 0;
 function step(dt, t) {
   const dt0 = dt;
@@ -10744,7 +10746,7 @@ const SPAWNABLE = {
   crate: 'Crate', wheel: 'Wagon wheel', trough: 'Water trough', deadtree: 'Dead tree', debris: 'Debris',
   semi: 'Semi truck', tractor: 'Rusty tractor', junkcar: 'Junk car', pickup: 'Vintage pickup', sedan: 'Sedan', truck: 'Pickup truck', mobilehome: 'Mobile home', watertower: 'Water tower', silo: 'Grain silo',
   driftwood: 'Driftwood', rowboat: 'Rowboat', lobsterboat: 'Lobster boat', trawler: 'Fishing trawler', lobstertrap: 'Lobster trap', buoy: 'Buoy', pine: 'Evergreen', berrybush:'Berry bush', fieldstone:'Fieldstone', boulder: 'Boulder', orecart: 'Ore cart', compressor: 'Air compressor', cablereel: 'Cable reel', timberpile: 'Pit timbers', drumpallet: 'Fuel drums', worklight: 'Work light', toolbench: 'Tool bench', tnt: 'TNT', plunger: 'Plunger',
-  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', sasquatch: 'Sasquatch', scarecrow: 'Scarecrow', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', biker: 'Biker', biker2: 'Biker 2', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
+  shack: 'Fishing shack', cabin: 'Log cabin', lookout: 'Fire lookout', outhouse: 'Outhouse', roughneck: 'Raging Roughneck', hayseed: 'Hysterical Hayseed', trailertrash: 'Trailer Trash', bumpkin: 'Backwoods Bumpkin', miner: 'Malevolent Miner', sasquatch: 'Sasquatch', scarecrow: 'Scarecrow', drifter: 'Dusty Drifter', ranger: 'Lonely Lookout', biker: 'Biker', biker2: 'Biker 2', biker3: 'Biker 3', stormchaser: 'Stormchaser', bear: 'Black bear', speedlimit: 'Speed limit', route90: 'Route 90',
   gaspump: 'Gas pump', icebox: 'Ice freezer', motel: 'Green Dolphin Motel', diner: "Bob's Good Grub", lodge: 'Lodge', bikerbar: 'The Greasy Gear', flagpole: 'Flagpole', lawnchair: 'Lawn chair', motelsign: 'Motel sign', vending: 'Vending machine', bench: 'Bench', picnictable: 'Picnic table', dumpster: 'Dumpster', parkstone: 'Parking stone',
   windmill: 'Windmill', derrick: 'Oil derrick', pumpjack: 'Oil pump', scrap: 'Scrap metal',
 };

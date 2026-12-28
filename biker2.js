@@ -48,11 +48,11 @@ const shirtAt = (p) => {
   return lerp3(lerp3(lerp3(COTTON, COTTON2, clamp(crease * .8, 0, 1)), THIN, clamp(.75 * near(p, .22, 1.16, 0, .15) + (d - .62), 0, .7)), DINGY, clamp((p.y - 1.45) * 4 + (1.075 - p.y) * 7 + (d - .42) * 1.5, 0, .55));
 };
 // black leather: a soft shine where it stands proud, creased, scuffed grey-brown where it rubs
-const leatherAt = (tone, more = 0) => (p) => {
+export const leatherAt = (tone, more = 0) => (p) => {
   const c = Math.sin(p.y * 47 + 4 * Math.sin(p.z * 15 + p.x * 9)) * Math.sin(p.z * 31 + p.x * 27 + p.y * 12), d = patch(V(p.x * 1.6, p.y * 1.4, p.z * 1.6), 9);
   return lerp3(lerp3(tone, SHEEN, clamp(.16 + .42 * c + (p.y - 1.4) * 1.6 + more, 0, .62)), SCUFF, clamp((d - .72) * 1.1 + more * .4, 0, .4));
 };
-const leather = (p, i, k) => leatherAt(fleck(i, k) < 4 ? LEATHER2 : LEATHER);
+export const leather = (p, i, k) => leatherAt(fleck(i, k) < 4 ? LEATHER2 : LEATHER);
 
 export function biker2Geometry() {
   let pants = null;
