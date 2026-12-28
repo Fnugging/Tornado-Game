@@ -8,6 +8,7 @@ const SITTING = { roughneck: { turn: 24, t: 1 }, hayseed: { turn: 30, t: 8 }, tr
   ranger: { turn: 10, t: 1, line: '#3fa9ff', eye: 1.555 },
   sasquatch: { turn: 28, t: 1, line: '#3fa9ff', eye: 2.2, back: 2.9 },
   stormchaser: { turn: 0, wide: 1.86 },
+  scarecrow: { item: true, turn: 14, wide: 1.05, line: '#ff2a9d', far: 7.4, up: .3 },
   greasebucket: { item: true, turn: 76, wide: 1.1, line: '#ff2a9d', far: 1.35, up: .5 },
   camcorder: { item: true, turn: -52, wide: 1.5, line: '#ff2a9d', far: 1.2, up: .3 } };   // line: the outline's colour, if he's no enemy; eye: how high to look, for someone shorter or taller; back: how many metres off (1.8 if not said); wide: how wide the picture is for its height
 // item: a thing, not a man, seen whole from `far` metres and `up` above its middle
