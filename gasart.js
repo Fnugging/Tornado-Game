@@ -291,7 +291,7 @@ export function greaseBucketGeometry() {
   for (const [x, y0, w] of [[.27, .12, .02], [.31, .2, .014], [-.3, .23, .016]]) b.quad(on(x - w, .33, .005), on(x + w, .33, .005), on(x + w * .6, y0, .005), on(x - w * .6, y0, .005), tone(0x4a2e16), V(Math.sin(x / .15), 0, Math.cos(x / .15)));
   // more of it squeezed out from under the lid at the front, running down in thick drops, clear of the word
   const ooze = [0x3d2612, 0x6b4522, 0x4a2e16].map((c) => tone(c)), wall = (y, d) => (y > .336 ? .171 : R(y)) + d, spot = (x, y, d) => { const r = wall(y, d); return V(r * Math.sin(x / .15), y, r * Math.cos(x / .15)); };
-  for (const [x, y1, w] of [[-.19, .05, .0135], [-.152, .232, .01], [-.05, .285, .0085], [.052, .272, .009], [.098, .226, .0125], [.183, .115, .012]]) {
+  for (const [x, y1, w] of [[-.19, .05, .0135], [-.152, .232, .01], [-.05, .285, .0085], [.098, .226, .0125], [.183, .115, .012]]) {
     const L = .333 - y1, rows = [[.363, 2.1, .001], [.3385, 1.75, .0025], [.331, 1.4, .006], [.333 - L * .4, .8, .006], [y1 + w * 2.4, .85, .007], [y1 + w * 1.1, 1.15, .008], [y1 + w * .3, .75, .007], [y1, .12, .005]];
     const G = rows.map(([y, k, d]) => [-1, -.35, .35, 1].map((q) => spot(x + q * w * k, y, d + (Math.abs(q) < 1 ? .0045 : 0))));
     for (let i = 1; i < G.length; i++) for (let k = 1; k < 4; k++) b.quad(G[i - 1][k - 1], G[i - 1][k], G[i][k], G[i][k - 1], ooze[k === 1 ? 1 : k === 2 ? 2 : 0], V(Math.sin(x / .15), 0, Math.cos(x / .15)));
