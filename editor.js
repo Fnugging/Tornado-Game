@@ -2,7 +2,7 @@ import { SCULPT, shape, erode } from './sculpt.js';
 import { FURROW, rowLines, snapFurrow, cutStrip } from './furrows.js';
 // Map documents describe additions to the generated plains in world metres and degrees.
 export const catalog={
-  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign motel motelsign diner lodge',
+  Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign motel motelsign diner lodge bikerbar',
   Animals:'cow coyote bear sasquatch crow frog turtle',
   People:'roughneck hayseed trailertrash bumpkin miner drifter ranger stormchaser',
   Farm:'scarecrow windmill stocktank tractor hay trough crate wheel',

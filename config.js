@@ -109,7 +109,7 @@ export const PIECES = {
 // of load, up to `most`; as many again of trim, glass and other bits), and the rest, frame and all, is only weakened: it takes
 // `share` of the load, those hits add up, and no one hit does more than `limit` of what it takes to break a piece.
 // own: a building with numbers of its own. The motel is masonry: a hurled tractor chips a few pieces off and weakens the rest a little.
-export const STURDY = { names: ['barn', 'farmhouse', 'motel'], boards: 1, most: 20, share: 0.4, limit: 0.3, own: { motel: { boards: 0.6, most: 9, share: 0.15, limit: 0.12 } } };
+export const STURDY = { names: ['barn', 'farmhouse', 'motel', 'bikerbar'], boards: 1, most: 20, share: 0.4, limit: 0.3, own: { motel: { boards: 0.6, most: 9, share: 0.15, limit: 0.12 }, bikerbar: { boards: 0.6, most: 9, share: 0.15, limit: 0.12 } } };
 
 // Farmhouses, and barns with a wooden roof: the most planks one gives as it comes apart, and how many boards' worth of
 // them a segment of its roof counts for (at 3, a bit over half the planks come off the roof). cabinRoof: the planks a log

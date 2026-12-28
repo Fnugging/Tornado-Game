@@ -39,6 +39,7 @@ export const MODELS = [
   { id: 'thing:icebox', name: 'Ice freezer', cat: 'Structures', sub: 'Gas station', variants: 2, labels: ['White', 'Grey'] },
   { id: 'struct:motel', name: 'Green Dolphin Motel', cat: 'Structures', sub: 'Motel', ...DECAY },
   { id: 'struct:lodge', name: 'Lodge', cat: 'Structures', sub: 'Lodge', ...DECAY },
+  { id: 'struct:bikerbar', name: 'The Greasy Gear', cat: 'Structures', sub: 'Biker bar', ...DECAY },
   { id: 'thing:flagpole', name: 'Flagpole', cat: 'Structures', seeds: 1 },
   { id: 'thing:lawnchair', name: 'Lawn chair', cat: 'Structures', sub: 'Lodge' },
   { id: 'struct:diner', name: "Bob's Good Grub", cat: 'Structures', sub: 'Diner', ...DECAY },
