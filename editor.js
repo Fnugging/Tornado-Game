@@ -637,6 +637,22 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     for(let i=0;i<=24;i++){const f=i/24,x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;pts.push(new T.Vector3(x,Math.max(land.surfaceY(x,z),land.surfaceY(...a)*(1-f)+land.surfaceY(...b)*f)+.3,z));}
     line.geometry.dispose();line.geometry=new T.BufferGeometry().setFromPoints(pts);line.visible=true;
   }
+  // What each of the last strokes covered up, newest last, so undoing one puts back just that ground.
+  const steps=[];let stepFrom=-1;
+  function openStep(from=terrain.length){land.begin();stepFrom=from;}
+  function closeStep(to=terrain.length){
+    if(stepFrom<0)return;
+    const from=stepFrom,log=land.end();stepFrom=-1;
+    if(!log)return;
+    if(steps.length&&(steps.at(-1).to!==from||steps.at(-1).log.era!==land.era))steps.length=0;
+    steps.push({from,to,log});if(steps.length>60)steps.shift();
+  }
+  // Take the ground back to its first n strokes, if the strokes after them are all in `steps`.
+  function stepBack(n){
+    if(steps.at(-1)?.to!==terrain.length||steps.at(-1).log.era!==land.era||!steps.some(s=>s.from===n))return false;
+    while(steps.length&&steps.at(-1).from>=n)land.revert(steps.pop().log);
+    return true;
+  }
   function brushDab(x,z){
     const type=stroke?.tool||brushSelect.value;
     if(mode==='erase'){
@@ -720,6 +736,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!stroke)return;
     const before=stroke.before;
     if(stroke.tool==='ramp')layRamp(stroke.from,stroke.to);
+    closeStep();
     stroke=null;line.visible=false;
     if(mode!=='paint')land.flush();
     if(before!==snapshot()){
@@ -739,8 +756,15 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function setTerrain(next){
     let n=0;while(n<terrain.length&&n<next.length&&(terrain[n]===next[n]||sameOp(terrain[n],next[n])))n++;
     const changed=n<terrain.length||n<next.length;
-    if(n<terrain.length)land.replay(next);
-    else if(changed){for(const op of next.slice(n))land.stamp(op);land.flush();}
+    closeStep();
+    if(n<terrain.length&&!stepBack(n)){steps.length=0;land.replay(next);}
+    else if(n<next.length){
+      const few=next.length-n<=3000;   // (a whole map loaded over this one: undoing that can take its time)
+      if(few)openStep(n);
+      for(const op of next.slice(n))land.stamp(op);
+      land.flush();
+      if(few)closeStep(next.length);
+    }
     terrain=next;
     return changed;
   }
@@ -1225,8 +1249,17 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function rebuild(next){
     idle();
-    for(const m of views)dispose(m);
-    restoreScene(next);views=items.map(o=>model(o));persist();
+    // Objects that are the same as before keep their models and only settle on the ground again. (Lines are laid along it, so they're made anew.)
+    const same=o=>JSON.stringify(o.lock?{...o,y:0}:o),kept=new Map();
+    items.forEach((o,i)=>{const k=o.points?null:same(o);if(k===null||kept.has(k))dispose(views[i]);else kept.set(k,views[i]);});
+    restoreScene(next);
+    views=items.map(o=>{
+      const k=o.points?null:same(o),m=kept.get(k);
+      if(!m)return model(o);
+      kept.delete(k);pose(m,o);return m;
+    });
+    for(const m of kept.values())dispose(m);
+    persist();
   }
   function history(from,to){
     if(hooks.room?.guest){hooks.room.history(from===undo?'undo':'redo');return;}
@@ -1534,7 +1567,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(['lake','stream'].includes(brushSelect.value))rememberColor();
       canvas.setPointerCapture(e.pointerId);
       const type=brushSelect.value,tool=mode==='shape'&&e.shiftKey&&opposite[type]||type;
-      stroke={before:snapshot(),id:e.pointerId,tool,from:target,level:round(waterLevel(target))};
+      stroke={before:snapshot(),id:e.pointerId,tool,from:target,level:round(waterLevel(target))};openStep();
       if(mode==='shape'){
         const ground=round(land.surfaceY(...target));
         // flatten and plateau share the height they start from; the other shapes take a number that tells strokes apart

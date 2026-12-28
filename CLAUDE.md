@@ -49,7 +49,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `look.js`: the low-res render, 16-shade dither and lighting.
 - `gauge.js`: the Composition window's ring chart and the looping tornado clip in its middle.
 - `dev.js`: the dev menu (P). `modelviewer.js` + `registry.js`: the model viewer and its list of every model.
-- `editor.js`: World Builder catalogue, placement, brushes and saved map edits.
+- `editor.js`: World Builder catalogue, placement, brushes and saved map edits. Undoing a brush stroke puts back only what it changed: whatever `stamp()` alters in `world.js` (or in the grass and water it calls) must first go through `keep()`.
 - `map.js`: the map the game starts with, a World Builder save applied over the generated world at load. Its `changes`
   name built-in objects by the order they're generated in (`s12:barn`, `r5188:mountainrock`), so if you add, remove or
   reorder built-in objects or cliffs, check that those edits still land on the right things. To replace it, put a newer

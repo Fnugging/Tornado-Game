@@ -77,12 +77,12 @@ export function makeTallGrass({ scene, camera, land, bare }) {   // bare(x, z): 
       if (!plants.size) return;
       for (let i = Math.floor((x - r) / STEP) - 1; i <= (x + r) / STEP; i++) for (let j = Math.floor((z - r) / STEP) - 1; j <= (z + r) / STEP; j++) {
         const o = plants.get(id(i, j));
-        if (o && Math.hypot(o.x - x, o.z - z) <= r) plants.delete(id(i, j));
+        if (o && Math.hypot(o.x - x, o.z - z) <= r) { land.keepIn(plants, id(i, j)); plants.delete(id(i, j)); }
       }
       touch(x, z, r + 1);
     } else if (plants.size && tool !== 'tufts') touch(x, z, r + 14);   // the ground moved, or water came
   }
-  function add(i, j, x, z) { const k = id(i, j); if (!plants.has(k) && plants.size < TALL.cap) plants.set(k, { i, j, x, z }); }
+  function add(i, j, x, z) { const k = id(i, j); if (!plants.has(k) && plants.size < TALL.cap) land.keepIn(plants, k), plants.set(k, { i, j, x, z }); }
 
   function draw(key) {
     const [a, b] = key.split(',').map(Number), list = [];
@@ -118,7 +118,7 @@ export function makeTallGrass({ scene, camera, land, bare }) {   // bare(x, z): 
     P.mesh.instanceMatrix.needsUpdate = P.mesh.instanceColor.needsUpdate = P.cut.needsUpdate = true;
   }
   return {
-    stamp,
+    stamp, touch,
     reset() { plants.clear(); for (const k of patches.keys()) dirty.add(k); },
     flush() { for (const k of dirty) draw(k); dirty.clear(); },
     settle(cover) { solid = cover; for (const k of patches.keys()) dirty.add(k); this.flush(); solid = null; },   // once the buildings are up: none grows through their floors

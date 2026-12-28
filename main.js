@@ -5864,7 +5864,7 @@ land.cover=(()=>{
   }
   function add(i,j,x,z){
     const k=i+'/'+j;
-    if(!planted.has(k)&&planted.size<CAP)planted.set(k,{i,j,x,z});
+    if(!planted.has(k)&&planted.size<CAP)land.keepIn(planted,k),planted.set(k,{i,j,x,z});
   }
   return {
     collect,
@@ -5886,9 +5886,10 @@ land.cover=(()=>{
        replant=true;return;}
       if(!['mow','erase','restore'].includes(tool))return;
       for(let i=Math.floor((x-r)/GRID);i<=(x+r)/GRID;i++)for(let j=Math.floor((z-r)/GRID);j<=(z+r)/GRID;j++)
-        for(const t of cells.get(i+','+j)||[])if(Math.hypot(t.x-x,t.z-z)<=r)t.cut=tool!=='restore';
-      for(const [k,t] of planted)if(Math.hypot(t.x-x,t.z-z)<=r){planted.delete(k);replant=true;}
+        for(const t of cells.get(i+','+j)||[])if(Math.hypot(t.x-x,t.z-z)<=r){land.keep(t,'cut',()=>{const was=t.cut;return()=>{t.cut=was}});t.cut=tool!=='restore';}
+      for(const [k,t] of planted)if(Math.hypot(t.x-x,t.z-z)<=r){land.keepIn(planted,k);planted.delete(k);replant=true;}
     },
+    moved(spots){for(const [x,z,r] of spots){touch(x,z,r+16);tall.touch(x,z,r+14);}replant=true;},   // a stroke was undone here
     flush(){
       tall.flush();
       if(!box||!list)return;
@@ -7308,6 +7309,22 @@ function lakePlants(bed,k,rnd) {
       for(const c of chunks.values())clear(c);
       chunks.clear();dirty.clear();bare.clear();tail=null;
     },
+    mark(){   // for undoing a stroke: how much water there was
+      const was=new Map([...chunks].map(([id,c])=>[id,c.blobs.length])),with_=new Set(joined),end=tail;
+      return()=>{
+        for(const [id,c] of chunks){
+          const n=was.get(id);
+          if(n===undefined){clear(c);chunks.delete(id);dirty.delete(c);bare.delete(c);}
+          else if(c.blobs.length>n){c.blobs.length=n;c.field=null;dirty.add(c);}
+        }
+        for(const p of [...joined])if(!with_.has(p)){
+          joined.delete(p);p.g.visible=true;
+          for(const m of p.plants||[]){m.userData.editorHidden=false;m.visible=true;}
+          if(p.cuts.length)land.stockCuts.recheck(p);
+        }
+        tail=end;
+      };
+    },
     stamp(tool,x,z,r,y,tint,fx,fz,stream){
       // First dab of each stroke stores a zero direction. Carry distance across chunk boundaries.
       let path=null;
@@ -7552,6 +7569,8 @@ function inPond(p, x, z, margin = 0) {
     }
   }
   land.stockCuts={
+    mark(){const was=ponds.map(p=>p.cuts.length);return()=>ponds.forEach((p,i)=>{if(p.cuts.length>was[i]){p.cuts.length=was[i];dirty.add(p);}});},   // for undoing a stroke
+    recheck:p=>dirty.add(p),
     cut(x,z,r){
       for(const p of ponds)if(Math.hypot(x-p.x,z-p.z)<p.R+r){
         const v=p.g.worldToLocal(new THREE.Vector3(x,0,z));

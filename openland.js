@@ -11,6 +11,8 @@ export function openLand(land, reachable) {   // reachable(x, z): where it could
   let ops = [], grid = null;
   const stamp = land.stamp, replay = land.replay;
   land.stamp = (op) => { stamp(op); ops.push(op); grid = null; };
+  const revert = land.revert;
+  land.revert = (log) => { revert(log); ops.length -= log.count; grid = null; };
   land.replay = (list) => { replay(list); ops = [...list]; grid = null; };
   function build() {
     const cuts = ops.filter(([tool, x, z, r]) => CUTS.has(tool) && hillDepth(x, z) > -r);
