@@ -378,8 +378,21 @@ export const LAYOUT = {
   covers: (x, z, pad = 0) => x > -W - .6 - pad && x < LOT.x1 + pad && z > LOT.z0 - .6 - pad && z < D + (x < WALK.x1 ? WALK.w : 0) + pad || SPUR.some((p) => Math.hypot(x - p.x, z - p.z) < p.half + pad),
   lot: LOT,
   gates: [{ at: [MOUTH.x, MOUTH.z], out: [0, 1] }],
+  plain: true,   // (no yellow line down its driveway)
 };
-export const drivewayRoute = (flat, routes) => joinRoad(LAYOUT, flat, routes);
+// Where there's a road to join, one strip of road runs all the way: out of the lot, round the curve and on to it (instead of the lot's own way in, see closeSpur).
+export const drivewayRoute = (flat, routes) => {
+  const way = joinRoad(LAYOUT, flat, routes), at = (x, z) => { const p = V(x, 0, z).applyMatrix4(flat); return [p.x, p.z]; };
+  return way && [at(LOT.x1 - 2.2, SPUR[0].z), ...[0, 4, 7, 10, 12].map((i) => at(SPUR[i].x, SPUR[i].z)), ...way.slice(1)];
+};
+// Puts the lot's own way in out of sight under the road that takes its place.
+export function closeSpur(g) {
+  const p = g.attributes.position, [a, b] = g.userData.spur;
+  for (let i = 0; i < p.count; i += 3) if (i >= a && i < b || [0, 1, 2].every((k) => p.getX(i + k) > LOT.x1 + .6)) for (let k = 0; k < 3; k++) p.setY(i + k, p.getY(i + k) - 1);
+  for (let i = 0; i < p.count; i++) if ((i < a || i >= b) && Math.abs(p.getX(i) - LOT.x1) < .5 && p.getZ(i) < 3.9 && Math.abs(p.getZ(i) - SPUR[0].z) > SPUR[0].half - .25) p.setXY(i, Math.max(p.getX(i), LOT.x1 + .3), p.getY(i) + TOP_Y + .05);   // (the lot's crumbled edge there comes up out of the ground and under the road)
+  for (let i = 0; i < p.count; i++) if ((i < a || i >= b) && p.getX(i) > 14.5 && Math.abs(p.getZ(i) - LOT.z0) < .3) p.setXYZ(i, p.getX(i), p.getX(i) > LOT.x1 - .5 ? p.getY(i) : p.getY(i) + TOP_Y + .05, LOT.z0 - .29);   // (and its back edge, where the road comes in beside it)
+  p.needsUpdate = true;
+}
 export function lotGeometry(ground = () => 0) {
   const pos = [], col = [], tops = [0x6b6760, 0x716c64, 0x66625b, 0x77726a].map((h) => tone(h)), dirt = tone(0x7b6b56), { x0, x1, z0, z1 } = LOT;
   const lay = (x, z, y) => [x, ground(x, z) + y, z];
@@ -391,7 +404,9 @@ export function lotGeometry(ground = () => 0) {
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), j === 0 || j === nz - 1 || i === nx - 1 && !(way(j) && way(j + 1)) ? dirt : patch(i, j));
   // the way in: strips across it, the outer ones crumbled
   const across = [-1, -.84, -.42, 0, .42, .84, 1], S = (i, j) => { const p = SPUR[i], u = across[j], out = Math.abs(u) === 1 || i === SPUR.length - 1, r = out ? .3 : .12, d = p.half * u + (Math.abs(u) === 1 ? Math.sign(u) * .35 : 0) + rough(i, j, 252) * r, e = i && rough(i, j, 253) * r; return lay(p.x + p.nx * d + p.nz * e, p.z + p.nz * d - p.nx * e, out && i ? -.05 : TOP_Y + .008); };
+  const from = pos.length / 3;
   for (let i = 0; i < SPUR.length - 1; i++) for (let j = 0; j < 6; j++) quad(S(i, j), S(i + 1, j), S(i + 1, j + 1), S(i, j + 1), (j === 0 || j === 5 || i === SPUR.length - 2) && i ? dirt : patch(i + 17, j + 5));
+  const spur = [from, pos.length / 3];
   // the path to the door: it runs out over the lot's corner, its outer edge slanting back in to the lot there
   const PN = 19, P = (i, j) => { const x = WALK.x0 + (WALK.x1 - WALK.x0) * i / PN, side = Math.max(0, x - W - .3) / (WALK.x1 - W - .3), a = x > W + .1 ? D - .95 : D + .07, b = D + WALK.w - (WALK.w + .75) * side, f = [0, .3, .62, .84, 1][j], out = j === 4 || i === 0;
     return lay(x + (i && i < PN ? rough(i, j, 261) * .16 : i ? 0 : rough(i, j, 262) * .2), a + (b - a) * f + (j ? rough(i, j, 263) * (out ? .22 : .08) : 0), out ? -.05 : TOP_Y + .007); };
@@ -418,6 +433,6 @@ export function lotGeometry(ground = () => 0) {
   [[8.6, 3.2, -.5], [13.2, .4, .5], [15.4, 3.6, -.6], [18.6, -1.6, .3], [25.8, 1.2, 1.2], [5.6, 5.5, 3.1], [-.4, 5.9, 3.3]].forEach(([x, z, a], i) => crack(x, z, a, 9 + i % 4, i + 3, .05));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals(); g.computeBoundingSphere();
+  g.computeVertexNormals(); g.computeBoundingSphere(); g.userData.spur = spur;
   return g;
 }
