@@ -68,11 +68,12 @@ const CATS = [   // color: its name and the growth bar, light yellow to dark red
   { name: 'EF5', lo: 201, hi: 260, color: '#780409' },
 ];
 const MASS = [0, 140, 540, 720, 1600, 3000, 5200, 8000];   // mass where each category starts (EF0 at 140, EF1 400 after that): every step twice what it first was
-const HEIGHT = [2.6, 10, 26, 44, 62, 82, 105, 130];       // funnel height (m) at each level
+const HEIGHT = [2.6, 8, 14, 19, 24, 30, 36, 42];       // funnel height (m) where each level starts, and the end of the last. The camera draws back with it (updateCamera), so a taller storm makes everything else look smaller
 // Top speed (m/s) at each level: dust devil, EF0 … EF5. Each is 35% faster than the one before; the dust devil is 8%
 // faster than it used to start (10.09), and the whole table is 1.5 times what that gave. Change any number here to tune a level.
 const SPEED_BY_LVL = [16.35, 22.08, 29.81, 40.23, 54.32, 73.32, 98.99];
-const WIDTH = [0.35, 0.9, 2.0, 3.2, 4.4, 5.8, 7.5, 9];   // funnel width factor at each level
+const WIDTH = [0.35, 0.8, 1.3, 1.75, 2.2, 2.75, 3.3, 3.9];   // funnel width factor at each level
+const THROW_RANGE = [48, 70, 118, 172, 226, 286, 355, 430];   // how far Fling and Hurl reach (m) at each level
 const MAX_LVL = 6.999;
 const tbl = (arr, l) => { l = clamp(l, 0, arr.length - 1.0001); const i = Math.floor(l); return arr[i] + (arr[i + 1] - arr[i]) * (l - i); };
 const massToLvl = (m) => { for (let i = 0; i < MASS.length - 1; i++) if (m < MASS[i + 1]) return i + (m - MASS[i]) / (MASS[i + 1] - MASS[i]); return MAX_LVL; };
@@ -2649,7 +2650,7 @@ const decoyNext = () => { const e = armed === 'special' && specials[specialMenu.
 function decoySpot(cx, cy, out) {
   const hit = groundAt(cx, cy, out);
   if (!hit) out.copy(ray.ray.direction).setY(0).normalize().multiplyScalar(1e3).add(st.p);
-  const dx = out.x - st.p.x, dz = out.z - st.p.z, l = Math.hypot(dx, dz) || 1, far = 40 + H * 3;
+  const dx = out.x - st.p.x, dz = out.z - st.p.z, l = Math.hypot(dx, dz) || 1, far = tbl(THROW_RANGE, st.vis);
   if (l > far) { out.x = st.p.x + dx / l * far; out.z = st.p.z + dz / l * far; }
   out.y = groundTop(out.x, out.z);
   return decoyRoom(out.x, out.z);
@@ -8842,7 +8843,7 @@ function fireAt(cx, cy, mode = 'fling') {
   if (d < 0.01) { dir.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); d = 0; }
   dir.normalize();
   const far = d;
-  d = clamp(d, 5, 40 + H * 3);   // range grows with the storm
+  d = clamp(d, 5, tbl(THROW_RANGE, st.vis));   // range grows with the storm
   if (!aim || far !== d) { spot.copy(st.p).addScaledVector(dir, d); spot.y = groundTop(spot.x, spot.z); }   // out of range: the ground as far that way as it goes
 
   // what's chambered goes first (else the newest thing in the storm), straight out of the funnel where it was swirling
@@ -10701,7 +10702,7 @@ function mapRoads(g, wide, line, dash) {
 function drawMinimap(dt) {
   if ((mmT -= dt) > 0) return;
   mmT = 1 / 15;
-  // metres from the storm to the rim: about 93 as a dust devil, widening gently as the storm grows (about 190 at EF5);
+  // metres from the storm to the rim: about 93 as a dust devil, widening gently as the storm grows (about 125 at EF5);
   // it follows the storm's size, not the wheel zoom
   const R = 93 + Math.max(0, baseD - 37) * 0.36;
   const k = (MM / 2) / R, cx = st.p.x, cz = st.p.z;
