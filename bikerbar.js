@@ -40,7 +40,9 @@ function stone(b, poly, id) {   // one block: a chipped edge all round, and a fa
   poly.forEach((_, i) => { const j = (i + 1) % poly.length, out = V((A[i].x + A[j].x) / 2 - cx, (A[i].y + A[j].y) / 2 - cy, .12); b.quad(A[i], A[j], B[j], B[i], c.map((v) => v * .8), out); b.tri(B[i], B[j], top, c.map((v) => v * (.94 + .16 * hash(id + i, 15))), V(0, 0, 1)); });
 }
 // a bay of wall: phase 0 or 1 of the pattern, from y0 to y1; ends: 'l' / 'r' where it's cut straight at a corner; hole: [x0, y0, x1, y1] left open
-const wall = (phase, y0, y1, ends = '', hole = null) => (b) => {
+const DEEP = .95, GAP = 1.12, OH = 2.36, SPLAY = Math.hypot(GAP - .62, DEEP);   // the way in: an opening as wide as the awning, its sides slanting back to a door set DEEP into the wall
+const CORNER = 2 - GAP, TURN = Math.atan2(DEEP, GAP - .62), BEND = .34, ARC = BEND * TURN, IN_T = BEND * Math.tan(TURN / 2);   // how the wall bends in to it: where in its bay, how far round, how gently
+const wall = (phase, y0, y1, ends = '', hole = null, turn = 0) => (b) => {   // turn: 1 or -1, the side where the wall bends in to the door (the stones there are the bend's)
   const back = -.24, deep = tone(0x3b3229), in0 = tone(0x6b5a48);
   for (const c of CELLS) for (const d of [-PER, 0, PER]) {
     const ox = d - phase * 2 - 1, x = c.x + ox;
@@ -50,7 +52,8 @@ const wall = (phase, y0, y1, ends = '', hole = null) => (b) => {
     if (ends.includes('r')) { p = cut(p, 1, 0, 1); if (!p.length) continue; } else if (x >= 1) continue;
     if (hole) {
       const [a, e, g, h] = hole, xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
-      if (Math.max(...xs) > a && Math.min(...xs) < g && Math.max(...ys) > e && Math.min(...ys) < h) { const w = [[a - x, 1, 0, a], [x - g, -1, 0, -g], [e - c.y, 0, 1, e], [c.y - h, 0, -1, -h]].sort((s, t) => t[0] - s[0])[0]; p = cut(p, w[1], w[2], w[3]); }
+      if (turn) { if (Math.max(...xs.map((v) => v * turn)) > CORNER - ARC / 2) p = cut(p, 0, -1, -OH); }
+      else if (Math.max(...xs) > a && Math.min(...xs) < g && Math.max(...ys) > e && Math.min(...ys) < h) { const w = [[a - x, 1, 0, a], [x - g, -1, 0, -g], [e - c.y, 0, 1, e], [c.y - h, 0, -1, -h]].sort((s, t) => t[0] - s[0])[0]; p = cut(p, w[1], w[2], w[3]); }
     }
     if (p.length > 2) stone(b, p, c.id);
   }
@@ -60,13 +63,32 @@ const wall = (phase, y0, y1, ends = '', hole = null) => (b) => {
 const DH = 2.14, WY = [1.05, 2.45], WW = 1.8;                                  // the door's height, the window's foot and head, half its width
 for (const ph of [0, 1]) { make('Lo' + ph, .9, wall(ph, 0, ROW)); make('Hi' + ph, .9, wall(ph, ROW, H)); }
 for (const e of ['l', 'r']) { make('Lo' + e, .9, wall(0, 0, ROW, e)); make('Hi' + e, .9, wall(0, ROW, H, e)); }
-// the way in: an opening as wide as the awning, its sides slanting back to a door set DEEP into the wall
-const GAP = 1.12, OH = 2.36, DEEP = .95, SPLAY = Math.hypot(GAP - .62, DEEP);
-make('InL', .8, wall(0, 0, H, 'l', [2 - GAP, -.1, 1.4, OH])); make('InR', .8, wall(0, 0, H, '', [-1.4, -.1, GAP - 2, OH])); make('Header', .8, wall(1, 0, H, '', [-1.4, -.1, 1.4, OH]));
-for (const k of [0, 1]) make('Splay' + k, .9, (b) => {
-  const w = SPLAY / 2; for (const c of CELLS) for (const d of [-PER, 0, PER]) { let p = c.poly.map(([u, v]) => [u + d - 1 - k * 2, v]); p = cut(cut(cut(p, -1, 0, w), 1, 0, w), 0, 1, OH); if (p.length > 2) stone(b, p, c.id); }
-  box(b, tone(0x3b3229), [0, OH / 2, -.08], [SPLAY, OH, .16], '-z'); flat(b, rect(-w, 0, w, OH), tone(0x6b5a48), -.16, -1);
-});
+make('InL', .8, wall(0, 0, H, 'l', [CORNER - IN_T, -.1, 1.4, OH], 1)); make('InR', .8, wall(0, 0, H, '', [-1.4, -.1, IN_T - CORNER, OH], -1)); make('Header', .8, wall(1, 0, H, '', [-1.4, -.1, 1.4, OH]));
+// where the front wall turns in to the door: the wall's own stones carry on round the bend, so there's no edge. s runs along the wall from the
+// front to the door, 0 at the corner; side 0 is the left one, 1 the right. Its zero is the corner
+const stonesBy = (k, take, draw) => { for (const c of CELLS) for (const d of [-PER, 0, PER]) {
+  let p = c.poly.map(([u, v]) => [(k ? 1 - u - CORNER + d : u - 1 - CORNER + d), v]); const xs = p.map((q) => q[0]), lo = Math.min(...xs), hi = Math.max(...xs);
+  if (!take(lo, hi)) continue; p = cut(cut(p, 0, 1, OH), 1, 0, SPLAY); if (p.length > 2) draw(p, c.id);
+} };
+for (const k of [0, 1]) {
+  const m = k ? -1 : 1, w = SPLAY / 2;
+  make('Jamb' + k, .9, (b) => {
+    const at = (s, y, h) => { const a = Math.min(TURN, Math.max(0, s / BEND + TURN / 2)), e = Math.max(0, Math.abs(s) - ARC / 2), x = -IN_T + BEND * Math.sin(a) + (s < 0 ? -e : e * Math.cos(TURN)), z = -BEND + BEND * Math.cos(a) - (s < 0 ? 0 : e * Math.sin(TURN)); return V(m * (x + h * Math.sin(a)), y, z + h * Math.cos(a)); };
+    const flatb = new Builder(), lines = Array.from({ length: 5 }, (_, i) => ARC * (i / 4 - .5));
+    stonesBy(k, (lo, hi) => hi > -ARC / 2 && lo < ARC / 2, (p, id) => stone(flatb, p, id));
+    for (let i = 0; i < flatb.pos.length; i += 9) {   // bent: each face cut along the lines where the wall turns, then wrapped round
+      const c = flatb.col.slice(i, i + 3); let bits = [[0, 1, 2].map((q) => flatb.pos.slice(i + q * 3, i + q * 3 + 3))];
+      for (const l of lines) bits = bits.flatMap((t) => [1, -1].map((g) => t.flatMap((A, q) => { const B = t[(q + 1) % t.length], a = (A[0] - l) * g, e = (B[0] - l) * g, r = a <= 0 ? [A] : []; if (a * e < 0) { const f = a / (a - e); r.push(A.map((v, n) => v + (B[n] - v) * f)); } return r; })).filter((t) => t.length > 2));
+      const n = new THREE.Vector3().crossVectors(V(...flatb.pos.slice(i + 3, i + 6)).sub(V(...flatb.pos.slice(i, i + 3))), V(...flatb.pos.slice(i + 6, i + 9)).sub(V(...flatb.pos.slice(i, i + 3)))).normalize();
+      for (const t of bits) { const q = t.map((v) => at(...v)), s = t.reduce((g, v) => g + v[0], 0) / t.length, y = t.reduce((g, v) => g + v[1], 0) / t.length, o = at(s + n.x * .05, y + n.y * .05, n.z * .05).sub(at(s, y, 0)); for (let j = 2; j < q.length; j++) b.tri(q[0], q[j - 1], q[j], c, o); }
+    }
+    for (let i = 0; i < 6; i++) { const s = (e) => ARC * (e / 6 - .5), A = s(i), B = s(i + 1), o = at((A + B) / 2, 0, 1).sub(at((A + B) / 2, 0, 0)); b.quad(at(A, 0, 0), at(B, 0, 0), at(B, OH, 0), at(A, OH, 0), tone(0x3b3229), o); b.quad(at(A, 0, -.15), at(B, 0, -.15), at(B, OH, -.15), at(A, OH, -.15), tone(0x6b5a48), o.negate()); }
+  });
+  make('Splay' + k, .9, (b) => {
+    stonesBy(k, (lo, hi) => lo >= ARC / 2 && lo < SPLAY, (p, id) => stone(b, p.map(([s, y]) => [m * (s - w), y]), id));
+    box(b, tone(0x3b3229), [m * IN_T / 2, OH / 2, -.08], [SPLAY - IN_T, OH, .16], '-z'); flat(b, m > 0 ? rect(IN_T - w, 0, w, OH) : rect(-w, 0, w - IN_T, OH), tone(0x6b5a48), -.16, -1);
+  });
+}
 make('DoorWall', .7, wall(1, 0, H, '', [-.6, -.1, .6, DH + .06])); make('WinL', .6, wall(0, 0, H, '', [1 - WW, WY[0], 1.4, WY[1]])); make('WinR', .6, wall(1, 0, H, '', [-1.4, WY[0], WW - 1, WY[1]]));
 // a corner: big squared blocks, long one way and then the other. Its zero is the corner itself, the building toward -x and -z
 make('Quoin', .8, (b) => {
@@ -120,17 +142,75 @@ make('Fan', .8, (b) => {
 });
 make('Pipe', .5, (b) => { const c = tone(0x4a4744); tube(b, [V(0, 0, 0), V(0, 1.15, 0)], { sides: 8, radius: () => .13, tone: () => c }); tube(b, [V(0, 1.24, 0), V(0, 1.4, 0)], { sides: 8, radius: (u) => .25 - .2 * u, tone: () => c.map((v) => v * 1.2), capTone: c }); for (const s of [-1, 1]) box(b, c, [s * .1, 1.2, 0], [.02, .12, .02]); });
 
-// ---- the door: black steel plate, riveted straps, a peephole behind a shutter ----
-make('Door', .9, (b) => {
-  const w = .5, c = tone(IRON, 1.15), pale = tone(0x34332f), rust = tone(0x5b3524);
+// ---- the door: a plain sheet of black steel, scratched up; a viewing slot with a plate slid across it from the inside, and a bracket to pull ----
+const steelDoor = (stuck) => (b) => {
+  const w = .5, c = tone(0x232326), pale = tone(0x3a3a3d), rust = tone(0x4a3024), bright = tone(0x88888b), F = .03, h = DH - .04;
   for (const s of [-1, 1]) box(b, tone(IRON, .8), [s * .56, DH / 2 + .02, 0], [.12, DH + .1, .22]); box(b, tone(IRON, .85), [0, DH + .02, 0], [1.24, .13, .23]);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) { const P = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => V(-w + u / 4, .02 + v * (DH - .06) / 8, .03)); soft(b, P, P.map((p) => blend(blend(c, pale, step(.5, .8, cloud(p.x * 3, p.y * 2.2))), rust, step(.34, .05, p.y + .12 * hash(i, j)))), V(0, 0, 1)); }
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 12; j++) { const P = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => V(-w + u / 6, .02 + v * h / 12, F)); soft(b, P, P.map((p) => blend(blend(c, pale, .8 * step(.45, .8, cloud(p.x * 3.4 + 2, p.y * 2.6))), rust, .8 * step(.22, .03, p.y + .1 * hash(i, j)))), V(0, 0, 1)); }
   flat(b, rect(-w, 0, w, DH), c, -.05, -1);
-  for (const y of [.3, 1.02, DH - .3]) { box(b, tone(IRON, .75), [0, y, .042], [.98, .1, .03], '-z'); for (let i = 0; i < 7; i++) box(b, tone(0x4a4843), [-.42 + i * .14, y, .064], [.03, .03, .02], '-z'); }
-  box(b, tone(IRON, .7), [0, 1.5, .045], [.44, .2, .035], '-z'); flat(b, rect(-.17, 1.45, .17, 1.55), 0x050505, .066); for (let i = 0; i < 4; i++) box(b, tone(0x4a4843), [-.105 + i * .07, 1.5, .07], [.014, .1, .012], '-z');
-  rod(b, [[.38, .85, .05], [.38, .87, .12], [.38, 1.33, .12], [.38, 1.35, .05]], .017, tone(0x6b675e), 5);
-  for (const y of [.45, 1.75]) rod(b, [[-.5, y, .06], [-.5, y + .2, .06]], .028, tone(IRON, .7), 6);
-});
+  // scratches: a few long ones, a mess of short ones round the handle, and boot scuffs along the bottom
+  const scratch = (x, y, a, l, t, k) => { const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2, nx = -Math.sin(a) * t, ny = Math.cos(a) * t, z = F + .003; b.quad(V(x - dx, y - dy, z), V(x + nx, y + ny, z), V(x + dx, y + dy, z), V(x - nx, y - ny, z), blend(pale, bright, k), V(0, 0, 1)); };
+  for (let i = 0; i < 15; i++) scratch(.72 * (hash(i, 201) - .5), .35 + 1.6 * hash(i, 202), .5 + 2.2 * (hash(i, 203) - .5), .1 + .26 * hash(i, 204), .0022 + .002 * hash(i, 205), .3 + .7 * hash(i, 206));
+  for (let i = 0; i < 12; i++) scratch(.27 + .16 * (hash(i, 207) - .5), 1.0 + .5 * (hash(i, 208) - .5), 1.2 + 1.2 * (hash(i, 209) - .5), .04 + .08 * hash(i, 210), .002, .5 + .5 * hash(i, 211));
+  for (let i = 0; i < 12; i++) scratch(.7 * (hash(i, 212) - .5), .1 + .24 * hash(i, 213), .5 * (hash(i, 214) - .5), .05 + .13 * hash(i, 215), .003 + .003 * hash(i, 216), .2 + .5 * hash(i, 217));
+  // the slot: a welded frame, the dark behind it, and the plate that shuts it, not quite home
+  const sy = 1.62, sw = .19, sh = .065, rim = tone(0x4a4a4e);
+  for (const s of [-1, 1]) { box(b, rim, [0, sy + s * (sh + .0125), F + .016], [2 * sw + .05, .025, .036], '-z'); box(b, rim.map((v) => v * .9), [s * (sw + .0125), sy, F + .016], [.025, 2 * sh, .036], '-z'); }
+  flat(b, rect(-sw, sy - sh, sw, sy + sh), tone(0x040404), F + .003);
+  box(b, tone(0x67676b), [.012, sy, F + .009], [2 * sw - .024, 2 * sh - .006, .01], '-z');
+  for (let i = 0; i < 7; i++) { const x = -.13 + .045 * i, l = .03 + .05 * hash(i, 220), y = sy + .08 * (hash(i, 221) - .5); b.quad(V(x, y, F + .0175), V(x + l, y + .003, F + .0175), V(x + l, y + .006, F + .0175), V(x, y + .004, F + .0175), bright, V(0, 0, 1)); }
+  // the handle: a square bar bent into a bracket, its feet bolted to a tall plate
+  const hx = .37, hy = 1.06, st = tone(0xa6a6a8), bolt = (x, y, z, r) => tube(b, [V(x, y, z), V(x, y, z + .011)], { sides: 6, radius: () => r, tone: () => tone(0x6d6d70), capTone: tone(0x8c8c8f) });
+  box(b, tone(0x5a5a5d), [hx, hy, F + .008], [.12, .44, .016], '-z'); for (const s of [-1, 1]) for (const u of [-1, 1]) bolt(hx + u * .042, hy + s * .2, F + .015, .01);
+  for (const s of [-1, 1]) {
+    box(b, st.map((v) => v * .8), [hx, hy + s * .15, F + .021], [.056, .056, .011], '-z');                                // a foot
+    box(b, st.map((v) => v * .9), [hx, hy + s * .15, F + .051], [.026, .026, .05], '-z');                                 // the bar out from it
+    b.quad(V(hx - .013, hy + s * .163, F + .076), V(hx + .013, hy + s * .163, F + .076), V(hx + .013, hy + s * .137, F + .102), V(hx - .013, hy + s * .137, F + .102), st, V(0, s, 1));   // the bend, a corner taken off
+    for (const u of [-1, 1]) b.tri(V(hx + u * .013, hy + s * .163, F + .076), V(hx + u * .013, hy + s * .137, F + .102), V(hx + u * .013, hy + s * .137, F + .076), st.map((v) => v * .85), V(u, 0, 0));
+  }
+  box(b, st, [hx, hy, F + .089], [.026, .274, .026]);                                                                    // the grip
+  for (const y of [.35, 1.05, 1.75]) rod(b, [[-.5, y, .06], [-.5, y + .16, .06]], .024, tone(IRON, .8), 6);
+  if (stuck) { skullSticker(b, .14, 1.33, -.16, F); starSticker(b, -.31, 1.37, .2, F); pinupSticker(b, -.19, .93, .09, F); }
+};
+// ---- the stickers, all black and white: outlines filled in, one 3 mm layer over the last ----
+const INK = tone(0x0c0c0d), PAPER = tone(0xe9e6dc), GREY = tone(0x8d8b85);
+const sticker = (b, x, y, turn, k, F) => (pts, c, layer) => {
+  const cs = Math.cos(turn) * k, sn = Math.sin(turn) * k, P = pts.map(([u, v]) => V(x + u * cs - v * sn, y + u * sn + v * cs, F + .004 + layer * .003));
+  for (const f of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) b.tri(P[f[0]], P[f[1]], P[f[2]], c, V(0, 0, 1));
+};
+const oval = (x, y, rx, ry, n = 14, a = 0) => Array.from({ length: n }, (_, i) => { const t = i / n * TAU, u = rx * Math.cos(t), v = ry * Math.sin(t); return [x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)]; });
+const flip = (p) => p.map(([x, y]) => [-x, y]).reverse();
+function starSticker(b, x, y, turn, F) {
+  const put = sticker(b, x, y, turn, .105, F), star = (R, r) => Array.from({ length: 10 }, (_, i) => { const a = Q + i * Math.PI / 5, q = i % 2 ? r : R; return [q * Math.cos(a), q * Math.sin(a)]; });
+  put(star(1.12, .56), PAPER, 0); put(star(.86, .38), INK, 1);
+}
+function skullSticker(b, x, y, turn, F) {
+  const put = sticker(b, x, y, turn, .13, F);
+  put(oval(0, 0, 1.06, 1.06, 22), PAPER, 0); put(oval(0, 0, .97, .97, 22), INK, 1);
+  put([[-.3, -.72], [.3, -.72], [.36, -.42], [.56, -.3], [.66, .02], [.62, .38], [.42, .66], [.16, .78], [-.16, .78], [-.42, .66], [-.62, .38], [-.66, .02], [-.56, -.3], [-.36, -.42]], PAPER, 2);
+  const eye = [[.12, .02], [.2, -.14], [.42, -.13], [.52, .06], [.42, .24], [.2, .2]]; put(eye, INK, 3); put(flip(eye), INK, 3);
+  put([[0, -.1], [-.1, -.3], [0, -.25], [.1, -.3]], INK, 3);
+  put(rect(-.31, -.475, .31, -.45), INK, 3); for (let i = 0; i < 4; i++) put(rect(-.215 + i * .13, -.7, -.175 + i * .13, -.4), INK, 3);
+  put([[.2, .74], [.12, .56], [.2, .5], [.14, .34], [.25, .5], [.17, .57], [.24, .72]], INK, 3);   // a crack
+}
+function pinupSticker(b, x, y, turn, F) {   // a rockabilly girl, head and shoulders, winking: hair in rolls under a spotted scarf
+  const put = sticker(b, x, y, turn, .17, F), spot = (u, v, r, l) => put(oval(u, v, r, r, 7), PAPER, l);
+  put(oval(0, 0, 1.02, 1.3, 26), PAPER, 0); put(oval(0, 0, .95, 1.23, 26), INK, 1); put(oval(0, 0, .89, 1.17, 26), PAPER, 2);
+  put([[-.42, .5], [-.62, .2], [-.66, -.14], [-.56, -.44], [-.34, -.5], [.34, -.5], [.56, -.44], [.66, -.14], [.62, .2], [.42, .5]], INK, 3);   // the hair behind
+  put([[-.72, -.8], [-.5, -.66], [-.24, -.58], [.24, -.58], [.5, -.66], [.72, -.8], [.44, -1.02], [0, -1.16], [-.44, -1.02]], INK, 3);   // her blouse
+  put([[-.13, -.34], [-.14, -.6], [0, -.74], [.14, -.6], [.13, -.34]], PAPER, 4); for (const s of [-1, 1]) { const p = [[.14, -.58], [.38, -.6], [.2, -.84], [0, -.74]]; put(s > 0 ? p : flip(p), PAPER, 4); }   // neck and collar
+  for (const [u, v] of [[-.5, -.78], [-.36, -.94], [.5, -.78], [.36, -.94], [-.12, -.98], [.12, -.98]]) spot(u, v, .035, 4);
+  put([[-.38, .34], [-.4, .06], [-.3, -.22], [-.12, -.42], [0, -.46], [.12, -.42], [.3, -.22], [.4, .06], [.38, .34], [.2, .46], [-.2, .46]], PAPER, 4);   // her face
+  for (const s of [-1, 1]) { put(oval(s * .27, .62, .27, .22, 12, s * -.3), INK, 4); put(oval(s * .27, .62, .13, .09, 10, s * -.3), GREY, 5); put(oval(s * .27, .62, .07, .04, 8, s * -.3), INK, 6); }   // the two rolls
+  put([[-.45, .3], [-.3, .42], [0, .47], [.3, .42], [.45, .3], [.47, .44], [.3, .57], [0, .62], [-.3, .57], [-.47, .44]], INK, 5); for (let i = -3; i <= 3; i++) spot(i * .125, .52 - .012 * i * i, .032, 6);   // the scarf
+  for (const s of [-1, 1]) { const p = [[0, .62], [.2, .8], [.24, .64], [.1, .56]]; put(s > 0 ? p : flip(p), PAPER, 7); const q = [[.03, .625], [.175, .755], [.205, .65], [.09, .585]]; put(s > 0 ? q : flip(q), INK, 8); }   // tied in a bow
+  put([[.09, .2], [.2, .27], [.32, .22], [.2, .235]], INK, 5); put([[-.09, .21], [-.32, .24], [-.2, .3]], INK, 5);   // brows
+  put([[-.32, .1], [-.2, .15], [-.08, .06], [-.2, .02]], INK, 5); put(oval(-.18, .1, .022, .022, 6), PAPER, 6); put([[-.3, .11], [-.4, .17], [-.32, .07]], INK, 5);   // one eye open
+  put([[.07, .1], [.2, .03], [.33, .1], [.2, .065]], INK, 5); for (const [u, v] of [[.3, .02], [.22, -.03], [.38, .08]]) put([[u - .08, .065], [u - .04, .075], [u, v]], INK, 5);   // the other shut
+  put([[-.03, -.09], [0, -.11], [.04, -.09], [0, -.085]], INK, 5);
+  put([[-.13, -.21], [-.045, -.165], [0, -.185], [.045, -.165], [.13, -.21], [.05, -.29], [-.05, -.29]], INK, 5); put([[-.09, -.212], [0, -.205], [.09, -.212], [0, -.222]], PAPER, 6); put(oval(.2, -.17, .016, .016, 6), INK, 5);   // lips, and a beauty spot
+}
+make('Door', .9, steelDoor(true)); make('BackDoor', .9, steelDoor(false));
 make('Lintel', .9, (b) => { const n = 5; for (let i = 0; i < n; i++) { const s = (i - 2) * .32, k = .05, lean = (i - 2) * .07, c = tone(EARTH[(i * 5 + 1) % 9], 1.05), z = .13 + .02 * hash(i, 61); const P = [[s - .15, 0], [s + .15, 0], [s + .15 + lean + .02, .34 + k * (i === 2 ? 1.4 : hash(i, 60))], [s - .15 + lean - .02, .34 + k * (i === 2 ? 1.4 : hash(i, 62))]];
   flat(b, P, c, z); P.forEach((p, j) => { const q = P[(j + 1) % 4]; b.quad(V(...p, 0), V(...q, 0), V(...q, z), V(...p, z), c.map((v) => v * .75), V(q[1] - p[1], p[0] - q[0], 0)); }); } });
 
@@ -264,9 +344,10 @@ export function bikerBar(rng, decay = .4) {
   [[X, Z, 0, 'f', 'r'], [X, -Z, Q, 'r', 'b'], [-X, -Z, Math.PI, 'b', 'l'], [-X, Z, -Q, 'l', 'f']].forEach(([x, z, ry, p, q]) => put('HipCap', 'trim', [x, EAVE + .04, z], ry, 1, { sup: ['hipR' + p, 'hipL' + q], need: 1 }, wear(.05)));
   // ---- the door and its awning, the window and its cage ----
   const dz = D - DEEP; for (const s of [-1, 1]) put('Splay' + (s > 0 ? 1 : 0), 'siding', [DOOR + s * (GAP + .62) / 2, Y0, (D + dz) / 2], -s * Math.atan2(DEEP, GAP - .62), 1, { ...room, ...stand, sup: ['slab'], name: 'splay' + s }, wear());
+  for (const s of [-1, 1]) put('Jamb' + (s > 0 ? 1 : 0), 'siding', [DOOR + s * GAP, Y0, D], 0, 1, { ...room, ...stand, sup: ['slab'], name: 'jamb' + s }, wear());
   put('Door', 'door', [DOOR, Y0, dz], 0, 1, { sup: ['splay-1', 'splay1'], need: 1, str: 6 }); add('trim', IRON, [DOOR, Y0 + (DH + .085 + OH) / 2, dz - .01], [1.24, OH - DH - .085, .16], { sup: ['splay-1', 'splay1'], need: 1 });
   add('panel', 0x3a2c20, [DOOR, Y0 + OH + .05, D - .62], [2 * GAP + .1, .1, .75], { sup: ['splay-1', 'splay1'], need: 1 }); add('beam', 0x4a3424, [DOOR, Y0 + OH + .06, D - .06], [2 * GAP + .02, .2, .36], { sup: ['f0', 'f2'], need: 1 });   // the porch's ceiling, and the timber over the opening
-  put('Door', 'door', [-DOOR, Y0, -D + .02], Math.PI, 1, { sup: ['b1'], str: 6 }, wear(.03)); put('Lintel', 'trim', [-DOOR, Y0 + DH + .075, -D], Math.PI, 1, { sup: ['b1'], str: 6 }, wear()); add('base', 0x7d6f5c, [-DOOR, -.12, -D - .55], [1.6, .36, .95], { ground: true });
+  put('BackDoor', 'door', [-DOOR, Y0, -D + .02], Math.PI, 1, { sup: ['b1'], str: 6 }, wear(.03)); put('Lintel', 'trim', [-DOOR, Y0 + DH + .075, -D], Math.PI, 1, { sup: ['b1'], str: 6 }, wear()); add('base', 0x7d6f5c, [-DOOR, -.12, -D - .55], [1.6, .36, .95], { ground: true });
   put('Awning', 'loose', [DOOR, Y0 + DH + .36, D + .1], 0, 1, { sup: ['f1'], str: 1.2 }, wear(.03));
   const wy = Y0 + WY[0], halves = [[-1, 'f4'], [1, 'f5']];
   for (const [s, f] of halves) { put('Pane', 'glass', [WIN + s * WW / 2, wy, D - .02], 0, 1, { sup: [f] }); put('Cage', 'rail', [WIN + s * .985, wy, D + .09], 0, 1, { sup: [f], str: 5 }); }
