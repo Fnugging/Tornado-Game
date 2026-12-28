@@ -2,7 +2,7 @@
 // Placed from the World Builder as one thing ('bikerbar'). Metres, y up, the front +z, x along the building. Its walls are bays 2 m wide in two rows;
 // the stones carry on from bay to bay and each belongs to the bay its middle is in, so a bay that's torn out leaves a jagged edge.
 import * as THREE from 'three';
-import { V, tone, blend, hash, step, soft, cloud, box, flat, rect, piece, addShape, circle } from './motel.js';
+import { V, tone, blend, hash, step, soft, cloud, box, flat, rect, piece, addShape, circle, joinRoad } from './motel.js';
 import { Builder, tube } from './models.js';
 
 const W = 7, D = 5, Y0 = .1, ROW = 1.6, H = ROW * 2, TOP = Y0 + H;             // half the width and depth, the walls' foot, one row, their top
@@ -314,7 +314,6 @@ export function bikerBar(rng, decay = .4) {
   };
   const wear = (k = .05) => new THREE.Color(0xffffff).lerp(new THREE.Color(0x9a9186), decay * .3).multiplyScalar(1 - k + 2 * k * rng()).getHex();
   add('base', 0x5e5042, [0, Y0 / 2 - .2, 0], [2 * W + .16, Y0 + .4, 2 * D + .16], { name: 'slab', ground: true });
-  add('base', 0x7d6f5c, [DOOR, -.12, D + .6], [2 * GAP + .1, .36, 1.1], { ground: true });
   // ---- the walls: lo and hi in every bay but the door's and the window's, which are one piece each ----
   const stand = { str: 9 }, room = { grp: ['walls'] };
   const side = (nm, bays, at, ry) => { for (let i = 0; i < bays; i++) {
@@ -364,4 +363,61 @@ export function bikerBar(rng, decay = .4) {
   for (let i = 0; i < 6; i++) put('Stool', 'furniture', [-2.6 + i * 1.2, Y0, -1.85 + .1 * hash(i, 96)], 0, 1, inside);
   put('Pool', 'furniture', [3.2, Y0, 1.4], .06, 1, inside);
   return out;
+}
+
+// ---------- Its parking lot ----------
+// Old blacktop against the right-hand wall, as deep as the building: four spaces nose-in to the wall, a row of narrow ones for motorcycles along the
+// back, and a way in on the far side that curves round to the front and widens to meet a road (SPUR: its middle; half(t): half its width).
+// Placed with the bar by setOutSite() in main.js, which also lays a driveway from the mouth of it to the nearest road.
+const LOT = { x0: W, x1: 19.6, z0: -D, z1: D }, TOP_Y = .045, BAY = 2 * D / 4, NOSE = 4.9, BIKES = { x: 13, n: 5, w: 1.1, deep: 2.1 };
+const SPUR = Array.from({ length: 15 }, (_, i) => { const t = i / 14, u = 1 - t, c = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t], f = (p) => c.reduce((s, k, j) => s + k * p[j], 0), g = (p) => u * u * (p[1] - p[0]) + 2 * u * t * (p[2] - p[1]) + t * t * (p[3] - p[2]);
+  const X = [LOT.x1 - .5, 24.4, 27.6, 27.6], Z = [-.9, -.9, 1.6, 7.4], dx = g(X), dz = g(Z), l = Math.hypot(dx, dz); return { x: f(X), z: f(Z), nx: -dz / l, nz: dx / l, half: 2.5 + 1.65 * t * t }; });
+const MOUTH = SPUR.at(-1), WALK = { x0: DOOR - 1.45, x1: 10.2, w: 1.6 };   // (WALK: the path from the lot to the door, close along the front wall)
+export const LAYOUT = {
+  things: Array.from({ length: 4 }, (_, i) => ['parkstone', LOT.x0 + .85, LOT.z0 + (i + .5) * BAY, Q + (hash(i, 251) - .5) * .09, TOP_Y]),   // [type, x, z, turned, height]
+  covers: (x, z, pad = 0) => x > -W - .6 - pad && x < LOT.x1 + pad && z > LOT.z0 - .6 - pad && z < D + (x < WALK.x1 ? WALK.w : 0) + pad || SPUR.some((p) => Math.hypot(x - p.x, z - p.z) < p.half + pad),
+  lot: LOT,
+  gates: [{ at: [MOUTH.x, MOUTH.z], out: [0, 1] }],
+};
+export const drivewayRoute = (flat, routes) => joinRoad(LAYOUT, flat, routes);
+export function lotGeometry(ground = () => 0) {
+  const pos = [], col = [], tops = [0x6b6760, 0x716c64, 0x66625b, 0x77726a].map((h) => tone(h)), dirt = tone(0x7b6b56), { x0, x1, z0, z1 } = LOT;
+  const lay = (x, z, y) => [x, ground(x, z) + y, z];
+  const tri = (a, b, c, t) => { if ((b[2] - a[2]) * (c[0] - a[0]) < (b[0] - a[0]) * (c[2] - a[2])) [b, c] = [c, b]; for (const p of [a, b, c]) { pos.push(...p); col.push(...t); } };
+  const quad = (a, b, c, d, t) => { tri(a, b, c, t); tri(a, c, d, t); };
+  const nx = 16, nz = 13, rough = (i, j, k) => hash(i * 3 + j * 57, k) - .5, way = (j) => Math.abs(z0 + (z1 - z0) * j / nz - SPUR[0].z) < SPUR[0].half - .3;   // way: where the lot opens into the way in
+  const at = (i, j) => { const out = i === nx && !way(j) || j === 0 || j === nz, r = out ? .45 : .22; return lay(x0 + (x1 - x0) * i / nx + (i ? rough(i, j, 1) * r : 0), z0 + (z1 - z0) * j / nz + rough(i, j, 2) * r, out ? -.05 : TOP_Y); };
+  const patch = (i, j) => tops[Math.floor(hash(Math.floor(i / 3) + 40 * Math.floor(j / 3), 4) * 4)].map((v) => v * (.95 + .1 * hash(i, j)));
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), j === 0 || j === nz - 1 || i === nx - 1 && !(way(j) && way(j + 1)) ? dirt : patch(i, j));
+  // the way in: strips across it, the outer ones crumbled
+  const across = [-1, -.84, -.42, 0, .42, .84, 1], S = (i, j) => { const p = SPUR[i], u = across[j], out = Math.abs(u) === 1 || i === SPUR.length - 1, r = out ? .3 : .12, d = p.half * u + (Math.abs(u) === 1 ? Math.sign(u) * .35 : 0) + rough(i, j, 252) * r, e = i && rough(i, j, 253) * r; return lay(p.x + p.nx * d + p.nz * e, p.z + p.nz * d - p.nx * e, out && i ? -.05 : TOP_Y + .008); };
+  for (let i = 0; i < SPUR.length - 1; i++) for (let j = 0; j < 6; j++) quad(S(i, j), S(i + 1, j), S(i + 1, j + 1), S(i, j + 1), (j === 0 || j === 5 || i === SPUR.length - 2) && i ? dirt : patch(i + 17, j + 5));
+  // the path to the door: it runs out over the lot's corner, its outer edge slanting back in to the lot there
+  const PN = 19, P = (i, j) => { const x = WALK.x0 + (WALK.x1 - WALK.x0) * i / PN, side = Math.max(0, x - W - .3) / (WALK.x1 - W - .3), a = x > W + .1 ? D - .95 : D + .07, b = D + WALK.w - (WALK.w + .75) * side, f = [0, .3, .62, .84, 1][j], out = j === 4 || i === 0;
+    return lay(x + (i && i < PN ? rough(i, j, 261) * .16 : i ? 0 : rough(i, j, 262) * .2), a + (b - a) * f + (j ? rough(i, j, 263) * (out ? .22 : .08) : 0), out ? -.05 : TOP_Y + .007); };
+  for (let i = 0; i < PN; i++) for (let j = 0; j < 4; j++) quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), j === 3 && i < PN - 1 || i === 0 ? dirt : patch(i + 31, j + 2));
+  // stains, lines and cracks
+  const blot = (x, z, r, q, hex, y, k) => { const c = lay(x, z, y), ring = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * TAU, f = .7 + .5 * hash(i, k); return lay(x + Math.cos(a) * r * f, z + Math.sin(a) * q * f, y); }); ring.forEach((p, i) => tri(c, p, ring[(i + 1) % 9], tone(hex))); };
+  const strip = (x, z, u, v, w, t, y) => { const l = Math.hypot(u - x, v - z), a = (v - z) / l * w / 2, c = (u - x) / l * w / 2; quad(lay(x - a, z + c, y), lay(x + a, z - c, y), lay(u + a, v - c, y), lay(u - a, v + c, y), t); };
+  [[14.6, 2.6, 1.2, .8], [17.4, -.4, .8, 1.1], [24.6, .4, .9, .7]].forEach(([x, z, r, q], i) => blot(x, z, r, q, i % 2 ? 0x57534d : 0x5d5851, TOP_Y + .017, i));
+  for (let i = 0; i < 4; i++) blot(x0 + 2.4 + hash(i, 254), z0 + (i + .5) * BAY + (hash(i, 255) - .5) * .5, .3 + .3 * hash(i, 256), .24 + .3 * hash(i, 257), 0x4d4943, TOP_Y + .019, i + 20);
+  for (let i = 0; i < BIKES.n; i++) blot(BIKES.x + (i + .5) * BIKES.w, z0 + 1.2 + .5 * hash(i, 258), .12 + .14 * hash(i, 259), .14 + .16 * hash(i, 260), 0x4d4943, TOP_Y + .019, i + 30);
+  const line = (x, z, u, v, n, i) => { for (let k = 0; k < n; k++) { const h = hash(i * 11 + k, 3), f = (t) => [x + (u - x) * t, z + (v - z) * t]; if (h > .12) strip(...f(k / n), ...f((k + 1) / n - (h > .75 ? .03 : 0)), h > .6 ? .11 : .09, tone(0xd0c9b8, .74 + .3 * h), TOP_Y + .024); } };
+  for (let i = 0; i <= 4; i++) { const z = Math.max(z0 + .75, Math.min(z1 - .75, z0 + i * BAY)); line(x0 + .35, z, x0 + NOSE, z, 8, i); }
+  for (let i = 0; i <= BIKES.n; i++) line(BIKES.x + i * BIKES.w, z0 + .75, BIKES.x + i * BIKES.w, z0 + .75 + BIKES.deep, 4, i + 9);
+  const on = (x, z) => x > x0 + .3 && x < x1 - .9 && z > z0 + .9 && z < z1 - .9 || x > WALK.x0 + .6 && x < W && z > D + .15 && z < D + 1.15 || SPUR.some((p) => Math.hypot(x - p.x, z - p.z) < p.half * .7);
+  const crack = (x, z, dir, n, k, w) => {
+    for (let i = 0; i < n; i++) {
+      const a = dir + (hash(k, i) - .5) * 1.5, u = x + Math.cos(a) * .55, v = z + Math.sin(a) * .55;
+      if (!on(u, v)) return;
+      strip(x, z, u, v, w * (1 - .6 * i / n), hash(k, i + 30) > .72 ? tone(0x6f7044) : tone(0x2d2a27), TOP_Y + .03);
+      if (i === 4 && n > 8) crack(u, v, dir + (k % 2 ? 1.1 : -1.1), 5, k + 50, w * .7);
+      x = u; z = v;
+    }
+  };
+  [[8.6, 3.2, -.5], [13.2, .4, .5], [15.4, 3.6, -.6], [18.6, -1.6, .3], [25.8, 1.2, 1.2], [5.6, 5.5, 3.1], [-.4, 5.9, 3.3]].forEach(([x, z, a], i) => crack(x, z, a, 9 + i % 4, i + 3, .05));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  return g;
 }

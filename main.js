@@ -12,8 +12,8 @@ import * as STEEL from './chainfence.js';
 import * as MOTEL from './motel.js';
 import * as DINER from './diner.js';
 import * as LODGE from './lodge.js';
-import { bikerBar } from './bikerbar.js';
-const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge, bikerbar: bikerBar };   // (the gas station and the motel have files of their own)
+import * as BAR from './bikerbar.js';
+const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge, bikerbar: BAR.bikerBar };   // (the gas station and the motel have files of their own)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
 import { ROOM_GAIN, PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, TNT, POND_SPEED, RIG_STRIP } from './config.js';
 import { toolMatrix } from './people.js';
@@ -11001,7 +11001,7 @@ function addStructure(name, defs, m, origin) {
 }
 // The motel and the diner come with a lot, parking stones, bench and so on, laid out in motel.js and diner.js. siteGrounds: the parts of all that, for a
 // picture of the whole place; setOutSite: the real thing, the lot draped over the ground and everything else its own object.
-const SITES = { motel: MOTEL, diner: DINER, lodge: LODGE };
+const SITES = { motel: MOTEL, diner: DINER, lodge: LODGE, bikerbar: BAR };
 const lots = [];   // { mesh, back, covers }: back takes a spot on the map into the building's own metres
 function siteGrounds(name) {
   const parts = [P(shape(name + 'Lot', () => SITES[name].lotGeometry()), 0xffffff, 0, 0, 0, 1, 1, 1)];
