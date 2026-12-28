@@ -20,7 +20,7 @@ const HUE = {
   compressor: 268, cablereel: 210, timberpile: 190, drumpallet: 165, worklight: 262, toolbench: 172, tnt: 158, plunger: 240, orecart: 192, coal: 42,
   skull: 232, deerskull: 275, fieldstone: 200, boulder: 260, cinderblock: 12, crate: 214, wheel: 180, hay: 258, grain: 250, trough: 205,
   boot: 200, bike: 155, cart: 188, tire: 46, engine: 205, scrap: 186, tv: 185, sofa: 150, bed: 320, armchair: 215, nightstand: 205, dresser: 170, roundtable: 230, woodchair: 190, painting: 250, flagpole: 205, fridge: 345, microwave: 235, gaspump: 168, icebox: 350, vending: 185, dumpster: 178, picnictable: 216, lawnchair: 215, bench: 205, parkstone: 225,
-  semi: 330, tractor: 155, junkcar: 195, pickup: 162, truck: 175, sedan: 28, stormchaser: 230, mobilehome: 14, locomotive: 222, freightcar: 170,
+  semi: 330, tractor: 155, junkcar: 195, pickup: 162, truck: 175, sedan: 28, chopper: 325, chopper2: 325, chopper3: 325, stormchaser: 230, mobilehome: 14, locomotive: 222, freightcar: 170,
   letterB: 186, letterO: 216, letterApostrophe: 160, letterS: 200, letterG: 172, letterD: 226, letterR: 192, letterU: 208,
   watertower: 218, silo: 8, rowboat: 285, lobsterboat: 30, trawler: 190, lobstertrap: 220, buoy: 212,
   camcorder: 326, greasebucket: 318, scarecrow: 310,   // (special items: near their hot pink)

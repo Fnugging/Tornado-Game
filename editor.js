@@ -7,7 +7,7 @@ export const catalog={
   People:'roughneck hayseed trailertrash bumpkin miner drifter ranger biker biker2 biker3 stormchaser',
   Farm:'scarecrow windmill stocktank tractor hay trough crate wheel',
   Nature:'lilypad cattail pine deadtree berrybush fieldstone boulder mountainrock tumbleweed driftwood skull deerskull ribs bone',
-  Vehicles:'pickup truck semi sedan junkcar rowboat lobsterboat trawler orecart',
+  Vehicles:'pickup truck semi sedan junkcar chopper chopper2 chopper3 rowboat lobsterboat trawler orecart',
   Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy lobstertrap speedlimit route90 scrap debris engine cinderblock tire vending dumpster flagpole lawnchair picnictable bench parkstone'
 };
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
@@ -185,7 +185,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   };
   thumb.onlostpointercapture=()=>{drag=null;};
 
-  const alias={mobilehome:'trailer caravan',semi:'lorry trailer',cow:'longhorn cattle',mountainrock:'cliff rock crag',wheel:'wagon',sedan:'car',junkcar:'wreck',skull:'longhorn',privy:'toilet',outhouse:'toilet',stocktank:'pond',driftwood:'log',lobsterboat:'ship fishing',trawler:'ship fishing boat',lobstertrap:'pot cage'};   // other words people search for
+  const alias={mobilehome:'trailer caravan',semi:'lorry trailer',cow:'longhorn cattle',mountainrock:'cliff rock crag',wheel:'wagon',sedan:'car',chopper:'motorcycle motorbike bike',chopper2:'motorcycle motorbike bike',chopper3:'motorcycle motorbike bike',junkcar:'wreck',skull:'longhorn',privy:'toilet',outhouse:'toilet',stocktank:'pond',driftwood:'log',lobsterboat:'ship fishing',trawler:'ship fishing boat',lobstertrap:'pot cage'};   // other words people search for
   // One offscreen renderer feeds all the tiles. Cache only the pixels and
   // recipe so browsing the catalog doesn't keep a second world in memory.
   const cache=new WeakMap(),recipes=new Map(), tiles=new Map();
