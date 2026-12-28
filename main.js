@@ -15,7 +15,7 @@ import * as LODGE from './lodge.js';
 import * as BAR from './bikerbar.js';
 const STRUCT = { ...STRUCT0, ...GAS, motel: MOTEL.motel, motelSign: MOTEL.motelSign, diner: DINER.diner, lodge: LODGE.lodge, bikerbar: BAR.bikerBar };   // (the gas station and the motel have files of their own)
 import { Builder, tube, tumbleweedGeometry, driftwoodGeometry, lilyPadGeometry, lilyBloomGeometry, reedGeometry, prismGeometry, roundTopGeometry, sectorGeometry, longhornGeometry, deerSkullGeometry, coyoteGeometry, bearGeometry, roadSignGeometry, longhornLegGeometry, latheGeometry, sackGeometry, foothillPine, berryGeometry, foothillRock, mineCut, boulderGeometry, hopperGeometry, tyreGeometry, corrugatedGeometry, branchGeometry, cinderGeometry, cowSkullGeometry, LONGHORN_LIFT, frogGeometry, turtleGeometry, rng as mrng } from './models.js';
-import { ROOM_GAIN, PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, TNT, POND_SPEED, RIG_STRIP } from './config.js';
+import { ROOM_GAIN, PHYS, EDGES, PIECES, HOUSE, ROUGHNECK, HAYSEED, TRAILERTRASH, BUMPKIN, MINER, KNOCKED_OUT, ANGERED, PORTRAIT, HURT_FLASH, DRIFTER, RANGER, SASQUATCH, STORMCHASER, BIKERS, TNT, POND_SPEED, RIG_STRIP } from './config.js';
 import { toolMatrix } from './people.js';
 import * as roughneck from './roughneck.js';
 import * as hayseed from './hayseed.js';
@@ -29,7 +29,7 @@ import * as ranger from './ranger.js';
 import * as biker from './biker.js';
 import { biker2Geometry } from './biker2.js';
 import { biker3Geometry } from './biker3.js';
-import { chopperGeometry } from './choppers.js';
+import { chopperGeometry, readyToRide, LOOKS as CHOPPERS, REAR as CHOPPER_REAR, LEAN as CHOPPER_LEAN } from './choppers.js';
 const GANG = { biker: { wide: 0 }, biker2: { wide: .06 }, biker3: { wide: 0 } };   // the biker gang (wide: how far his arms stand off his sides)
 import * as sasquatch from './sasquatch.js';
 import * as scarecrow from './scarecrow.js';
@@ -10017,12 +10017,12 @@ function onRoad(g, c) {
   g.rotation.set(0, Math.atan2(-tz, tx), 0); g.userData.y0 = g.position.y; g.userData.rx = g.userData.rz = 0;
 }
 // what's round the van to steer clear of: a test for a spot, true where it has room
-function vanLand(g, x, z, reach) {
+function vanLand(g, x, z, reach, pad = 1.25, slim = 1.15, but = () => false) {   // (pad, slim: the room it needs from round things and from walls; but: things to take no notice of)
   const list = walls().near(x, z, reach);
-  const rounds = things.filter((o) => { const u = o.userData; return o !== g && u.r >= .45 && !u.roll && !u.editorHidden && u.type !== 'lilypad' && Math.hypot(o.position.x - x, o.position.z - z) < reach + u.r; }).map((o) => [o.position.x, o.position.z, (o.userData.r + 1.25) ** 2]);
+  const rounds = things.filter((o) => { const u = o.userData; return o !== g && !but(u) && u.r >= .45 && !u.roll && !u.editorHidden && u.type !== 'lilypad' && Math.hypot(o.position.x - x, o.position.z - z) < reach + u.r; }).map((o) => [o.position.x, o.position.z, (o.userData.r + pad) ** 2]);
   const water = ponds.filter((o) => Math.hypot(o.x - x, o.z - z) < reach + 40);
   return (a, b) => a > PLAINS.x0 - 6 && a < PLAINS.x1 && b > PLAINS.z0 - 6 && b < SHORE_Z - 12 && hillDepth(a, b) < 4 && heightAt(a, b) < 3
-    && !rounds.some((o) => (o[0] - a) ** 2 + (o[1] - b) ** 2 < o[2]) && !water.some((o) => inPond(o, a, b, 1.6)) && walls().open(list, a, b, 1.15);
+    && !rounds.some((o) => (o[0] - a) ** 2 + (o[1] - b) ** 2 < o[2]) && !water.some((o) => inPond(o, a, b, 1.6)) && walls().open(list, a, b, slim);
 }
 const VEER = [0, .22, -.22, .45, -.45, .75, -.75, 1.1, -1.1, 1.5, -1.5, 2, -2, 2.6, -2.6];
 function moveChaser(g, u, dt, t) {
@@ -10100,6 +10100,201 @@ function moveChaser(g, u, dt, t) {
   const beat = u.beat = ((u.beat ?? 0) + 1) % (away > 40 ? 6 : 2), shown = away < K.drawn && beat < 2;
   u.men.now = [beat ? 'passenger' : 'driver'];
   runVan(u.pivots, shown ? u.men : null, dt, { t, v: c?.v ?? 0, steer: c?.steer ?? 0, yaw: angleTo(g.rotation.y, Math.atan2(-dz, dx)), up: .12, jolt: Math.min(1, Math.abs(c?.v ?? 0) / K.field) * (c?.field ? 1 : .3) });
+}
+
+// ---------- The biker gang ----------
+// They stand round talking where they've been put (biker.js: the poses; numbers: BIKERS in config.js). When the storm comes near, each runs to
+// his own chopper (or, without it, the nearest nobody has), gets on, and the three chase it, each riding round it at a distance of his own.
+// If it gets right away from them they ride home, back their bikes into their places, and go on talking. One who loses his bike is left standing.
+const CHOPPER_TYPES = ['chopper', 'chopper2', 'chopper3'], CHOPPER_OF = Object.fromEntries(CHOPPERS.map((L, i) => [L.rider, CHOPPER_TYPES[i]])), _yAxis = new THREE.Vector3(0, 1, 0);
+const gone = (o) => !o.parent || !!o.userData.pull || !!o.userData.held;   // the storm has it, or it's in bits
+const rides = (man, b) => !gone(man) && man.userData.gang?.bike === b;
+const isGang = (u) => !!GANG[u.type] || !!u.ridden;
+const BIKE_Y = .105;
+const groundFor = (p, home) => { const y = Math.max(0, heightAt(p.x, p.z)), d = Math.hypot(p.x - home.x, p.z - home.z); return y + (d < 9 ? home.up : roadNear(p.x, p.z).d < 4 || pavedAt(p.x, p.z) ? BIKE_Y : 0) + crossingUp(p); };
+const crossingUp = (p) => Math.hypot(p.x - crossRoad().x, p.z - crossRoad().z) < 10 ? crossing.height(p.x, p.z) : 0;
+let _cr = null; const crossRoad = () => _cr ??= roadAt(crossing.road);
+// off its stand and on to turning wheels, and back again
+function unpark(b, man) {
+  const u = b.userData, i = CHOPPER_TYPES.indexOf(u.type), parts = readyToRide(i, Object.fromEntries(['body', 'front', 'rear'].map((q) => [q, BASE[u.type + q]])));
+  const wheels = {};
+  for (const q of ['front', 'rear']) { const w = wheels[q] = new THREE.Mesh(parts[q], objMat); w.position.set(...(q === 'front' ? CHOPPERS[i].axle : CHOPPER_REAR)); w.castShadow = true; b.add(w); }
+  b.geometry.dispose(); b.geometry = parts.body; b.rotation.order = 'YXZ'; b.rotation.x = -CHOPPER_LEAN;
+  u.spot ??= { x: b.position.x, z: b.position.z, ry: b.rotation.y, up: b.position.y - Math.max(0, heightAt(b.position.x, b.position.z)) };   // (its place, to come home to)
+  u.ridden = { man, wheels, v: 0, lean: 0, round: [CHOPPERS[i].axle[1], CHOPPER_REAR[1]], home: u.spot };
+}
+function park(b) {
+  const u = b.userData;
+  for (const w of Object.values(u.ridden.wheels)) { b.remove(w); w.geometry.dispose(); }
+  b.geometry.dispose(); b.geometry = bake(u.parts);
+  const ry = b.rotation.y; b.rotation.order = 'XYZ'; b.rotation.set(0, ry, 0); u.rx = u.rz = 0; delete u.ridden;
+}
+// one frame of a bike's way: turned toward `want` at up to `speed`; it leans into the bend and lies to the slope
+function rideOn(b, u, dt, t, want, speed, grip = 1) {
+  const c = u.ridden, p = b.position, off = angleTo(b.rotation.y, want), top = Math.min(2.8, 15 / Math.max(4, Math.abs(c.v))) * grip, rate = clamp(off * 3.2, -top, top) * Math.min(1, Math.abs(c.v) / 2);
+  c.rate = (c.rate ?? 0) + (rate - (c.rate ?? 0)) * (1 - Math.exp(-8 * dt));
+  c.v += clamp(speed - c.v, -15 * dt, 9 * dt);
+  b.rotation.y += c.rate * dt;
+  p.x += Math.cos(b.rotation.y) * c.v * dt; p.z -= Math.sin(b.rotation.y) * c.v * dt;
+  settle(b, u, dt, t);
+}
+function settle(b, u, dt, t) {
+  const c = u.ridden, p = b.position, a = Math.cos(b.rotation.y), s = -Math.sin(b.rotation.y), y = (k) => groundFor({ x: p.x + a * k, z: p.z + s * k }, c.home), y0 = y(-.8), y1 = y(1), k = 1 - Math.exp(-14 * dt), rough = Math.min(1, Math.abs(c.v) / BIKERS.speed);
+  const lie = Math.atan2(y1 - y0, 1.8), base = Math.max(y(0), y0 + (y1 - y0) * .44);
+  c.y = (c.y ?? p.y) + (base - (c.y ?? p.y)) * k; if (Math.abs(base - c.y) > .5) c.y = base;
+  c.lie = (c.lie ?? 0) + (lie - (c.lie ?? 0)) * k;
+  c.lean += (-clamp(Math.atan(c.v * (c.rate ?? 0) / 9.8) * .85, -.62, .62) - c.lean) * (1 - Math.exp(-6 * dt));
+  p.y = u.y0 = c.y + rough * .014 * (1 + Math.sin(t * 19 + u.ph));
+  u.rx = c.lean + rough * .008 * Math.sin(t * 9 + u.ph); u.rz = c.lie + rough * .008 * Math.sin(t * 13 + u.ph);
+  b.rotation.x = u.rx; b.rotation.z = u.rz;
+  c.wheels.front.rotation.z = (c.wheels.front.rotation.z - c.v * dt / c.round[0]) % (2 * Math.PI); c.wheels.rear.rotation.z = (c.wheels.rear.rotation.z - c.v * dt / c.round[1]) % (2 * Math.PI);
+}
+// a bike whose rider has gone runs on a little way and comes to rest on its stand
+function coast(b, u, dt) {
+  rideOn(b, u, dt, b.id, b.rotation.y, 0);
+  if (Math.abs(u.ridden.v) < .3) { park(b); u.y0 = b.position.y; }
+}
+const _seat = new THREE.Vector3();
+function moveBiker(g, u, dt, t) {
+  const p = g.position, K = BIKERS;
+  u.skin ??= BASE[u.type].userData.skin;
+  const G = u.gang ??= { is: 'talk', move: 0, run: 0, alert: 0, gaze: 0, speak: 0, nod: 0, laugh: 0, on: 0, wait: 0, v: 0 };
+  if (u.pull) {   // the storm had him and let him go
+    delete u.pull; G.home ??= { x: p.x, z: p.z, ry: g.rotation.y, up: 0 }; G.is = 'foot'; G.bike = null; G.on = 0; u.ph ||= 1;
+  }
+  if (G.is === 'talk' && (!G.home || Math.hypot(p.x - G.at.x, p.z - G.at.z) > .02)) {   // where he's been put, and who's there to talk to
+    G.home = { x: p.x, z: p.z, ry: g.rotation.y, up: p.y - Math.max(0, heightAt(p.x, p.z)) }; G.mates = null;
+  }
+  const dx = st.p.x - p.x, dz = st.p.z - p.z, d = Math.hypot(dx, dz) || .01, far = d - W * 1.3, stormAt = Math.atan2(-dz, dx);
+  if (G.bike && gone(G.bike) && G.is !== 'talk') {   // his bike's gone from under him, or before he got to it
+    const riding = G.is === 'ride' || G.is === 'back' || G.is === 'park';
+    G.bike = null; G.is = 'foot'; G.on = 0;
+    if (riding) { g.rotation.order = 'XYZ'; const y = G.yaw ?? 0; g.rotation.set(0, y, 0); p.y = u.y0 = groundFor(p, G.home); }
+  }
+  if (!G.bike && G.is === 'foot') { g.rotation.x = g.rotation.z = 0; u.rx = u.rz = 0; }
+  let face = null, speed = 0, astride = false, gaze = 0, speak = 0, nod = 0, laugh = 0, alert = 0;
+  const claim = () => {
+    let best = null, bd = 1e9;
+    for (const o of things) {
+      if (!CHOPPER_TYPES.includes(o.userData.type) || o.userData.ridden || o.userData.editorHidden) continue;
+      delete o.userData.pull;   // (the storm had it, and put it down)
+      if (things.some((m) => m !== g && m.userData.gang?.bike === o && !gone(m))) continue;
+      const q = Math.hypot(o.position.x - p.x, o.position.z - p.z), score = q + (o.userData.type === CHOPPER_OF[u.type] ? 0 : 100);
+      if (q < K.bike && score < bd) { bd = score; best = o; }
+    }
+    return best;
+  };
+  const beside = (b, x, z) => _seat.set(x, 0, z).applyAxisAngle(_yAxis, b.rotation.y).add(b.position);
+  const off = () => { G.is = 'walk'; G.way = [beside(G.bike, 1.9, -.85).clone(), new THREE.Vector3(G.home.x, 0, G.home.z)]; G.bike = null; };
+  // ---- what he's up to ----
+  if (G.is === 'talk') {
+    G.mates ??= things.filter((o) => GANG[o.userData.type] && Math.hypot(o.position.x - p.x, o.position.z - p.z) < K.talk).sort((a, b) => a.userData.type < b.userData.type ? -1 : 1);
+    const mates = G.mates.filter((o) => o === g || !gone(o) && (o.userData.gang?.is ?? 'talk') === 'talk');
+    if (mates.length > 1) {   // they take turns; now and then the others laugh
+      const turn = Math.floor(t / 3.4), who = mates[Math.floor(biker.hash(turn, 3) * mates.length) % mates.length], joke = biker.hash(turn, 7) < .3 && t / 3.4 % 1 > .55;
+      const m = { x: 0, z: 0 }; for (const o of mates) { m.x += o.position.x / mates.length; m.z += o.position.z / mates.length; }
+      const mid = Math.atan2(p.z - m.z, m.x - p.x), other = mates[(mates.indexOf(g) + 1 + turn % (mates.length - 1)) % mates.length], at = who === g ? other : who;
+      face = mid;
+      gaze = clamp(angleTo(g.rotation.y, Math.atan2(p.z - at.position.z, at.position.x - p.x)), -.9, .9);
+      speak = who === g ? 1 : 0; laugh = joke ? who === g ? .4 : 1 : 0; nod = who !== g && !joke && biker.hash(turn, 11 + mates.indexOf(g)) < .55 ? 1 : 0;
+    }
+    if (started && dt > 0 && far < K.near) { G.is = 'look'; G.wait = .25 + Math.random() * K.late; }
+  } else if (G.is === 'look') {   // he's seen it
+    face = stormAt; alert = 1;
+    if ((G.wait -= dt) <= 0) { if (G.bike = claim()) { G.is = 'run'; G.way = [beside(G.bike, 2, -.85).clone(), beside(G.bike, biker.ASIDE[0], biker.ASIDE[2]).clone()]; } else G.is = 'foot'; }
+  } else if (G.is === 'run' || G.is === 'walk') {
+    const q = G.way[0], ax = q.x - p.x, az = q.z - p.z, l = Math.hypot(ax, az), last = G.way.length === 1;
+    if (G.is === 'walk' && far < K.near * .8) { G.is = 'look'; G.wait = .2; }
+    else if (l < (last ? .12 : .45)) {
+      G.way.shift();
+      if (!G.way.length) { G.is = G.is === 'run' ? 'on' : 'talk'; G.at = { x: p.x, z: p.z }; if (G.is === 'talk') face = G.home.ry; else { G.on = 0; G.v = 0; } }
+    } else { face = Math.atan2(-az, ax); speed = Math.min(G.is === 'run' ? K.run : K.walk, last ? .8 + l * 3 : 9); }
+  } else if (G.is === 'on') {   // getting on
+    if (Math.abs(angleTo(g.rotation.y, G.bike.rotation.y)) > .25 && G.on === 0) face = G.bike.rotation.y;
+    else {
+      if (!G.bike.userData.ridden) unpark(G.bike, g);
+      astride = true; G.on = Math.min(1, G.on + dt / K.mount);
+      const c = G.bike.userData; c.rx = G.bike.rotation.x = -CHOPPER_LEAN * (1 - G.on);
+      if (G.on === 1) { G.is = 'ride'; G.calm = 0; }
+    }
+  } else if (G.is === 'off') {   // and off again
+    astride = true; G.on = Math.max(0, G.on - dt / K.mount);
+    G.bike.userData.rx = G.bike.rotation.x = -CHOPPER_LEAN * (1 - G.on);
+    if (G.on === 0) { const b = G.bike; park(b); p.y = b.position.y; g.rotation.order = 'XYZ'; g.rotation.set(0, b.rotation.y, 0); astride = false; off(); }
+  } else if (G.is === 'foot') {
+    face = stormAt; alert = 1;
+    if (far > 14 && (G.wait -= dt) <= 0) { G.wait = 1; if (G.home && far < K.lose && (G.bike = claim())) { G.is = 'run'; G.way = [beside(G.bike, biker.ASIDE[0], biker.ASIDE[2] - .5).clone(), beside(G.bike, biker.ASIDE[0], biker.ASIDE[2]).clone()]; } }
+  } else if (dt > 0) {   // ---- riding: after it, home, or backing into his place ----
+    astride = true;
+    const b = G.bike, c = b.userData.ridden, q = b.position, H = c.home, n = u.type === 'biker' ? 0 : u.type === 'biker2' ? 1 : 2, tx = dx / d, tz = dz / d;
+    if (G.is === 'park') {
+      G.k = Math.min(1, G.k + dt / 2.4);
+      const k = G.k * G.k * (3 - 2 * G.k), ox = q.x, oz = q.z;
+      q.x = G.from.x + (H.x - G.from.x) * k; q.z = G.from.z + (H.z - G.from.z) * k; b.rotation.y = G.from.ry + angleTo(G.from.ry, H.ry) * k;
+      c.v = ((q.x - ox) * Math.cos(b.rotation.y) - (q.z - oz) * Math.sin(b.rotation.y)) / dt; c.rate = 0;
+      settle(b, b.userData, dt, t);
+      if (G.k === 1) { c.v = 0; G.is = 'off'; }
+    } else {
+      G.calm = far > K.lose ? (G.calm ?? 0) + dt : 0;
+      if (G.is === 'ride' && G.calm > K.calm) G.is = 'back';
+      if (G.is === 'back' && far < K.near * 1.4) G.is = 'ride';
+      let wx, wz, want;
+      const fx = Math.cos(b.rotation.y), fz = -Math.sin(b.rotation.y), storm = Math.hypot(st.v.x, st.v.z);
+      if (G.is === 'back') {
+        const X = H.x + Math.cos(H.ry) * 3.6, Z = H.z - Math.sin(H.ry) * 3.6, l = Math.hypot(X - q.x, Z - q.z) || .01;
+        wx = (X - q.x) / l; wz = (Z - q.z) / l; want = clamp(l * .75, 2.2, K.speed * .75);
+        if (l < 1.8) { G.is = 'park'; G.k = 0; G.from = { x: q.x, z: q.z, ry: b.rotation.y }; }
+      } else {   // straight at it from far off, round it when he's there, off to the side when it comes at him
+        const e = clamp((far - K.ring[n]) / (far < K.ring[n] ? 5 : 13), -1, 1), side = Math.sqrt(1 - e * e);
+        wx = tx * e + tz * side; wz = tz * e - tx * side;
+        want = e > .9 || e < -.4 ? K.speed : Math.min(K.speed, Math.max(K.orbit, storm * 1.15) + 5 * Math.abs(e));
+      }
+      for (const o of things) if (o !== b && o.userData.ridden) { const ax = q.x - o.position.x, az = q.z - o.position.z, l = Math.hypot(ax, az) || .01; if (l < 4.5) { const k = (1 - l / 4.5) * 1.6; wx += ax / l * k; wz += az / l * k; } }
+      if ((c.look = (c.look ?? 0) - dt) <= 0) {   // the clearest way near the one he wants
+        c.look = .1;
+        if ((c.see = (c.see ?? 0) - .1) <= 0 || !c.free) { c.see = .4; c.free = vanLand(b, q.x, q.z, 32, .6, .55, isGang); }
+        const wish = Math.atan2(-wz, wx), reach = Math.min(28, 7 + Math.abs(c.v) * 1.1), clear = (a) => { const X = Math.cos(a), Z = -Math.sin(a); for (let s = 1; s < reach; s += .9) if (!c.free(q.x + X * s, q.z + Z * s)) return s; return reach; };
+        let best = -9;
+        for (const v of VEER) { const a = wish + v, r = clear(a), score = r / reach * 1.6 - Math.abs(v) * .42 - Math.abs(angleTo(b.rotation.y, a)) * .1 - Math.abs(angleTo(c.want ?? wish, a)) * .06; if (score > best) { best = score; c.want = a; } }
+        c.room = clear(b.rotation.y);
+      }
+      const bend = Math.abs(angleTo(b.rotation.y, c.want));
+      want *= 1 - .7 * Math.min(1, bend / 1.5);
+      want = Math.max(2.4, Math.min(want, Math.sqrt(20 * Math.max(0, c.room - 1.8)) + 1));
+      const x = q.x, z = q.z, in0 = c.free(x, z);
+      rideOn(b, b.userData, dt, t, c.want, want);
+      if (in0 && !c.free(q.x + fx * .7, q.z + fz * .7) && !c.free(q.x, q.z)) { q.x = x; q.z = z; c.v = Math.min(c.v, 2.4); b.rotation.y += clamp(angleTo(b.rotation.y, c.want), -2.6 * dt, 2.6 * dt); }   // (up against something: he walks it round)
+    }
+  } else astride = !!G.bike?.userData.ridden;
+  // ---- on foot ----
+  const ease1 = (r) => 1 - Math.exp(-r * dt);
+  if (!astride) {
+    if (face !== null) { const o = angleTo(g.rotation.y, face); g.rotation.y += clamp(o, -(speed ? 9 : 5) * dt, (speed ? 9 : 5) * dt); speed *= Math.max(0, Math.cos(o)); if (Math.abs(o) < .2 && !speed) speed = 0; }
+    G.v += (speed - G.v) * ease1(9); if (G.v < .03) G.v = 0;
+    if (G.v) {
+      const l = G.v * dt, q = G.way?.[0], L = q ? Math.hypot(q.x - p.x, q.z - p.z) || 1 : 1, k = q ? Math.min(1, l / L) : 0;
+      if (q) { p.x += (q.x - p.x) * k; p.z += (q.z - p.z) * k; }
+      p.y = u.y0 = groundFor(p, G.home);
+    }
+    const run = clamp((G.v - 1.8) / 2, 0, 1);
+    G.move += (Math.min(1, G.v / 1) - G.move) * ease1(9); G.run += (run - G.run) * ease1(9);
+    u.ph += G.v * dt / (biker.STRIDE.walk + (biker.STRIDE.run - biker.STRIDE.walk) * G.run);
+  }
+  if (astride && G.is !== 'on' && G.is !== 'off') gaze = clamp(angleTo(G.bike.rotation.y, stormAt), -1.1, 1.1) * (G.is === 'ride' ? .8 : 0);
+  for (const [k, v] of [['gaze', gaze], ['speak', speak], ['nod', nod], ['laugh', laugh], ['alert', alert]]) G[k] += (v - G[k]) * ease1(k === 'alert' ? 8 : 5);
+  G.at = { x: p.x, z: p.z };
+  if (astride) {   // he goes where it goes
+    const b = G.bike;
+    biker.intoSaddle(G.on, _seat); b.updateMatrix(); _seat.applyMatrix4(b.matrix); p.copy(_seat);
+    g.quaternion.copy(b.quaternion); G.yaw = b.rotation.y; G.at = { x: p.x, z: p.z }; u.y0 = b.position.y;
+  }
+  const away = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+  G.beat = ((G.beat ?? (u.ph * 7 | 0)) + 1) % 6;
+  const settled = G.sat === astride; G.sat = astride;   // (once down off it, or up on it, he's posed at least once however far off he is)
+  if (settled && away > K.drawn) return;
+  if (settled && (away > 45 ? G.beat % 3 : G.is === 'ride' && G.beat % 2)) return;   // (in the saddle he moves little: every other frame will do)
+  if (astride) biker.poseRider(g, u, { t: t + u.ph, on: G.on, gaze: G.gaze, v: Math.min(1, Math.abs(G.bike.userData.ridden?.v ?? 0) / K.speed), turn: clamp((G.bike.userData.ridden?.rate ?? 0), -1, 1) });
+  else biker.poseBiker(g, u, { t: t + G.home.x, moving: G.move, run: G.run, alert: G.alert, wide: GANG[u.type].wide, speak: G.speak, nod: G.nod, laugh: G.laugh, gaze: G.is === 'talk' && !G.mates?.[1] ? undefined : G.gaze });
 }
 
 // ---------- Update ----------
@@ -10258,14 +10453,15 @@ function step(dt, t) {
       dt = u.owed; u.owed = 0;
     } else {
       dt = dt0;
-      if (!u.pivots && !u.roll && !u.shaking && !u.stood && away > (Math.sqrt(still) + u.r) ** 2) continue;   // (just lying there, out of reach)
+      if (!u.pivots && !u.ridden && !u.roll && !u.shaking && !u.stood && away > (Math.sqrt(still) + u.r) ** 2) continue;   // (just lying there, out of reach)
     }
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
     if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
     if (u.type === 'drifter') { moveDrifter(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
     if (u.type === 'ranger') { moveRanger(g, u, dt, t); if (u.post ? st.lvl < RANGER.reach : liftLevel(u.type) > st.lvl) continue; }   // (up on the lookout she's out of a small storm's reach)
     if (u.type === 'sasquatch') { moveGiant(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
-    if (GANG[u.type]) { u.skin ??= BASE[u.type].userData.skin; if (Math.hypot(g.position.x - camera.position.x, g.position.z - camera.position.z) < 90) biker.poseBiker(g, u, { t: t + g.position.x, wide: GANG[u.type].wide }); if (liftLevel(u.type) > st.lvl) continue; }   // (they only stand about for now: what the gang does is still to come)
+    if (GANG[u.type]) { moveBiker(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }
+    if (u.ridden && (u.pull || !rides(u.ridden.man, g))) { delete u.pull; coast(g, u, dt); }   // (its rider's gone)
     if (u.type === 'stormchaser') moveChaser(g, u, dt, t);
     if (u.cow) wander(g, u, dt, t);
     if (u.pivots && u.type==='windmill') turnMill(u,dt);

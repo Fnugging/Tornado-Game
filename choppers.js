@@ -239,11 +239,22 @@ const lean = (g, z = 0) => { g.rotateX(-LEAN); g.computeBoundingSphere(); return
 // each about their own axle (at the origin) to be turned.
 export function chopperGeometry(i, part, parked = true) {
   const b = new Builder(), look = LOOKS[i];
+  let stand;
   if (part === 'body') {
-    body(b, look);
+    body(b, look); stand = b.pos.length / 3;
     if (parked) { const { rod } = make(b), foot = V(-.02, .012, -.33).applyAxisAngle(V(1, 0, 0), LEAN); rod([[.06, .235, -.115], foot.toArray()], .0105, CHROME, 0, 8); rod([foot.toArray(), [foot.x - .07, foot.y + .003, foot.z - .012]], .012, CHROME, 0, 8); }
   } else wheel(b, look, part === 'front');
-  const g = b.geometry(); if (!parked) return g;
+  const g = b.geometry(); g.userData.stand = stand; if (!parked) return g;   // (stand: where its stand's corners begin)
   if (part !== 'body') g.translate(...(part === 'front' ? look.axle : REAR));
   return lean(g);
 }
+// The same three parts ready to ride, out of the parked shapes: stood up straight, the stand folded away, each wheel about its own axle.
+export function readyToRide(i, { body, front, rear }) {
+  const up = (g, at, end) => {
+    const o = new THREE.BufferGeometry();
+    for (const n of ['position', 'normal', 'color']) o.setAttribute(n, new THREE.BufferAttribute(g.attributes[n].array.slice(0, end ? end * 3 : undefined), 3));
+    o.rotateX(LEAN); o.translate(-at[0], -at[1], -at[2]); o.computeBoundingSphere(); return o;
+  };
+  return { body: up(body, [0, 0, 0], body.userData.stand), front: up(front, LOOKS[i].axle), rear: up(rear, REAR) };
+}
+export { LEAN };

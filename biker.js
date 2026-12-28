@@ -1,8 +1,9 @@
 // The biker gang (the first of three): long brown hair swept back to his shoulders, dark sunglasses, a great bushy moustache, a black paisley
 // kerchief round his neck, a blue and black checkered shirt, a faded, dirty denim vest worn open, with a big patch on the back, worn jeans over black cowboy boots.
-// His shape and his standing, walking and running, on the same skeleton as the Roughneck's (people.js). What he does in the game is still to come.
+// His shape and his standing, walking and running, on the same skeleton as the Roughneck's (people.js). What he does in the game: moveBiker in main.js.
 import { V, TAU, clamp, ease, hue, lerp3, near, front, fleck, patch, GRIP, Skinned, one, mix, sculptor, bend, tailor, trousers, legFrom, seatShare } from './people.js';
 import * as THREE from 'three';
+import { GRIPS, PEGS } from './choppers.js';
 
 const JEAN = [0x233149, 0x1f2b42, 0x1a253a, 0x131b2b].map(hue);
 const [FADE, WHITE, DIRT, OIL, STITCH, RIVET] = [0x506480, 0x8494a8, 0x4a3f33, 0x17161a, 0x8a6a40, 0x7d5f40].map(hue);
@@ -305,13 +306,49 @@ export const STRIDE = { walk: 1.3, run: 2.45 };   // metres covered by one full 
 // Pose him: m his mesh, u.ph strides walked; how: { t clock, moving 0..1, run 0..1, alert 0..1, wide: how far his arms stand off a big body }. Standing, he breathes, shifts his weight and looks
 // slowly about, arms held a little out from his sides; he walks with a swagger, shoulders rolling.
 export function poseBiker(m, u, how) {
-  const { t, moving = 0, run = 0, alert = 0, wide = 0 } = how, cycle = ((u.ph % 1) + 1) % 1, c = Math.cos(TAU * cycle), q = Math.sin(TAU * cycle);
+  const { t, moving = 0, run = 0, alert = 0, wide = 0, speak = 0, nod = 0, laugh = 0, gaze } = how, cycle = ((u.ph % 1) + 1) % 1, c = Math.cos(TAU * cycle), q = Math.sin(TAU * cycle);
   const still = 1 - moving, w = moving * (1 - run), r = moving * run, breath = Math.sin(t * (1.7 + alert * 2)), sway = Math.sin(t * .6), look = Math.sin(t * .41) * Math.sin(t * .27 + 1);
+  // talking: his hands go up and beat out what he's saying, first one, then the other, then both; listening, he nods; at a joke he rocks back
+  const say = speak * still, one = say * clamp(.55 + .9 * Math.sin(t * 1.1), 0, 1), two = say * clamp(.55 - .9 * Math.sin(t * 1.1 + .7), 0, 1), beat = Math.sin(t * 5.3) * .6 + Math.sin(t * 3.1 + 1) * .4, ha = laugh * still, shake = ha * Math.sin(t * 15) * .02;
   bend(m, u, {
-    armR: [-wide - .2 * still - .17 * w - .1 * r - .02 * sway * still, w * (-.36 * c + .02) + r * (-.85 * c - .1) + still * (.05 + .02 * breath)], foreR: w * (.34 - .12 * c) + r * (1.45 - .2 * c) + still * (.36 + .3 * alert), handR: 0,
-    armL: [wide + .2 * still + .17 * w + .1 * r - .02 * sway * still, w * (.36 * c + .02) + r * (.85 * c - .1) + still * (.03 + .02 * breath)], foreL: w * (.34 + .12 * c) + r * (1.45 + .2 * c) + still * (.33 + .3 * alert),
-    chest: [.03 * sway * still + .05 * w * q, -(w * .15 + r * .24) * c, .03 * still - .02 * w - .24 * r - .12 * alert * still + .012 * breath],
-    head: [-.03 * w * q, (w * .13 + r * .2) * c + .5 * look * still * (1 - alert), .02 * w + .17 * r + .07 * alert - .02 * still],
+    armR: [-wide - .2 * still - .17 * w - .1 * r - .02 * sway * still, w * (-.36 * c + .02) + r * (-.85 * c - .1) + still * (.05 + .02 * breath) + one * (.42 + .1 * beat)], foreR: w * (.34 - .12 * c) + r * (1.45 - .2 * c) + still * (.36 + .3 * alert) + one * (1.05 + .3 * beat), handR: one * .15 * beat,
+    armL: [wide + .2 * still + .17 * w + .1 * r - .02 * sway * still, w * (.36 * c + .02) + r * (.85 * c - .1) + still * (.03 + .02 * breath) + two * (.4 - .1 * beat)], foreL: w * (.34 + .12 * c) + r * (1.45 + .2 * c) + still * (.33 + .3 * alert) + two * (1.05 - .3 * beat),
+    chest: [.03 * sway * still + .05 * w * q, -(w * .15 + r * .24) * c, .03 * still - .02 * w - .24 * r - .12 * alert * still + .012 * breath - .03 * say + .09 * ha + shake],
+    head: [-.03 * w * q, (w * .13 + r * .2) * c + (gaze === undefined ? .5 * look * still * (1 - alert) : gaze * still), .02 * w + .17 * r + .07 * alert - .02 * still + .05 * say * beat - nod * still * (.05 + .07 * Math.sin(t * 6.5)) + .16 * ha],
     hipsY: (w * .12 + r * .16) * c, step: (.12 + .25 * alert) * still,
   }, { cycle, w, r, alert, still, moving, stride: STRIDE });
+}
+
+// ---- on his motorcycle ----
+// Where he goes on a chopper, in its own space: SADDLE is where the ground under his feet would be once he's sat down, ASIDE where he stands to get on (its left).
+export const SADDLE = [-.28, -.175, 0], ASIDE = [-.3, 0, -.62];
+const HIP = [0, .93, .1], THIGH = .4101, SHIN = .4201;
+// hip, knee, ankle and turn-out that put his ankle x ahead of his hip, y under it and z out to the side
+function legTo(x, y, z, tilt) {
+  const f = Math.hypot(x, z), d = Math.min(Math.hypot(f, y), THIGH + SHIN - .002), up = Math.atan2(f, y) + Math.acos(clamp((THIGH ** 2 + d * d - SHIN ** 2) / (2 * THIGH * d), -1, 1)), knee = Math.acos(clamp((THIGH ** 2 + SHIN ** 2 - d * d) / (2 * THIGH * SHIN), -1, 1)) - Math.PI;
+  return [up, knee, tilt - up - knee, Math.atan2(z, x)];
+}
+const ON_PEG = legTo(PEGS[0] - .07 - SADDLE[0] - HIP[0], HIP[1] - (PEGS[1] + .1 - SADDLE[1]), PEGS[2] - HIP[2], .12);
+// Where he is on the way into the saddle: k 0 stood beside it .. 1 sat on it
+export function intoSaddle(k, out) {
+  const over = ease((k - .2) / .55), sit = ease((k - .62) / .38);
+  return out.set(ASIDE[0] + (SADDLE[0] - ASIDE[0]) * over, .05 * Math.sin(Math.PI * over) + SADDLE[1] * sit, ASIDE[2] * (1 - over));
+}
+// Pose him on it. on: as k above; gaze: how far round to his left he's looking; v: 0..1 how fast; bend: how hard it's cornering
+export function poseRider(m, u, { t, on = 1, gaze = 0, v = 0, turn = 0 }) {
+  const reach = ease(on / .3), swing = Math.sin(Math.PI * clamp((on - .12) / .6, 0, 1)), sat = ease((on - .5) / .5), left = ease((on - .72) / .28);
+  const shake = v * Math.sin(t * 23) * .006, chest = [.04 * turn, gaze * .12, -.16 * (1 - sat) * reach + .05 * sat - .07 * v + .008 * Math.sin(t * 1.8) + shake];
+  const undo = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(chest[0], chest[1], chest[2])).invert(), here = intoSaddle(on, new THREE.Vector3()), hands = {};
+  for (const [S, s] of [['R', 1], ['L', -1]]) {
+    const g = V(GRIPS[0], GRIPS[1], s * GRIPS[2]).sub(here).add(V(0, -1.07, 0)).applyMatrix4(undo).add(V(0, 1.07, 0)), along = V(.18, .1, -s).transformDirection(undo), wrist = V(-1, -.28, .12 * s).transformDirection(undo);
+    hands[S] = { g: V(.12, .92, s * .34).lerp(g, reach), along: V(1, 0, 0).lerp(along, reach).normalize(), wrist: V(0, 1, 0).lerp(wrist, reach).normalize() };
+  }
+  const legs = {};
+  for (const [S, s] of [['R', 1], ['L', -1]]) {
+    const k = s > 0 ? sat : left, [a, c, d, out] = ON_PEG;
+    legs[S] = [a * k, c * k, d * k, -s * out * k, 0];
+    if (s > 0) { legs.R[0] -= .5 * swing * (1 - sat); legs.R[1] -= .75 * swing; legs.R[4] = -1.15 * swing; }   // (over the back of the seat)
+  }
+  bend(m, u, { armR: [0, 0], foreR: 0, handR: 0, armL: [0, 0], foreL: 0, chest, head: [-.5 * chest[0], gaze * .8, .04 + .05 * v - .5 * chest[2]], hipsY: 0, step: 0, legs,
+    hold: { hands, poleR: [-.25, -1, .7], poleL: [-.25, -1, -.7] } }, { cycle: 0, w: 0, r: 0, alert: 0, still: 0, moving: 0, stride: STRIDE });
 }

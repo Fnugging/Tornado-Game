@@ -293,11 +293,11 @@ export default {
 {"type":"trawler","seed":4102,"uid":"b0a75002-6c1e-4d0b-9a51-1f0e2c9d7a02","x":175.2,"z":1023,"y":-1.7,"yaw":0,"pitch":0,"roll":0,"lock":true,"wear":0.3},
 {"type":"bikerbar","seed":9,"yaw":0,"pitch":0,"roll":0,"lock":true,"wear":0.3,"x":-218.309,"y":0,"z":595.709},
 {"type":"chopper","seed":5101,"uid":"b0a75101-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-204.759,"z":592.809,"y":0.045,"yaw":-88,"pitch":0,"roll":0,"lock":false,"wear":0},
-{"type":"biker","seed":5102,"uid":"b0a75102-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-203.709,"z":593.709,"y":0.045,"yaw":-80,"pitch":0,"roll":0,"lock":false,"wear":0},
+{"type":"biker","seed":5102,"uid":"b0a75102-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-203.55,"z":595.95,"y":0.045,"yaw":-31,"pitch":0,"roll":0,"lock":false,"wear":0},
 {"type":"chopper3","seed":5103,"uid":"b0a75103-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-202.609,"z":592.709,"y":0.045,"yaw":-92,"pitch":0,"roll":0,"lock":false,"wear":0},
-{"type":"biker2","seed":5104,"uid":"b0a75104-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-201.459,"z":593.809,"y":0.045,"yaw":-92,"pitch":0,"roll":0,"lock":false,"wear":0},
+{"type":"biker2","seed":5104,"uid":"b0a75104-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-202.6,"z":597.6,"y":0.045,"yaw":90,"pitch":0,"roll":0,"lock":false,"wear":0},
 {"type":"chopper2","seed":5105,"uid":"b0a75105-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-200.359,"z":592.809,"y":0.045,"yaw":-87,"pitch":0,"roll":0,"lock":false,"wear":0},
-{"type":"biker3","seed":5106,"uid":"b0a75106-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-199.309,"z":593.709,"y":0.045,"yaw":-104,"pitch":0,"roll":0,"lock":false,"wear":0}
+{"type":"biker3","seed":5106,"uid":"b0a75106-6c1e-4d0b-9a51-1f0e2c9d7a10","x":-201.65,"z":595.95,"y":0.045,"yaw":-149,"pitch":0,"roll":0,"lock":false,"wear":0}
 ],
 "terrain":[
 ["erase",-421.964,-446.731,12,0,0],["erase",-424.222,-443.794,12,0,0],["erase",-426.481,-440.857,12,0,0],["erase",-429.459,-438.597,12,0,0],["erase",-432.438,-436.337,12,0,0],["erase",-434.556,-439.366,12,0,0],["erase",-436.674,-442.395,12,0,0],["erase",-436.577,-446.267,12,0,0],["erase",-436.481,-450.139,12,0,0],["erase",-439.393,-447.605,12,0,0],

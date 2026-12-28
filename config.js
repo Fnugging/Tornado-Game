@@ -236,6 +236,12 @@ export const RANGER = { walk: 1, pause: [5, 14], watch: 170, portrait: 5, reach:
 // shoot: metres from the storm's edge within which what they film counts as footage.
 export const STORMCHASER = { first: 4, back: 120, road: 28, field: 20, leave: 130, film: 40, slack: 9, portrait: 12, scare: 85, close: 16, aim: .6, off: 1.1, sure: .15, calm: 1, flight: 22, shoot: 60, drawn: 110 };
 
+// The biker gang (biker.js, choppers.js): they stand about talking till the storm is within `near` metres (from its edge), run for their choppers and
+// chase it. talk: how near each other they must be put to talk; bike: how far off a chopper can be for one of them to take it; late: seconds between the first of them moving and the last;
+// run, walk: metres a second on foot; mount: seconds to get on; speed: their top speed; ring: metres from the storm's edge each rides at;
+// orbit: how fast they ride round it when it's standing still; lose: metres from its edge at which, after `calm` seconds, they give up and ride home; drawn: how near the camera must be to see them move.
+export const BIKERS = { near: 55, talk: 5, bike: 30, late: .7, run: 5.2, walk: 1.4, mount: 1.1, speed: 27, ring: [9, 13, 17], orbit: 11, lose: 120, calm: 4, drawn: 110 };
+
 // Any of them. hits: direct hits from light things thrown (Fling or Discharge) that knock him out; one heavy enough (about a bed), TNT or a Hurl does it at once.
 // back: seconds, once knocked out, until he's back at his post, as long as what he guards hasn't been wrecked.
 export const KNOCKED_OUT = { hits: 5, back: 300 };

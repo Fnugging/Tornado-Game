@@ -173,7 +173,7 @@ export function bend(m, u, pose, { cycle, w, r, alert, still, moving, stride }) 
   turn[B.armL].set(pose.armL[0], pose.armL[2] ?? 0, pose.armL[1]); turn[B.foreL].z = pose.foreL;
   turn[B.tool].z = pose.tool ?? 0;
   for (const [S, off, side] of [['R', 0, -1], ['L', .5, 1]]) {
-    if (pose.legs) { const [a, c, d] = pose.legs[S]; turn[B['thigh' + S]].z = a; turn[B['shin' + S]].z = c; turn[B['foot' + S]].z = d; continue; }   // (sitting: hip, knee and ankle just as given)
+    if (pose.legs) { const [a, c, d, out = 0, side = 0] = pose.legs[S]; turn[B['thigh' + S]].set(side, out, a); turn[B['shin' + S]].z = c; turn[B['foot' + S]].z = d; continue; }   // (sitting: hip, knee and ankle just as given; and, if given, how far the thigh is turned outward and lifted to the side)
     const ph = (cycle + off) % 1, a = footAt(ph, .6, stride.walk, .085), g = footAt(ph, .34, stride.run, .3);
     const x = w * a.x + r * g.x + side * (.2 * step + .025 * still), y = w * a.y + r * g.y, tilt = w * a.tilt + r * g.tilt;
     const dy = K.hip + dip - K.ankle - y, d = Math.min(Math.hypot(x, dy), THIGH + SHIN - .002);
