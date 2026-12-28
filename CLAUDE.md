@@ -24,6 +24,7 @@ EF5 by tearing things up and pulling them into the funnel. Plain JavaScript modu
 - `stormchaser.js`: the Stormchaser, a van with a driver and a passenger filming from his window (where it drives is `updateChasers` and `moveChaser` in `main.js`).
   `drifter.js`: the Dusty Drifter, a friendly hitchhiker (`updateHitcher` and `moveDrifter` in `main.js`).
   `ranger.js`: the Lonely Lookout, a friendly ranger up on the fire lookout, on a skeleton of her own (`updateKeepers` and `moveRanger` in `main.js`).
+- `biker.js`: the first of the biker gang, on the Roughneck's skeleton (`poseBiker()`: standing, walking, running). He only stands about so far; `PATCH` is the blank patch on his vest, whose design is still to be chosen. `biker2.js`: the second, stocky, with frizzy red hair, a red beard with a white streak and a denim vest over a leather jacket; he shares the first one's boots, fists, patch and moves (`GANG` in `main.js` lists them).
 - `sasquatch.js`: the Sasquatch, his shape and walk, on a long-armed skeleton of his own (`updateGiant` and `moveGiant` in `main.js`: rare visits to the mountain woods).
 - `scarecrow.js`: the scarecrow, on his post (a special item, still) and as a straw man who stands, walks and runs (`poseScarecrow()`). Used from Special he is a decoy that draws enemies off for 8 seconds (`DECOY` in `main.js`).
 - `gasart.js`: the gas station's one-piece parts: the running hare logo and its signs, the neon OPEN sign, window bars, drums, stained awning (`gasstation.js` puts them together).

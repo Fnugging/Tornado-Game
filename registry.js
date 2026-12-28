@@ -116,6 +116,8 @@ export const MODELS = [
   { id: 'thing:miner', name: 'Malevolent Miner', cat: 'People' },
   { id: 'thing:drifter', name: 'Dusty Drifter', cat: 'People' },
   { id: 'thing:ranger', name: 'Lonely Lookout', cat: 'People' },
+  { id: 'thing:biker', name: 'Biker', cat: 'People' },
+  { id: 'thing:biker2', name: 'Biker 2', cat: 'People' },
   { id: 'thing:stormchaser', name: 'Stormchaser', cat: 'People' },
   // Animals & bones
   { id: 'thing:sasquatch', name: 'Sasquatch', cat: 'Animals & bones', sub: 'Animals' },
