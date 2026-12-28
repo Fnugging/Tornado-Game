@@ -1,4 +1,5 @@
 import { SCULPT, shape, erode } from './sculpt.js';
+import { FURROW, rowLines, snapFurrow, cutStrip } from './furrows.js';
 // Map documents describe additions to the generated plains in world metres and degrees.
 export const catalog={
   Buildings:'barn farmhouse farmhouse2 farmhouse3 farmhouse4 farmhouse5 mobilehome cabin lookout outhouse shack mine dock watertower silo gasstore gascanopy gassign motel motelsign diner lodge',
@@ -34,7 +35,7 @@ export function readMap(text,bounds){
   return doc.items.map(o=>{
     const {type,seed}=o;if(o.uid!==undefined&&(typeof o.uid!=='string'||!/^[a-z0-9-]{1,60}$/i.test(o.uid)))throw Error('Invalid object ID');
     if(!Number.isInteger(seed)||seed<1||seed>99999)throw Error('Invalid model seed.');
-    if(type==='fence'||type==='road'){
+    if(type==='fence'||type==='road'||type==='furrow'){
       if(!Array.isArray(o.points)||o.points.length<2||o.points.length>256)throw Error('Invalid road or fence path.');
       const points=o.points.map(point),before=length;
       for(let i=1;i<points.length;i++){
@@ -42,7 +43,8 @@ export function readMap(text,bounds){
         if(d<1 || (length+=d)>8000)throw Error('Road and fence points must be at least 1 m apart. Total limit 8 km.');
       }
       if(type==='fence'&&o.look==='gate'&&(points.length!==2||length-before>GATE[1]+.01))throw Error('Invalid gate.');
-      return {type,seed,points,...(type==='fence'&&fenceStyle(o)),uid:o.uid};
+      if(type==='furrow'&&(!Number.isInteger(o.rows)||o.rows<1||o.rows>FURROW.most))throw Error('Invalid furrow settings.');
+      return {type,seed,points,...(type==='furrow'&&{rows:o.rows}),...(type==='fence'&&fenceStyle(o)),uid:o.uid};
     }
     if(!allowed.has(type)||typeof o.lock!=='boolean')throw Error('Unknown prop or ground setting.');
     const [x,z]=point([o.x,o.z]);
@@ -59,7 +61,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   const canvas=renderer.domElement;
   const labels={...G.SPAWNABLE,cow:'Longhorn',crow:'Crow',coyote:'Coyote',mine:'Mine entrance',dock:'Dock',gasstore:'Gas station',
     gascanopy:'Pump canopy',gassign:'Gas sign',skull:'Cow skull',ribs:'Ribs',bone:'Bone',frog:'Frog',turtle:'Turtle',
-    stocktank:'Round stock tank',lilypad:'Lily pad',cattail:'Cattails',engine:'Engine',cinderblock:'Cinder block',tire:'Tire'};
+    stocktank:'Round stock tank',furrow:'Furrowed field',lilypad:'Lily pad',cattail:'Cattails',engine:'Engine',cinderblock:'Cinder block',tire:'Tire'};
   const label=k=>k==='mountainrock'?'Giant outcrop':labels[k]||k.replace('farmhouse','Farmhouse ');
   const stage=new T.Group(),pointer=new T.Vector2(),ray=new T.Raycaster();
   const ghostMat=G.models.objMat.clone();
@@ -256,7 +258,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       ['erode','Erode','Drag over slopes to wear them down and cut gullies.'],['restore','Restore','Drag to bring back the original ground.']]};
   const opposite={raise:'lower',lower:'raise',hill:'crater',crater:'hill',ridge:'valley',valley:'ridge'};
   const tall=['hill','plateau','crater','ridge','valley'],single1=['hill','crater'];   // set by height; placed one at a time
-  const paintList=[...tools.surface,...tools.paint,...fences.map(k=>[k,fenceName[k]]),['road','Paved road']];
+  const paintList=[...tools.surface,...tools.paint,...fences.map(k=>[k,fenceName[k]]),['road','Paved road'],['furrow','Furrowed field · straight rows']];
   const color=h('input',{type:'color',value:'#425951'});
   const recent=h('div',{class:'recent-water'});
   const waterKey='tornado.water.colors',defaultWater='#425951';
@@ -380,7 +382,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(!samples.has(type)){
         const image=h('canvas',{width:300,height:184});
         const button=btn('',()=>{if(type===brushSelect.value)return;brushSelect.value=type;brushSelect.dispatchEvent(new Event('change'));},{title:name,'aria-label':name});
-        button.append(image,h('span',{},({restore:'Restore',plains:'Plains',rock:'Rock',dirt:'Dirt',road:'Road',stream:'Stream',pine:'Pines',deadtree:'Dead trees',fieldstone:'Stones',boulder:'Boulders',mountainrock:'Outcrops',woodfence:'Wood fence',woodgate:'Wood gate'})[type]||name));
+        button.append(image,h('span',{},({restore:'Restore',plains:'Plains',rock:'Rock',dirt:'Dirt',road:'Road',furrow:'Furrows',stream:'Stream',pine:'Pines',deadtree:'Dead trees',fieldstone:'Stones',boulder:'Boulders',mountainrock:'Outcrops',woodfence:'Wood fence',woodgate:'Wood gate'})[type]||name));
         swatches.append(button);samples.set(type,{button,image});
       }
       const {button,image}=samples.get(type);
@@ -395,7 +397,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         continue;
       }
       ctx.setTransform(3,0,0,184/54,0,0);
-      const base={tufts:'#b39a4e',tallgrass:'#6f7436',mow:'#c9a85a',restore:'#c9a85a',grass:'#859452',hills:'#958f53',plains:'#c9a85a',rock:'#897b70',snow:'#e7eaef',lake:color.value,stream:color.value,dirt:'#ae8b5e',road:'#4d4b49'}[type];
+      const base={tufts:'#b39a4e',tallgrass:'#6f7436',mow:'#c9a85a',restore:'#c9a85a',grass:'#859452',hills:'#958f53',plains:'#c9a85a',rock:'#897b70',snow:'#e7eaef',lake:color.value,stream:color.value,dirt:'#ae8b5e',road:'#4d4b49',furrow:'#6b4830'}[type];
       if(image.dataset.tone===base)continue;
       image.dataset.tone=base;ctx.fillStyle=base;ctx.fillRect(0,0,100,54);
       if(type==='hills')for(let j=0;j<54;j+=2)for(let i=0;i<100;i+=2){
@@ -427,6 +429,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
         g.addColorStop(0,'#a68a5a');g.addColorStop(.09,'#594b37');g.addColorStop(.12,'#868356');g.addColorStop(.4,'#86835600');g.addColorStop(1,type==='stream'?'#868356':'#86835600');
         ctx.fillStyle=g;ctx.fillRect(0,0,100,54);
       }
+      if(type==='furrow')for(let x=-40;x<110;x+=15){   // rows running away
+        ctx.fillStyle='#4a3020';ctx.beginPath();ctx.moveTo(x*.62+19,0);ctx.lineTo(x*.62+22,0);ctx.lineTo(x+5,54);ctx.lineTo(x,54);ctx.fill();
+        ctx.fillStyle='#8f6644';ctx.beginPath();ctx.moveTo(x*.62+24,0);ctx.lineTo(x*.62+26,0);ctx.lineTo(x+12,54);ctx.lineTo(x+8,54);ctx.fill();
+      }
       if(type==='road'||type==='dirt'){
         ctx.fillStyle=type==='road'?'#c2bbaa':'#65463577';
         for(const y of type==='road'?[4,48]:[13,36])ctx.fillRect(0,y,100,type==='road'?2:5);
@@ -435,7 +441,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     }
   }
   color.oninput=textureTiles;
-  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,shapeShelf,h('label',{},sizeText,sizeControl),powerRow,edgeRow,levelRow,waterRow);
+  const rowsText=h('span',{}),rowsControl=h('input',{type:'range',min:1,max:FURROW.most,value:FURROW.rows,'aria-label':'Rows in a strip',oninput:()=>{updateBrush();previousLine='';preview();}});
+  const rowsRow=h('label',{hidden:true},rowsText,rowsControl);
+  const brushPanel=h('div',{class:'brush-panel',hidden:true},brushSelect,paintShelf,shapeShelf,rowsRow,h('label',{},sizeText,sizeControl),powerRow,edgeRow,levelRow,waterRow);
   const lastBrush={},powers={},sizes=[12,32];
   let kept='';
   const powerKind=type=>mode==='shape'?tall.includes(type)?'height':type==='terrace'?'step':type==='roughen'?'bumps':'force':'';
@@ -455,10 +463,12 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function updateBrush(){
     if(!tools[mode]&&mode!=='fence')return;
     if(mode!=='shape'&&mode!=='erase'){
-      mode=brushKinds.includes(brushSelect.value)?'paint':['road',...fences].includes(brushSelect.value)?'fence':'surface';
+      mode=brushKinds.includes(brushSelect.value)?'paint':['road','furrow',...fences].includes(brushSelect.value)?'fence':'surface';
     }
     lastBrush[brushGroup()]=brushSelect.value;
     for(const child of [...brushPanel.children].slice(1))child.hidden=mode==='fence';
+    rowsRow.hidden=mode!=='fence'||brushSelect.value!=='furrow';
+    rowsText.textContent='Rows · '+rowsControl.value+' ('+(rowsControl.value*FURROW.gap).toFixed(1)+' m wide)';
     brushSelect.hidden=true;
     paintShelf.hidden=['shape','erase'].includes(mode);shapeShelf.hidden=mode!=='shape';
     const type=brushSelect.value,shaping=mode==='shape',high=shaping&&tall.includes(type);
@@ -477,7 +487,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!paintShelf.hidden){
       textureTiles();
     }
-    if(mode==='fence'){say(type==='woodgate'?'Click where each gatepost goes · Two posts of a fence to put it in that gap':'Click points · Enter to finish · Esc to cancel');return;}
+    if(mode==='fence'){say(type==='woodgate'?'Click where each gatepost goes · Two posts of a fence to put it in that gap':type==='furrow'?'Click where the rows start and end · Enter to finish · Scroll for more or fewer rows':'Click points · Enter to finish · Esc to cancel');return;}
     const scatter=mode==='paint',lake=['lake','stream'].includes(brushSelect.value);
     waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake||['tufts','tallgrass','mow'].includes(brushSelect.value);sizeControl.step=mode==='erase'||mode==='surface'&&!lake?.25:1;sizeControl.min=scatter?1:minRadius(mode==='erase'?'erase':brushSelect.value,true);radius=Math.max(+sizeControl.min,+sizeControl.value);
     sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
@@ -605,8 +615,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       const near=(a,b)=>Math.hypot(a-x,b-z)<=radius;
       for(let i=items.length-1;i>=0;i--){
         const o=items[i];
-        if(o.type==='fence'||o.type==='road'){
-          const runs=o.type==='road'?trimRoad(o,views[i],x,z):trimFence(o,x,z);
+        if(o.type==='fence'||o.type==='road'||o.type==='furrow'){
+          const runs=o.type==='furrow'?cutStrip(o,x,z,radius):o.type==='road'?trimRoad(o,views[i],x,z):trimFence(o,x,z);
           if(runs&&items.length+runs.length-1<=2000){
             dispose(views[i]);items.splice(i,1,...runs);views.splice(i,1,...runs.map(v=>model(v)));
           }
@@ -1081,9 +1091,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   function dispose(m){if(m){stage.remove(m);m.geometry.dispose();}}
   function model(o,isGhost=false){
     const source=mapModel(o);
-    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:o.type==='mountainrock'?G.map.cragMat:o.type==='road'?G.map.roadMat:G.models.objMat);
+    const mesh=new T.Mesh(source.geometry||G.models.bake(source.parts),isGhost?ghostMat:o.type==='mountainrock'?G.map.cragMat:o.type==='road'?G.map.roadMat:o.type==='furrow'?G.map.furrowMat:G.models.objMat);
     mesh.userData.key=source.key;
     mesh.castShadow=mesh.receiveShadow=!isGhost;
+    if(o.type==='furrow')mesh.castShadow=false;
     stage.add(mesh);
     pose(mesh,o);
     return mesh;
@@ -1119,7 +1130,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     m.updateMatrixWorld();
   }
   const rooted=new Set((catalog.Buildings+' lilypad cattail pine deadtree mountainrock boulder fieldstone berrybush speedlimit route90').split(' '));
-  let lastRoads=[],lastFences='';
+  let lastRoads=[],lastFences='',lastFields='';
   // Fences that meet share one post, so a change to one can change how its neighbour is drawn.
   function joinFences(){
     const now=items.map((o,i)=>o.type==='fence'&&views[i]?views[i].id:'').join('')+'/'+cutPieces.size;
@@ -1129,6 +1140,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function sync(){
     joinFences();
+    const tilled=views.filter(m=>m.geometry.userData?.strip),nowTilled=active?tilled.map(m=>m.id).join():'';
+    if(nowTilled!==lastFields){lastFields=nowTilled;G.map.showFields?.(tilled);}   // (no grass through a field while it's being drawn)
     const roads=[...views.filter(m=>m.geometry.userData?.route),...G.map.driveways?.(items,views)||[]];   // (drawn roads, and the driveways that buildings lay to them)
     if(roads.length!==lastRoads.length||roads.some((m,i)=>m!==lastRoads[i])){
       lastRoads=roads;G.map.joinRoads?.(roads);
@@ -1267,6 +1280,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
   }
   function snapTo(target){
     if(mode!=='fence'||!target)return target;
+    if(brushSelect.value==='furrow'){
+      const p=snapFurrow(target,path.at(-1),items.filter(o=>o.type==='furrow'),+rowsControl.value);
+      return p&&inside(...p)?p.map(round):target;
+    }
     let best=brushSelect.value==='road'?5:1.6,out=target;
     function test(x,z){const d=Math.hypot(x-target[0],z-target[1]);if(d<best){best=d;out=[x,z]}}
     if(brushSelect.value==='road'){
@@ -1299,11 +1316,11 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(path.length<(closed?3:2))return;
     const points=path.slice();
     if(closed&&points.at(-1)!==points[0])points.push(points[0]);
-    const type=brushSelect.value==='road'?'road':'fence';
-    if(!add({type,seed:seed(),...fenceLook[brushSelect.value],points}))return;
+    const type=['road','furrow'].includes(brushSelect.value)?brushSelect.value:'fence';
+    if(!add({type,seed:seed(),...fenceLook[brushSelect.value],...(type==='furrow'&&{rows:+rowsControl.value}),points}))return;
     if(brushSelect.value==='woodgate'){openFence(points);persist();}
     clearPath();sync();
-    say((type==='road'?'Road':fenceName[brushSelect.value])+' added · Click to start another');
+    say((type==='road'?'Road':type==='furrow'?'Furrows':fenceName[brushSelect.value])+' added · Click to start another');
   }
   function updateLine(end){
     if(!end)previousLine='';
@@ -1320,6 +1337,14 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       }
     }
     let display=v;
+    if(brushSelect.value==='furrow'){
+      display=[];let last=null;
+      for(const [x,z] of rowLines(pts,+rowsControl.value)){   // the rows as they'll lie, following the ground
+        const n=last?Math.max(1,Math.ceil(Math.hypot(x-last[0],z-last[1])/4)):1;
+        for(let j=last?1:0;j<=n;j++){const px=last?last[0]+(x-last[0])*j/n:x,pz=last?last[1]+(z-last[1])*j/n:z;display.push(new T.Vector3(px,land.surfaceY(px,pz)+.25,pz));if(!last)break;}
+        last=[x,z];
+      }
+    }
     if(brushSelect.value==='road'){
       const curve=new T.CatmullRomCurve3(pts.map(([x,z])=>new T.Vector3(x,0,z)));
       display=curve.getPoints(Math.max(12,v.length*2));
@@ -1538,6 +1563,8 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       else{if(working.lock)edit('lock',false);edit('y',round(working.y+d));}
     }else if(tools[mode]){
       sizeControl.value=Math.max(+sizeControl.min,radius-notch*(e.shiftKey?5:+sizeControl.step<1&&radius<=4?.25:1));updateBrush();cursor=[e.clientX,e.clientY];
+    }else if(mode==='fence'&&brushSelect.value==='furrow'){
+      rowsControl.value=+rowsControl.value-notch*(e.shiftKey?5:1);updateBrush();cursor=[e.clientX,e.clientY];previousLine='';preview();
     }else if(worldPick)rotateWorld(notch*(e.shiftKey?1:15));
     else turn(notch*(e.shiftKey?1:15));
   },{capture:true,passive:false});
@@ -1589,6 +1616,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     scene.remove(stage);
     for(const m of views)dispose(m);
     views=[];
+    lastFields='';G.map.showFields?.([]);
     G.keys.clear();setPaused(previous.paused);freeCam.set(previous.free);
     applied=items.length>0||terrain.length>0||Object.keys(changes).length>0;
     finalizeWorld();

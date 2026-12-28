@@ -34,6 +34,7 @@ import { iconMaker, iconBack } from './icons.js';
 import { drawRing, stormClip } from './gauge.js';
 import { TILE, EAST_EXTRA, CELL, TILES, BOUNDS, EDGE, PLAINS, SHORE_Z, WATER_Y, buildLand, MTN, heightAt, slopeAt, hillDepth, rockAt, isSea, seaDepth, tileCentre, waterClock, railDist, railPath, railAt, RAIL, roadDist, roadNear, ROAD_HALF, ROAD_PTS, ROAD_TUNNEL, mountainDensity, inValley, mountainFog, stoneColour, dugColour, PRAIRIE } from './world.js';
 import { buildRailway, mooseTexture, portalGeometry, PORTALS } from './railway.js';
+import { furrowGeometry, furrowMat, onStrip } from './furrows.js';
 import { buildRoads,roadGeometry,junctions,roadMat,setRoadLots,openLot } from './roads.js';
 import { createLook } from './look.js';
 import { createFunnel, SWIRL } from './funnel.js';
@@ -5767,7 +5768,7 @@ function forestGrass(){
 // The grass on the ground (the prairie's tufts and the foothills' clumps) under World Builder edits: it rides up and down
 // with the terrain, hides under lakes, goes where it is erased or cleared, and can be planted. Everything is worked out
 // from the strokes alone, so undo, reloading and the other player's screen all end up with the same grass.
-const tall=makeTallGrass({scene,camera,land,bare:(x,z)=>seaDepth(x,z)>0||ponds.some(o=>inPond(o,x,z,.5))||!!land.ponds?.near(x,z)||pavedAt(x,z)||roadDist(x,z)<ROAD_HALF+.6||railDist(x,z)<2.6});
+const tall=makeTallGrass({scene,camera,land,bare:(x,z)=>seaDepth(x,z)>0||ponds.some(o=>inPond(o,x,z,.5))||!!land.ponds?.near(x,z)||pavedAt(x,z)||tilled(x,z)||roadDist(x,z)<ROAD_HALF+.6||railDist(x,z)<2.6});
 land.cover=(()=>{
   const CELL=.8,CAP=9000,m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3(),c=new THREE.Color(),up=new THREE.Vector3(0,1,0);
   const planted=new Map(),tints=[0x7e843e,0x949249,0xb09c59,0xb89a4a];
@@ -8426,6 +8427,8 @@ trailMesh.frustumCulled = false; trailMesh.receiveShadow = true; trailMesh.visib
 const clodMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), TRAIL.clods);
 clodMesh.frustumCulled = false; clodMesh.receiveShadow = true; clodMesh.count = 0; clodMesh.raycast = () => {}; clodMesh.setColorAt(0, new THREE.Color());
 scene.add(trailMesh, clodMesh);
+let fields = [];   // the furrowed strips on the map (furrows.js), as meshes
+const tilled = (x, z, pad = 0) => fields.some((m) => { const b = m.geometry.boundingSphere, { S, rows } = m.geometry.userData.strip; return Math.hypot(b.center.x - x, b.center.z - z) < b.radius + pad && onStrip(S, rows, x, z, pad); });
 let pavedAt = () => false;   // under a road drawn in the World Builder, or a parking lot
 const _tc = new THREE.Color(), _soil = new THREE.Color(0x6b4a2c), _bank = new THREE.Color(0x96703f);
 const soilAt = (x, z) => !(seaDepth(x, z) > 0 || land.lakeY(x, z) > land.surfaceY(x, z) || roadDist(x, z) < ROAD_HALF + .3 || railDist(x, z) < 2 || pavedAt(x, z) || ponds.some((o) => inPond(o, x, z, .4)));
@@ -8436,12 +8439,12 @@ function trailCut(x, z, dx, dz, w, life = TRAIL.life) {
   const n = trailAt.n++, r = seeded(n * 7919 + 11), dug = soilAt(x, z), P = [], C = [], L = [];
   const spill = [patchy(n / 2.3, 3), patchy(n / 2.3, 4)];   // where dirt has spilled wide of each bank, and where hardly any has
   const scuff = 1 - TRAIL.broken * (1 - clamp(patchy(n / 4.5, 5) * 2 - .45, 0, 1));   // scoured hard here, barely touched there
-  dugColour(x, z, _tc);
+  const field = tilled(x, z); if (field) _tc.setHex(0x5c3f2a); else dugColour(x, z, _tc);
   TRAIL_ACROSS.forEach((a, j) => {
     const s = spill[j < 4 ? 0 : 1], outer = j === 0 || j === 7, rim = j === 1 || j === 6, out = outer ? s * .9 + r() * .3 - .35 : rim ? s * .4 + r() * .16 - .28 : (r() - .5) * .12;
     const o = w * (a + Math.sign(a) * out * (outer || rim ? TRAIL.rough : 1)), X = x - dz * o, Z = z + dx * o, k = TRAIL_RISE[j];
-    P.push([X, land.surfaceY(X, Z) + (k > 0 ? w * TRAIL.bank * k * (.55 + .8 * r()) + .05 : k < 0 ? -.03 : .05), Z]);
-    const c = _tc.clone().lerp(k === 0 ? _soil : _bank, k === 0 ? .82 : k > .9 ? .6 : k > 0 ? .5 : .15).multiplyScalar(.88 + .24 * r());
+    P.push([X, land.surfaceY(X, Z) + (tilled(X, Z) ? .17 : 0) + (k > 0 ? w * TRAIL.bank * k * (.55 + .8 * r()) + .05 : k < 0 ? -.03 : .05), Z]);
+    const c = _tc.clone().lerp(k === 0 ? _soil : _bank, (k === 0 ? .82 : k > .9 ? .6 : k > 0 ? .5 : .15) * (field ? .35 : 1)).multiplyScalar(.88 + .24 * r());
     C.push([c.r, c.g, c.b, outer ? 0 : scuff * (rim ? 1 - TRAIL.rough * (1 - clamp(s * 1.3 - .1 + (r() - .5) * .5, 0, 1)) : k > .9 ? 1 - TRAIL.rough * .45 * r() : 1)]);   // (and how solid: thin and broken towards the edges)
     const m = .55 * patchy(n / 3.5, j < 4 ? 1 : 2) + .45 * r();   // the banks go before the groove
     L.push(life * (1 + TRAIL.ragged * (m * 2 - 1)) * (k === 0 ? 1 : .8));
@@ -10482,8 +10485,8 @@ function clearDebris() {
 // rebuild every object in the zone as it was at the start
 function resetEnvironment() {
   junctions([highway]);
-  for(const m of [...customRoads.splice(0),...lots.splice(0).map(l=>l.mesh)]){scene.remove(m);m.geometry.dispose();}
-  land.cover.roads(null); pavedAt = () => false; clearTrail(); tall.regrow();
+  for(const m of [...customRoads.splice(0),...fields.filter(m=>m.parent===scene),...lots.splice(0).map(l=>l.mesh)]){scene.remove(m);m.geometry.dispose();}
+  fields = []; land.cover.roads(null); pavedAt = () => false; clearTrail(); tall.regrow();
   for (const g of things) dropMesh(g);
   for (const g of pulled) dropMesh(g);
   pulled.length = 0;
@@ -10820,8 +10823,12 @@ function mapCrow(item,index){
   return {home:{x:p.x,z:p.z},birds:[bird],rng:seeded(item.seed),grounded:true,wait:4,age:0,duration:1};
 }
 const customRoads=[];
+function tillGeometry(item){const g=furrowGeometry(item,land.surfaceY);g.computeBoundingSphere();return g;}
+// no grass comes up through the World Builder's own picture of a field either
+function showFields(views){fields=views;land.cover.roads(views.length?tilled:null);}
 function mapModel(item){
   if(item.type==='road')return {geometry:roadGeometry(item,land.surfaceY)};
+  if(item.type==='furrow')return {geometry:tillGeometry(item)};
   if(item.type==='mountainrock')return mapOutcrop(item);
   const {type,seed:sd}=item;
   if(type==='lilypad'||type==='cattail'){
@@ -10894,11 +10901,11 @@ function shareFencePosts(items){
   }
   return changed;
 }
-// Roads drawn in the World Builder are kept clear like the highway: no grass comes up through them, and nothing the
+// Roads and furrowed fields drawn in the World Builder are kept clear like the highway: no grass comes up through them, and nothing the
 // generated map scattered there stays. Anything put or moved there by hand does, and so do people, animals and vehicles.
 const ROAD_LITTER=new Set(['deadtree','pine','boulder','fieldstone','hay']);   // (the large things that are only scenery)
 function clearRoads(){
-  if(!customRoads.length&&!lots.length)return;
+  if(!customRoads.length&&!lots.length&&!fields.length)return;
   const B=8,cells=new Map(),key=(i,j)=>i*10000+j;
   for(const r of customRoads)for(const p of r.geometry.userData.route){
     const k=key(Math.floor(p.x/B),Math.floor(p.z/B));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);
@@ -10911,10 +10918,10 @@ function clearRoads(){
     return false;
   };
   pavedAt=(x,z)=>on(x,z,ROAD_HALF+.4);
-  land.cover.roads(pavedAt);
+  land.cover.roads((x,z)=>pavedAt(x,z)||tilled(x,z,.15));
   for(let i=things.length-1;i>=0;i--){
     const g=things[i],u=g.userData,{x,z}=g.position;
-    if(!u.grewAt||Math.hypot(u.grewAt[0]-x,u.grewAt[1]-z)>.01||u.home||(u.large&&!ROAD_LITTER.has(u.type))||!on(x,z,ROAD_HALF+(u.large?0:Math.min(u.r,2))))continue;
+    if(!u.grewAt||Math.hypot(u.grewAt[0]-x,u.grewAt[1]-z)>.01||u.home||(u.large&&!ROAD_LITTER.has(u.type))||!(on(x,z,ROAD_HALF+(u.large?0:Math.min(u.r,2)))||tilled(x,z,u.large?.3:Math.min(u.r,1))))continue;
     if(u.standing)releaseTree(g);
     dropMesh(g);things.splice(i,1);
   }
@@ -10938,6 +10945,7 @@ function driveways(items,views){
   return drives.meshes;
 }
 function playMap(items){
+  fields=fields.filter(m=>m.parent===scene);
   junctions([highway]);setRoadLots([]);
   if(!items.length)return;
   shareFencePosts(items);
@@ -10960,6 +10968,7 @@ function playMap(items){
           const geometry=source.geometry;
           const mesh=new THREE.Mesh(geometry,roadMat);mesh.receiveShadow=true;scene.add(mesh);customRoads.push(mesh);continue;
         }
+        if(type==='furrow'){const mesh=new THREE.Mesh(source.geometry,furrowMat);mesh.receiveShadow=true;scene.add(mesh);fields.push(mesh);continue;}
         if(type==='fence'){
           D.add(defs,null,{units:true,name:'fence',unitType:'post'});
           fenceSrc=null;
@@ -11052,7 +11061,7 @@ const devParam = new URLSearchParams(location.search).get('dev');
       modelSpot:()=>[st.p.x-Math.sin(camYaw)*14,st.p.z-Math.cos(camYaw)*14,camYaw],
       spawn(type,x,z,s){const prev=seed;seed=s;const n=things.length;try{spawnAt(type,x,z);for(let i=n;i<things.length;i++)things[i].userData.mapId='d'+s+':'+(i-n);}finally{seed=prev;}}
     },
-    map: {shareFencePosts,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,driveways,start,started:()=>started,disarm:()=>setArmed(false)},
+    map: {shareFencePosts,showFields,furrowMat,structureParts:S=>S.pieces.map(pc=>({geo:SHAPES[pc.g].base,color:pc.color,pos:pc.p.clone().sub(S.origin),quat:pc.q,scale:pc.size})),pondHeight:(x,z)=>ponds.some(p=>inPond(p,x,z))?.07:-Infinity,highway,roadMat,crags,cragMat,joinRoads:roads=>junctions([highway,...roads]),scene,things,stands,birdMeshes,land,BOUNDS,mapModel,playMap,driveways,start,started:()=>started,disarm:()=>setArmed(false)},
     THREE, models: { ids: MODEL_IDS, build: modelBuild, rig: modelRig, info: modelInfo, spawn: modelSpawn, bake, objMat }, setLevel, setPixel, setLook, look: () => lookFx, resetEnvironment, resetAll, clearDebris, teleport, nearestBarn, spawnAt, SPAWNABLE, EDGE_TUNE, EDGE_DEFAULTS, showBounds,
     spots: { berries:berrySpot, bears: bearSpot, route90: routeSpot, outhouse: privySpot, lookout: lookoutSpot, north: [0, 0], south: [0, TILE], mountains: [40, PLAINS.z0 - 28], beach: [0, SHORE_Z - 12] },
     step: () => { stepOnce = true; },
@@ -11069,4 +11078,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { tilled, get fields() { return fields; }, decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
