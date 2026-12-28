@@ -2273,7 +2273,9 @@ function moveGuard(g, u, dt, t) {
   N.seen = t;
   const { home } = N, foot = W * 1.3,   // (measured from as far out as the storm grabs things, so a wide one doesn't take him by surprise)
     hx = p.x - home.x, hz = p.z - home.z, r = Math.hypot(hx, hz) || .01, at = Math.atan2(hz, hx);
-  const storm = (o) => Math.hypot(st.p.x - o.x, st.p.z - o.z) - foot, sx = st.p.x - p.x, sz = st.p.z - p.z, far = storm(p);
+  const foe = N.throwT >= 0 && N.foe || decoyFor(p);   // a scarecrow set down near him: he forgets the storm and goes for that
+  N.foe = foe;
+  const storm = (o) => Math.hypot(st.p.x - o.x, st.p.z - o.z) - foot, prey = foe ? foe.g.position : st.p, sx = prey.x - p.x, sz = prey.z - p.z, far = foe ? Math.hypot(sx, sz) : storm(p);
   const here = home.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5);   // those not carried off or knocked out
   const up = (o) => o.userData.job.until > t;
   const mad = u.mad > 0;
@@ -2285,7 +2287,7 @@ function moveGuard(g, u, dt, t) {
   // (K.crowd) take their lines in turn, a different man each time, and only once they've all got back to their posts since the last;
   // until then they go for it without a word. If it left only moments ago, any who had turned for home go after it again
   const { band } = home;
-  if (started && here[0] === g) {
+  if (started && here[0] === g && !foe) {
     const there = (h) => h.crew.filter((o) => t - (o.userData.job.seen ?? -9) < .5), posts = band.posts.filter((h) => h === home || there(h).length);
     if (posts.every((h) => h === home || there(h)[0].id > g.id)) {   // (one man looks out for them all)
       const d = home.yard ? Math.min(storm(home), far) : Math.min(...posts.map(storm));
@@ -2304,24 +2306,25 @@ function moveGuard(g, u, dt, t) {
       }
     }
   }
-  const notices = started && !N.back && (up(g) || storm(home) < K.alert || home.yard && far < K.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < K.alert - home.r);
+  const notices = started && !foe && !N.back && (up(g) || storm(home) < K.alert || home.yard && far < K.alert) && (up(g) || here.every((o) => o === g || storm(o.position) >= far) || far < K.alert - home.r);
   if (notices) {
     const mates = things.filter((o) => o !== g && o.userData.type === u.type && o.userData.job && !o.userData.job.back && Math.hypot(o.position.x - p.x, o.position.z - p.z) < K.call * CELL + 2 * u.r);
     if ((!up(g) || !N.called) && storm(home) < K.alert) for (const o of mates) { const J = o.userData.job; if (J.until <= t) J.called = true; J.until = Math.max(J.until, t + 3); }
     N.until = t + 3;
   }
   // the storm has outrun them (or he can't get any nearer): he turns back
+  if (foe) { N.until = -1; N.back = false; home.lost = true; }
   if (up(g) && !mad && (storm(home) > leash + K.stand && r > leash - 1 || N.stuck > 3 && storm(home) > K.alert)) { N.back = true; N.balked = N.stuck > 3; N.until = -1; N.stuck = 0; }
-  const alert = up(g);
-  if (alert) { meet(u.type); angry(g); }
+  const alert = up(g) || !!foe;
+  if (alert && !foe) { meet(u.type); angry(g); }
   if (!alert) N.called = false;
   N.cd -= dt; N.gasCd -= dt;
   // the storm's right on top of him: he leaves off throwing and belches at it, then goes back to his cans till he's got another in him
   if (alert && (N.peek = (N.peek ?? 0) - dt) <= 0) {   // can he see it from here?
     N.peek = .15 + Math.random() * .1;
-    N.sees = walls().sees(walls().near(p.x, p.z, far + foot), p.x, p.y + 1.45, p.z, st.p.x, aimY(), st.p.z, far);
+    N.sees = walls().sees(walls().near(p.x, p.z, far + foot), p.x, p.y + 1.45, p.z, prey.x, foe ? prey.y + 1.2 : aimY(), prey.z, far);
   }
-  const gassy = BELCH && alert && N.sees && N.throwT < 0 && N.belchT < 0 && N.gasCd <= 0 && far < K.gas.near;
+  const gassy = BELCH && alert && !foe && N.sees && N.throwT < 0 && N.belchT < 0 && N.gasCd <= 0 && far < K.gas.near;
   // the crew's round: one shared turn, each man an equal share of the ring ahead of the last, in the order they stand
   if (here.some(up)) home.form = true;
   else if (home.form || home.slots.length !== here.length) {
@@ -2346,7 +2349,25 @@ function moveGuard(g, u, dt, t) {
   };
   const eye = Math.atan2(-sz, sx);   // the way to the storm
   if (alert && guard.gun) home.lost = true;
-  if (alert) {   // after it, side by side in the order they stand, up to throwing distance and no further than the leash
+  if (foe) {   // straight at the scarecrow, throwing as he runs, and round him when he's caught up
+    const gap = DECOY.gap + g.id % 3 * .7;
+    if ((N.think = (N.think ?? 0) - dt) <= 0 && plannedAt !== t) {
+      plannedAt = t; N.think = .5 + Math.random() * .2;
+      const land = walls().survey(p.x, p.z, 48);
+      N.route = land.walk(p.x, p.z, prey.x, prey.z) ? null : walls().route(land, p.x, p.z, { x: prey.x, z: prey.z }, (x, z) => Math.hypot(prey.x - x, prey.z - z) < gap + 1.5, () => true);
+    }
+    const round = follow(N, p);
+    N.running = !!round || far > gap + (N.running ? 0 : .8);
+    vx = round ? round.x : sx / (far || 1); vz = round ? round.z : sz / (far || 1);
+    if (N.running) speed = K.run;
+    for (const o of things) if (o !== g && GUARDS[o.userData.type]) {   // (not on top of one another)
+      const ax = p.x - o.position.x, az = p.z - o.position.z, l = Math.hypot(ax, az);
+      if (l < 1.4 && l > .01) { vx += ax / l * (1.4 - l) * 1.5; vz += az / l * (1.4 - l) * 1.5; if (!N.running) { N.running = true; speed = K.walk; } }
+    }
+    face = N.throwT >= 0 || !round ? eye : Math.atan2(-vz, vx);
+    if (round && N.throwT >= 0) speed = 0;
+    if (N.throwT < 0 && N.belchT < 0 && N.sees && N.cd <= 0 && far < DECOY.from && Math.abs(angleTo(g.rotation.y, eye)) < .35) { N.throwT = 0; N.thrown = false; }
+  } else if (alert) {   // after it, side by side in the order they stand, up to throwing distance and no further than the leash
     const to = Math.atan2(st.p.z - home.z, st.p.x - home.x), side = (o) => angleTo(to, Math.atan2(o.position.z - home.z, o.position.x - home.x));
     const line = here.filter(up).sort((a, b) => side(a) - side(b)), R = clamp(storm(home) - K.stand, home.r, leash);
     const left = toward(to + (line.indexOf(g) - (line.length - 1) / 2) * K.apart / R, R);
@@ -2423,7 +2444,7 @@ function moveGuard(g, u, dt, t) {
   }
   if ((alert || away < K.drawn) && (!N.walls || (N.wallsIn = (N.wallsIn ?? 0) - dt) <= 0)) { N.walls = walls().near(p.x, p.z, 8); N.wallsIn = .8 + Math.random() * .4; }
   if (speed && !alert && home.yard && away > K.drawn) face = Math.atan2(-vz, vx);   // (his beat was picked to be clear: out of sight, he needn't look)
-  else if (speed && face === null || speed && N.throwT >= 0) {
+  else if (speed && (face === null || N.throwT >= 0 || foe)) {
     if ((N.look -= dt) <= 0) {   // what's in his way: things, fences and buildings, and ponds
       N.look = 1;
       N.near = things.filter((o) => o !== home.rig && !GUARDS[o.userData.type] && o.userData.r >= .45 && !o.userData.car && Math.hypot(o.position.x - p.x, o.position.z - p.z) < 7 + o.userData.r);
@@ -2481,17 +2502,187 @@ function moveGuard(g, u, dt, t) {
   }
   if (N.let) { u.armed = true; }
   guard.pose(g, u, { t, moving: N.move, run: N.run, throwing: N.throwT, belching: N.belchT, alert: N.alert });
-  if (N.let) { N.let = false; g.updateMatrixWorld(); (guard.gun ? shoot : throwAt)(guard, _wm.multiplyMatrices(g.matrixWorld, toolMatrix(new THREE.Matrix4()))); u.armed = false; }
+  if (N.let) { N.let = false; g.updateMatrixWorld(); (guard.gun ? shoot : throwAt)(guard, _wm.multiplyMatrices(g.matrixWorld, toolMatrix(new THREE.Matrix4())), foe); u.armed = false; }
 }
 const _sv2 = new THREE.Vector3();
+// ---------- The scarecrow's special ability: a decoy ----------
+// With Special engaged and him chambered, he shows at the cursor in green (red where he can't go); a click sets him down and he comes
+// to life. For `lasts` seconds he runs about, and every enemy within `draw` metres leaves the storm alone and goes for him. Nothing
+// they do stops him, and what they throw at him never hurts the storm. Then he drops, and is gone.
+// roam: how far he strays from where he was set down; run: metres a second; rise: seconds to come to life; from: how near they must be to
+// throw at him; gap: how close they come; fall, lie and fade: seconds of each at the end
+const DECOY = { lasts: 8, draw: 36, roam: 8, run: 4.7, rise: .35, from: 17, gap: 2.2, fall: .55, lie: 1, fade: .6 };
+const decoys = [], cursor = { x: 0, y: 0, on: false };
+function decoyFor(p) {
+  let best = null, reach = DECOY.draw;
+  for (const d of decoys) { const l = Math.hypot(d.g.position.x - p.x, d.g.position.z - p.z); if (d.t < DECOY.lasts && l < reach) { reach = l; best = d; } }
+  return best;
+}
+// room for him to stand: dry, open ground, clear of walls and anything solid
+function decoyRoom(x, z, r = .4) {
+  const y = heightAt(x, z);
+  if (y < -.05 || seaDepth(x, z) > 0 || !passable(x, z) || groundTop(x, z) > Math.max(0, y) + .3) return false;
+  if (ponds.some((o) => inPond(o, x, z, .3)) || D.blocks(_dv.set(x, Math.max(0, y) + 1, z), r) || !walls().open(walls().near(x, z, 3), x, z)) return false;
+  return !things.some((o) => { const u = o.userData; return u.r >= .45 && !GUARDS[u.type] && !u.editorHidden && !u.roll && Math.hypot(o.position.x - x, o.position.z - z) < Math.min(u.r, 4) + r - .1; });
+}
+const _dv = new THREE.Vector3();
+function setDecoy(x, z, yaw) {
+  const g = new THREE.Mesh(BASE[shape('scarecrowman', scarecrow.scarecrowGeometry)].clone(), objMat);
+  g.castShadow = g.receiveShadow = true; g.frustumCulled = false;
+  g.position.set(x, Math.max(0, heightAt(x, z)), z); g.rotation.y = yaw;
+  g.userData = { type: 'scarecrow', ph: 0, skin: BASE.scarecrowman.userData.skin };
+  scene.add(g);
+  decoys.push({ g, t: 0, home: { x, z }, v: new THREE.Vector3(), move: 0, to: null, give: 0, jolt: 0, hits: 0 });
+  scuff(g.position, 12); straw(_dv.copy(g.position).setY(g.position.y + 1.2), 14);
+  scarecrow.poseScarecrow(g, g.userData, { t: 0 });
+}
+// a wrench, a fork, a can or buckshot reaches him: straw flies, and he carries on
+function strikeDecoy(p, r, v) {
+  for (const d of decoys) {
+    const q = d.g.position;
+    if (d.t > DECOY.lasts + DECOY.fall || p.y > q.y + 2.1 + r || p.y < q.y - .2 || Math.hypot(p.x - q.x, p.z - q.z) > .42 + r) continue;
+    d.hits++; d.jolt = 1; d.side = Math.sign(v.x * Math.sin(d.g.rotation.y) + v.z * Math.cos(d.g.rotation.y)) || 1;
+    straw(_dv.set(q.x, clamp(p.y, q.y + .5, q.y + 1.7), q.z), 9);
+    return true;
+  }
+  return false;
+}
+// soft little puffs of dirt off the ground round a spot
+function scuff(at, n) {
+  for (let i = 0; i < n && gasPuffs.length < GAS_MAX; i++) { const a = Math.random() * 6.3, s = .5 + Math.random() * 1.6; gasPuffs.push({ x: at.x + Math.cos(a) * .4, y: at.y + .12, z: at.z + Math.sin(a) * .4, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: .2 + Math.random() * .5, size: .16 + Math.random() * .2, life: .5 + Math.random() * .6, t: 0, a: Math.random() * 6, tone: i % 2 ? 0xc79a52 : 0xb0854a }); }
+}
+// loose straws, thrown up and falling
+const straws = [], STRAWS = 90, strawMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(.26, .022, .022), new THREE.MeshLambertMaterial({ color: 0xd8b458 }), STRAWS);
+strawMesh.frustumCulled = false; strawMesh.count = 0; strawMesh.raycast = () => {};
+scene.add(strawMesh);
+function straw(at, n) {
+  for (let i = 0; i < n && straws.length < STRAWS; i++) { const a = Math.random() * 6.3, s = .6 + Math.random() * 2.2; straws.push({ p: at.clone(), v: new THREE.Vector3(Math.cos(a) * s, 1 + Math.random() * 2.6, Math.sin(a) * s), r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), w: 4 + Math.random() * 8, t: 1 + Math.random() * .8 }); }
+}
+function updateStraws(dt) {
+  if (!straws.length && !strawMesh.count) return;
+  for (let i = straws.length - 1; i >= 0; i--) {
+    const s = straws[i], low = Math.max(0, heightAt(s.p.x, s.p.z)) + .03;
+    if ((s.t -= dt) <= 0) { straws.splice(i, 1); continue; }
+    if (s.p.y > low) { s.v.y -= 7 * dt; s.v.multiplyScalar(Math.exp(-1.6 * dt)); s.p.addScaledVector(s.v, dt); s.r.x += s.w * dt; s.r.z += s.w * .7 * dt; if (s.p.y <= low) { s.p.y = low; s.r.x = s.r.z = 0; } }
+  }
+  straws.forEach((s, i) => { _so.position.copy(s.p); _so.rotation.copy(s.r); _so.scale.setScalar(Math.min(1, s.t * 3)); _so.updateMatrix(); strawMesh.setMatrixAt(i, _so.matrix); });
+  strawMesh.count = straws.length; strawMesh.instanceMatrix.needsUpdate = true;
+}
+const _so = new THREE.Object3D();
+function updateDecoys(dt, t) {
+  updateStraws(dt);
+  for (let i = decoys.length - 1; i >= 0; i--) {
+    const d = decoys[i], { g, home } = d, u = g.userData, p = g.position, over = (d.t += dt) - DECOY.lasts;
+    if (over > DECOY.fall + DECOY.lie + DECOY.fade) { dropDecoy(d); decoys.splice(i, 1); continue; }
+    d.jolt *= Math.exp(-7 * dt);
+    let want = 0;
+    if (over < 0 && d.t > DECOY.rise) {
+      if ((d.give -= dt) <= 0 || !d.to || Math.hypot(d.to.x - p.x, d.to.z - p.z) < 1) {   // somewhere else to run: away from whoever's nearest, never far from where he was set down
+        let near = null, l = 14;
+        for (const o of things) if (GUARDS[o.userData.type]) { const q = Math.hypot(o.position.x - p.x, o.position.z - p.z); if (q < l) { l = q; near = o.position; } }
+        let best = null, top = -Infinity;
+        for (let k = 0; k < 14; k++) {
+          const a = Math.random() * Math.PI * 2, r = DECOY.roam * (.45 + .55 * Math.random()), x = home.x + Math.cos(a) * r, z = home.z + Math.sin(a) * r, far = Math.hypot(x - p.x, z - p.z);
+          if (far < 3) continue;
+          const turn = Math.abs(angleTo(g.rotation.y, Math.atan2(p.z - z, x - p.x)));
+          const good = (near ? Math.hypot(x - near.x, z - near.z) : 0) - turn * 1.6 + Math.random() * 3;
+          if (good <= top) continue;
+          let ok = true;
+          for (let s = 1, n = Math.ceil(far / .8); s <= n && ok; s++) ok = decoyRoom(p.x + (x - p.x) * s / n, p.z + (z - p.z) * s / n, .25);
+          if (ok) { top = good; best = { x, z }; }
+        }
+        d.to = best; d.give = best ? 1.1 + Math.random() * .9 : .3;
+      }
+      if (d.to) {
+        const off = angleTo(g.rotation.y, Math.atan2(p.z - d.to.z, d.to.x - p.x));
+        g.rotation.y += clamp(off, -8 * dt, 8 * dt);
+        want = DECOY.run * Math.max(.15, Math.cos(off));
+      }
+    }
+    const speed = d.speed = over < 0 ? (d.speed ?? 0) + (want - (d.speed ?? 0)) * (1 - Math.exp(-7 * dt)) : (d.speed ?? 0) * Math.exp(-6 * dt);
+    d.v.set(Math.cos(g.rotation.y) * speed, 0, -Math.sin(g.rotation.y) * speed);
+    const nx = p.x + d.v.x * dt, nz = p.z + d.v.z * dt;
+    if (speed > .05 && (decoyRoom(nx, nz, .1) || !decoyRoom(p.x, p.z, .1))) { p.x = nx; p.z = nz; } else if (speed > .05) { d.give = 0; d.speed *= .5; }
+    const ground = (x, z) => Math.max(0, heightAt(x, z));
+    p.y = ground(p.x, p.z);
+    const run = clamp((speed - 1.4) / 2.6, 0, 1), moving = Math.min(1, speed / 1.2);
+    u.ph += speed * dt / (scarecrow.STRIDE.walk + (scarecrow.STRIDE.run - scarecrow.STRIDE.walk) * run);
+    if (over <= 0) { g.rotation.z = .16 * d.jolt; g.rotation.x = .3 * d.jolt * (d.side ?? 1) * Math.sin(d.t * 22); }
+    else {   // the life goes out of him: over on his back, a little bounce, still, then fading
+      const k = Math.min(1, over / DECOY.fall), c = Math.cos(g.rotation.y), s = -Math.sin(g.rotation.y), flat = Math.PI / 2 - Math.atan2(ground(p.x - c * 1.5, p.z - s * 1.5) - p.y, 1.5);
+      const after = over - DECOY.fall;
+      g.rotation.x = 0; g.rotation.z = flat * k * k - (after > 0 && after < .22 ? .09 * Math.sin(after / .22 * Math.PI) : 0);
+      p.y += .16 * k;
+      if (k === 1 && !d.down) { d.down = true; _dv.set(p.x - c, p.y + .2, p.z - s); scuff(_dv, 16); straw(_dv, 22); }
+      const gone = (after - DECOY.lie) / DECOY.fade;
+      if (gone > 0) {
+        if (!d.fades) { d.fades = objMat.clone(); d.fades.transparent = true; g.material = d.fades; g.castShadow = false; }
+        d.fades.opacity = 1 - gone;
+      }
+    }
+    if (!d.down && (camera.position.distanceToSquared(p) < 28 ** 2 || (d.turn = !d.turn))) scarecrow.poseScarecrow(g, u, { t, moving, run });   // (further off, every other frame will do)
+  }
+  showDecoy();
+}
+function dropDecoy(d) { scene.remove(d.g); d.g.geometry.dispose(); d.fades?.dispose(); }
+function clearDecoys() { decoys.forEach(dropDecoy); decoys.length = straws.length = 0; }
+// Where he'd go: the ground under the cursor, or as far that way as Fling reaches
+let decoyGhost = null;
+// the same shape, every point pushed `by` metres outward: seen from inside out, it's an outline
+function swollen(geo, by) {
+  const P = geo.attributes.position, N = geo.attributes.normal, sum = new Map(), out = new Float32Array(P.count * 3), key = (i) => P.getX(i).toFixed(4) + P.getY(i).toFixed(4) + P.getZ(i).toFixed(4);
+  for (let i = 0; i < P.count; i++) { const k = key(i), s = sum.get(k) ?? [0, 0, 0]; s[0] += N.getX(i); s[1] += N.getY(i); s[2] += N.getZ(i); sum.set(k, s); }
+  for (let i = 0; i < P.count; i++) { const s = sum.get(key(i)), l = Math.hypot(...s) || 1; out[i * 3] = P.getX(i) + s[0] / l * by; out[i * 3 + 1] = P.getY(i) + s[1] / l * by; out[i * 3 + 2] = P.getZ(i) + s[2] / l * by; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out, 3)); if (geo.index) g.setIndex(geo.index);
+  return g;
+}
+const decoyNext = () => { const e = armed === 'special' && specials[specialMenu.idx()]; return e && e.type === 'scarecrow' ? e : null; };
+function decoySpot(cx, cy, out) {
+  const hit = groundAt(cx, cy, out);
+  if (!hit) out.copy(ray.ray.direction).setY(0).normalize().multiplyScalar(1e3).add(st.p);
+  const dx = out.x - st.p.x, dz = out.z - st.p.z, l = Math.hypot(dx, dz) || 1, far = 40 + H * 3;
+  if (l > far) { out.x = st.p.x + dx / l * far; out.z = st.p.z + dz / l * far; }
+  out.y = groundTop(out.x, out.z);
+  return decoyRoom(out.x, out.z);
+}
+const decoyYaw = (p) => Math.atan2(p.z - camera.position.z, camera.position.x - p.x);   // (facing you)
+function showDecoy() {
+  const on = started && cursor.on && !TUNE.freeCam && !!decoyNext();
+  document.body.classList.toggle('placing', on);
+  if (!on) { if (decoyGhost) decoyGhost.visible = false; return; }
+  if (!decoyGhost) {
+    decoyGhost = new THREE.Mesh(BASE[shape('scarecrow', scarecrow.poledGeometry)], objMat.clone());
+    decoyGhost.frustumCulled = false; decoyGhost.raycast = () => {};
+    decoyGhost.add(new THREE.Mesh(swollen(decoyGhost.geometry, .045), new THREE.MeshBasicMaterial({ side: THREE.BackSide })));
+    decoyGhost.children[0].frustumCulled = false; decoyGhost.children[0].raycast = () => {};
+    scene.add(decoyGhost);
+    shape('scarecrowman', scarecrow.scarecrowGeometry);   // (made ready now, not as he lands)
+  }
+  const ok = decoySpot(cursor.x, cursor.y, decoyGhost.position), m = decoyGhost.material;
+  decoyGhost.visible = true; decoyGhost.rotation.y = decoyYaw(decoyGhost.position);
+  decoyGhost.updateMatrixWorld();   // (the outline stands a little behind him, so only its rim shows)
+  const rim = decoyGhost.children[0].position.copy(camera.position); decoyGhost.worldToLocal(rim).setY(rim.y - 1.2).normalize().multiplyScalar(-.45);
+  m.color.setHex(ok ? 0xe0ffe0 : 0xffc8c0); m.emissive.setHex(ok ? 0x0c4a16 : 0x5a1410);
+  decoyGhost.children[0].material.color.setHex(ok ? 0x2cff3c : 0xff2a2a);
+}
+function placeDecoy(cx, cy) {
+  const at = new THREE.Vector3();
+  if (!decoySpot(cx, cy, at)) { toast("Can't place him there", 'cooldown'); return; }
+  const [e] = specials.splice(specialMenu.idx(), 1), k = held.indexOf(e.mesh);
+  if (k >= 0) { held.splice(k, 1); dropMesh(e.mesh); }
+  tally.thrown++;
+  setDecoy(at.x, at.z, decoyYaw(at));
+  updateBar();
+}
 // a wrench or a pitchfork leaves his hand, aimed at where the storm will be: turn hard enough and it misses
-function throwAt(guard, from) {
+const preyAt = (foe) => foe ? { p: foe.g.position, v: foe.v, y: foe.g.position.y + 1.15 } : { p: st.p, v: st.v, y: st.base + Math.min(H * .45, 2 + H * .12) };
+function throwAt(guard, from, foe) {   // foe: the scarecrow, if it's him he's after
   const { K } = guard, m = new THREE.Mesh(BASE[shape(...guard.missile)], objMat);
   m.castShadow = true;
   from.decompose(m.position, m.quaternion, m.scale); m.scale.setScalar(1);
-  const dist = Math.hypot(st.p.x - m.position.x, st.p.z - m.position.z), T = clamp(dist / K.speed, .35, 2.2), G = K.gravity;
-  const x = st.p.x + st.v.x * T * .85, z = st.p.z + st.v.z * T * .85, y = st.base + Math.min(H * .45, 2 + H * .12);
-  m.userData = { guard, t: 0, v: new THREE.Vector3((x - m.position.x) / T, (y - m.position.y) / T + G * T / 2, (z - m.position.z) / T), spin: -15 };
+  const to = preyAt(foe), dist = Math.hypot(to.p.x - m.position.x, to.p.z - m.position.z), T = clamp(dist / K.speed, foe ? .12 : .35, 2.2), G = K.gravity;
+  const x = to.p.x + to.v.x * T * .85, z = to.p.z + to.v.z * T * .85, y = to.y;
+  m.userData = { guard, foe, t: 0, v: new THREE.Vector3((x - m.position.x) / T, (y - m.position.y) / T + G * T / 2, (z - m.position.z) / T), spin: -15 };
   if (guard.tip) m.quaternion.setFromUnitVectors(_X1, _sv2.copy(m.userData.v).normalize());   // (a fork flies points first)
   scene.add(m);
   wrenches.push(m);
@@ -2504,15 +2695,15 @@ const blasts = [], PELLETS = 160, pelletMesh = new THREE.InstancedMesh(new THREE
 pelletMesh.frustumCulled = false; pelletMesh.count = 0;
 scene.add(pelletMesh);
 const blastGeo = new THREE.IcosahedronGeometry(.13, 0).scale(1.9, 1, 1), blastMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0 });
-function shoot(guard, from) {
-  const S = guard.K.shot, at = guard.gun.clone().applyMatrix4(from), T = Math.hypot(st.p.x - at.x, st.p.z - at.z) / S.speed;
-  const v = new THREE.Vector3(st.p.x + st.v.x * T * .85 - at.x, st.base + Math.min(H * .45, 2 + H * .12) - at.y, st.p.z + st.v.z * T * .85 - at.z).normalize();
+function shoot(guard, from, foe) {
+  const S = guard.K.shot, at = guard.gun.clone().applyMatrix4(from), to = preyAt(foe), T = Math.hypot(to.p.x - at.x, to.p.z - at.z) / S.speed;
+  const v = new THREE.Vector3(to.p.x + to.v.x * T * .85 - at.x, to.y - at.y, to.p.z + to.v.z * T * .85 - at.z).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(_X1, v), side = new THREE.Vector3(-v.z, 0, v.x).normalize(), up = side.clone().cross(v);
   const flash = new THREE.Mesh(blastGeo, blastMat);
   flash.position.copy(at).addScaledVector(v, .2); flash.quaternion.copy(q); flash.scale.setScalar(.8 + Math.random() * .5);
   scene.add(flash);
   const pellets = Array.from({ length: S.pellets }, (_, i) => { const a = i * 2.4 + Math.random() * .5, r = Math.sqrt((i + .5) / S.pellets); return { a: Math.cos(a) * r, b: Math.sin(a) * r, lag: Math.random() * 1.2 }; });
-  blasts.push({ guard, S, at, p: at.clone(), v, q, side, up, flash, pellets, t: 0 });
+  blasts.push({ guard, foe, S, at, p: at.clone(), v, q, side, up, flash, pellets, t: 0 });
   D.fx('shot', at, clamp(1.1 - at.distanceTo(camera.position) / 130, .15, 1));
   for (let i = 0; i < 9 && gasPuffs.length < GAS_MAX; i++) { const s = 1 + Math.random() * 4; gasPuffs.push({ x: at.x, y: at.y, z: at.z, vx: v.x * s + Math.random() - .5, vz: v.z * s + Math.random() - .5, vy: .2 + Math.random() * .5, size: .14 + Math.random() * .2, life: .5 + Math.random() * .6, t: 0, a: Math.random() * 6, tone: i % 2 ? 0xc9c5bb : 0xa9a59c }); }
 }
@@ -2539,13 +2730,14 @@ function updateBlasts(dt) {
     if (B.flash && B.t > .07) { scene.remove(B.flash); B.flash = null; }
     p.addScaledVector(B.v, S.speed * dt);
     const gone = p.distanceTo(B.at), R = S.wide + S.grow * gone, hf = clamp((p.y - st.base) / H, 0, 1);
-    if (!B.spent && p.y - R < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + R) {
+    if (!B.spent && !B.foe && p.y - R < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + R) {
       B.spent = true;
       struck(K.damage);
       st.shake = Math.max(st.shake, .55);
       D.fx('sparks', p, 5); D.fx('dust', p, 2);
       toast(B.guard.hit, 'hurt');
     }
+    if (!B.spent && strikeDecoy(p, R, B.v)) B.spent = true;
     if (!B.spent && B.t > .03 && metWall(p, B.v, dt * S.speed, .3)) { B.spent = true; D.fx('sparks', p, 3); D.fx('dust', p, 2); }   // it peppers a wall
     if (B.spent || gone > S.reach) { if (B.flash) scene.remove(B.flash); blasts.splice(i, 1); continue; }
     for (const q of B.pellets) {
@@ -2575,7 +2767,7 @@ function updateWrenches(dt) {
       }
     }
     const hf = clamp((p.y - st.base) / H, 0, 1);
-    if (!u.spent && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
+    if (!u.spent && !u.foe && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
       u.spent = true;
       struck(K.damage);
       st.shake = Math.max(st.shake, .55);
@@ -2584,6 +2776,7 @@ function updateWrenches(dt) {
       const a = Math.atan2(p.z - st.p.z, p.x - st.p.x) + (Math.random() - .5);
       u.v.set(Math.cos(a) * 9, 5, Math.sin(a) * 9); u.spin = 20;
     }
+    if (!u.spent && strikeDecoy(tip ? _wh.copy(u.v).normalize().multiplyScalar(tip).add(p) : p, .15, u.v)) { u.spent = true; u.v.multiplyScalar(-.15); u.v.y = 2.5; u.spin = 14; }
     if (tip && !u.spent) {
       _sv2.copy(u.v).normalize().multiplyScalar(tip).add(p);
       if (_sv2.y < Math.max(0, heightAt(_sv2.x, _sv2.z)) - .12) { D.fx('dust', _sv2, .8); u.stands = 2.5; continue; }
@@ -2791,7 +2984,7 @@ function updateMeet(dt) {
   el.lastChild.style.width = size * el.lastChild.wide + 'px'; el.lastChild.style.height = size + 'px';
 }
 function forgetMet() { met.clear(); meetQueue.length = 0; meeting = null; $('meet').classList.remove('on'); $('meet').replaceChildren(); }
-function clearWrenches() { keepers.clear(); hitcher.g = null; hitcher.wait = 1; giant.g = giant.haunts = giant.last = null; giant.wait = between2(SASQUATCH.first); chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = tails.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
+function clearWrenches() { clearDecoys(); keepers.clear(); hitcher.g = null; hitcher.wait = 1; giant.g = giant.haunts = giant.last = null; giant.wait = between2(SASQUATCH.first); chaser.g = null; chaser.wait = STORMCHASER.first; chaser.footage = 0; for (const m of wrenches) scene.remove(m); wrenches.length = tails.length = 0; for (const b of bubbles) b.el.remove(); bubbles.length = 0; for (const m of marks.values()) m.el.remove(); marks.clear(); gasClouds.length = gasPuffs.length = knocked.length = 0; st.gassed = 0; for (const B of blasts) if (B.flash) scene.remove(B.flash); blasts.length = 0; }
 // Three round every derrick that stands on its own, evenly spaced (none for derricks close together, nor for the pumps), nearest the
 // start first. Added after everything else and from numbers of its own, so nothing in the world (or in saved maps, which know things
 // by their order) shifts.
@@ -7416,7 +7609,7 @@ function updatePulled(dt, t) {
     g.quaternion.copy(u.rot0).premultiply(_qt);
     g.position.y = u.y0 + Math.abs(Math.sin(t * (6 + 6 * c.drag) + u.ph)) * 0.25 * c.drag * ramp;
     // at the core (or after being dragged long enough) it lifts off and starts to swirl
-    if (d < funnelR(0) * 0.9 + 0.3 + u.r * 0.5 || p.t > Math.min(1.6 / c.drag, DRAG_MAX)) {
+    if (d < funnelR(0) * 0.9 + 0.3 + u.r * 0.5 || p.t > (whisked(u.type) ? .15 : Math.min(1.6 / c.drag, DRAG_MAX))) {
       pulled.splice(i, 1);
       hold(g, true);
     }
@@ -7436,6 +7629,7 @@ function hold(g, count) {
   // cattails are whisked straight in and out of sight: never left swirling
   if (QUICK.has(u.type)) { Object.assign(u.held, { rise: QUICK_TIME, top: 0.35, quick: true }); u.fading = QUICK_TIME; return; }
   // what can't be flung or hurled is drawn into the vortex and is gone: only its place in the inventory is left
+  if (whisked(u.type)) { Object.assign(u.held, { quick: true, whisk: WHISK_TIME, rise: WHISK_TIME, top: 0.35 }); u.fading = WHISK_TIME; return; }   // (as tall as the dust devil itself)
   if (neverThrown(u.type)) { u.held.absorb = true; u.fading = ABSORB_TIME; return; }
   // only so many of each kind swirl in view (dust devil 1, EF0 2, EF1 and up 3): the oldest of its kind fades out
   const same = held.filter((h) => h.userData.type === u.type && !h.userData.fading);
@@ -7445,6 +7639,7 @@ function hold(g, count) {
   if (shown > HELD_SHOWN) held.find((h) => !h.userData.large && !h.userData.fading).userData.fading = PHYS.fadeTime;
 }
 const QUICK = new Set(['cattail']), QUICK_TIME = 0.35;   // seconds from the ground to gone
+const whisked = (type) => type === 'scarecrow' && st.lvl < 1, WHISK_TIME = 0.4;   // the same for something far too big to be seen in so small a storm, shrinking all the way
 const ABSORB_TIME = 0.8;   // seconds from the ground to gone, shrinking away over the last PHYS.fadeTime of them
 const neverThrown = (type) => NO_AMMO.has(type) || NOT_HELD.has(type) || SPECIAL_ITEMS.has(type);
 const shownPerType = () => Math.min(3, Math.floor(st.lvl) + 1);
@@ -7572,7 +7767,7 @@ function updateHeld(dt, t) {
     if (!u.caught && q.t >= CATCH_AFTER) caught(g);
     if (u.fading) {   // one too many to draw: it fades out, still in the inventory
       u.fading -= dt;
-      if (u.fading > 0) { g.scale.setScalar(Math.min(1, u.fading / (q.quick ? QUICK_TIME : PHYS.fadeTime))); continue; }
+      if (u.fading > 0) { g.scale.setScalar(Math.min(1, u.fading / (q.whisk ?? (q.quick ? QUICK_TIME : PHYS.fadeTime)))); continue; }
       if (!u.caught) caught(g);
       held.splice(i, 1);
       if (u.entry) { u.entry.mesh = null; if (TYPES[u.type].structure) u.entry.parts = u.parts; }   // (a building carried off whole is thrown as the same one)
@@ -7700,6 +7895,8 @@ function rightDrag(e) {
   rmb = held; rmbX = e.clientX;
 }
 addEventListener('pointermove', rightDrag);
+for (const type of ['pointermove', 'pointerdown']) addEventListener(type, (e) => { Object.assign(cursor, { x: e.clientX, y: e.clientY, on: e.target === renderer.domElement }); });
+document.addEventListener('pointerleave', () => { cursor.on = false; });
 addEventListener('pointerup', rightDrag);
 addEventListener('contextmenu', (e) => e.preventDefault());
 // mouse wheel (and trackpad scroll or pinch): zoom in and out; panels on top keep their own scrolling
@@ -8067,13 +8264,14 @@ const flingMenu = itemReel(flingBtn, ammo, '<em>Fling:</em> Fire small objects a
 const hurlMenu = itemReel(hurlBtn, big, '<em>Hurl:</em> Launch heavy objects at a target', () => 'Nothing to hurl yet');
 
 // Special (key 3) works like Fling and Hurl: special items (SPECIAL_ITEMS) load into it and one is chambered. Discharge
-// never throws them. What each one does is still to come, so for now a click says so and keeps it.
+// never throws them. The scarecrow is set down as a decoy (DECOY); what the others do is still to come, so for now a click says so and keeps them.
 const specials = [], specialBtn = $('special');
 const specialMenu = itemReel(specialBtn, specials, '<em>Special:</em> Rare and temporary abilities', () => 'No special items yet');
 let specialWas = 0;
-function useSpecial() {
+function useSpecial(cx, cy) {
   if (!specials.length) { toast('No special', 'cooldown'); return; }
   kickSlot('special');
+  if (decoyNext()) { placeDecoy(cx, cy); return; }
   toast(`${nameOf(specials[specialMenu.idx()].type).toUpperCase()} CAN'T BE USED YET`, 'cooldown');
 }
 specialBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { start(); toggleArmed('special'); } });
@@ -8539,7 +8737,7 @@ function aimAt(cx, cy, out) {
   return found ? { thing, building } : null;
 }
 function fireAt(cx, cy, mode = 'fling') {
-  if (mode === 'special') { useSpecial(); return; }
+  if (mode === 'special') { useSpecial(cx, cy); return; }
   if (flingCd > 0) return;
   const hurl = mode === 'hurl', pool = hurl ? big : ammo;
   if (hurl && hurlCd > 0) { toast(`HURL READY IN ${Math.ceil(hurlCd)}S`, 'cooldown'); return; }
@@ -9948,6 +10146,7 @@ function step(dt, t) {
   updateHeld(dt, t);
   st.shake *= Math.exp(-3 * dt);
   updateShots(dt);
+  updateDecoys(dt, t);
   updateWrenches(dt); updateTails(dt); updateTrail(dt);
   tall.update(dt, started && st.base < land.surfaceY(st.p.x, st.p.z) + 1 ? { x: st.p.x, z: st.p.z, r: funnelR(0) } : null);   // (up on a dock it passes over)
   updateGas(dt);
@@ -10870,4 +11069,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
