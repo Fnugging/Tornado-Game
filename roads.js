@@ -119,7 +119,9 @@ export function openLot(mesh,routes){
 export function roadGeometry(item,surface){
   const curve=new THREE.CatmullRomCurve3(item.points.map(([x,z])=>new THREE.Vector3(x,0,z)));
   curve.arcLengthDivisions=Math.max(200,item.points.length*16);
-  return pavement(curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/1.15))),surface);
+  const geometry=pavement(curve.getSpacedPoints(Math.max(2,Math.ceil(curve.getLength()/1.15))),surface);
+  if(item.plain){const line=geometry.attributes.line;for(let i=0;i<line.count;i++)line.setY(i,5);}   // (always in the gap between two dashes: no yellow line)
+  return geometry;
 }
 
 export function buildRoads(scene){

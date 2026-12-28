@@ -494,15 +494,16 @@ export function dugColour(x, z, out) {
 
 // Shared, continuous samples on both sides of the tile edges. Avoid
 // selecting a random grass or dirt colour for an entire four-metre cell.
+const WOOD=[0xa09a58,0x8a8a4e,0x8e8452,0x84784a].map((h)=>new THREE.Color(h));   // dry and mossy grass, low down then high up
 function woodlandColour(x,z,h,s=hillDepth(x,z)){
   const warp=noise(x/31,z/31)-.5;
   const shade=noise((x+9*warp)/19,(z-7*warp)/23)*.68+noise(x/8,z/11)*.32;
   const moss=smooth(shade,.28,.78);
   const high=smooth(h/MTN+warp*5,9,20);
-  _c.setHex(0xa09a58).lerp(_c2.setHex(0x8a8a4e),moss);
-  _c2.setHex(0x8e8452).lerp(_c3.setHex(0x84784a),moss);
+  _c.copy(WOOD[0]).lerp(WOOD[1],moss);
+  _c2.copy(WOOD[2]).lerp(WOOD[3],moss);
   _c.lerp(_c2,high);
-  return _c.lerp(_c2.setHex(GRASS[0]),1-smooth(s,0,47));
+  return s>=47 ? _c : _c.lerp(_c2.setHex(GRASS[0]),1-smooth(s,0,47));
 }
 
 // The fractional part of kind 4 carries a continuous forest-edge blend.
@@ -696,6 +697,38 @@ export function buildLand(scene) {
     scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
   const ocean = buildOcean(scene);
+  // Undo for brush strokes. Between begin() and end() everything a stroke is about to change is kept first, once each, so
+  // revert() can put just that back: replaying every stroke on a big map takes seconds. Anything new that a stroke changes
+  // has to be kept too. (The World Builder falls back on replay when it has no log for a stroke.)
+  let log=null;
+  function keep(owner,key,undo){   // undo(): notes how it is now, and returns what puts it back
+    if(!log)return;
+    let seen=log.seen.get(owner);if(!seen)log.seen.set(owner,seen=new Set());
+    if(seen.has(key))return;
+    seen.add(key);log.undo.push(undo());
+  }
+  const keepIn=(map,k)=>keep(map,k,()=>{const had=map.has(k),v=map.get(k);return()=>{had?map.set(k,v):map.delete(k)}});
+  const keepSpot=(s,k)=>keep(s,k,()=>{const y=s.hs[k],w=s.wet.get(k);return()=>{s.hs[k]=y;w===undefined?s.wet.delete(k):s.wet.set(k,w)}});
+  // The paint in 64-wide squares, as many as a brush touches.
+  const TILE_PX=64;
+  function keepPaint(data,left,right,top,bottom,texture,whole){
+    if(!log)return;
+    for(let v=Math.floor(top/TILE_PX);v*TILE_PX<bottom;v++)for(let u=Math.floor(left/TILE_PX);u*TILE_PX<right;u++)keep(data,u+v*mw,()=>{
+      const rows=[];for(let j=0;j<TILE_PX;j++){const at=((v*TILE_PX+j)*mw+u*TILE_PX)*4;rows.push([at,data.slice(at,at+TILE_PX*4)]);}
+      return()=>{for(const [at,row] of rows){data.set(row,at);if(!whole())texture.addUpdateRange(at,TILE_PX*4);}texture.needsUpdate=true;};
+    });
+  }
+  function begin(){
+    log={count:0,era:api.era,shaping,undo:[],seen:new Map(),spots:[]};
+    for(const part of [api.stockCuts,api.ponds])if(part)log.undo.push(part.mark());
+  }
+  function end(){const done=log;log=null;return done?.count?done:null;}
+  function revert(done){   // only ever the newest stroke still on the ground
+    for(let i=done.undo.length-1;i>=0;i--)done.undo[i]();
+    shaping=done.shaping;api.painted++;
+    api.cover?.moved(done.spots);
+    flush();
+  }
   // Edit the existing triangle grid, including shared edge vertices on adjacent tiles.
   // Only touched triangles need new normals or a copy of their original paint.
   // A filtered RGBA weight map, independent of the ground triangulation.
@@ -704,6 +737,17 @@ export function buildLand(scene) {
   const hills={value:emptyPaint};let hillMask=null,hillFull=false;
   const weights={value:emptyPaint},mw=3072,mh=4096;
   let mask=null,fullUpload=false;
+  // The spots a run of 'hills' dabs has covered. Dabs overlap a lot, and a spot's colour takes a while to work out,
+  // so each is coloured once, before the ground next changes shape (its colour goes by its height).
+  let bare=null;const uncoloured=[];
+  function colourHills(){
+    for(const at of uncoloured){
+      const u=(at%mw+.5)/2-1000,v=(Math.floor(at/mw)+.5)/2-1000,c=woodlandColour(u,v,surfaceY(u,v,true),47),k=at*4;
+      hillMask[k]=Math.round(c.r*255);hillMask[k+1]=Math.round(c.g*255);hillMask[k+2]=Math.round(c.b*255);
+      bare[at]=0;
+    }
+    uncoloured.length=0;
+  }
   function paintWeights(tool,x,z,r,edge){
     if(!mask){
       if(tool==='restore')return;
@@ -712,7 +756,7 @@ export function buildLand(scene) {
       tex.magFilter=tex.minFilter=THREE.LinearFilter;tex.needsUpdate=true;
     }
     if(tool==='hills'&&!hillMask){
-      hillMask=new Uint8Array(mw*mh*4);
+      hillMask=new Uint8Array(mw*mh*4);bare=new Uint8Array(mw*mh);
       const tex=hills.value=new THREE.DataTexture(hillMask,mw,mh);
       tex.magFilter=tex.minFilter=THREE.LinearFilter;hillFull=true;
       tex.onUpdate=()=>{hillFull=false;};
@@ -720,18 +764,17 @@ export function buildLand(scene) {
     const channel=['plains','grass','rock','snow'].indexOf(tool);
     const cx=(x+1000)*2,cz=(z+1000)*2,R=2*r;
     const left=Math.max(0,Math.floor(cx-R)),right=Math.min(mw,Math.ceil(cx+R));
-    for(let j=Math.max(0,Math.floor(cz-R));j<Math.min(mh,cz+R);j++){
+    const top=Math.max(0,Math.floor(cz-R)),bottom=Math.min(mh,cz+R);
+    keepPaint(mask,left,right,top,bottom,weights.value,()=>fullUpload);
+    if(hillMask)keepPaint(hillMask,left,right,top,bottom,hills.value,()=>hillFull);
+    for(let j=top;j<bottom;j++){
       for(let i=left;i<right;i++){
         const d=Math.hypot(i+.5-cx,j+.5-cz)/R;
         if(d>=1)continue;
         const alpha=edge>0?1-smooth(d,1-edge,1):1;
         const k=(i+j*mw)*4;
         if(hillMask){
-          if(tool==='hills'){
-            const u=(i+.5)/2-1000,v=(j+.5)/2-1000;
-            const c=woodlandColour(u,v,surfaceY(u,v,true),47);
-            hillMask[k]=Math.round(c.r*255);hillMask[k+1]=Math.round(c.g*255);hillMask[k+2]=Math.round(c.b*255);
-          }
+          if(tool==='hills'&&!bare[k/4]){bare[k/4]=1;uncoloured.push(k/4);}
           hillMask[k+3]=Math.round(hillMask[k+3]*(1-alpha)+(tool==='hills'?255*alpha:0));
         }
         for(let q=0;q<4;q++)mask[k+q]=Math.round(mask[k+q]*(1-alpha)+(q===channel?255*alpha:0));
@@ -739,6 +782,7 @@ export function buildLand(scene) {
       if(hillMask&&!hillFull)hills.value.addUpdateRange((j*mw+left)*4,(right-left)*4);
       if(!fullUpload)weights.value.addUpdateRange((j*mw+left)*4,(right-left)*4);
     }
+    if(!later||surfaces.some(s=>s.wet?.size))colourHills();   // (painting live, or a lake's edge is about to be lifted)
     if(hillMask)hills.value.needsUpdate=true;
     weights.value.needsUpdate=true;
   }
@@ -759,6 +803,10 @@ export function buildLand(scene) {
     if(!s.before.has(first)){
       s.before.set(first,[normal.array.slice(first*3,first*3+18),color.array.slice(first*3,first*3+18),landKind.array.slice(first,first+6)]);
     }
+    if(log)keep(s.before,first,()=>{
+      const was=[[p,3],[normal,3],[color,3],[landKind,1]].map(([at,n])=>[at,first*n,at.array.slice(first*n,first*n+6*n)]);
+      return()=>{for(const [at,from,v] of was){at.array.set(v,from);at.needsUpdate=true;}s.dirty=true;};
+    });
     if(later&&!palette[paint]){   // replaying a whole map: each cell takes its final shape once, at the end
       if(paint==='restore'){const [,col,kinds]=s.before.get(first);color.array.set(col,first*3);landKind.array.set(kinds,first);}
       if(!later.has(s))later.set(s,new Set());
@@ -767,7 +815,7 @@ export function buildLand(scene) {
     const ids=[k,k+n,k+1,k+n,k+n+1,k+1];
     const [norm,col,kinds]=s.before.get(first);
     const raised=ids.some(id=>hs[id]!==s.base[id]);
-    if(raised)changed.add(key(xs[i],zs[j]));
+    if(raised)for(let u=Math.floor(xs[i]/CELL);u*CELL<xs[i+1]-1e-6;u++)for(let v=Math.floor(zs[j]/CELL);v*CELL<zs[j+1]-1e-6;v++){const id=u*10000+v;if(changed.has(id))continue;changed.add(id);log?.undo.push(()=>changed.delete(id));}   // (every square it covers: the far mountains' cells are bigger than one)
     for(let q=0;q<6;q++)p.setY(first+q,hs[ids[q]]);
     for(const t of [first,first+3]){
       if(raised){
@@ -803,12 +851,16 @@ export function buildLand(scene) {
   let shaping=null;
   function stamp(op){
     let [tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]=op;
+    api.painted++;
+    if(log)log.count++;
+    if(uncoloured.length&&!palette[tool])colourHills();
     const shaper=SHAPERS.includes(tool),brush=r;
     if(!shaper)shaping=null;
     else if(tool==='ramp'||shaping?.tool!==tool||shaping.level!==level)shaping={tool,level,held:new Map()};
     if(tool==='ramp'){x+=fx/2;z+=fz/2;r+=Math.hypot(fx,fz)/2;}   // (from here on, the circle round all of it)
+    log?.spots.push([x,z,r]);
     api.cover?.stamp([tool,x,z,r,strength,tint]);
-    if(tool==='tufts'||tool==='mow')return;
+    if(tool==='tufts'||tool==='tallgrass'||tool==='mow')return;
     if(api.useMask&&(palette[tool]||tool==='restore'))paintWeights(tool,x,z,r,tool==='restore'?0:edge);
     const fill=!!palette[tool]||tool==='dirt'||tool==='erase';
     if(fill){
@@ -823,14 +875,14 @@ export function buildLand(scene) {
         const id=address(i,j),old=detail.get(id),d=r-Math.hypot(i-x,j-z);
         if(d< -2&&tool!=='dirt')continue;
         if(tool==='restore'||!['lake','dirt'].includes(tool)){
-          if(d>=0&&(tool==='restore'||old?.tool==='dirt'))detail.delete(id);
+          if(d>=0&&(tool==='restore'||old?.tool==='dirt')){keepIn(detail,id);detail.delete(id);}
           continue;
         }
         if(tool==='dirt'&&old?.tool==='lake'&&old.d>0)continue;
         if(old&&old.tool!==tool&&d<0)continue;
         const depth=tool==='dirt'?d+(hash2(i,j)-.5)*(1+edge*3):d;
         const cross=Math.abs((i-x)*fz-(j-z)*fx),rut=Math.max(0,1-Math.abs(cross-Math.min(1.35,r*.44))/.8);
-        if(!old||old.tool!==tool||depth>=old.d||!old.rut&&rut>0)detail.set(id,{tool,d:old?.tool===tool?Math.max(old.d,depth):depth,level,tint,rut});
+        if(!old||old.tool!==tool||depth>=old.d||!old.rut&&rut>0)keepIn(detail,id),detail.set(id,{tool,d:old?.tool===tool?Math.max(old.d,depth):depth,level,tint,rut});
       }
     }
     if(fill){
@@ -842,6 +894,7 @@ export function buildLand(scene) {
         for(let j=interval(zs,z-r-5);j<=interval(zs,z+r+5)+1;j++)for(let i=interval(xs,x-r-5);i<=interval(xs,x+r+5)+1;i++){
           const k=i+j*n,y=wet.get(k),d=Math.hypot(xs[i]-x,zs[j]-z);
           if(y===undefined||d>r+5)continue;
+          keepSpot(s,k);
           const rise=Math.min(1,Math.max(0,(r-d-1)/4));
           hs[k]=Math.max(hs[k],y-.015+rise*(tool==='erase'?Math.max(.015,s.base[k]-y+.015):.38));
           if(d<r-1)wet.delete(k);
@@ -868,9 +921,11 @@ export function buildLand(scene) {
       if(sculpt)for(let j=j0;j<=j1+1;j++)for(let i=i0;i<=i1+1;i++){
         const k=i+j*n,d=Math.hypot(xs[i]-x,zs[j]-z);
         if(d>=radius)continue;
+        keepSpot(s,k);
         if(shaper){
           if(reachOf(op,xs[i],zs[j])[0]>=brush)continue;
           let mine=shaping.held.get(s);if(!mine)shaping.held.set(s,mine=new Map());
+          if(log&&shaping===log.shaping)keep(mine,k,()=>{const was=mine.get(k)?.slice();return()=>{was?mine.set(k,was):mine.delete(k)}});   // (carrying on from the stroke before)
           let held=mine.get(k);if(!held)mine.set(k,held=[hs[k],0]);
           const y=shape(op,xs[i],zs[j],held),wet=s.wet.get(k);
           if(y===null)continue;
@@ -979,6 +1034,7 @@ export function buildLand(scene) {
     return p?.tool==='lake'&&p.d>=0&&p.level>=surfaceY(x,z,true)?p.level:-Infinity;
   }
   function replay(stamps){
+    api.painted++;api.era++;log=null;
     if(hillMask){hillMask.fill(0);hillFull=true;hills.value.clearUpdateRanges();hills.value.needsUpdate=true;}
     if(mask){mask.fill(0);fullUpload=true;weights.value.clearUpdateRanges();weights.value.needsUpdate=true;}
     api.cover?.reset();
@@ -993,6 +1049,7 @@ export function buildLand(scene) {
     later=new Map();
     try{for(const op of stamps)stamp(op);}
     finally{
+      colourHills();
       const cells=later;later=null;
       for(const [s,ks] of cells)for(const k of ks)writeCell(s,k%s.xs.length,Math.floor(k/s.xs.length),null);
     }
@@ -1000,7 +1057,10 @@ export function buildLand(scene) {
   }
 
   weights.hills=hills;
-  const api={ weights,hillSample:(x,z)=>woodlandColour(x,z,0,47).getHexString(),stamp,flush,replay,lakeY,tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };return api;
+  // era: goes up with every replay, which makes the logs from before it useless.
+  // painted: goes up with every brush mark. eachDirt: every square metre of painted dirt (tracks and bare patches), for the maps
+  const eachDirt=f=>{for(const [id,p] of detail)if(p.tool==='dirt'&&p.d>0){const j=((id+5000)%10000+10000)%10000-5000;f((id-j)/10000,j);}};
+  const api={ painted:0,era:0,begin,end,revert,keep,keepIn,eachDirt,weights,hillSample:(x,z)=>woodlandColour(x,z,0,47).getHexString(),stamp,flush,replay,lakeY,tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };return api;
 }
 
 // ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------

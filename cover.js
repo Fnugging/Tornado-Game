@@ -22,7 +22,7 @@ export function makeCover({ THREE, structures, things, ground, skip, pond }) {
         if (v.y > hi[o]) hi[o] = v.y;
       }
     }
-    return { x: S.center.x, z: S.center.z, R, cell, n, x0, z0, lo, hi, left: S.attached, at: performance.now() };
+    return { x: S.center.x, z: S.center.z, R, cell, n, x0, z0, lo, hi, left: S.attached, turn: S.turn, at: performance.now() };
   }
   const drawn = new WeakMap();
   let boxed = [], listed = -1e9;   // the trailers, trucks and trains on the map, looked up twice a second
@@ -31,7 +31,7 @@ export function makeCover({ THREE, structures, things, ground, skip, pond }) {
     for (const S of structures) {
       if (!S.attached || Math.hypot(S.center.x - x, S.center.z - z) > reach + S.radius) continue;
       let C = drawn.get(S);
-      if (!C || C.left !== S.attached && performance.now() - C.at > REDRAW) drawn.set(S, C = columns(S));
+      if (!C || (C.left !== S.attached || C.turn !== S.turn) && performance.now() - C.at > REDRAW) drawn.set(S, C = columns(S));
       out.push(C);
     }
     if (performance.now() - listed > 500) { listed = performance.now(); boxed = things.filter((g) => BOXED.has(g.userData.type)); }
