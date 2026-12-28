@@ -10470,7 +10470,7 @@ MMD.cv.width = Math.ceil((BOUNDS.x1 - MMB.x0) / MMD.m); MMD.cv.height = Math.cei
 function mapDirt(g) {   // (g: in world metres)
   if (land.painted !== MMD.seen && land.painted === MMD.last) {   // (once the brush has stopped)
     const { width: w, height: h } = MMD.cv, c = MMD.cv.getContext('2d'), img = c.createImageData(w, h), px = new Uint32Array(img.data.buffer);
-    land.eachDirt((x, z) => { const i = Math.floor((x - MMB.x0) / MMD.m), j = Math.floor((z - MMB.z0) / MMD.m); if (i >= 0 && i < w && j >= 0 && j < h) px[j * w + i] = 0xff6598c4; });   // (#c49865: beige)
+    land.eachDirt((x, z) => { const i = Math.floor((x - MMB.x0) / MMD.m), j = Math.floor((z - MMB.z0) / MMD.m); if (i >= 0 && i < w && j >= 0 && j < h) px[j * w + i] = 0xff4376a8; });   // (#a87643: dusty brown)
     c.putImageData(img, 0, 0);
     MMD.seen = land.painted;
   }
