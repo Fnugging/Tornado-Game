@@ -7,7 +7,7 @@ const SIZE = 180, ROOM = 15, EDGE = 4;   // px: the picture (three times its siz
 // things lie across the corners), near, high: only the part between these shares of its height, room: the space round it
 const VIEW = {
   speedlimit: { turn: 25, up: 8, near: .6 }, route90: { turn: 25, up: 8, near: .6 },
-  post: { tilt: -40 }, wheel: { up: 62 }, tire: { up: 52 }, scrap: { up: 58 }, skull: { up: 34 }, camcorder: { turn: -52 }, greasebucket: { turn: 14 }, scarecrow: { turn: 16, up: 6, near: .4, room: 6 },
+  post: { tilt: -40 }, wheel: { up: 62 }, tire: { up: 52 }, scrap: { up: 58 }, skull: { up: 34 }, camcorder: { turn: -52 }, greasebucket: { turn: 90, up: 14 }, scarecrow: { turn: 16, up: 6, near: .4, room: 6 },
   ...Object.fromEntries(['B', 'O', 'Apostrophe', 'S', 'G', 'D', 'R', 'U'].map((k) => ['letter' + k, { turn: 66, up: 12, room: 20 }])),   // (the diner's sign: seen from the front, a little to one side)
   watertower: { up: 14 }, silo: { up: 14 }, pine: { up: 10, room: 9 }, semi: { turn: 48 }, lobsterboat: { turn: 42 }, trawler: { turn: 42 }, freightcar: { turn: 48 }, locomotive: { turn: 48 }, mobilehome: { turn: 48 }, stormchaser: { high: .6 },
 };
