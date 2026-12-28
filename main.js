@@ -8876,6 +8876,17 @@ function steady(g) {
 }
 const ANCHORED = new Set(['gaspump', 'mobilehome', 'lobsterboat', 'trawler']);   // these rock where they stand; the rest creep toward the funnel
 const VEHICLES = new Set(['tractor', 'junkcar', 'pickup', 'sedan', 'truck', 'semi', 'stormchaser']);   // these creep only a little way (PHYS.nudge)
+// A storm too small to budge it, passing over: it only sways on its springs, more the nearer the storm, and settles again
+const _swayQ = new THREE.Quaternion(), _swayX = new THREE.Vector3(1, 0, 0), _swayP = new THREE.Vector3();
+function sway(g, t, dt) {
+  const u = g.userData, over = started && !u.car ? clamp(1.3 - offFrom(g, _swayP.copy(st.p).setY(g.position.y + 1)) / 2.5, 0, 1) : 0;
+  if (!over && !u.sway) return;
+  if (!u.stood) { if (u.shaking) { g.rotation.x = u.rx; g.rotation.z = u.rz; g.position.y = u.y0; u.shaking = false; } u.stood = g.rotation.clone(); }
+  u.sway = (u.sway || 0) + (over - (u.sway || 0)) * (1 - Math.exp(-(over > (u.sway || 0) ? 4 : 1.5) * dt));
+  if (!over && u.sway < .02) { steadied(g); return; }
+  g.quaternion.setFromEuler(u.stood).multiply(_swayQ.setFromAxisAngle(_swayX, PHYS.sway[u.type] * u.sway * (Math.sin(t * 4.6 + u.ph) + .35 * Math.sin(t * 7.9))));
+}
+function steadied(g) { g.rotation.copy(g.userData.stood); g.userData.stood = null; g.userData.sway = 0; }
 // Too heavy to lift yet: it rocks and bounces on its springs, creeps toward the funnel (never into it), and now
 // and then a loose part shakes off and blows away. The closer the storm is to lifting it, the harder it strains.
 function strain(g, t, dt, need, dx, dz) {
@@ -10160,7 +10171,7 @@ function step(dt, t) {
       dt = u.owed; u.owed = 0;
     } else {
       dt = dt0;
-      if (!u.pivots && !u.roll && !u.shaking && away > (Math.sqrt(still) + u.r) ** 2) continue;   // (just lying there, out of reach)
+      if (!u.pivots && !u.roll && !u.shaking && !u.stood && away > (Math.sqrt(still) + u.r) ** 2) continue;   // (just lying there, out of reach)
     }
     if (u.type === "coyote" || u.type === "bear") moveWildlife(g,u,dt,t);
     if (GUARDS[u.type]) { moveGuard(g, u, dt, t); if (liftLevel(u.type) > st.lvl) continue; }   // (too small a storm doesn't budge him)
@@ -10181,6 +10192,10 @@ function step(dt, t) {
       g.position.y = 0.45 + Math.abs(Math.sin(t * 2.4 + u.ph)) * 0.25;
       if (g.position.x > PLAINS.x1) g.position.x -= PLAINS.x1 - PLAINS.x0;   // off the open plains: back in on the far side
       if (g.position.z > PLAINS.z1) g.position.z -= PLAINS.z1 - PLAINS.z0;
+    }
+    if (PHYS.sway[u.type]) {
+      if (st.lvl < PHYS.still[u.type]) { sway(g, t, dt); continue; }
+      if (u.stood) steadied(g);
     }
     const dx = g.position.x - st.p.x, dz = g.position.z - st.p.z;
     const reach = u.type === "coyote" ? .8 : reach0 + (u.type === 'cattail' ? 2.7 : u.r * 0.6);
