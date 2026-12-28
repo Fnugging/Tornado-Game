@@ -138,14 +138,15 @@ export function biker2Geometry() {
     vsew(Array.from({ length: 13 }, (_, i) => [1.402 + .032 * Math.abs(i / 6 - 1), -.18 + i * .03]), -1, .001, THREAD);
   }
   backPatch(vest, (pts, side, off, tone, wide) => vsew(pts, side, off, tone, wide), VEST[3]);
-  // its collar, turned down
+  // the vest's collar, turned down over the jacket's, whose leather only shows as a thin rim round his neck
   {
-    const N = 25, prof = Array.from({ length: N }, (_, j) => {
-      const u = j / (N - 1) * 2 - 1, a = Math.PI + u * 2.5, end = ease((Math.abs(u) - .5) / .5), tip = clamp((Math.abs(u) - .76) / .24, 0, 1), co = Math.cos(a), si = Math.sin(a), q = (r, y, z = 0) => at(co * r, y, si * r * 1.04 + Math.sign(si) * z, chest);
-      return [q(.1, 1.54 - .02 * end), q(.108, 1.605 - .035 * end), q(.12, 1.602 - .037 * end), q(.165 + .024 * end, 1.558 - .032 * end - .03 * tip, .03 * tip), q(.154 + .024 * end, 1.55 - .032 * end - .027 * tip, .025 * tip)];
+    const top = (x, z) => { for (let y = 1.55; y > 1.36; y -= .002) { const [, cx, f, bk, w, sq] = rowOf(VOVER, y); if (Math.abs((x - cx) / (x > cx ? f : bk)) ** (2 / sq) + Math.abs(z / w) ** (2 / sq) < 1) return y; } return 1.36; };   // how high the vest is there: the collar lies on it
+    const N = 31, prof = Array.from({ length: N }, (_, j) => {
+      const u = j / (N - 1) * 2 - 1, a = Math.PI + u * 2.5, end = ease((Math.abs(u) - .5) / .5), tip = clamp((Math.abs(u) - .76) / .24, 0, 1), co = Math.cos(a), si = Math.sin(a), q = (r, y, z = 0) => at(co * r, y, si * r * 1.04 + Math.sign(si) * z, chest), lie = (r, up, z) => { const p = q(r, 0, z); p.y = top(p.x, p.z) + up; return p; };
+      return [q(.1, 1.54 - .02 * end), q(.108, 1.605 - .035 * end), q(.113, 1.598 - .036 * end), q(.12, 1.597 - .036 * end), lie(.137 + .006 * end, .013 + .003 * end, .01 * tip), lie(.162 + .016 * end, .007 + .009 * end, .026 * tip), lie(.16 + .016 * end, -.004, .025 * tip)];
     });
-    for (let j = 1; j < N; j++) for (let k = 0; k < 4; k++) { const A = prof[j - 1], C = prof[j], m = A[k].clone().add(C[k + 1]).multiplyScalar(.5), side = V(m.x, 0, m.z).normalize(); b.quad(A[k], C[k], C[k + 1], A[k + 1], k === 0 || k === 3 ? DEEP : leatherAt(LEATHER2, k === 1 ? .2 : .06), k === 0 ? side.negate() : k === 1 ? V(0, 1, 0) : k === 2 ? side.setY(.5) : V(0, -1, 0)); }
-    for (const j of [0, N - 1]) { const A = prof[j], o = V(1, 0, -Math.sign(A[2].z)); b.quad(A[0], A[1], A[2], A[3], DEEP, o); b.tri(A[0], A[3], A[4], DEEP, o); }
+    for (let j = 1; j < N; j++) for (let k = 0; k < 6; k++) { const A = prof[j - 1], C = prof[j], m = A[k].clone().add(C[k + 1]).multiplyScalar(.5), side = V(m.x, 0, m.z).normalize(); b.quad(A[k], C[k], C[k + 1], A[k + 1], k === 0 ? DEEP : k === 1 ? leatherAt(LEATHER2, .12) : k === 5 ? VEST[3] : k === 2 ? pucker(j) : vestAt(VEST[j % 3 ? 0 : 1]), k === 0 ? side.negate() : k < 3 ? V(0, 1, 0) : k < 5 ? side.setY(k === 3 ? 1 : .3) : side.setY(-.3)); }
+    for (const j of [0, N - 1]) { const A = prof[j], o = V(1, 0, -Math.sign(A[2].z)); b.quad(A[0], A[1], A[2], A[3], VEST[2], o); b.quad(A[0], A[3], A[4], A[5], VEST[2], o); b.tri(A[0], A[5], A[6], VEST[2], o); }
   }
 
   for (const s of [1, -1]) {
