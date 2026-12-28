@@ -84,6 +84,10 @@ export const PIECES = {
   fpost:     { str: 0.3 },
   fcap:      { str: 0.3, role: 'small' },
   wire:      { str: 0.35, dens: 3, snd: 'wire', mat: 'metal', role: 'small' },
+  // steel fences and the retractable gate (chainfence.js): a dust devil only rattles them
+  steelpost: { str: 0.5, dens: 2.5, snd: 'metal', mat: 'metal', holds: 1 },
+  steelbar:  { str: 0.45, dens: 2.5, snd: 'metal', mat: 'metal', role: 'small', holds: 1 },
+  chainmesh: { str: 0.45, dens: 50, snd: 'wire', mat: 'metal', role: 'small', holds: 1 },
   // grain silos: sheet-metal rings on a concrete pad
   sheet:     { str: 6, dens: 0.8, face: 'wall', snd: 'metal', mat: 'metal', role: 'wall' },
   rib:       { str: 4, dens: 3, snd: 'metal', mat: 'metal', role: 'small' },

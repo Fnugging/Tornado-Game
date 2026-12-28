@@ -8,6 +8,7 @@ import * as FLAG from './flagpole.js';
 import { openLand } from './openland.js';
 import { makeTallGrass } from './tallgrass.js';
 import * as FENCE from './woodfence.js';
+import * as STEEL from './chainfence.js';
 import * as MOTEL from './motel.js';
 import * as DINER from './diner.js';
 import * as LODGE from './lodge.js';
@@ -4869,7 +4870,7 @@ const D = createDestruction({
   mph: (l) => mph(l) * (1 - 0.5 * st.weak),   // a weakened storm's wind is softer
   base: () => st.base, groundY: heightAt, slope: slopeAt, seaDepth, waterY: WATER_Y,
   started: () => started, audio: () => actx,
-  grow, destroyed: (type) => { if (!WRECK_MSG[type] && type !== 'post') tally.razed++; collected(type); },   // (those with a WRECKED message count when it shows; a fence post isn't a structure)
+  grow, destroyed: (type) => { if (!WRECK_MSG[type] && type !== 'post' && type !== 'scrap') tally.razed++; collected(type); },   // (those with a WRECKED message count when it shows; a fence post isn't a structure)
   wrecked: (type) => { if (WRECK_MSG[type] && started) { wrecked(WRECK_MSG[type]); tally.razed++; } },   // at 75% gone (destruct.js)
   // planks and logs from a building: into the storm if it's there tearing the building apart; broken off from afar
   // (by a throw) they land on the ground by the building, to be picked up by going there
@@ -5190,6 +5191,56 @@ function woodDefs(posts, seed, gate = false) {
     else defs.push(...placeDefs(FENCE.woodPost(P.i, seed, next, P.core), P.m));
   });
   return defs;
+}
+
+// The steel fences (chainfence.js), placed the same way, or (look 'slide') the gate between two posts, rolling back past the first.
+// ground(x, z): how high the ground is there, for the gate's track.
+function steelDefs(posts, look, ground = () => 0) {
+  const inv = new THREE.Matrix4(), v = new THREE.Vector3();
+  if (look === 'slide') {
+    const [A, B] = posts, next = v.setFromMatrixPosition(B.m).applyMatrix4(inv.copy(A.m).invert()).clone();
+    const { defs, travel } = STEEL.slideGate(next, (x) => { v.set(x, 0, -STEEL.GATE.behind).applyMatrix4(A.m); return ground(v.x, v.z) - A.m.elements[13]; }, [A.core, B.core]);
+    placeDefs(defs, A.m);
+    defs.travel = travel.applyMatrix3(new THREE.Matrix3().setFromMatrix4(A.m));
+    return defs;
+  }
+  return posts.flatMap((P, k) => {
+    const N = posts[k + 1] || (P.loop != null ? posts[P.loop] : null);
+    const next = N && new THREE.Vector3().setFromMatrixPosition(N.m).applyMatrix4(inv.copy(P.m).invert());
+    return placeDefs(STEEL.steelPost(look, P.i, next, { heavy: P.corner || !N || !k, core: P.core }), P.m);
+  });
+}
+// A drawn fence or gate goes into the world. A steel post comes away as scrap metal.
+const isSteel = (look) => look === 'slide' || look in STEEL.FENCES;
+function addFence(defs, m, look) {
+  const S = D.add(defs, m, { units: true, name: 'fence', unitType: isSteel(look) ? 'scrap' : 'post' });
+  fenceSrc = null;
+  if (defs.travel) {
+    const travel = defs.travel.clone(); if (m) travel.applyMatrix3(new THREE.Matrix3().setFromMatrix4(m));
+    S.radius += travel.length();
+    gates.push({ S, travel, axle: new THREE.Vector3(-travel.z, 0, travel.x).normalize(), at: 0, open: false, rolls: defs.flatMap((d, i) => d.rolls ? [{ pc: S.pieces[i], p: S.pieces[i].p.clone(), q: S.pieces[i].q.clone(), wheel: d.wheel }] : []) });
+  }
+  return S;
+}
+// The retractable gates in the world. setGate(gate, true) starts one opening, false closing, even halfway; what does that is still to be decided.
+const gates = [], _gq = new THREE.Quaternion();
+function setGate(gate, open) { gate.open = open; }
+function rollGate(rolls, travel, axle, at, put) {
+  const k = STEEL.gateEase(at), far = travel.length() * k;
+  for (const r of rolls) put(r, r.p, travel, k, r.wheel ? _gq.setFromAxisAngle(axle, far / r.wheel) : null);
+}
+function updateGates(dt) {
+  for (const G of gates) {
+    const to = +G.open; if (G.at === to) continue;
+    G.at = clamp(G.at + Math.sign(to - G.at) * dt / STEEL.GATE.time, 0, 1);
+    rollGate(G.rolls, G.travel, G.axle, G.at, ({ pc }, p, d, k, turn) => {
+      if (pc.state) return;   // (torn off)
+      pc.p.copy(p).addScaledVector(d, k);
+      if (turn) pc.q.copy(turn).multiply(G.rolls.find((r) => r.pc === pc).q);
+      D.redraw(pc);
+    });
+    if (G.at === to) { G.S.turn = (G.S.turn || 0) + 1; fenceSrc = null; }   // (cattle and people find it moved)
+  }
 }
 
 const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
@@ -10245,6 +10296,7 @@ function step(dt, t) {
   }
   dt = dt0;
   herdApart();   // after the cattle have moved, so none is drawn inside another
+  updateGates(dt);
   D.update(dt, t);
   updatePulled(dt, t);
   updatePieces(dt, t);
@@ -10614,7 +10666,7 @@ function resetEnvironment() {
   for (const m of tossed) dropMesh(m);
   tossed.length = 0;
   clearDebris();
-  D.reset();
+  D.reset(); gates.length = 0;
   hooks.beforeMapReset?.();
   buildWorld();
   hooks.reloadMap?.();
@@ -10688,10 +10740,10 @@ function spawnAt(type, x, z) {
 // at models never changes the game's.
 const STRUCTS = { barn: [STRUCT.barn, TYPES.barn.gain], farmhouse: [STRUCT.farmhouse, 15], farmhouse2: [STRUCT.farmhouse2, 15], farmhouse3: [STRUCT.farmhouse3, 15], farmhouse4: [STRUCT.farmhouse4, 15], farmhouse5: [STRUCT.farmhouse5, 15], silo: [STRUCT.silo, TYPES.silo.gain],
   waterTower: [STRUCT.waterTower, TYPES.watertower.gain], shack: [STRUCT.shack, TYPES.shack.gain], cabin: [STRUCT.cabin, TYPES.cabin.gain], lookout: [STRUCT.lookout, TYPES.lookout.gain], outhouse: [STRUCT.outhouse, TYPES.outhouse.gain],
-  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], pier: [STRUCT.pier, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0], woodfence: [null, 0], woodgate: [null, 0],
+  mineFrame: [STRUCT.mineFrame, TYPES.mine.gain], dock: [STRUCT.dock, TYPES.dock.gain], pier: [STRUCT.pier, TYPES.dock.gain], fence: [null, 0], railfence: [null, 0], woodfence: [null, 0], woodgate: [null, 0], chainlink: [null, 0], barbedwire: [null, 0], slidegate: [null, 0],
   gasStore: [STRUCT.gasStore, TYPES.gasstore.gain], gasCanopy: [STRUCT.gasCanopy, TYPES.gascanopy.gain], gasSign: [STRUCT.gasSign, TYPES.gassign.gain],
   motel: [STRUCT.motel, TYPES.motel.gain], motelSign: [STRUCT.motelSign, TYPES.motelsign.gain], diner: [STRUCT.diner, TYPES.diner.gain], lodge: [STRUCT.lodge, TYPES.lodge.gain] };
-const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', pier: 'dock', fence: 'fence', railfence: 'fence', woodfence: 'fence', woodgate: 'fence',
+const STRUCT_SPAWN = { barn: 'barn', farmhouse: 'farmhouse', farmhouse2: 'farmhouse', farmhouse3: 'farmhouse', farmhouse4: 'farmhouse', farmhouse5: 'farmhouse', silo: 'silo', waterTower: 'watertower', shack: 'shack', cabin: 'cabin', lookout: 'lookout', outhouse: 'outhouse', mineFrame: 'mine', dock: 'dock', pier: 'dock', fence: 'fence', railfence: 'fence', woodfence: 'fence', woodgate: 'fence', chainlink: 'fence', barbedwire: 'fence', slidegate: 'fence',
   gasStore: 'gasstore', gasCanopy: 'gascanopy', gasSign: 'gassign', motel: 'motel', motelSign: 'motelsign', diner: 'diner', lodge: 'lodge' };
 const MODEL_IDS = [
   ...Object.keys(TYPES).filter((k) => (!TYPES[k].structure || k === 'silo' || k === 'watertower') && k !== 'lilypad').map((k) => 'thing:' + k),   // (the lily pad is listed as pad:lilypad)
@@ -10725,6 +10777,9 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
       } else if (name === 'woodfence' || name === 'woodgate') {
         const n = name === 'woodgate' ? 2 : 4, gap = n === 2 ? 4 : 3.2;
         defs = woodDefs(Array.from({ length: n }, (_, i) => ({ i, m: new THREE.Matrix4().setPosition((i - (n - 1) / 2) * gap, 0, 0) })), Math.abs(Math.floor(sd)) + 1, n === 2);
+      } else if (name === 'slidegate' || STEEL.FENCES[name]) {
+        const n = name === 'slidegate' ? 2 : 4, gap = n === 2 ? 5 : 3.2;
+        defs = steelDefs(Array.from({ length: n }, (_, i) => ({ i, m: new THREE.Matrix4().setPosition((i - (n - 1) / 2) * gap, 0, 0) })), n === 2 ? 'slide' : name);
       } else defs = STRUCTS[name][0](rng, decay, { land: 0, form: name === 'barn' ? variant : undefined });
       const parts=defsToParts(defs);
       if(name==='mineFrame'){
@@ -10743,6 +10798,19 @@ function modelBuild(id, { variant, seed: sd = 1 } = {}) {
 // null for one that never moves. It runs the game's own pump() and stride(), and rolls the way tumbleweeds do.
 function modelRig(id, opt = {}) {
   const [kind, name] = id.split(':'), T = TYPES[name];
+  if (id === 'struct:slidegate') {   // 1.5 s shut, opens, 1.5 s open, closes
+    const { defs, parts } = modelBuild(id, opt), g = new THREE.Group(), G = STEEL.GATE, all = defs.map((d, i) => ({ d, part: parts[i] }));
+    const mesh = (list) => { const m = new THREE.Mesh(bake(list.map((o) => o.part)), objMat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+    mesh(all.filter((o) => !o.d.rolls));
+    const leaf = { p: new THREE.Vector3(), m: mesh(all.filter((o) => o.d.rolls && !o.d.wheel)) };
+    const wheels = all.filter((o) => o.d.wheel).map((o) => { const p = o.part.pos.clone(); o.part.pos.set(0, 0, 0); return { p, m: mesh([o]), wheel: o.d.wheel }; });
+    let time = 0;
+    return { object: g, what: 'Rolls open along its track, then shut', tick: (dt) => {
+      time = (time + dt) % (2 * G.time + 3);
+      const at = time < G.time + 1.5 ? clamp((time - 1.5) / G.time, 0, 1) : 1 - clamp((time - G.time - 3) / G.time, 0, 1);
+      rollGate([leaf, ...wheels], defs.travel, new THREE.Vector3(0, 0, 1), at, ({ m }, p, d, k, turn) => { m.position.copy(p).addScaledVector(d, k); if (turn) m.quaternion.copy(turn); });
+    } };
+  }
   if (kind !== 'thing' || !T) return null;
   const { parts } = modelBuild(id, opt);
   const hasLegs = parts.some((p) => p.leg), hasPivots = parts.some((p) => p.pivot);
@@ -10884,7 +10952,7 @@ function modelInfo(id) {
   const lift = PHYS.lift[type] ?? T.req;
   return {
     growth: kind === 'struct' ? STRUCTS[name][1] : T.gain, weight: PHYS.weight[type], pickupRadius: kind === 'thing' ? T.r : null,
-    lift: lift == null ? null : `${lvlName(lift)} (level ${(+lift).toFixed(1)})`, material: kind === 'scenery' ? 'stone (scenery, never moves)' : PHYS.metal.includes(type) ? 'metal' : 'wood',
+    lift: lift == null ? null : `${lvlName(lift)} (level ${(+lift).toFixed(1)})`, material: kind === 'scenery' ? 'stone (scenery, never moves)' : PHYS.metal.includes(type) || name === 'slidegate' || STEEL.FENCES[name] ? 'metal' : 'wood',
     spawnable: kind !== 'pad' && kind !== 'scenery',
   };
 }
@@ -10895,7 +10963,7 @@ function modelSpawn(id, { variant, seed: sd = 1 } = {}, at = [st.p.x - Math.sin(
   if (name === 'mineFrame') return spawnAt('mine', x, z);   // (comes with its yard and cart)
   if (kind === 'struct') {
     const { defs } = modelBuild(id, { variant, seed: sd }), pos = new THREE.Vector3(x, land.surfaceY(x, z), z), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos);
-    if (STRUCT_SPAWN[name] === 'fence') { fenceSrc = null; return D.add(defs, m, { units: true, name: 'fence', unitType: 'post' }); }
+    if (STRUCT_SPAWN[name] === 'fence') return addFence(defs, m, name === 'slidegate' ? 'slide' : name);
     return SITES[name] ? setOutSite(name, defs, m, pos) : addStructure(STRUCT_SPAWN[name], defs, m, pos);
   }
   if (TYPES[name]?.structure) return modelSpawn('struct:' + TYPES[name].structure, { variant, seed: sd }, at);   // (a silo or water tower standing whole)
@@ -10975,7 +11043,7 @@ function mapModel(item){
     const posts=[], pts=item.points, cores=sharedPosts.get(item);
     for(let k=1;k<pts.length;k++){
       const [x,z]=pts[k-1],dx=pts[k][0]-x,dz=pts[k][1]-z;
-      const n=Math.max(1,Math.round(Math.hypot(dx,dz)/3.2)), ang=Math.atan2(-dz,dx);
+      const n=item.look==='slide'?1:Math.max(1,Math.round(Math.hypot(dx,dz)/3.2)), ang=Math.atan2(-dz,dx);   // (a retractable gate is one span, however wide)
       for(let i=0;i<n || (i===n && k===pts.length-1);i++){
         const px=x+dx*i/n,pz=z+dz*i/n;
         const m=new THREE.Matrix4().makeRotationY(ang).setPosition(px,land.surfaceY(px,pz),pz);
@@ -10986,7 +11054,7 @@ function mapModel(item){
     if(closed){posts.pop();posts.at(-1).loop=0;}
     else posts.at(-1).ys=[];
     if(cores)for(const i of cores)if(posts[i])posts[i].core=true;
-    const defs=item.look?woodDefs(posts,sd,item.look==='gate'):fencePosts(posts,3.2,!!item.rails);
+    const defs=isSteel(item.look)?steelDefs(posts,item.look,(x,z)=>land.surfaceY(x,z)):item.look?woodDefs(posts,sd,item.look==='gate'):fencePosts(posts,3.2,!!item.rails);
     if(closed)for(const d of defs)if(d.sup)d.sup=d.sup.map(s=>s==='p'+posts.length?'p0':s);
     return {defs,parts:defsToParts(defs)};
   }
@@ -11008,14 +11076,14 @@ const sharedPosts=new WeakMap();   // fence item -> the posts it leaves to anoth
 function shareFencePosts(items){
   const taken=new Map(),cell=v=>Math.floor(v),add=(x,z)=>{const k=cell(x)+','+cell(z);if(!taken.has(k))taken.set(k,[]);taken.get(k).push([x,z]);};
   const has=(x,z)=>{for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)if(taken.get((cell(x)+i)+','+(cell(z)+j))?.some(p=>Math.hypot(p[0]-x,p[1]-z)<.25))return true;return false;};
-  for(const S of D.structures)if(S.name==='fence')for(const pc of S.pieces)if(!pc.state&&pc.ground)add(pc.p.x,pc.p.z);
+  for(const S of D.structures)if(S.name==='fence')for(const pc of S.pieces)if(!pc.state&&pc.ground&&pc.unit)add(pc.p.x,pc.p.z);
   const changed=[];
-  const rank=o=>o.look==='gate'?0:o.look?1:o.rails?2:3;   // (who keeps the full post: gates first, then wood and rail fences, whose posts are bigger)
+  const RANK={slide:0,gate:1,wood:2,barbedwire:5,chainlink:6}, rank=o=>o.look?RANK[o.look]:o.rails?3:4;   // (who keeps the full post: gates first, then the fences with the biggest)
   for(const item of [...items].sort((a,b)=>rank(a)-rank(b))){
     if(item.type!=='fence')continue;
     const at=[],pts=item.points;
     for(let k=1;k<pts.length;k++){
-      const [x,z]=pts[k-1],dx=pts[k][0]-x,dz=pts[k][1]-z,n=Math.max(1,Math.round(Math.hypot(dx,dz)/3.2));
+      const [x,z]=pts[k-1],dx=pts[k][0]-x,dz=pts[k][1]-z,n=item.look==='slide'?1:Math.max(1,Math.round(Math.hypot(dx,dz)/3.2));
       for(let i=0;i<n || (i===n && k===pts.length-1);i++)at.push([x+dx*i/n,z+dz*i/n]);
     }
     const cores=at.map((p,i)=>has(...p)?i:-1).filter(i=>i>=0);
@@ -11093,8 +11161,7 @@ function playMap(items){
         }
         if(type==='furrow'){const mesh=new THREE.Mesh(source.geometry,furrowMat);mesh.receiveShadow=true;scene.add(mesh);fields.push(mesh);continue;}
         if(type==='fence'){
-          D.add(defs,null,{units:true,name:'fence',unitType:'post'});
-          fenceSrc=null;
+          addFence(defs,null,item.look);
           continue;
         }
         const rad=Math.PI/180, rot=new THREE.Euler(pitch*rad,yaw*rad,roll*rad,'YXZ');
@@ -11203,4 +11270,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { land, hooks, buildWorld, boats, deckAt, tilled, get fields() { return fields; }, decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { land, hooks, gates, setGate, addFence, mapModel, buildWorld, boats, deckAt, tilled, get fields() { return fields; }, decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

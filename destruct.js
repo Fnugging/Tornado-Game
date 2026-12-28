@@ -2,6 +2,7 @@ import { Builder, tube } from './models.js';
 import * as THREE from 'three';
 import { signGeometry } from './crest.js';
 import { WOOD_SHAPES } from './woodfence.js';
+import { STEEL_SHAPES } from './chainfence.js';
 import { PIECES, PHYS, COLLAPSE_DUST, STURDY, PLANK_EACH, WIND_STRIP } from './config.js';
 
 // ---------- Destructible structures ----------
@@ -265,6 +266,7 @@ for(let i=0;i<3;i++)for(const [key,make] of [['cedar',ranchPost],['barbs',ranchW
   SHAPES.push({geo,base:geo,fill:key==='cedar'?.94:.8,make:()=>make(i)});
 }
 for(const s of WOOD_SHAPES)SHAPES.push({...s,base:s.geo});   // the old wood fence and gate (woodfence.js)
+for(const s of STEEL_SHAPES)SHAPES.push({...s,base:s.geo});   // the steel fences and the retractable gate (chainfence.js)
 // Rolled steel tank panels. Build the paint into the outer faces so it follows the
 // metal when a panel tears free. Keep the original stave's edges and inside wall.
 function tankPanel(stage, upper, pattern) {
@@ -2004,5 +2006,5 @@ export function createDestruction(ctx) {
     meshes[pc.g].instanceMatrix.needsUpdate=true;
   }
   const drawDebug = () => { if (show.stress || lines.visible) debugDraw(); };
-  return { drawDebug, editorPiece, add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
+  return { drawDebug, editorPiece, redraw: (pc) => draw(pc), add, batch, finalize, reset, clearDebris, blast, hit, blocks, debris, fx, intact, takeWhole, update, toggleDebug, setDebug, breakPiece, tune, structures, active, stats, KINDS };
 }

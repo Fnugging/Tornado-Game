@@ -11,8 +11,10 @@ export const catalog={
   Equipment:'derrick pumpjack compressor cablereel timberpile drumpallet worklight toolbench tnt plunger gaspump icebox buoy lobstertrap speedlimit route90 scrap debris engine cinderblock tire vending dumpster flagpole lawnchair picnictable bench parkstone'
 };
 const allowed=new Set(Object.values(catalog).join(' ').split(' '));
+import { GATE as SLIDE } from './chainfence.js';
 const GATE=[2,4.7];   // how wide a gate can be (m): one span, whatever the fence
-const fenceStyle=o=>({...(o.rails===true&&{rails:true}),...(['wood','gate'].includes(o.look)&&{look:o.look})});
+const gateMost=look=>look==='slide'?SLIDE.widest:GATE[1];   // (a retractable gate can take the place of several spans)
+const fenceStyle=o=>({...(o.rails===true&&{rails:true}),...(['wood','gate','chainlink','barbedwire','slide'].includes(o.look)&&{look:o.look})});
 const format='tornado-map',version=1,backup='tornado.map.draft.v1';
 const round=v=>Math.round(v*1000)/1000;
 // How many terrain strokes a map can hold. The draft is kept twice in the browser's storage (about 5 million characters
@@ -42,7 +44,7 @@ export function readMap(text,bounds){
         const d=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
         if(d<1 || (length+=d)>8000)throw Error('Road and fence points must be at least 1 m apart. Total limit 8 km.');
       }
-      if(type==='fence'&&o.look==='gate'&&(points.length!==2||length-before>GATE[1]+.01))throw Error('Invalid gate.');
+      if(type==='fence'&&['gate','slide'].includes(o.look)&&(points.length!==2||length-before>gateMost(o.look)+.01))throw Error('Invalid gate.');
       if(type==='furrow'&&(!Number.isInteger(o.rows)||o.rows<1||o.rows>FURROW.most))throw Error('Invalid furrow settings.');
       return {type,seed,points,...(type==='furrow'&&{rows:o.rows}),...(type==='fence'&&fenceStyle(o)),uid:o.uid};
     }
@@ -242,9 +244,9 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     highlight();
   }
   let terrain=[],changes={},worldPick=null,grip=[0,0],stroke=null,radius=12;
-  const fences=['fence','railfence','woodfence','woodgate'];
-  const fenceName={fence:'Wire fence',railfence:'Rail fence',woodfence:'Old wood fence',woodgate:'Old wood gate'};
-  const fenceLook={railfence:{rails:true},woodfence:{look:'wood'},woodgate:{look:'gate'}};
+  const fences=['fence','railfence','woodfence','woodgate','chainlink','barbedwire','slidegate'], isGate=type=>type==='woodgate'||type==='slidegate';
+  const fenceName={fence:'Wire fence',railfence:'Rail fence',woodfence:'Old wood fence',woodgate:'Old wood gate',chainlink:'Chainlink Fence',barbedwire:'Barbed Wire Fence',slidegate:'Retractable Gate'};
+  const fenceLook={railfence:{rails:true},woodfence:{look:'wood'},woodgate:{look:'gate'},chainlink:{look:'chainlink'},barbedwire:{look:'barbedwire'},slidegate:{look:'slide'}};
   const brushKinds=['pine','deadtree','fieldstone','boulder','mountainrock'];
   const surfaceKinds=['plains','grass','tufts','tallgrass','mow','hills','rock','snow','lake','stream','dirt','restore'];
   const tools={paint:[['pine','Pine forest'],['deadtree','Dead trees'],['fieldstone','Field stones'],['boulder','Boulders'],['mountainrock','Giant outcrops']],
@@ -389,7 +391,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       button.setAttribute('aria-pressed',String(brushSelect.value===type));
       const ctx=image.getContext?.('2d');if(!ctx)continue;
       if(brushKinds.includes(type)||fences.includes(type)){
-        const source=fences.includes(type)?{type:'fence',...fenceLook[type],seed:42,points:type==='woodgate'?[[-2,0],[2,0]]:[[-3,0],[3,0]]}:recipe(type);
+        const source=fences.includes(type)?{type:'fence',...fenceLook[type],seed:42,points:isGate(type)?[[-2,0],[2,0]]:[[-3,0],[3,0]]}:recipe(type);
         if(image.dataset.tone===String(source.seed))continue;
         const shown=mapModel(source),geo=shown.geometry||G.models.bake(shown.parts);
         try{drawModel(new T.Mesh(geo,G.models.objMat),image,.58,.36);image.dataset.tone=String(source.seed);}
@@ -487,7 +489,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(!paintShelf.hidden){
       textureTiles();
     }
-    if(mode==='fence'){say(type==='woodgate'?'Click where each gatepost goes · Two posts of a fence to put it in that gap':type==='furrow'?'Click where the rows start and end · Enter to finish · Scroll for more or fewer rows':'Click points · Enter to finish · Esc to cancel');return;}
+    if(mode==='fence'){say(isGate(type)?'Click where each gatepost goes · Two posts of a fence to put it in that gap'+(type==='slidegate'?' · It opens back past the first post':''):type==='furrow'?'Click where the rows start and end · Enter to finish · Scroll for more or fewer rows':'Click points · Enter to finish · Esc to cancel');return;}
     const scatter=mode==='paint',lake=['lake','stream'].includes(brushSelect.value);
     waterRow.hidden=!lake;edgeRow.hidden=!['surface','shape'].includes(mode)||lake||['tufts','tallgrass','mow'].includes(brushSelect.value);sizeControl.step=mode==='erase'||mode==='surface'&&!lake?.25:1;sizeControl.min=scatter?1:minRadius(mode==='erase'?'erase':brushSelect.value,true);radius=Math.max(+sizeControl.min,+sizeControl.value);
     sizeText.textContent=brushSelect.value==='stream'?'Width · '+(radius*2)+' m':scatter&&radius===1?'Single object':'Radius · '+radius+' m';
@@ -538,18 +540,26 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       simple.push(points.at(-1));return {type:'fence',seed:o.seed,...fenceStyle(o),points:simple};
   }
   // A gate put between two neighbouring posts of a drawn fence takes the place of what ran between them.
-  function openFence([[ax,az],[bx,bz]]){
+  function openFence([[ax,az],[bx,bz]],most=1){   // (most: how many spans it may replace, if they run straight)
     const is=(p,x,z)=>Math.hypot(p[0]-x,p[1]-z)<.25;
     for(let i=items.length-1;i>=0;i--){
-      const o=items[i];if(o.type!=='fence'||o.look==='gate')continue;
+      const o=items[i];if(o.type!=='fence'||['gate','slide'].includes(o.look))continue;
       const posts=[o.points[0]];
       for(let k=1;k<o.points.length;k++){
         const [a,b]=o.points[k-1],[u,v]=o.points[k],n=Math.max(1,Math.round(Math.hypot(u-a,v-b)/3.2));
         for(let j=1;j<=n;j++)posts.push([a+(u-a)*j/n,b+(v-b)*j/n]);
       }
-      const k=posts.findIndex((p,j)=>j&&(is(posts[j-1],ax,az)&&is(p,bx,bz)||is(posts[j-1],bx,bz)&&is(p,ax,az)));
+      const wide=Math.hypot(bx-ax,bz-az);
+      let from=-1,k=-1;
+      for(let j=0;j<posts.length&&k<0;j++){
+        const [ex,ez]=is(posts[j],ax,az)?[bx,bz]:is(posts[j],bx,bz)?[ax,az]:[];if(ex===undefined)continue;
+        for(let m=j+1,d=0;m<posts.length&&m<=j+most;m++){
+          d+=Math.hypot(posts[m][0]-posts[m-1][0],posts[m][1]-posts[m-1][1]);
+          if(is(posts[m],ex,ez)&&d<wide+.05){from=j;k=m;break;}
+        }
+      }
       if(k<0)continue;
-      const runs=[posts.slice(0,k),posts.slice(k)].filter(r=>r.length>1).map(r=>straighten(o,r));
+      const runs=[posts.slice(0,from+1),posts.slice(k)].filter(r=>r.length>1).map(r=>straighten(o,r));
       if(items.length+runs.length-1>2000)continue;
       dispose(views[i]);items.splice(i,1,...runs);views.splice(i,1,...runs.map(v=>model(v)));
     }
@@ -1272,10 +1282,10 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     remember();delete o.uid;items.push(o);views.push(model(o));persist();return true;
   }
   function snap(target){
-    if(mode==='fence'&&target&&brushSelect.value==='woodgate'&&path.length){   // the other gatepost: on a post within reach, or as wide as a gate goes
-      const [a,b]=path[0],p=snapTo(target),d=Math.hypot(p[0]-a,p[1]-b);
-      if(p!==target&&d>=GATE[0]&&d<=GATE[1])return p;
-      const x=target[0]-a,z=target[1]-b,l=Math.hypot(x,z),w=Math.max(GATE[0],Math.min(4,l));
+    if(mode==='fence'&&target&&isGate(brushSelect.value)&&path.length){   // the other gatepost: on a post within reach, or as wide as a gate goes
+      const most=brushSelect.value==='slidegate'?SLIDE.widest:0,[a,b]=path[0],p=snapTo(target),d=Math.hypot(p[0]-a,p[1]-b);
+      if(p!==target&&d>=GATE[0]&&d<=(most||GATE[1]))return p;
+      const x=target[0]-a,z=target[1]-b,l=Math.hypot(x,z),w=Math.max(GATE[0],Math.min(most||4,l));
       return l?[round(a+x/l*w),round(b+z/l*w)]:[round(a+w),b];
     }
     return snapTo(target);
@@ -1303,11 +1313,11 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     for(const o of items)if(o.type===(brushSelect.value==='road'?'road':'fence')){
       o.points.forEach(([x,z],i)=>{
         test(x,z);if(!i||o.type==='road')return;
-        const [a,b]=o.points[i-1],n=Math.round(Math.hypot(x-a,z-b)/3.2);
+        const [a,b]=o.points[i-1],n=o.look==='slide'?1:Math.round(Math.hypot(x-a,z-b)/3.2);
         for(let j=1;j<n;j++)test(a+(x-a)*j/n,b+(z-b)*j/n);
       });
     }
-    if(fences.includes(brushSelect.value))for(const s of G.D.structures)if(s.name==='fence')for(const p of s.pieces)if(!p.state&&p.ground)test(p.p.x,p.p.z);
+    if(fences.includes(brushSelect.value))for(const s of G.D.structures)if(s.name==='fence')for(const p of s.pieces)if(!p.state&&p.ground&&p.unit)test(p.p.x,p.p.z);
     if(path.length>=3)test(...path[0]);
     return out;
   }
@@ -1320,7 +1330,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
     if(closed&&points.at(-1)!==points[0])points.push(points[0]);
     const type=['road','furrow'].includes(brushSelect.value)?brushSelect.value:'fence';
     if(!add({type,seed:seed(),...fenceLook[brushSelect.value],...(type==='furrow'&&{rows:+rowsControl.value}),points}))return;
-    if(brushSelect.value==='woodgate'){openFence(points);persist();}
+    if(isGate(brushSelect.value)){openFence(points,brushSelect.value==='slidegate'?5:1);persist();}
     clearPath();sync();
     say((type==='road'?'Road':type==='furrow'?'Furrows':fenceName[brushSelect.value])+' added · Click to start another');
   }
@@ -1534,7 +1544,7 @@ export function createEditor(G,{h,btn,slider,freeCam,setPaused,close}){
       if(path.length && near(path.at(-1)))return;
       if(path.length>=255){say('Finish this line before drawing another.');return;}
       path.push(target);sync();updateLine();
-      if(brushSelect.value==='woodgate'){if(path.length>1)finishFence(false);else say('Click where the other gatepost goes');return;}
+      if(isGate(brushSelect.value)){if(path.length>1)finishFence(false);else say('Click where the other gatepost goes');return;}
       say(path.length+' points · Enter finish · Esc cancel');return;
     }
     preview();
