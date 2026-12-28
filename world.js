@@ -803,6 +803,7 @@ export function buildLand(scene) {
   let shaping=null;
   function stamp(op){
     let [tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]=op;
+    api.painted++;
     const shaper=SHAPERS.includes(tool),brush=r;
     if(!shaper)shaping=null;
     else if(tool==='ramp'||shaping?.tool!==tool||shaping.level!==level)shaping={tool,level,held:new Map()};
@@ -979,6 +980,7 @@ export function buildLand(scene) {
     return p?.tool==='lake'&&p.d>=0&&p.level>=surfaceY(x,z,true)?p.level:-Infinity;
   }
   function replay(stamps){
+    api.painted++;
     if(hillMask){hillMask.fill(0);hillFull=true;hills.value.clearUpdateRanges();hills.value.needsUpdate=true;}
     if(mask){mask.fill(0);fullUpload=true;weights.value.clearUpdateRanges();weights.value.needsUpdate=true;}
     api.cover?.reset();
@@ -1000,7 +1002,9 @@ export function buildLand(scene) {
   }
 
   weights.hills=hills;
-  const api={ weights,hillSample:(x,z)=>woodlandColour(x,z,0,47).getHexString(),stamp,flush,replay,lakeY,tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };return api;
+  // painted: goes up with every brush mark. eachDirt: every square metre of painted dirt (tracks and bare patches), for the maps
+  const eachDirt=f=>{for(const [id,p] of detail)if(p.tool==='dirt'&&p.d>0){const j=((id+5000)%10000+10000)%10000-5000;f((id-j)/10000,j);}};
+  const api={ painted:0,eachDirt,weights,hillSample:(x,z)=>woodlandColour(x,z,0,47).getHexString(),stamp,flush,replay,lakeY,tiles, ranges, ocean, setDrifts, surfaceY, surfaceFloor, mats: [groundMat, rockMat] };return api;
 }
 
 // ---------- Ocean: low-poly waves, foam along the shore, out to the horizon ----------

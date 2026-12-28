@@ -10376,6 +10376,19 @@ const mmBg = (() => {
   g.putImageData(img, 0, 0);
   return cv;
 })();
+// the dirt roads painted in the World Builder, on either map: 2 m a pixel, drawn again when the ground's been painted
+const MMD = { m: 2, seen: -1, last: -1, cv: document.createElement('canvas') };
+MMD.cv.width = Math.ceil((BOUNDS.x1 - MMB.x0) / MMD.m); MMD.cv.height = Math.ceil((BOUNDS.z1 - MMB.z0) / MMD.m);
+function mapDirt(g) {   // (g: in world metres)
+  if (land.painted !== MMD.seen && land.painted === MMD.last) {   // (once the brush has stopped)
+    const { width: w, height: h } = MMD.cv, c = MMD.cv.getContext('2d'), img = c.createImageData(w, h), px = new Uint32Array(img.data.buffer);
+    land.eachDirt((x, z) => { const i = Math.floor((x - MMB.x0) / MMD.m), j = Math.floor((z - MMB.z0) / MMD.m); if (i >= 0 && i < w && j >= 0 && j < h) px[j * w + i] = 0xff8cc4ea; });   // (#eac48c: pale, to stand out)
+    c.putImageData(img, 0, 0);
+    MMD.seen = land.painted;
+  }
+  MMD.last = land.painted;
+  g.drawImage(MMD.cv, MMB.x0, MMB.z0, MMD.cv.width * MMD.m, MMD.cv.height * MMD.m);
+}
 // the highway and any road drawn in the World Builder, on either map: grey blacktop, then a yellow dashed line down the middle
 function mapRoads(g, wide, line, dash) {
   const paths = [ROAD_PTS, ...customRoads.map((r) => r.geometry.userData.route)];
@@ -10403,6 +10416,7 @@ function drawMinimap(dt) {
   // ponds, drawn in their own shape and turn: a mud bank, then the murky water
   mm.save();
   mm.translate(MM / 2, MM / 2); mm.scale(k, k); mm.translate(-cx, -cz);
+  mapDirt(mm);
   for (const p of ponds) {
     if (!near(p.x, p.z, p.R)) continue;
     const e = p.g.matrixWorld.elements;
@@ -10457,6 +10471,7 @@ function drawZoneMap(dt) {
   zm.imageSmoothingEnabled = false;
   zm.drawImage(mmBg, (ZM.x0 - MMB.x0) / MMB.m, (ZM.z0 - MMB.z0) / MMB.m, ZM.w / MMB.m, ZM.h / MMB.m, 0, 0, zmc.width, zmc.height);
   zm.setTransform(k, 0, 0, k, -ZM.x0 * k, -ZM.z0 * k);   // world metres from here on
+  mapDirt(zm);
   for (const p of ponds) {   // ponds in their own shape: a mud bank, then the murky water
     const e = p.g.matrixWorld.elements;
     zm.save();
