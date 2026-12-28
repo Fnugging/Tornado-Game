@@ -2508,7 +2508,7 @@ const _sv2 = new THREE.Vector3();
 // ---------- The scarecrow's special ability: a decoy ----------
 // With Special engaged and him chambered, he shows at the cursor in green (red where he can't go); a click sets him down and he comes
 // to life. For `lasts` seconds he runs about, and every enemy within `draw` metres leaves the storm alone and goes for him. Nothing
-// they do stops him, and what they throw at him never hurts the storm. Then he drops, and is gone.
+// they do stops him; what they throw at him hits the storm if it is in the way. Then he drops, and is gone.
 // roam: how far he strays from where he was set down; run: metres a second; rise: seconds to come to life; from: how near they must be to
 // throw at him; gap: how close they come; fall, lie and fade: seconds of each at the end
 const DECOY = { lasts: 8, draw: 36, roam: 8, run: 4.7, rise: .35, from: 17, gap: 2.2, fall: .55, lie: 1, fade: .6 };
@@ -2682,7 +2682,7 @@ function throwAt(guard, from, foe) {   // foe: the scarecrow, if it's him he's a
   from.decompose(m.position, m.quaternion, m.scale); m.scale.setScalar(1);
   const to = preyAt(foe), dist = Math.hypot(to.p.x - m.position.x, to.p.z - m.position.z), T = clamp(dist / K.speed, foe ? .12 : .35, 2.2), G = K.gravity;
   const x = to.p.x + to.v.x * T * .85, z = to.p.z + to.v.z * T * .85, y = to.y;
-  m.userData = { guard, foe, t: 0, v: new THREE.Vector3((x - m.position.x) / T, (y - m.position.y) / T + G * T / 2, (z - m.position.z) / T), spin: -15 };
+  m.userData = { guard, t: 0, v: new THREE.Vector3((x - m.position.x) / T, (y - m.position.y) / T + G * T / 2, (z - m.position.z) / T), spin: -15 };
   if (guard.tip) m.quaternion.setFromUnitVectors(_X1, _sv2.copy(m.userData.v).normalize());   // (a fork flies points first)
   scene.add(m);
   wrenches.push(m);
@@ -2703,7 +2703,7 @@ function shoot(guard, from, foe) {
   flash.position.copy(at).addScaledVector(v, .2); flash.quaternion.copy(q); flash.scale.setScalar(.8 + Math.random() * .5);
   scene.add(flash);
   const pellets = Array.from({ length: S.pellets }, (_, i) => { const a = i * 2.4 + Math.random() * .5, r = Math.sqrt((i + .5) / S.pellets); return { a: Math.cos(a) * r, b: Math.sin(a) * r, lag: Math.random() * 1.2 }; });
-  blasts.push({ guard, foe, S, at, p: at.clone(), v, q, side, up, flash, pellets, t: 0 });
+  blasts.push({ guard, S, at, p: at.clone(), v, q, side, up, flash, pellets, t: 0 });
   D.fx('shot', at, clamp(1.1 - at.distanceTo(camera.position) / 130, .15, 1));
   for (let i = 0; i < 9 && gasPuffs.length < GAS_MAX; i++) { const s = 1 + Math.random() * 4; gasPuffs.push({ x: at.x, y: at.y, z: at.z, vx: v.x * s + Math.random() - .5, vz: v.z * s + Math.random() - .5, vy: .2 + Math.random() * .5, size: .14 + Math.random() * .2, life: .5 + Math.random() * .6, t: 0, a: Math.random() * 6, tone: i % 2 ? 0xc9c5bb : 0xa9a59c }); }
 }
@@ -2730,7 +2730,7 @@ function updateBlasts(dt) {
     if (B.flash && B.t > .07) { scene.remove(B.flash); B.flash = null; }
     p.addScaledVector(B.v, S.speed * dt);
     const gone = p.distanceTo(B.at), R = S.wide + S.grow * gone, hf = clamp((p.y - st.base) / H, 0, 1);
-    if (!B.spent && !B.foe && p.y - R < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + R) {
+    if (!B.spent && p.y - R < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + R) {
       B.spent = true;
       struck(K.damage);
       st.shake = Math.max(st.shake, .55);
@@ -2767,7 +2767,7 @@ function updateWrenches(dt) {
       }
     }
     const hf = clamp((p.y - st.base) / H, 0, 1);
-    if (!u.spent && !u.foe && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
+    if (!u.spent && p.y < st.base + H && Math.hypot(p.x - st.p.x, p.z - st.p.z) < funnelR(hf) + .5) {   // it strikes the funnel, and glances off
       u.spent = true;
       struck(K.damage);
       st.shake = Math.max(st.shake, .55);
