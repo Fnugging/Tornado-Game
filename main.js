@@ -11188,4 +11188,4 @@ const devParam = new URLSearchParams(location.search).get('dev');
 }
 
 // test hook
-window.__tor = { boats, deckAt, tilled, get fields() { return fields; }, decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };
+window.__tor = { land, hooks, buildWorld, boats, deckAt, tilled, get fields() { return fields; }, decoys, setDecoy, cursor, specials, tall, passable, carved, giant, findHaunts, inSight, modelSpawn, modelBuild, playMap, icons, renderer, camera, chaser, setLook, setPixel, st, things, mineSpots, pieces, keys, ammo, big, shots, ponds, pulled, held, PHYS, impactNums, fireAt, setArmed, D, grow, TUNE, setLevel, resetEnvironment, resetAll, spawnAt, CATS, MASS_CAP, massToLvl, start, get H() { return H; }, get camD() { return camD; } };

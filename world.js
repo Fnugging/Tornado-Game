@@ -494,15 +494,16 @@ export function dugColour(x, z, out) {
 
 // Shared, continuous samples on both sides of the tile edges. Avoid
 // selecting a random grass or dirt colour for an entire four-metre cell.
+const WOOD=[0xa09a58,0x8a8a4e,0x8e8452,0x84784a].map((h)=>new THREE.Color(h));   // dry and mossy grass, low down then high up
 function woodlandColour(x,z,h,s=hillDepth(x,z)){
   const warp=noise(x/31,z/31)-.5;
   const shade=noise((x+9*warp)/19,(z-7*warp)/23)*.68+noise(x/8,z/11)*.32;
   const moss=smooth(shade,.28,.78);
   const high=smooth(h/MTN+warp*5,9,20);
-  _c.setHex(0xa09a58).lerp(_c2.setHex(0x8a8a4e),moss);
-  _c2.setHex(0x8e8452).lerp(_c3.setHex(0x84784a),moss);
+  _c.copy(WOOD[0]).lerp(WOOD[1],moss);
+  _c2.copy(WOOD[2]).lerp(WOOD[3],moss);
   _c.lerp(_c2,high);
-  return _c.lerp(_c2.setHex(GRASS[0]),1-smooth(s,0,47));
+  return s>=47 ? _c : _c.lerp(_c2.setHex(GRASS[0]),1-smooth(s,0,47));
 }
 
 // The fractional part of kind 4 carries a continuous forest-edge blend.
@@ -704,6 +705,17 @@ export function buildLand(scene) {
   const hills={value:emptyPaint};let hillMask=null,hillFull=false;
   const weights={value:emptyPaint},mw=3072,mh=4096;
   let mask=null,fullUpload=false;
+  // The spots a run of 'hills' dabs has covered. Dabs overlap a lot, and a spot's colour takes a while to work out,
+  // so each is coloured once, before the ground next changes shape (its colour goes by its height).
+  let bare=null;const uncoloured=[];
+  function colourHills(){
+    for(const at of uncoloured){
+      const u=(at%mw+.5)/2-1000,v=(Math.floor(at/mw)+.5)/2-1000,c=woodlandColour(u,v,surfaceY(u,v,true),47),k=at*4;
+      hillMask[k]=Math.round(c.r*255);hillMask[k+1]=Math.round(c.g*255);hillMask[k+2]=Math.round(c.b*255);
+      bare[at]=0;
+    }
+    uncoloured.length=0;
+  }
   function paintWeights(tool,x,z,r,edge){
     if(!mask){
       if(tool==='restore')return;
@@ -712,7 +724,7 @@ export function buildLand(scene) {
       tex.magFilter=tex.minFilter=THREE.LinearFilter;tex.needsUpdate=true;
     }
     if(tool==='hills'&&!hillMask){
-      hillMask=new Uint8Array(mw*mh*4);
+      hillMask=new Uint8Array(mw*mh*4);bare=new Uint8Array(mw*mh);
       const tex=hills.value=new THREE.DataTexture(hillMask,mw,mh);
       tex.magFilter=tex.minFilter=THREE.LinearFilter;hillFull=true;
       tex.onUpdate=()=>{hillFull=false;};
@@ -727,11 +739,7 @@ export function buildLand(scene) {
         const alpha=edge>0?1-smooth(d,1-edge,1):1;
         const k=(i+j*mw)*4;
         if(hillMask){
-          if(tool==='hills'){
-            const u=(i+.5)/2-1000,v=(j+.5)/2-1000;
-            const c=woodlandColour(u,v,surfaceY(u,v,true),47);
-            hillMask[k]=Math.round(c.r*255);hillMask[k+1]=Math.round(c.g*255);hillMask[k+2]=Math.round(c.b*255);
-          }
+          if(tool==='hills'&&!bare[k/4]){bare[k/4]=1;uncoloured.push(k/4);}
           hillMask[k+3]=Math.round(hillMask[k+3]*(1-alpha)+(tool==='hills'?255*alpha:0));
         }
         for(let q=0;q<4;q++)mask[k+q]=Math.round(mask[k+q]*(1-alpha)+(q===channel?255*alpha:0));
@@ -739,6 +747,7 @@ export function buildLand(scene) {
       if(hillMask&&!hillFull)hills.value.addUpdateRange((j*mw+left)*4,(right-left)*4);
       if(!fullUpload)weights.value.addUpdateRange((j*mw+left)*4,(right-left)*4);
     }
+    if(!later||surfaces.some(s=>s.wet?.size))colourHills();   // (painting live, or a lake's edge is about to be lifted)
     if(hillMask)hills.value.needsUpdate=true;
     weights.value.needsUpdate=true;
   }
@@ -804,6 +813,7 @@ export function buildLand(scene) {
   function stamp(op){
     let [tool,x,z,r,strength,level,edge=.88,tint=0x425951,fx=0,fz=0]=op;
     api.painted++;
+    if(uncoloured.length&&!palette[tool])colourHills();
     const shaper=SHAPERS.includes(tool),brush=r;
     if(!shaper)shaping=null;
     else if(tool==='ramp'||shaping?.tool!==tool||shaping.level!==level)shaping={tool,level,held:new Map()};
@@ -995,6 +1005,7 @@ export function buildLand(scene) {
     later=new Map();
     try{for(const op of stamps)stamp(op);}
     finally{
+      colourHills();
       const cells=later;later=null;
       for(const [s,ks] of cells)for(const k of ks)writeCell(s,k%s.xs.length,Math.floor(k/s.xs.length),null);
     }
