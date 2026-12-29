@@ -7612,7 +7612,8 @@ function pondThings(p) {
 
 // ---------- Tornado ----------
 const st = { p: new THREE.Vector3(), v: new THREE.Vector3(), mass: 0, lvl: 0, vis: 0, destroyed: 0, shake: 0, weak: 0, wet: 0, base: 0 };
-const DUST_OUT = SWIRL.reach;   // how far the dust round its foot reaches, in funnel widths
+const dustFoot = (l) => l < 2 ? 1 + (SWIRL.foot[2] - 1) * smooth(l, 1.9, 2) : tbl(SWIRL.foot, l);   // how much dust there is round its foot (funnel.js): all of it until just before EF1
+const dustOut = () => SWIRL.reach * dustFoot(st.vis) * W;   // how far out that reaches (m)
 for (let i = 0; i < 8600; i++) rand();   // (numbers the first funnel drew: everything placed after it stays where it is)
 const storm = createFunnel(scene, { sunDir: () => SUN_DIR, sun, hemi }), stormTint = new THREE.Color(), stormDust = new THREE.Color(), stormCloud = new THREE.Color();   // what it looks like: funnel.js
 
@@ -8550,7 +8551,7 @@ function throwClod(q, dx, dz) {
 function updateTrail(dt) {
   if (!started) { if (trailPts.length || clodMesh.count) clearTrail(); return; }
   const x = st.p.x, z = st.p.z, w = Math.max(TRAIL.min, funnelR(0) * TRAIL.wide), last = trailPts[trailPts.length - 1];
-  const foot = DUST_OUT * W, full = foot + TRAIL.squares * CELL * (1 + TRAIL.ragged), speed = Math.max(1, Math.hypot(st.v.x, st.v.z)), life = Math.min(TRAIL.life, TRAIL.squares * CELL / speed) + Math.min(1, foot / speed), gap = Math.max(.45, w * .4, (full + 3) / (TRAIL_CUTS - 6));
+  const foot = dustOut(), full = foot + TRAIL.squares * CELL * (1 + TRAIL.ragged), speed = Math.max(1, Math.hypot(st.v.x, st.v.z)), life = Math.min(TRAIL.life, TRAIL.squares * CELL / speed) + Math.min(1, foot / speed), gap = Math.max(.45, w * .4, (full + 3) / (TRAIL_CUTS - 6));
   if (!last || Math.hypot(x - last.x, z - last.z) > 25) {   // a fresh start, or it was put somewhere else
     clearTrail(); trailPts.push(trailCut(x, z, 0, 1, w)); return;
   }
@@ -10432,7 +10433,7 @@ function step(dt, t) {
   // what it looks like (funnel.js)
   lean.x = -st.v.x * H * 0.012; lean.z = -st.v.z * H * 0.012;
   const sw = W * 2, sx = st.slope ? (groundTop(st.p.x + sw, st.p.z) - groundTop(st.p.x - sw, st.p.z)) / (2 * sw) : 0, sz = st.slope ? (groundTop(st.p.x, st.p.z + sw) - groundTop(st.p.x, st.p.z - sw)) / (2 * sw) : 0;
-  storm.update(dt, { t, x: st.p.x, z: st.p.z, base: st.base, H, W, kT, kc: smooth(L, 1.1, 2.6), lean, wob: 0.06 * (1 + 2.5 * st.weak), wet: st.wet, op: tbl(OPAC, L), slope: [sx, sz],
+  storm.update(dt, { t, x: st.p.x, z: st.p.z, base: st.base, H, W, kT, kc: smooth(L, 1.1, 2.6), foot: dustFoot(L), lean, wob: 0.06 * (1 + 2.5 * st.weak), wet: st.wet, op: tbl(OPAC, L), slope: [sx, sz],
     tint: tintAt(L, stormTint).lerp(SPOUT, st.wet * 0.45), dust: tintAt(L, stormDust, DUST_TINT).lerp(SPRAY, st.wet), cloud: tintAt(L, stormCloud, CLOUD_TINT) });   // dust, or spray over water
 
   // things: roll, wobble if too big, break if strong enough
